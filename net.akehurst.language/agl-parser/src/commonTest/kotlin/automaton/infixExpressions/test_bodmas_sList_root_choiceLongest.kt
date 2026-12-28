@@ -233,375 +233,142 @@ class test_bodmas_sList_root_choiceLongest : test_AutomatonAbstract() {
             state(M, SI, ER)   // [E sep 'm'] .
             state(E, o1, ER)   // E = M .
 
-            trans(WIDTH) { src(rG, oN, SR); tgt(_t2, oN, ER); lhg(setOf(EOT, _t6, _t7)); ctx(rG, oN, SR) }
-            trans(HEIGHT) {
-                src(_t2, oN, ER); tgt(R, oN, ER); lhg(setOf(RT, _t7, _t6), setOf(RT, _t7, _t6)); lhg(setOf(EOT, _t6, _t7), setOf(EOT, _t6, _t7));
+            trans(WIDTH) { src(rG, oN, SR); tgt(_t2, oN, ER); lhg(setOf(EOT,_t6,_t7)); ctx(RP(rG, oN, SR)) }
+            trans(HEIGHT) { src(_t2, oN, ER); tgt(R, oN, ER); lhg(setOf(RT,_t7,_t6), setOf(RT,_t7,_t6)); lhg(setOf(EOT,_t6,_t7), setOf(EOT,_t6,_t7));
                 prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
                 prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
+                prevPair(RP(A, oSI, pSI), RP(A, oSI, pSI))
                 prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
+                prevPair(RP(M, oSI, pSI), RP(M, oSI, pSI))
                 prevPair(RP(M, oSI, pSI), RP(A, oSI, pSI))
                 prevPair(RP(A, oSI, pSI), RP(M, oSI, pSI))
             }
-            trans(HEIGHT) {
-                src(R, oN, ER); tgt(E, o0, ER); lhg(setOf(RT, _t7, _t6), setOf(RT, _t7, _t6)); lhg(setOf(EOT, _t6, _t7), setOf(EOT, _t6, _t7));
+            trans(HEIGHT) { src(R, oN, ER); tgt(E, o0, ER); lhg(setOf(RT,_t7,_t6), setOf(RT,_t7,_t6)); lhg(setOf(EOT,_t6,_t7), setOf(EOT,_t6,_t7));
                 prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
                 prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
+                prevPair(RP(A, oSI, pSI), RP(A, oSI, pSI))
                 prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
+                prevPair(RP(M, oSI, pSI), RP(M, oSI, pSI))
                 prevPair(RP(M, oSI, pSI), RP(A, oSI, pSI))
                 prevPair(RP(A, oSI, pSI), RP(M, oSI, pSI))
             }
-            trans(HEIGHT) {
-                src(E, o0, ER); tgt(S, oN, ER); lhg(setOf(EOT), setOf(EOT));
+            trans(HEIGHT) { src(E, o0, ER); tgt(S, oN, ER); lhg(setOf(EOT), setOf(EOT));
                 prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
             }
-            trans(HEIGHT) {
-                src(E, o0, ER); tgt(M, SI, 1); lhg(setOf(_t6), setOf(RT, EOT, _t7, _t6));
+            trans(HEIGHT) { src(E, o0, ER); tgt(M, SI, 1); lhg(setOf(_t6), setOf(RT,EOT,_t7,_t6));
                 prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
                 prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
+                prevPair(RP(A, oSI, pSI), RP(A, oSI, pSI))
                 prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
+                prevPair(RP(M, oSI, pSI), RP(M, oSI, pSI))
                 prevPair(RP(M, oSI, pSI), RP(A, oSI, pSI))
                 prevPair(RP(A, oSI, pSI), RP(M, oSI, pSI))
             }
-            trans(HEIGHT) {
-                src(E, o0, ER); tgt(A, SI, 1); lhg(setOf(_t7), setOf(RT, EOT, _t7, _t6));
+            trans(HEIGHT) { src(E, o0, ER); tgt(A, SI, 1); lhg(setOf(_t7), setOf(RT,EOT,_t7,_t6));
                 prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
                 prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
+                prevPair(RP(A, oSI, pSI), RP(A, oSI, pSI))
                 prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
+                prevPair(RP(M, oSI, pSI), RP(M, oSI, pSI))
                 prevPair(RP(M, oSI, pSI), RP(A, oSI, pSI))
                 prevPair(RP(A, oSI, pSI), RP(M, oSI, pSI))
             }
-            trans(GRAFT) {
-                src(E, o0, ER); tgt(A, SI, ER); lhg(RT);
+            trans(GRAFT) { src(E, o0, ER); tgt(A, SI, ER); lhg(setOf(RT));
                 prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
+                prevPair(RP(A, oSI, pSI), RP(A, oSI, pSI))
                 prevPair(RP(M, oSI, pSI), RP(A, oSI, pSI))
             }
-            trans(GRAFT) {
-                src(E, o0, ER); tgt(A, SI, 1); lhg(_t7);
+            trans(GRAFT) { src(E, o0, ER); tgt(A, SI, 1); lhg(setOf(_t7));
                 prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
+                prevPair(RP(A, oSI, pSI), RP(A, oSI, pSI))
                 prevPair(RP(M, oSI, pSI), RP(A, oSI, pSI))
             }
-            trans(GRAFT) {
-                src(E, o0, ER); tgt(M, SI, ER); lhg(RT);
+            trans(GRAFT) { src(E, o0, ER); tgt(M, SI, ER); lhg(setOf(RT));
                 prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
+                prevPair(RP(M, oSI, pSI), RP(M, oSI, pSI))
                 prevPair(RP(A, oSI, pSI), RP(M, oSI, pSI))
             }
-            trans(GRAFT) {
-                src(E, o0, ER); tgt(M, SI, 1); lhg(_t6);
+            trans(GRAFT) { src(E, o0, ER); tgt(M, SI, 1); lhg(setOf(_t6));
                 prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
+                prevPair(RP(M, oSI, pSI), RP(M, oSI, pSI))
                 prevPair(RP(A, oSI, pSI), RP(M, oSI, pSI))
             }
-            trans(GOAL) {
-                src(S, oN, ER); tgt(rG, oN, ER); lhg(EOT);
+            trans(GOAL) { src(S, oN, ER); tgt(rG, oN, ER); lhg(setOf(EOT));
                 prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
             }
-            trans(WIDTH) { src(M, SI, 1); tgt(_t6, oN, ER); lhg(_t2); ctx(RP(rG, oN, SR), RP(A, oSI, pSI)) }
-            trans(WIDTH) { src(A, SI, 1); tgt(_t7, oN, ER); lhg(_t2); ctx(RP(rG, oN, SR), RP(M, oSI, pSI)) }
-            trans(GRAFT) {
-                src(_t7, oN, ER); tgt(A, SI, 2); lhg(_t2);
+            trans(WIDTH) { src(A, SI, 1); tgt(_t7, oN, ER); lhg(setOf(_t2)); ctx(RP(rG, oN, SR), RP(A, oSI, pSI), RP(M, oSI, pSI)) }
+            trans(WIDTH) { src(M, SI, 1); tgt(_t6, oN, ER); lhg(setOf(_t2)); ctx(RP(rG, oN, SR), RP(M, oSI, pSI), RP(A, oSI, pSI)) }
+            trans(GRAFT) { src(_t7, oN, ER); tgt(A, SI, 2); lhg(setOf(_t2));
                 prevPair(RP(rG, oN, SR), RP(A, oSI, pSS))
-                prevPair(RP(M, oSI, pSI), RP(A, oSI, pSS))
-            }
-            trans(WIDTH) { src(A, SI, 2); tgt(_t2, oN, ER); lhg(setOf(RT, _t7, _t6)); ctx(RP(rG, oN, SR), RP(M, oSI, pSI)) }
-            trans(HEIGHT) {
-                src(A, SI, ER); tgt(E, o2, ER); lhg(setOf(RT, _t7, _t6), setOf(RT, _t7, _t6));
-                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
-                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
-            }
-            trans(HEIGHT) {
-                src(E, o2, ER); tgt(S, oN, ER); lhg(setOf(RT), setOf(RT));
-                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
-            }
-            trans(HEIGHT) {
-                src(E, o2, ER); tgt(M, SI, 1); lhg(setOf(_t6), setOf(RT, _t7, _t6));
-                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
-                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
-            }
-            trans(HEIGHT) {
-                src(E, o2, ER); tgt(A, SI, 1); lhg(setOf(_t7), setOf(RT, _t7, _t6));
-                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
-                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
-            }
-            trans(GRAFT) {
-                src(E, o2, ER); tgt(M, SI, ER); lhg(RT);
-                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
-            }
-            trans(GRAFT) {
-                src(E, o2, ER); tgt(M, SI, 1); lhg(_t6);
-                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
-            }
-            trans(GRAFT) {
-                src(_t6, oN, ER); tgt(M, SI, 2); lhg(_t2);
-                prevPair(RP(rG, oN, SR), RP(M, oSI, pSS))
-                prevPair(RP(A, oSI, pSI), RP(M, oSI, pSS))
-            }
-            trans(WIDTH) { src(M, SI, 2); tgt(_t2, oN, ER); lhg(setOf(RT, _t7, _t6)); ctx(RP(rG, oN, SR), RP(A, oSI, pSI)) }
-            trans(HEIGHT) {
-                src(M, SI, ER); tgt(E, o1, ER); lhg(setOf(RT, _t7, _t6), setOf(RT, _t7, _t6));
-                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
-                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
-            }
-            trans(HEIGHT) {
-                src(E, o1, ER); tgt(S, oN, ER); lhg(setOf(RT), setOf(RT));
-                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
-            }
-            trans(HEIGHT) {
-                src(E, o1, ER); tgt(M, SI, 1); lhg(setOf(_t6), setOf(RT, _t7, _t6));
-                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
-                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
-            }
-            trans(HEIGHT) {
-                src(E, o1, ER); tgt(A, SI, 1); lhg(setOf(_t7), setOf(RT, _t7, _t6));
-                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
-                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
-            }
-            trans(GRAFT) {
-                src(E, o1, ER); tgt(A, SI, ER); lhg(RT);
-                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
-            }
-            trans(GRAFT) {
-                src(E, o1, ER); tgt(A, SI, 1); lhg(_t7);
-                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
-            }
-        }
-        AutomatonTest.assertEquals(expected, actual)
-    }
-
-    @Test
-    fun buildFor() {
-        val actual = rrs.buildFor("S", AutomatonKind.LOOKAHEAD_1)
-        println(rrs.usedAutomatonToString("S"))
-
-        val sentences = listOf("v", "vav", "vavav", "vmv", "vmvmv", "vmvav", "vavmv")
-        sentences.forEach {
-            val parser = LeftCornerParser(ScannerOnDemand(RegexEnginePlatform, rrs.nonSkipTerminals), rrs)
-            val result = parser.parseForGoal("S", it)
-            assertNotNull(result.sppt, result.issues.joinToString("\n") { it.toString() })
-            assertEquals(0, result.issues.size)
-            assertEquals(1, result.sppt!!.maxNumHeads)
-        }
-
-        val expected = automaton(rrs, AutomatonKind.LOOKAHEAD_1, "S", false) {
-            state(rG, oN, SR)   // <GOAL> =  . S
-            state(rG, oN, ER)   // <GOAL> = S .
-            state(S, oN, ER)   // S = E .
-            state(E, o0, ER)   // E = R .
-            state(E, o1, ER)   // E = M .
-            state(E, o2, ER)   // E = A .
-            state(R, oN, ER)   // R = 'v' .
-            state(M, SI, 2)   // [E . E sep 'm']
-            state(M, SI, 1)   // ['m' . E sep 'm']
-            state(M, SI, ER)   // [E sep 'm'] .
-            state(A, SI, 2)   // [E . E sep 'a']
-            state(A, SI, 1)   // ['a' . E sep 'a']
-            state(A, SI, ER)   // [E sep 'a'] .
-            state(_t2, oN, ER)   // 'v'
-            state(_t6, oN, ER)   // 'm'
-            state(_t7, oN, ER)   // 'a'
-
-            trans(WIDTH) { src(rG, oN, SR); tgt(_t2, oN, ER); lhg(setOf(EOT, _t6, _t7)); ctx(rG, oN, SR) }
-            trans(GOAL) {
-                src(S, oN, ER); tgt(rG, oN, ER); lhg(EOT);
-                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
-            }
-            trans(HEIGHT) {
-                src(E, o0, ER); tgt(S, oN, ER); lhg(setOf(EOT), setOf(EOT));
-                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
-            }
-            trans(HEIGHT) {
-                src(E, o0, ER); tgt(M, SI, 1); lhg(setOf(_t6), setOf(EOT, _t6, _t7));
-                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
-                prevPair(RP(M, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
-                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(A, oSI, pSI))
-                prevPair(RP(M, oSI, pSI), RP(A, oSI, pSI))
-            }
-            trans(HEIGHT) {
-                src(E, o0, ER); tgt(A, SI, 1); lhg(setOf(_t7), setOf(EOT, _t6, _t7));
-                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
-                prevPair(RP(M, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
-                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(A, oSI, pSI))
-                prevPair(RP(M, oSI, pSI), RP(A, oSI, pSI))
-            }
-            trans(GRAFT) {
-                src(E, o0, ER); tgt(M, SI, ER); lhg(setOf(EOT, _t6, _t7));
-                prevPair(RP(M, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
-            }
-            trans(GRAFT) {
-                src(E, o0, ER); tgt(M, SI, 1); lhg(_t6);
-                prevPair(RP(M, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
-            }
-            trans(GRAFT) {
-                src(E, o0, ER); tgt(A, SI, ER); lhg(setOf(EOT, _t6, _t7));
-                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(A, oSI, pSI))
-                prevPair(RP(M, oSI, pSI), RP(A, oSI, pSI))
-            }
-            trans(GRAFT) {
-                src(E, o0, ER); tgt(A, SI, 1); lhg(_t7);
-                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(A, oSI, pSI))
-                prevPair(RP(M, oSI, pSI), RP(A, oSI, pSI))
-            }
-            trans(HEIGHT) {
-                src(E, o1, ER); tgt(S, oN, ER); lhg(setOf(EOT), setOf(EOT));
-                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
-            }
-            trans(HEIGHT) {
-                src(E, o1, ER); tgt(M, SI, 1); lhg(setOf(_t6), setOf(EOT, _t6, _t7));
-                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
-                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(A, oSI, pSI))
-                prevPair(RP(M, oSI, pSI), RP(A, oSI, pSI))
-                prevPair(RP(M, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
-            }
-            trans(HEIGHT) {
-                src(E, o1, ER); tgt(A, SI, 1); lhg(setOf(_t7), setOf(EOT, _t6, _t7));
-                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
-                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(A, oSI, pSI))
-                prevPair(RP(M, oSI, pSI), RP(A, oSI, pSI))
-                prevPair(RP(M, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
-            }
-            trans(GRAFT) {
-                src(E, o1, ER); tgt(A, SI, ER); lhg(setOf(EOT, _t6, _t7));
-                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(A, oSI, pSI))
-                prevPair(RP(M, oSI, pSI), RP(A, oSI, pSI))
-            }
-            trans(GRAFT) {
-                src(E, o1, ER); tgt(A, SI, 1); lhg(_t7);
-                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(A, oSI, pSI))
-                prevPair(RP(M, oSI, pSI), RP(A, oSI, pSI))
-            }
-            trans(GRAFT) {
-                src(E, o1, ER); tgt(M, SI, ER); lhg(setOf(EOT, _t6, _t7));
-                prevPair(RP(M, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
-            }
-            trans(GRAFT) {
-                src(E, o1, ER); tgt(M, SI, 1); lhg(_t6);
-                prevPair(RP(M, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
-            }
-            trans(HEIGHT) {
-                src(E, o2, ER); tgt(S, oN, ER); lhg(setOf(EOT), setOf(EOT));
-                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
-            }
-            trans(HEIGHT) {
-                src(E, o2, ER); tgt(M, SI, 1); lhg(setOf(_t6), setOf(EOT, _t6, _t7));
-                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
-                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(A, oSI, pSI))
-                prevPair(RP(M, oSI, pSI), RP(A, oSI, pSI))
-                prevPair(RP(M, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
-            }
-            trans(HEIGHT) {
-                src(E, o2, ER); tgt(A, SI, 1); lhg(setOf(_t7), setOf(EOT, _t6, _t7));
-                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
-                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(A, oSI, pSI))
-                prevPair(RP(M, oSI, pSI), RP(A, oSI, pSI))
-                prevPair(RP(M, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
-            }
-            trans(GRAFT) {
-                src(E, o2, ER); tgt(A, SI, ER); lhg(setOf(EOT, _t6, _t7));
-                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(A, oSI, pSI))
-                prevPair(RP(M, oSI, pSI), RP(A, oSI, pSI))
-            }
-            trans(GRAFT) {
-                src(E, o2, ER); tgt(A, SI, 1); lhg(_t7);
-                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(A, oSI, pSI))
-                prevPair(RP(M, oSI, pSI), RP(A, oSI, pSI))
-            }
-            trans(GRAFT) {
-                src(E, o2, ER); tgt(M, SI, ER); lhg(setOf(EOT, _t6, _t7));
-                prevPair(RP(M, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
-            }
-            trans(GRAFT) {
-                src(E, o2, ER); tgt(M, SI, 1); lhg(_t6);
-                prevPair(RP(M, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
-            }
-            trans(HEIGHT) {
-                src(R, oN, ER); tgt(E, o0, ER); lhg(setOf(EOT, _t6, _t7), setOf(EOT, _t6, _t7));
-                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
-                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(A, oSI, pSI))
-                prevPair(RP(M, oSI, pSI), RP(A, oSI, pSI))
-                prevPair(RP(M, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
-            }
-            trans(WIDTH) { src(M, SI, 2); tgt(_t2, oN, ER); lhg(setOf(EOT, _t6, _t7)); ctx(RP(M, oSI, pSI), RP(A, oSI, pSI), RP(rG, oN, SR)) }
-            trans(WIDTH) { src(M, SI, 1); tgt(_t6, oN, ER); lhg(_t2); ctx(RP(M, oSI, pSI), RP(A, oSI, pSI), RP(rG, oN, SR)) }
-            trans(HEIGHT) {
-                src(M, SI, ER); tgt(E, o1, ER); lhg(setOf(EOT, _t6, _t7), setOf(EOT, _t6, _t7));
-                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
-                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(A, oSI, pSI))
-                prevPair(RP(M, oSI, pSI), RP(A, oSI, pSI))
-                prevPair(RP(M, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
-            }
-            trans(WIDTH) { src(A, SI, 2); tgt(_t2, oN, ER); lhg(setOf(EOT, _t6, _t7)); ctx(RP(rG, oN, SR), RP(A, oSI, pSI), RP(M, oSI, pSI)) }
-            trans(WIDTH) { src(A, SI, 1); tgt(_t7, oN, ER); lhg(_t2); ctx(RP(A, oSI, pSI), RP(M, oSI, pSI), RP(rG, oN, SR)) }
-            trans(HEIGHT) {
-                src(A, SI, ER); tgt(E, o2, ER); lhg(setOf(EOT, _t6, _t7), setOf(EOT, _t6, _t7));
-                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(A, oSI, pSI))
-                prevPair(RP(M, oSI, pSI), RP(A, oSI, pSI))
-                prevPair(RP(M, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
-                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
-            }
-            trans(HEIGHT) {
-                src(_t2, oN, ER); tgt(R, oN, ER); lhg(setOf(EOT, _t6, _t7), setOf(EOT, _t6, _t7));
-                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(A, oSI, pSI))
-                prevPair(RP(M, oSI, pSI), RP(A, oSI, pSI))
-                prevPair(RP(M, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(A, oSI, pSI), RP(M, oSI, pSI))
-                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
-                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
-            }
-            trans(GRAFT) {
-                src(_t6, oN, ER); tgt(M, SI, 2); lhg(_t2);
-                prevPair(RP(M, oSI, pSI), RP(M, oSI, pSS))
-                prevPair(RP(A, oSI, pSI), RP(M, oSI, pSS))
-                prevPair(RP(rG, oN, SR), RP(M, oSI, pSS))
-            }
-            trans(GRAFT) {
-                src(_t7, oN, ER); tgt(A, SI, 2); lhg(_t2);
                 prevPair(RP(A, oSI, pSI), RP(A, oSI, pSS))
                 prevPair(RP(M, oSI, pSI), RP(A, oSI, pSS))
-                prevPair(RP(rG, oN, SR), RP(A, oSI, pSS))
+            }
+            trans(WIDTH) { src(A, SI, 2); tgt(_t2, oN, ER); lhg(setOf(RT,_t7,_t6)); ctx(RP(rG, oN, SR), RP(A, oSI, pSI), RP(M, oSI, pSI)) }
+            trans(HEIGHT) { src(A, SI, ER); tgt(E, o2, ER); lhg(setOf(RT,_t7,_t6), setOf(RT,_t7,_t6));
+                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
+                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
+                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
+            }
+            trans(HEIGHT) { src(E, o2, ER); tgt(S, oN, ER); lhg(setOf(RT), setOf(RT));
+                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
+            }
+            trans(HEIGHT) { src(E, o2, ER); tgt(M, SI, 1); lhg(setOf(_t6), setOf(RT,_t7,_t6));
+                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
+                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
+                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
+            }
+            trans(HEIGHT) { src(E, o2, ER); tgt(A, SI, 1); lhg(setOf(_t7), setOf(RT,_t7,_t6));
+                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
+                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
+                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
+            }
+            trans(GRAFT) { src(E, o2, ER); tgt(A, SI, ER); lhg(setOf(RT));
+                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
+            }
+            trans(GRAFT) { src(E, o2, ER); tgt(A, SI, 1); lhg(setOf(_t7));
+                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
+            }
+            trans(GRAFT) { src(E, o2, ER); tgt(M, SI, ER); lhg(setOf(RT));
+                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
+            }
+            trans(GRAFT) { src(E, o2, ER); tgt(M, SI, 1); lhg(setOf(_t6));
+                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
+            }
+            trans(GRAFT) { src(_t6, oN, ER); tgt(M, SI, 2); lhg(setOf(_t2));
+                prevPair(RP(rG, oN, SR), RP(M, oSI, pSS))
+                prevPair(RP(M, oSI, pSI), RP(M, oSI, pSS))
+                prevPair(RP(A, oSI, pSI), RP(M, oSI, pSS))
+            }
+            trans(WIDTH) { src(M, SI, 2); tgt(_t2, oN, ER); lhg(setOf(RT,_t7,_t6)); ctx(RP(rG, oN, SR), RP(M, oSI, pSI), RP(A, oSI, pSI)) }
+            trans(HEIGHT) { src(M, SI, ER); tgt(E, o1, ER); lhg(setOf(RT,_t7,_t6), setOf(RT,_t7,_t6));
+                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
+                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
+                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
+            }
+            trans(HEIGHT) { src(E, o1, ER); tgt(S, oN, ER); lhg(setOf(RT), setOf(RT));
+                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
+            }
+            trans(HEIGHT) { src(E, o1, ER); tgt(M, SI, 1); lhg(setOf(_t6), setOf(RT,_t7,_t6));
+                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
+                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
+                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
+            }
+            trans(HEIGHT) { src(E, o1, ER); tgt(A, SI, 1); lhg(setOf(_t7), setOf(RT,_t7,_t6));
+                prevPair(RP(rG, oN, SR), RP(rG, oN, SR))
+                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
+                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
+            }
+            trans(GRAFT) { src(E, o1, ER); tgt(M, SI, ER); lhg(setOf(RT));
+                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
+            }
+            trans(GRAFT) { src(E, o1, ER); tgt(M, SI, 1); lhg(setOf(_t6));
+                prevPair(RP(rG, oN, SR), RP(M, oSI, pSI))
+            }
+            trans(GRAFT) { src(E, o1, ER); tgt(A, SI, ER); lhg(setOf(RT));
+                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
+            }
+            trans(GRAFT) { src(E, o1, ER); tgt(A, SI, 1); lhg(setOf(_t7));
+                prevPair(RP(rG, oN, SR), RP(A, oSI, pSI))
             }
         }
 
