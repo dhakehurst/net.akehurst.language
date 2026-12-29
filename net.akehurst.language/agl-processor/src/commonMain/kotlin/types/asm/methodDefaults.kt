@@ -20,6 +20,7 @@ package net.akehurst.language.types.asm
 import net.akehurst.language.types.api.MethodDefinition
 import net.akehurst.language.types.api.MethodDefinitionResolved
 import net.akehurst.language.types.api.TypeDefinition
+import net.akehurst.language.types.api.TypeInstance
 
 /**
  * DP32.10a (David 29 Dec 2026): only a method declaration that redefines nothing (a first declaration) gives a default; a redefinition inherits it.
@@ -45,3 +46,9 @@ fun MethodDefinition.firstDeclarationsOfDefault(index: Int): Set<MethodDefinitio
 
 /** DP32.10a: true if parameter [index] of this method may be left out, its own or an inherited first declaration gives it a default */
 fun MethodDefinition.parameterHasDefault(index: Int): Boolean = firstDeclarationsOfDefault(index).isNotEmpty()
+
+/**
+ * DP32.10a: this type seen as its (direct or indirect) supertype [target], with the type arguments applied, once for each distinct view
+ * (e.g. 'D : S<Integer>, S<String>' seen through each direct supertype); empty if [target] is not above it
+ */
+fun TypeInstance.viewsAsSupertype(target: TypeDefinition): Set<TypeInstance> = (this as? TypeInstanceAbstract)?.asSupertypes(target) ?: emptySet()

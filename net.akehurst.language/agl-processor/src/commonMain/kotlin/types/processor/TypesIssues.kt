@@ -102,9 +102,6 @@ object TypesIssues {
     /** A default of a constructor or method parameter is not an agl expression (DP19a). */
     val TYP_026_DEFAULT_NOT_AN_EXPRESSION = LanguageIssueDefinition("TYP-026", "Write the default as an agl expression with no variables and no '\$self', e.g. a literal or 'List()'.")
 
-    /** A 'ref' property or tuple field has a Pair at a referred position (DP15 C3). */
-    val TYP_027_REF_ON_PAIR = LanguageIssueDefinition("TYP-027", "Use a tuple type with a 'ref' field instead of the Pair, e.g. '(ref a: Item, n: Integer)'.")
-
     /** A 'ref' property or tuple field is (or holds) a ListSeparated (DP13a). */
     val TYP_028_REF_ON_LIST_SEPARATED = LanguageIssueDefinition("TYP-028", "Use a List of the referred type: the separators of a ListSeparated are tokens, not references.")
 
@@ -134,4 +131,10 @@ object TypesIssues {
 
     /** A type inherits defaults for one method parameter from different first declarations, or with different type arguments (DP32.10a). */
     val TYP_039_INHERITED_DEFAULTS_DIFFER = LanguageIssueDefinition("TYP-039", "Give the default in only one first declaration, e.g. in a common supertype: redefining the method does not help, a redefinition cannot give a default.")
+
+    /** A Pair whose type can hold an object with identity: it can't say whether it owns or refers to it (DP40a). */
+    val TYP_040_PAIR_HOLDS_OBJECT = LanguageIssueDefinition("TYP-040", "Use a tuple type with marked fields instead, e.g. 'TupleType<cmp first: Item, ref second: Other>', or a data type.")
+
+    /** A property marked 'cmp' as a whole whose tuple type also marks fields (DP40a). */
+    val TYP_041_PROPERTY_AND_FIELD_MARKED = LanguageIssueDefinition("TYP-041", "Mark either the property or the fields of its tuple type, not both.")
 }

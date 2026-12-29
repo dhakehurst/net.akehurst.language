@@ -123,12 +123,17 @@ in Kotlin (it is then the Kotlin code's responsibility to compute the value only
 An `idn` property that is a `var`, a `ref`, a stored property not set by a constructor, or a derived property of a type with no Kotlin implementation, is an error (TYP-030).
 Objects of a type without `idn` properties are equal only to themselves.
 
-A tuple is a value too, so a tuple-typed property has no `cmp` or `ref`; instead each field of the tuple that holds objects says it,
-e.g. `t: TupleType<cmp item: Item, ref link: Item, name: String>`.
+A tuple is a value too, so each field of the tuple that holds objects says whether it owns or refers to them,
+e.g. `t: TupleType<cmp item: Item, ref link: Item, name: String>`. As a shorthand, `cmp` on a property of tuple type, or of a collection of tuples,
+marks every field that can hold an object with identity: `cmp val t: TupleType<item: Item, name: String>` is `val t: TupleType<cmp item: Item, name: String>`.
+Marking the property and also fields of its tuple type is an error ([TYP-041](../issues/types.md#typ-041)). A `cmp` mark is about ownership only:
+it is not part of the tuple's type, so `TupleType<cmp item: Item>` and `TupleType<item: Item>` are the same type.
+A `Pair` can't mark its parts, so a `Pair` whose type can hold an object with identity (e.g. `Pair<String, Item>`) is an error
+([TYP-040](../issues/types.md#typ-040)); use a tuple type with marked fields or a data type.
 The marks belong to the declared type of the property and are used up when it is read: reading `t` gives a tuple without marks,
 `TupleType<item: Item, link: Item, name: String>`, in which `link` is the referred element (`$nothing` while the reference is not resolved,
 and typed `Item?` before and while references are resolved). Storing a tuple in `t` turns the object or name at `link` into a reference
-(`tuple { &link := 'x' ... }` gives the name). Two tuple types with the same field names and different marks are different types, and a union
+(`tuple { &link := 'x' ... }` gives the name). Two tuple types with the same field names and different `ref` marks are different types, and a union
 of such tuple types, or of a marked tuple type and `Any`, is an error ([TYP-033](../issues/types.md#typ-033)).
 
 The standard types (`String`, `Integer`, `Real`, `Boolean`, `Any`, `List`, `Set`, `Map`, ...) are in the namespace `std`.

@@ -373,6 +373,8 @@ abstract class TypeInstanceAbstract() : TypeInstance {
             is PrimitiveType, is EnumType, is ValueType, is SingletonType, is TupleType -> false
             is SpecialType -> isNothing.not() && this.bottomKind == BottomKind.NONE
             is CollectionType -> typeArguments.any { ta -> (ta.type as? TypeInstanceAbstract)?.canHoldObject(visited) ?: ta.type.canHoldObject }
+            // a Pair (a data type in std) holds its parts: it can hold an object only if a part can (DP40a)
+            StdLibDefault.Pair -> typeArguments.any { ta -> (ta.type as? TypeInstanceAbstract)?.canHoldObject(visited) ?: ta.type.canHoldObject }
             is UnionType -> when {
                 visited.add(def).not() -> false
                 // alternatives not added yet (e.g. while types are generated from a grammar): not known, so it may
@@ -632,11 +634,11 @@ abstract class TypeInstanceAbstract() : TypeInstance {
                         val a = if (other.isNullable) alt.nullable() else alt
                         comparable(alt) && this.conformsTo(a, assumed)
                     }
-                    // S-Tuple: the same field names and marks (DP22a), each field type conforms
+                    // S-Tuple: the same field names and 'ref' marks (DP22a), each field type conforms; a 'cmp' mark is ownership only, not part of the type (DP40a)
                     this is TupleTypeInstance || other is TupleTypeInstance -> {
                         if (this !is TupleTypeInstance || other !is TupleTypeInstance) return false
                         val otherFields = other.typeArguments.associateBy { it.name }
-                        fun marks(a: TypeArgumentNamed) = a.characteristics.filter { it == PropertyCharacteristic.REFERENCE || it == PropertyCharacteristic.COMPOSITE }.toSet()
+                        fun marks(a: TypeArgumentNamed) = a.characteristics.filter { it == PropertyCharacteristic.REFERENCE }.toSet()
                         this.typeArguments.size == otherFields.size && this.typeArguments.all { f ->
                             otherFields[f.name]?.let { o -> marks(f) == marks(o) && f.type.conformsTo(o.type, assumed) } ?: false
                         }
@@ -671,7 +673,7 @@ abstract class TypeInstanceAbstract() : TypeInstance {
      * this type seen as its (direct or indirect) supertype 'target', with the type arguments of this type applied, once for each distinct path (A32);
      * a supertype cycle (an error W1, reported by the types semantic analyser) is not followed round
      */
-    private fun asSupertypes(target: TypeDefinition): Set<TypeInstance> {
+    internal fun asSupertypes(target: TypeDefinition): Set<TypeInstance> {
         val result = LinkedHashSet<TypeInstance>()
         // performance: each distinct (supertype) instance is searched once, so diamonds of supertypes are not followed once per path;
         // for a target without type parameters one view is enough
@@ -2103,13 +2105,13 @@ class TypeArgumentNamedSimple(
     override val characteristics: Set<PropertyCharacteristic> = emptySet()
 ) : TypeArgumentNamed {
     override fun conformsTo(other: TypeArgument): Boolean = when {
-        // S-Tuple needs equal marks (DP22a, David 28 Dec 2026)
+        // S-Tuple needs equal 'ref' marks (DP22a, David 28 Dec 2026); a 'cmp' mark is ownership only, not part of the type (DP40a, David 29 Dec 2026)
         other is TypeArgumentNamed -> this.name == other.name && this.marks == other.marks() && this.type.conformsTo(other.type)
         else -> this.type.conformsTo(other.type)
     }
 
     private val marks get() = this.marks()
-    private fun TypeArgumentNamed.marks() = characteristics.filter { it == PropertyCharacteristic.REFERENCE || it == PropertyCharacteristic.COMPOSITE }.toSet()
+    private fun TypeArgumentNamed.marks() = characteristics.filter { it == PropertyCharacteristic.REFERENCE }.toSet()
 
     override fun resolved(resolvingTypeArguments: Map<TypeParameter, TypeInstance>): TypeInstance {
         return type.resolved(resolvingTypeArguments)

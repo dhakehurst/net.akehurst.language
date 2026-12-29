@@ -303,7 +303,8 @@ class test_Types_proofFixes {
             data A { ref val p: Pair<String, Item> }
             """
         )
-        assertEquals(listOf("TYP-027"), codes(errs), errs.toString())
+        // DP40a (David 29 Dec 2026): a Pair holding objects is an error whatever its mark (TYP-040 replaces TYP-027)
+        assertEquals(listOf("TYP-040"), codes(errs), errs.toString())
     }
 
     @Test
@@ -521,6 +522,98 @@ class test_Types_proofFixes {
         // the call A(n := 2).m() leaves out k, whose default is Base.m's (no edge back to A(n)); B() leaves out n: n -> n
         assertEquals(listOf("TYP-032"), codes(errs), errs.toString())
         assertTrue(errs[0].contains("B(n) -> B(n)"), errs[0])
+    }
+
+    // --- DP40a: 'cmp' on a tuple-typed property; a Pair holding objects ---
+
+    @Test
+    fun DP40a_cmp_on_tuple_property__shorthand_ok() {
+        val errs = languageErrors(
+            """
+            data Item { }
+            data A {
+              cmp val t: TupleType<a: Item, n: Integer>
+              cmp val l: List<TupleType<a: Item, n: Integer>>
+            }
+            """
+        )
+        assertEquals(emptyList(), errs)
+    }
+
+    @Test
+    fun DP40a_cmp_on_property_and_field__error() {
+        val errs = languageErrors(
+            """
+            data Item { }
+            data A { cmp val t: TupleType<cmp a: Item, n: Integer> }
+            """
+        )
+        assertEquals(listOf("TYP-041"), codes(errs), errs.toString())
+    }
+
+    @Test
+    fun DP40a_cmp_on_tuple_without_object_field__error() {
+        val errs = languageErrors(
+            """
+            data A { cmp val t: TupleType<s: String, n: Integer> }
+            """
+        )
+        assertEquals(listOf("TYP-002"), codes(errs), errs.toString())
+    }
+
+    @Test
+    fun DP40a_pair_holding_object__error() {
+        val errs = languageErrors(
+            """
+            data Item { }
+            data A {
+              cmp val p: Pair<String, Item>
+              val q: List<Pair<Item, Integer>>
+              val ok: Pair<String, Integer>
+            }
+            """
+        )
+        assertEquals(listOf("TYP-040", "TYP-040"), codes(errs), errs.toString())
+    }
+
+    // --- DP32.10a: method defaults ---
+
+    @Test
+    fun DP32_10a_redefinition_without_default_ok() {
+        val errs = languageErrors(
+            """
+            interface Base { fun f(x: Integer = 0): Integer }
+            data A : Base { fun f(x: Integer): Integer }
+            data B : A { }
+            """
+        )
+        assertEquals(emptyList(), errs)
+    }
+
+    @Test
+    fun DP32_10a_diamond_ok() {
+        val errs = languageErrors(
+            """
+            interface Base { fun f(x: Integer = 0): Integer }
+            interface L : Base { }
+            interface R : Base { }
+            data D : L, R { }
+            """
+        )
+        assertEquals(emptyList(), errs)
+    }
+
+    @Test
+    fun DP32_10a_same_declaration_different_type_arguments__error() {
+        val errs = languageErrors(
+            """
+            interface Gen<T> { fun f(x: Integer = 1): Integer }
+            interface L : Gen<Integer> { }
+            interface R : Gen<String> { }
+            data D : L, R { }
+            """
+        )
+        assertTrue(codes(errs).contains("TYP-039"), errs.toString())
     }
 
     @Test

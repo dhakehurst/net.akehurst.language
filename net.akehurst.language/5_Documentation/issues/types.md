@@ -327,15 +327,8 @@ A default is evaluated before the object exists, with no variables. See [Syntax]
 
 ### TYP-027
 
-**A `ref` property holds a `Pair` where a reference would be (error).**
-Hint: Use a tuple type with a 'ref' field instead of the Pair, e.g. '(ref a: Item, n: Integer)'.
-
-```
-data Item { }
-data A { ref val p: Pair<String, Item> }
-```
-
-See [Syntax](../dsl/types.md#syntax).
+No longer reported. It was given for `ref` on a type with a `Pair` where a reference would be held. A `Pair` that can hold an object with identity
+is now an error whatever its mark ([TYP-040](#typ-040)), and `ref` on a `Pair` of values is [TYP-002](#typ-002). The number is not reused.
 
 ### TYP-028
 
@@ -482,3 +475,29 @@ data C : A, B { }
 
 A call `c.f()` would not know which default to use. One first declaration reached on two paths (a diamond) is fine.
 See [Method defaults](../dsl/types.md#method-defaults).
+
+### TYP-040
+
+**A Pair whose type can hold an object with identity (error).**
+Hint: Use a tuple type with marked fields instead, e.g. 'TupleType<cmp first: Item, ref second: Other>', or a data type.
+
+```
+data Item { }
+data A { cmp val p: Pair<String, Item> }
+```
+
+A `Pair` can't say whether it owns or refers to the object it holds. Write `val p: TupleType<first: String, cmp second: Item>`.
+See [Syntax](../dsl/types.md#syntax).
+
+### TYP-041
+
+**A property marked `cmp` as a whole whose tuple type also marks fields (error).**
+Hint: Mark either the property or the fields of its tuple type, not both.
+
+```
+data Item { }
+data A { cmp val t: TupleType<cmp a: Item, n: Integer> }
+```
+
+`cmp` on the property marks every field that can hold an object with identity. Write `cmp val t: TupleType<a: Item, n: Integer>`
+or `val t: TupleType<cmp a: Item, n: Integer>`. See [Syntax](../dsl/types.md#syntax).

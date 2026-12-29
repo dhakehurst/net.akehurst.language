@@ -135,9 +135,6 @@ class test_Doc_TypesIssues {
     fun TYP_025() = assertRaises(TypesIssues.TYP_025_INHERITED_METHOD_CONFLICT, "interface A { fun f(x: Integer): String }\ninterface B { fun f(x: String): String }\ndata C : A, B { }")
 
     @Test
-    fun TYP_027() = assertRaises(TypesIssues.TYP_027_REF_ON_PAIR, "data Item { }\ndata A { ref val p: Pair<String, Item> }")
-
-    @Test
     fun TYP_028() = assertRaises(TypesIssues.TYP_028_REF_ON_LIST_SEPARATED, "data Item { }\ndata A { ref val p: ListSeparated<Item, Item, Item> }")
 
     @Test
@@ -162,6 +159,12 @@ class test_Doc_TypesIssues {
 
     @Test
     fun TYP_039() = assertRaises(TypesIssues.TYP_039_INHERITED_DEFAULTS_DIFFER, "interface A { fun f(x: Integer = 1): Integer }\ninterface B { fun f(x: Integer = 2): Integer }\ndata C : A, B { }")
+
+    @Test
+    fun TYP_040() = assertRaises(TypesIssues.TYP_040_PAIR_HOLDS_OBJECT, "data Item { }\ndata A { cmp val p: Pair<String, Item> }")
+
+    @Test
+    fun TYP_041() = assertRaises(TypesIssues.TYP_041_PROPERTY_AND_FIELD_MARKED, "data Item { }\ndata A { cmp val t: TupleType<cmp a: Item, n: Integer> }")
 
     @Test
     fun TYP_037() = assertRaises(TypesIssues.TYP_037_VALUE_TYPE_HOLDS_OBJECT, "data Person { }\nvalue Owner(val p: Person)")

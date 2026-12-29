@@ -43,6 +43,7 @@ import net.akehurst.language.types.api.SpecialType
 import net.akehurst.language.types.asm.BottomKind
 import net.akehurst.language.types.asm.bottomKind
 import net.akehurst.language.types.asm.firstDeclarationsOfDefault
+import net.akehurst.language.types.asm.viewsAsSupertype
 import net.akehurst.language.types.api.TupleTypeInstance
 import net.akehurst.language.types.api.PrimitiveType
 import net.akehurst.language.types.api.SingletonType
@@ -58,7 +59,9 @@ import net.akehurst.language.types.asm.StdLibDefault
 /** a type named in a types definition: [item] is the property, parameter or type it is used in (for the location) */
 /** a property or tuple field [what] that is marked [characteristic] ('cmp' or 'ref'), or unmarked (null, a stored property or a tuple field); [item] is used for the location */
 internal class CompositeReferenceToCheck(
-    val owner: TypeDefinition, val item: Any, val what: String, val characteristic: PropertyCharacteristic?, val typeInstance: TypeInstance
+    val owner: TypeDefinition, val item: Any, val what: String, val characteristic: PropertyCharacteristic?, val typeInstance: TypeInstance,
+    /** DP40a: a tuple field of a property marked 'cmp' as a whole, which marks each field that can hold an ownable object */
+    val markedByProperty: Boolean = false
 )
 
 internal class TypeReferenceToCheck(val namespace: QualifiedName, val owner: TypeDefinition, val item: Any, val typeInstance: TypeInstance, val usedAs: String)
@@ -131,13 +134,14 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
         fun compositeReferenceIn(definition: TypesDomain): List<CompositeReferenceToCheck> {
             val items = mutableListOf<CompositeReferenceToCheck>()
             fun cmpRef(chrs: Set<PropertyCharacteristic>) = chrs.firstOrNull { it == PropertyCharacteristic.COMPOSITE || it == PropertyCharacteristic.REFERENCE }
-            fun tupleFields(item: Any, owner: TypeDefinition, ti: TypeInstance, usedAs: String) {
+            fun tupleFields(item: Any, owner: TypeDefinition, ti: TypeInstance, usedAs: String, markedByProperty: Boolean = false) {
                 if (ti is TupleTypeInstance) {
                     ti.typeArguments.forEach { ta ->
-                        items.add(CompositeReferenceToCheck(owner, item, "Tuple field '${ta.name.value}' $usedAs", cmpRef(ta.characteristics), ta.type))
+                        items.add(CompositeReferenceToCheck(owner, item, "Tuple field '${ta.name.value}' $usedAs", cmpRef(ta.characteristics), ta.type, markedByProperty))
                     }
                 }
-                ti.typeArguments.forEach { tupleFields(item, owner, it.type, usedAs) }
+                // DP40a: the shorthand reaches the tuples of the property's type and of its collections, not tuples nested in a tuple field
+                ti.typeArguments.forEach { tupleFields(item, owner, it.type, usedAs, markedByProperty && ti !is TupleTypeInstance) }
             }
             definition.namespace.filter { it !is StdLibDefault }.forEach { ns ->
                 ns.ownedTypes.forEach { td ->
@@ -146,7 +150,7 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                     td.property.forEach { p ->
                         val cr = cmpRef(p.characteristics)
                         if (null != cr || p.isStored) items.add(CompositeReferenceToCheck(td, p, "Property '${p.name.value}' of '${td.name.value}'", cr, p.typeInstance))
-                        tupleFields(p, td, p.typeInstance, "(in the type of property '${p.name.value}' of '${td.name.value}')")
+                        tupleFields(p, td, p.typeInstance, "(in the type of property '${p.name.value}' of '${td.name.value}')", cr == PropertyCharacteristic.COMPOSITE)
                     }
                     td.method.forEach { m ->
                         m.parameters.forEach { pd -> tupleFields(m, td, pd.typeInstance, "(in the type of parameter '${pd.name.value}' of method '${m.name.value}' of '${td.name.value}')") }
@@ -176,9 +180,34 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                 val ti = item.typeInstance
                 val sig = ti.signature(item.owner.namespace, 0)
                 val chr = item.characteristic
+                val tuples = tuplesAt(ti)
                 when {
                     // a type that does not (yet) resolve, or holds one that does not (e.g. std not added yet), is checked once it does
                     isFullyResolved(ti).not() -> Unit
+
+                    // DP40a (David 29 Dec 2026): a Pair that can hold an ownable object cannot say whether it owns or refers to it
+                    pairHoldingObject(ti) -> issues.error(
+                        loc, TypesIssues.TYP_040_PAIR_HOLDS_OBJECT,
+                        "${item.what} has the type '$sig', a Pair that can hold an object with identity, which can't be marked 'cmp' or 'ref'"
+                    )
+
+                    // DP40a: 'cmp' on a property of tuple type (or a collection of tuples) marks each field that can hold an ownable object
+                    chr == PropertyCharacteristic.COMPOSITE && tuples.isNotEmpty() && ti.canHoldObject.not() -> when {
+                        tuples.any { t -> t.typeArguments.any { cmpRefOfField(it) != null } } -> issues.error(
+                            loc, TypesIssues.TYP_041_PROPERTY_AND_FIELD_MARKED,
+                            "${item.what} is marked 'cmp' as a whole, and its tuple type '$sig' also marks fields"
+                        )
+
+                        tuples.none { t -> t.typeArguments.any { it.type.canHoldObject } } -> issues.error(
+                            loc, TypesIssues.TYP_002_CHARACTERISTIC_ON_VALUE_TYPE,
+                            "${item.what} is marked 'cmp', but no field of its tuple type '$sig' can hold an object with identity that can be owned"
+                        )
+
+                        else -> Unit
+                    }
+
+                    // DP40a: a tuple field of a property marked 'cmp' as a whole is marked by it
+                    item.markedByProperty && null == chr -> Unit
                     // DP35a, DP36a (David 29 Dec 2026): a singleton has identity but is never owned, so 'cmp' on a type that holds only singletons (and values) is an error
                     chr == PropertyCharacteristic.COMPOSITE && ti.canHoldObject.not() && holdsSingleton(ti) -> issues.error(
                         loc, TypesIssues.TYP_036_CMP_ON_SINGLETON,
@@ -197,12 +226,6 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                     null != chr && ti.canHoldAnything -> issues.error(
                         loc, TypesIssues.TYP_003_CHARACTERISTIC_ON_ANY,
                         "${item.what} is marked '${chr.asString()}', but its type '$sig' can hold any value or object, so 'cmp'/'ref' cannot be checked"
-                    )
-
-                    // DP15 C3 (David 28 Dec 2026): no 'ref' where a referred position is a Pair (Map<K,A> is below Collection<Pair<K,A>>)
-                    chr == PropertyCharacteristic.REFERENCE && referredPositionOf(ti) { it.resolvedDefinitionOrNull == StdLibDefault.Pair } -> issues.error(
-                        loc, TypesIssues.TYP_027_REF_ON_PAIR,
-                        "${item.what} is marked 'ref', but its type '$sig' has a Pair where a reference would be held"
                     )
 
                     // DP13a (David 28 Dec 2026): no 'ref' on a ListSeparated, its separators are tokens, not referents
@@ -271,6 +294,29 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
             }
         }
 
+        /** DP40a: the tuple types of [ti]: itself, or the elements (the values of a Map) of a collection, at any depth */
+        private fun tuplesAt(ti: TypeInstance): List<TupleTypeInstance> = when {
+            ti is TupleTypeInstance -> listOf(ti)
+            ti.resolvedDefinitionOrNull == StdLibDefault.Map -> ti.typeArguments.getOrNull(1)?.let { tuplesAt(it.type) } ?: emptyList()
+            ti.resolvedDefinitionOrNull is CollectionType -> ti.typeArguments.firstOrNull()?.let { tuplesAt(it.type) } ?: emptyList()
+            else -> emptyList()
+        }
+
+        private fun cmpRefOfField(ta: net.akehurst.language.types.api.TypeArgumentNamed) =
+            ta.characteristics.firstOrNull { it == PropertyCharacteristic.COMPOSITE || it == PropertyCharacteristic.REFERENCE }
+
+        /** DP40a: true if [ti] is, or holds in a collection or union, a Pair whose type can hold an ownable object */
+        private fun pairHoldingObject(ti: TypeInstance, visited: MutableSet<TypeDefinition> = mutableSetOf()): Boolean {
+            val def = ti.resolvedDefinitionOrNull ?: return false
+            return when (def) {
+                // Pair is a data type in std, so its type arguments say what it holds
+                StdLibDefault.Pair -> ti.typeArguments.any { it.type.canHoldObject && it.type.canHoldAnything.not() }
+                is CollectionType -> ti.typeArguments.any { pairHoldingObject(it.type, visited) }
+                is UnionType -> visited.add(def) && def.alternatives.any { pairHoldingObject(it, visited) }
+                else -> false
+            }
+        }
+
         /** true if a referred position of [ti] is a singleton type (DP36a) */
         private fun holdsSingleton(ti: TypeInstance): Boolean = referredPositionOf(ti) { it.resolvedDefinitionOrNull is SingletonType }
 
@@ -281,6 +327,8 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                 is PrimitiveType, is EnumType, is TupleType -> true
                 is ValueType, is SingletonType -> false
                 is CollectionType -> ti.canHoldObject.not() && canBeReferred(ti).not()
+                // DP40a: a Pair of values is a value (one holding objects is TYP-040)
+                StdLibDefault.Pair -> ti.canHoldObject.not()
                 is UnionType -> visited.add(def) && def.alternatives.any { canHoldValue(it, visited) }
                 else -> false
             }
@@ -666,14 +714,16 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                         val views = td.supertypes.mapNotNull { st -> st.findAllResolvedMethodOrNull(n)?.let { Pair(st, it) } }
                         val count = views.minOfOrNull { it.second.parameters.size } ?: 0
                         for (i in 0 until count) {
-                            val defaults = views.flatMap { (_, rm) -> rm.firstDeclarationsOfDefault(i).map { d -> Pair(d, rm.parameters[i].typeInstance.signature(null, 0)) } }
-                                .distinctBy { Pair(net.akehurst.language.agl.simple.identityHashCodeOf(it.first), it.second) }
+                            // the same default: one first declaration, reached with the same type arguments (the default may use them, 'x: Box<T> = Box<T>()')
+                            val defaults = views.flatMap { (st, rm) ->
+                                rm.firstDeclarationsOfDefault(i).flatMap { d -> st.viewsAsSupertype(d.owner).map { v -> Pair(d, v.signature(null, 0)) }.ifEmpty { listOf(Pair(d, "")) } }
+                            }.distinctBy { Pair(net.akehurst.language.agl.simple.identityHashCodeOf(it.first), it.second) }
                             val decls = defaults.map { it.first }.distinctBy { net.akehurst.language.agl.simple.identityHashCodeOf(it) }
                             if (decls.size > 1 || defaults.size > 1) {
                                 val pn = views.first().second.parameters[i].name.value
                                 issues.error(
                                     locationMap?.get(dtd), TypesIssues.TYP_039_INHERITED_DEFAULTS_DIFFER,
-                                    "Type '${td.name.value}' inherits different defaults for parameter '$pn' of method '${n.value}', from ${decls.joinToString { "'${it.owner.name.value}'" }}"
+                                    "Type '${td.name.value}' inherits different defaults for parameter '$pn' of method '${n.value}', from ${defaults.joinToString { "'${it.second.ifEmpty { it.first.owner.name.value }}'" }}"
                                 )
                             }
                         }
