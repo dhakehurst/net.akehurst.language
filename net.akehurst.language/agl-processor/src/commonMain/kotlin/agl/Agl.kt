@@ -17,6 +17,7 @@
 
 package net.akehurst.language.agl
 
+import net.akehurst.language.agl.processor.LanguageProcessorAbstract
 import net.akehurst.language.agl.processor.AglIssues
 import kotlin.coroutines.cancellation.CancellationException
 import net.akehurst.kotlinx.filesystem.api.DirectoryHandle
@@ -315,6 +316,7 @@ object Agl {
                         grammarDomain,
                         configuration
                     )
+                    (proc as? LanguageProcessorAbstract<*, *>)?.grammarLocationMap = res.syntaxAnalysis?.locationMap
                     LanguageProcessorResult(proc, res.allIssues)
                 }
             }

@@ -27,6 +27,7 @@ import net.akehurst.language.issues.api.LanguageIssue
 import net.akehurst.language.issues.api.LanguageIssueDefinition
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -379,27 +380,51 @@ class test_Doc_AsmTransformIssues {
         """
     )
 
-    private fun issuesOfTypes(types: String): List<LanguageIssue> {
-        val grammar = """namespace test  grammar Test { skip leaf WS = "\\s+" ;  S = 'a' NAME ;  leaf NAME = "[a-z]+" ; }"""
-        val pr = Agl.processorFromStringSimple(GrammarString(grammar), typeStr = TypesString(types.trimIndent()))
+    private val ATR_024_GRAMMAR = """namespace test
+grammar Test {
+  skip leaf WS = "\\s+" ;
+  S = 'a' NAME ;
+  leaf NAME = "[a-z]+" ;
+}"""
+
+    private fun allIssuesOf(types: String, transform: String? = null): List<LanguageIssue> {
+        val pr = Agl.processorFromStringSimple(GrammarString(ATR_024_GRAMMAR), typeStr = TypesString(types.trimIndent()), transformStr = transform?.let { AsmTransformString(it.trimIndent()) })
         val proc = pr.processor
         return pr.issues.all.toList() + (proc?.let { p -> p.typesDomain; p.transformDomain; p.allIssues.all.toList() } ?: emptyList())
     }
 
     @Test
-    fun ATR_028() {
+    fun ATR_024_generated_rule() {
+        // Part IV section F: a supplied type with the name of a rule's generated type that is not a data type is not an error of the type
+        // nor of the grammar rule; the generated rule 'S: S() { .. }' creates an object of a type that is not a data type
         for (decl in listOf("interface S { }", "union S = String | Integer", "value S(val v: String)", "singleton S")) {
-            assertIn(AsmTransformIssues.ATR_028_RULE_TYPE_NAME_NOT_A_DATA_TYPE, issuesOfTypes("namespace test.Test\nimport std\n$decl"))
+            val issues = allIssuesOf("namespace test.Test\nimport std\n$decl").filter { it.code == AsmTransformIssues.ATR_024_CANNOT_CREATE.code }
+            assertEquals(1, issues.size, "for '$decl': $issues")
+            assertEquals("Write a transform rule for 'S', or make 'S' a data type.", issues[0].hint)
+            // located at grammar rule S (line 4 of the grammar)
+            assertEquals(4, issues[0].location?.line, issues.toString())
         }
-        val ok = issuesOfTypes("namespace test.Test\nimport std\ndata S { }")
-        assertTrue(ok.none { it.code == AsmTransformIssues.ATR_028_RULE_TYPE_NAME_NOT_A_DATA_TYPE.code }, ok.toString())
-        // a transform rule of its own: the rule's type is the one the transform rule gives
-        val grammar = """namespace test  grammar Test { skip leaf WS = "\\s+" ;  S = 'a' NAME ;  leaf NAME = "[a-z]+" ; }"""
-        val types = "namespace test.Test\nimport std\ninterface S { }\ndata SImpl : S { }"
-        val transform = "namespace test\nasm-transform Test { S: SImpl() { } }"
-        val pr = Agl.processorFromStringSimple(GrammarString(grammar), typeStr = TypesString(types), transformStr = AsmTransformString(transform))
-        val all = pr.issues.all.toList() + (pr.processor?.let { p -> p.typesDomain; p.transformDomain; p.allIssues.all.toList() } ?: emptyList())
-        assertTrue(all.none { it.code == AsmTransformIssues.ATR_028_RULE_TYPE_NAME_NOT_A_DATA_TYPE.code }, all.toString())
+        val ok = allIssuesOf("namespace test.Test\nimport std\ndata S { }")
+        assertTrue(ok.none { it.code == AsmTransformIssues.ATR_024_CANNOT_CREATE.code }, ok.toString())
+    }
+
+    @Test
+    fun ATR_024_generated_rule_written_transform() {
+        // a written transform with '#override-default-transform' and no rule for S: located at that transform
+        val issues = allIssuesOf(
+            "namespace test.Test\nimport std\ninterface S { }",
+            "#override-default-transform\nnamespace test\nasm-transform Test { }"
+        ).filter { it.code == AsmTransformIssues.ATR_024_CANNOT_CREATE.code }
+        assertEquals(1, issues.size, issues.toString())
+        assertEquals("Write a transform rule for 'S', or make 'S' a data type.", issues[0].hint)
+        assertNotNull(issues[0].location, issues.toString())
+
+        // a transform rule of its own: the rule's type is the one the transform rule gives, no error
+        val own = allIssuesOf(
+            "namespace test.Test\nimport std\ninterface S { }\ndata SImpl : S { }",
+            "namespace test\nasm-transform Test { S: SImpl() { } }"
+        )
+        assertTrue(own.none { it.code == AsmTransformIssues.ATR_024_CANNOT_CREATE.code }, own.toString())
     }
 }
 

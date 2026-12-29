@@ -120,6 +120,10 @@ object AsmTransformIssues {
     /** '$nothing' (a value of type Nothing) is assigned to a property that is not nullable (A26). */
     val ATR_027_NOTHING_TO_NON_NULLABLE = LanguageIssueDefinition("ATR-027", "Make the property nullable ('T?'), or give it a value in every case.")
 
-    /** A types definition declares an interface, union, value or singleton type with the name of the type generated for a grammar rule (David 29 Dec 2026). */
-    val ATR_028_RULE_TYPE_NAME_NOT_A_DATA_TYPE = LanguageIssueDefinition("ATR-028", "Rename the type, make it a data type, or write a transform rule for the rule.")
+    /**
+     * ATR-024 for a generated (default) transformation rule: the type with the rule's type name is not a data type,
+     * e.g. an interface of the same name in a types definition (Part IV section F, David 29 Dec 2026)
+     */
+    fun generatedRuleCannotCreateHint(grammarRuleName: String, typeName: String) =
+        "Write a transform rule for '$grammarRuleName', or make '$typeName' a data type."
 }

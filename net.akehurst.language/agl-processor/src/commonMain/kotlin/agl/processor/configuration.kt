@@ -105,7 +105,7 @@ internal class LanguageProcessorConfigurationBase<AsmType : Any, ContextType : A
     override var transformResolver: TransformResolver<AsmType, ContextType>? = { p ->
         p.configuration.asmTransformString?.let {
             AsmTransformDomainDefault.fromString(contextFromGrammarAndTypesDomain(p.grammarDomain!!, p.baseTypesDomain), it)
-        } ?: AsmTransformDomainDefault.fromGrammarDomain(p.grammarDomain!!, p.baseTypesDomain)
+        } ?: AsmTransformDomainDefault.fromGrammarDomain(p.grammarDomain!!, p.baseTypesDomain, grammarLocationMap = (p as? LanguageProcessorAbstract<*, *>)?.grammarLocationMap)
     },
     override var crossReferenceResolver: CrossReferenceResolver<AsmType, ContextType>? = { p ->
         CrossReferenceDomainDefault.fromString(contextFromTypesDomain(p.typesDomain), p.configuration.crossReferenceString ?: CrossReferenceString(""))
@@ -154,7 +154,7 @@ internal class LanguageProcessorConfigurationSimple(
     override val transformResolver: TransformResolver<Asm, SentenceContext>? = { p ->
         p.configuration.asmTransformString?.let {
             AsmTransformDomainDefault.fromString(contextFromGrammarAndTypesDomain(p.grammarDomain!!, p.baseTypesDomain), it)
-        } ?: AsmTransformDomainDefault.fromGrammarDomain(p.grammarDomain!!, p.baseTypesDomain)
+        } ?: AsmTransformDomainDefault.fromGrammarDomain(p.grammarDomain!!, p.baseTypesDomain, grammarLocationMap = (p as? LanguageProcessorAbstract<*, *>)?.grammarLocationMap)
     },
     override var crossReferenceResolver: CrossReferenceResolver<Asm, SentenceContext>? = { p ->
         CrossReferenceDomainDefault.fromString(contextFromTypesDomain(p.typesDomain), p.configuration.crossReferenceString ?: CrossReferenceString(""))

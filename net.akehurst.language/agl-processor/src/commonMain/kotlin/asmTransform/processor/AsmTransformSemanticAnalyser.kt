@@ -1338,6 +1338,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                                 grmRl.grammarRule.key.asGrammarRuleName !in ownRuleNames && isWrittenInExtended(trs, grmRl.grammarRule.key.asGrammarRuleName) -> Unit
                                 else -> {
                                     // rule not overridden so use default rule
+                                    checkCopiedDefaultRuleCreatesDataType(trs, grmRl)
                                     _copiedDefaultRules.add(grmRl)
                                     trs.setRule(grmRl)
                                     // and its type, which is in the types of the default transform
@@ -1349,6 +1350,23 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                 }
             }
         }
+    }
+
+    /**
+     * Part IV section F (David 29 Dec 2026): the default rule copied for a grammar rule with no written rule ('#override-default-transform')
+     * creates an object of the rule's type; if the types of this transform have a type of that name that is not a data type
+     * (e.g. an interface), that is ATR-024 for the default rule, located at the written rule set (which has no rule for the grammar rule)
+     */
+    private fun checkCopiedDefaultRuleCreatesDataType(trs: AsmTransformRuleSet, grmRl: AsmTransformationRule) {
+        val expr = grmRl.expression as? CreateObjectExpression ?: return
+        val existing = findOrCreateGrammarTypeNamespace(trs.qualifiedName).findOwnedTypeOrNull(expr.possiblyQualifiedTypeName.simpleName) ?: return
+        if (existing is DataType) return
+        val grn = grmRl.grammarRule.key.asGrammarRuleName.value
+        _issues.error(
+            _locationMap?.get(trs), AsmTransformIssues.ATR_024_CANNOT_CREATE.code,
+            "Cannot create an object of '${existing.qualifiedName.value}' (in the default transformation rule for '$grn', '${trs.qualifiedName.value}' has no rule for it): ${if (existing is InterfaceType) "it is an interface" else "it is not a data type"}",
+            AsmTransformIssues.generatedRuleCannotCreateHint(grn, expr.possiblyQualifiedTypeName.simpleName.value)
+        )
     }
 
     /** a type with the name of the created object exists in the namespace, but it is not a data type (e.g. an interface), so no object of it can be created */

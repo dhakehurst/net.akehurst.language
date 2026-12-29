@@ -398,6 +398,23 @@ asm-transform Shapes {
 
 `Shape` is an interface; an object is made of a data type.
 
+The same error is given for a rule that has no transform rule of its own, when its default (generated) rule would create an object of
+a type that is not a data type. The default rule for grammar rule `S` creates an `S`; a types definition may declare `S` itself in the
+namespace of the grammar, as a `data` type, but an `interface`, `union`, `value` or `singleton` type `S` cannot be created.
+Neither the type nor the grammar rule is wrong on its own, so the error is about the missing transform rule. It is located at the
+written asm-transform if there is one, otherwise at grammar rule `S`.
+Hint: Write a transform rule for 'S', or make 'S' a data type.
+
+```agl
+// grammar: namespace test  grammar Test { skip leaf WS = "\s+" ; S = 'a' NAME ; leaf NAME = "[a-z]+" ; }
+namespace test.Test
+import std
+interface S { }      // ATR-024 at grammar rule S: no transform rule for S
+data SImpl : S { }
+```
+
+With the transform rule `S: SImpl() { }` there is no error.
+
 ### ATR-025
 
 **'#create-missing-types' would add a property that the type already has with an incompatible type (error).**
@@ -488,21 +505,4 @@ asm-transform does not give is normally made by the default transform, so this i
 
 **The parse tree could not be walked (error).**
 Hint: none. The message says where in the tree. Please report it, as it is an error in agl.
-
-### ATR-028
-
-**A type in the types definition has the name of a rule's generated type but is not a data type (error).**
-Hint: Rename the type, make it a data type, or write a transform rule for the rule.
-
-The default transform makes an object of the type named after each rule (`S` for rule `S`). A types definition may declare
-that type itself, as a `data` type with the properties it wants. An `interface`, `union`, `value` or `singleton` type with
-that name cannot be the type of the objects the rule makes.
-
-```agl
-// grammar: namespace test  grammar Test { skip leaf WS = "\s+" ; S = 'a' NAME ; leaf NAME = "[a-z]+" ; }
-namespace test.Test
-import std
-interface S { }      // ATR-028
-data S { }           // the rule makes S objects
-```
 

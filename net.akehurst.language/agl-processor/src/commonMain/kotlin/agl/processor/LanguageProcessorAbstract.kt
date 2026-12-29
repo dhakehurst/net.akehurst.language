@@ -139,6 +139,9 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
     }
 
     // the types definition as parsed (with its locations), its type references are checked once the transform domain has added the types from the grammar
+    /** where the rules of the grammar were written, if the grammar was given as text (set by Agl.processorFromString) */
+    internal var grammarLocationMap: LocationMap? = null
+
     private var _typesDefinition: Triple<TypesDomain, List<TypeReferenceToCheck>, LocationMap?>? = null
     private var _typesDefinitionCompositeReference: List<CompositeReferenceToCheck> = emptyList()
 
@@ -171,7 +174,7 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
         res?.let { addDefinitionIssues("transform definition", res.allIssues) }
         val td = when {
             // no transform resolver: the default transform from the grammar
-            null == res -> AsmTransformDomainDefault.fromGrammarDomain(this.grammarDomain, this.baseTypesDomain).asm ?: error("should not happen")
+            null == res -> AsmTransformDomainDefault.fromGrammarDomain(this.grammarDomain, this.baseTypesDomain, grammarLocationMap = grammarLocationMap).asm ?: error("should not happen")
             // a transform definition was given but has errors: no fallback to the default transform (NC1 a),
             // the definition errors are reported by every process call and there is no syntax analysis
             null == res.asm -> {

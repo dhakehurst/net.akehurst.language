@@ -18,6 +18,7 @@
 package net.akehurst.language.agl.simple
 
 import net.akehurst.language.asmTransform.processor.AsmTransformIssues
+import net.akehurst.language.api.syntaxAnalyser.LocationMap
 import net.akehurst.language.grammar.api.GrammarRuleNameExt.asReferenceKey
 import net.akehurst.language.base.asm.DefinitionReferenceDefault
 import net.akehurst.language.base.api.key
@@ -100,7 +101,9 @@ internal class GrammarDomain2TransformDomain(
     val grammarDomain: GrammarDomain,
     val configuration: Grammar2TypesDomainMapping? = Grammar2TransformRuleSet.defaultConfiguration,
     /** DP29a: the appends (grammar, rule) that keep the inherited rule's data type, see [Grammar2TransformRuleSet.keepsInheritedType] */
-    val keepInheritedType: Set<Pair<QualifiedName, GrammarRuleName>> = emptySet()
+    val keepInheritedType: Set<Pair<QualifiedName, GrammarRuleName>> = emptySet(),
+    /** where the grammar rules were written, if known: issues about a rule's generated transformation rule are located there */
+    val grammarLocationMap: LocationMap? = null
 ) {
     companion object {
         /**
@@ -112,7 +115,8 @@ internal class GrammarDomain2TransformDomain(
         fun build(
             typesDomain: TypesDomain,
             grammarDomain: GrammarDomain,
-            configuration: Grammar2TypesDomainMapping?
+            configuration: Grammar2TypesDomainMapping?,
+            grammarLocationMap: LocationMap? = null
         ): GrammarDomain2TransformDomain {
             val appends = grammarDomain.allDefinitions.flatMap { it.allExtendsResolved + it }.distinct()
                 .flatMap { g -> g.grammarRule.filter { it is OverrideRule && it.overrideKind == OverrideKind.APPEND_ALTERNATIVE } }
@@ -134,7 +138,7 @@ internal class GrammarDomain2TransformDomain(
                     next = dryRun(keep)
                 }
             }
-            return GrammarDomain2TransformDomain(typesDomain, grammarDomain, configuration, keep).also { it.build() }
+            return GrammarDomain2TransformDomain(typesDomain, grammarDomain, configuration, keep, grammarLocationMap).also { it.build() }
         }
     }
 
@@ -150,7 +154,7 @@ internal class GrammarDomain2TransformDomain(
     private val _map = mutableMapOf<QualifiedName, Grammar2Namespaces>()
 
     private fun createGrammar2Namespaces(grammar: Grammar): Grammar2Namespaces {
-        return Grammar2Namespaces(issues, typesDomain, transDomain, grammar, _map, configuration, keepInheritedType).also {
+        return Grammar2Namespaces(issues, typesDomain, transDomain, grammar, _map, configuration, keepInheritedType, grammarLocationMap).also {
             _map[grammar.qualifiedName] = it
         }
     }
@@ -309,7 +313,8 @@ internal class Grammar2Namespaces(
     val grammar: Grammar,
     val grm2Ns: Map<QualifiedName, Grammar2Namespaces>,
     val configuration: Grammar2TypesDomainMapping?,
-    val keepInheritedType: Set<Pair<QualifiedName, GrammarRuleName>> = emptySet()
+    val keepInheritedType: Set<Pair<QualifiedName, GrammarRuleName>> = emptySet(),
+    val grammarLocationMap: LocationMap? = null
 ) {
     var tpNs: GrammarTypesNamespace? = null
     var trNs: AsmTransformNamespace? = null
@@ -341,7 +346,7 @@ internal class Grammar2Namespaces(
         trNs = transDomain.findNamespaceOrNull(gnsqn) as AsmTransformNamespace?
             ?: error("Trans namespace '${gnsqn}' is not created.")
 
-        g2rs = Grammar2TransformRuleSet(issues, typesDomain, transDomain, tpNs!!, trNs!!, grammar, grm2Ns, configuration, keepInheritedType)
+        g2rs = Grammar2TransformRuleSet(issues, typesDomain, transDomain, tpNs!!, trNs!!, grammar, grm2Ns, configuration, keepInheritedType, grammarLocationMap)
         return g2rs!!
     }
 
@@ -360,7 +365,9 @@ internal class Grammar2TransformRuleSet(
     val grm2Ns: Map<QualifiedName, Grammar2Namespaces>,
     val configuration: Grammar2TypesDomainMapping?,
     /** DP29a: the appends (grammar, rule) that keep the inherited rule's data type */
-    val keepInheritedType: Set<Pair<QualifiedName, GrammarRuleName>> = emptySet()
+    val keepInheritedType: Set<Pair<QualifiedName, GrammarRuleName>> = emptySet(),
+    /** where the grammar rules were written, if known */
+    val grammarLocationMap: LocationMap? = null
 ) {
 
     /** DP29a: how an append was typed: the inherited data type (null if not a data type), the value types of the alternatives */
@@ -776,8 +783,10 @@ internal class Grammar2TransformRuleSet(
 
     /**
      * the data type named [tn] for the rule [gr]: the one already in the namespace (e.g. declared in a types definition) or a new one.
-     * A type of another kind with that name (interface, union, value or singleton type, e.g. from a types definition) is a static ERROR
-     * (David 29 Dec 2026, Part IV 'Names'); so that the rest can still be built, the rule then gets a data type with the next free numbered name.
+     * Part IV section F (David 29 Dec 2026): a type of another kind with that name (interface, union, value or singleton type, e.g. from a
+     * types definition) is not an error of that type, nor of the grammar rule: the generated transformation rule 'gr: T() { .. }' creates an
+     * object of a type that is not a data type, the same error as for a written rule (ATR-024), located at the grammar rule [gr].
+     * So that the rest can still be built, the rule then gets a data type with the next free numbered name.
      */
     private fun ownedDataTypeForRule(tn: SimpleName, gr: GrammarRule): TypeInstance {
         val found = grammarTypeNamespace.findOwnedTypeOrNull(tn)
@@ -786,15 +795,13 @@ internal class Grammar2TransformRuleSet(
             found is DataType -> found.type()
             else -> {
                 val kind = when (found) {
-                    is InterfaceType -> "an interface"
-                    is UnionType -> "a union"
-                    is ValueType -> "a value type"
-                    is SingletonType -> "a singleton"
-                    else -> "a ${found::class.simpleName}"
+                    is InterfaceType -> "it is an interface"
+                    else -> "it is not a data type"
                 }
                 issues.error(
-                    null, AsmTransformIssues.ATR_028_RULE_TYPE_NAME_NOT_A_DATA_TYPE,
-                    "The type '${found.qualifiedName.value}' is $kind, but it has the name of the type generated for grammar rule '${gr.name.value}' of grammar '${gr.grammar.qualifiedName.value}'"
+                    grammarLocationMap?.get(gr), AsmTransformIssues.ATR_024_CANNOT_CREATE.code,
+                    "Cannot create an object of '${found.qualifiedName.value}' (in the transformation rule generated for grammar rule '${gr.name.value}' of grammar '${gr.grammar.qualifiedName.value}'): $kind",
+                    AsmTransformIssues.generatedRuleCannotCreateHint(gr.name.value, tn.value)
                 )
                 var n = 2
                 while (null != grammarTypeNamespace.findOwnedTypeOrNull(SimpleName("${tn.value}$n"))) n++
