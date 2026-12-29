@@ -1066,32 +1066,6 @@ internal class Grammar2TransformRuleSet(
         }
     }
 
-    private fun typeForGroupContentOptional(optItem: OptionalItem): TypeInstance {
-        val ttSub = object : StructuredTypeSimpleAbstract() {
-            override val namespace: TypesNamespace = grammarTypeNamespace
-            override val name: SimpleName = SimpleName("TupleTypeSubstitute-${tupleCount++}")
-
-            override fun signature(context: TypesNamespace?, currentDepth: Int): String {
-                TODO("not implemented")
-            }
-
-            override fun findInOrCloneTo(other: TypesDomain): StructuredType {
-                TODO("not implemented")
-            }
-        }
-        val assignment = createPropertyDeclarationAndAssignment(ttSub, optItem.item, 0)
-        return if (null == assignment) {
-            grammarTypeNamespace.createTupleTypeInstance(emptyList(), false)
-        } else {
-            val typeArgs = ttSub.property.map {
-                //Optional items are nullable, this is why need this special function
-                TypeArgumentNamedSimple(it.name, it.typeInstance.nullable(), compositeIfCanHoldObject(it.typeInstance))
-            }
-            val ti = grammarTypeNamespace.createTupleTypeInstance(typeArgs, false)
-            ti
-        }
-    }
-
     private fun createPropertyDeclaration(et: StructuredType, ruleItem: RuleItem, childIndex: Int): PropertyDeclaration? {
         val groupContent = groupOfOneContent(ruleItem)
         return when {
@@ -1832,34 +1806,6 @@ internal class Grammar2TransformRuleSet(
             else -> error("Internal error, unhandled subtype of rule '${gr.name}'.rhs '${rhs::class.simpleName}' when creating TypeNamespace from grammar '${grammar.qualifiedName}'")
         }
         */
-
-    private fun trRuleForGroupContentOptional(optItem: OptionalItem): AsmTransformationRule {
-        val ttSub = object : StructuredTypeSimpleAbstract() {
-            override val namespace: TypesNamespace = grammarTypeNamespace
-            override val name: SimpleName = SimpleName("TupleTypeSubstitute-${tupleCount++}")
-
-            override fun signature(context: TypesNamespace?, currentDepth: Int): String {
-                TODO("not implemented")
-            }
-
-            override fun findInOrCloneTo(other: TypesDomain): StructuredType {
-                TODO("not implemented")
-            }
-        }
-        //val ttSub = DataTypeSimple(grammarTypeNamespace, SimpleName("TupleTypeSubstitute-${tupleCount++}"))
-        val assignment = createPropertyDeclarationAndAssignment(ttSub, optItem.item, 0)
-        return if (null == assignment) {
-            grammarTypeNamespace.createTupleTypeInstance(emptyList(), false).toNoActionTrRule()
-        } else {
-            val typeArgs = ttSub.property.map {
-                //Optional items are nullable, this is why need this special function
-                TypeArgumentNamedSimple(it.name, it.typeInstance.nullable(), compositeIfCanHoldObject(it.typeInstance))
-            }
-            val ti = grammarTypeNamespace.createTupleTypeInstance(typeArgs, false)
-            val tr = asmTransformationRule(ti, CreateTupleExpressionDefault(listOf(assignment)))
-            tr
-        }
-    }
 
     /**
      * the property (and its assignment) for [ruleItem], the item at [childIndex] of a concatenation;
