@@ -17,6 +17,14 @@
 package net.akehurst.language.agl.simple
 
 import net.akehurst.kotlinx.utils.Indent
+import net.akehurst.kotlinx.utils.Reference
+import net.akehurst.kotlinx.utils.ReferenceHolder
+import net.akehurst.language.asm.api.AsmCollection
+import net.akehurst.language.asm.api.AsmReference
+import net.akehurst.language.asm.api.AsmStructure
+import net.akehurst.language.asm.api.PropertyValueName
+import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator
+import net.akehurst.language.objectgraph.api.TypedObject
 import net.akehurst.language.reference.api.CrossReferenceDomain
 import net.akehurst.language.reference.api.ReferenceExpression
 import net.akehurst.language.reference.api.ReferenceExpressionCollection
@@ -68,4 +76,41 @@ internal object TupleFieldCoverage {
     class NamedField(val ownerType: TypeDefinition, val path: String, val location: InputLocation?, val where: String)
 
     fun pathString(propertyName: String, fieldPath: List<String>): String = (listOf(propertyName) + fieldPath).joinToString(".")
+
+    /**
+     * the unresolved references at the end of [path] (field names of tuples) in [value], through collections; with an empty path, [value] itself
+     * (an AsmReference or kotlinx Reference not resolved, a kotlinx ReferenceHolder that is set and not resolved)
+     */
+    fun unresolvedAt(value: Any?, path: List<String>): List<Any> = when {
+        value is TypedObject -> unresolvedAt(value.self, path)
+        value is AsmCollection -> value.elements.flatMap { unresolvedAt(it, path) }
+        value is Collection<*> -> value.flatMap { unresolvedAt(it, path) }
+        path.isEmpty() -> when (value) {
+            is AsmReference -> if (null == value.value) listOf(value) else emptyList()
+            is Reference<*, *> -> if (null == value.resolved) listOf(value) else emptyList()
+            is ReferenceHolder<*, *> -> if (value.isSet && null == value.resolved) listOf(value) else emptyList()
+            else -> emptyList()
+        }
+
+        value is AsmStructure -> unresolvedAt(value.property[PropertyValueName(path.first())]?.value, path.drop(1))
+        value is Map<*, *> -> unresolvedAt(value[path.first()], path.drop(1))
+        else -> emptyList()
+    }
+
+    /**
+     * the unresolved references that the object [tobj] of [type] holds: in its stored 'ref' properties and in the fields marked 'ref'
+     * of tuples in its other stored properties (DP45b: a key read from such an object is set only once they are resolved)
+     */
+    fun unresolvedReferencesOf(og: ObjectGraphAccessorMutator, tobj: TypedObject, type: TypeInstance): List<Any> =
+        og.allResolvedPropertyOf(type).filter { it.isStored }.flatMap { p ->
+            when {
+                p.isReference -> unresolvedAt(og.getPropertyAsReference(tobj, p.name.value).self, emptyList())
+                else -> markedFieldPaths(p.typeInstance).let { fps ->
+                    if (fps.isEmpty()) emptyList() else {
+                        val v = og.getPropertyAsReference(tobj, p.name.value).self
+                        fps.flatMap { fp -> unresolvedAt(v, fp) }
+                    }
+                }
+            }
+        }
 }

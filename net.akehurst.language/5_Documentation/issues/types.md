@@ -520,3 +520,15 @@ data A {
 ```
 
 The identity of an object must not hold a reference. See [Syntax](../dsl/types.md#syntax).
+
+### TYP-044
+
+**A `Map` key type holds an object type whose key is set only when references are resolved (error).**
+Hint: Key the Map by the object's identifying values, e.g. a String, or use a List of Pairs (see 'Keys' in the types documentation).
+
+```
+data Link { ref var target: Node?  drv idn id: String }     // 'id' implemented in Kotlin
+data Model { ref var byLink: Map<Link, String> }
+```
+
+See [Keys](../dsl/types.md#keys).

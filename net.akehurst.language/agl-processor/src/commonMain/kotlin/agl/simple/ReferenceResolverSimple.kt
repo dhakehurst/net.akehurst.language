@@ -19,6 +19,7 @@ package net.akehurst.language.agl.simple
 
 import net.akehurst.language.issues.api.LanguageIssueDefinition
 import net.akehurst.language.reference.processor.ReferencesIssues
+import net.akehurst.language.types.processor.TypesSemanticAnalyser
 import net.akehurst.kotlinx.utils.ReferenceKey
 import kotlin.coroutines.cancellation.CancellationException
 import net.akehurst.language.expressions.processor.ReferenceToObject
@@ -142,7 +143,7 @@ class ReferenceResolverSimple(
                         is AsmStructure -> element.property[PropertyValueName(pn)]?.value
                         else -> _accessor.getPropertyAsReference(_accessor.typedAs(element, type), pn).self
                     }
-                    unresolvedAt(value, fp).forEach { r ->
+                    TupleFieldCoverage.unresolvedAt(value, fp).forEach { r ->
                         raiseError(
                             element, ReferencesIssues.REF_052_TUPLE_FIELD_REFERENCE_NO_RULE,
                             "Reference '${referenceNameOf(r)}' at '$path' of '${td.name.value}' is not resolved: no refers-to rule for '$path'"
@@ -153,24 +154,57 @@ class ReferenceResolverSimple(
         })
     }
 
-    /** the unresolved references at the end of [path] (field names of tuples) in [value], through collections */
-    private fun unresolvedAt(value: Any?, path: List<String>): List<Any> = when {
-        value is TypedObject -> unresolvedAt(value.self, path)
-        value is AsmCollection -> value.elements.flatMap { unresolvedAt(it, path) }
-        value is Collection<*> -> value.flatMap { unresolvedAt(it, path) }
-        path.isEmpty() -> when (value) {
-            is AsmReference -> if (null == value.value) listOf(value) else emptyList()
-            is Reference<*, *> -> if (null == value.resolved) listOf(value) else emptyList()
-            else -> emptyList()
-        }
+    /**
+     * DP45b, D7d (David 29 Dec 2026): after resolution, each object whose key is set at resolution gets it now; an ERROR naming the object
+     * where it can't: a reference it holds is not resolved, or reading the key fails (e.g. a Kotlin getter throws). Such an object has no key
+     * and equals only itself (see AglValueEquality).
+     */
+    fun reportKeysNotSet(roots: List<Any>) {
+        val pending = mutableMapOf<TypeDefinition, Boolean>()
+        _elements.traverseDepthFirst(roots, object : ElementWalker {
+            override fun beforeRoot(root: Any) {}
+            override fun afterRoot(root: Any) {}
+            override fun afterElement(element: Any) {}
+            override fun beforeElement(element: Any) {
+                val type = _elements.typeOf(element)
+                val td = type.resolvedDefinitionOrNull ?: return
+                val isPending = pending.getOrPut(td) {
+                    _accessor.allResolvedPropertyOf(type).any { it.isIdentity && it.isDerived } && TypesSemanticAnalyser.keyIsSetAtResolution(type)
+                }
+                if (isPending.not()) return
+                val name = (_elements.scopePathOf(element)?.joinToString("::") ?: "").let { if (it.isEmpty()) "a '${td.name.value}'" else "'$it' (a '${td.name.value}')" }
+                val tobj = _accessor.typedAs(element, type)
+                val unresolved = TupleFieldCoverage.unresolvedReferencesOf(_accessor, tobj, type)
+                when {
+                    unresolved.isNotEmpty() -> raiseError(
+                        element, ReferencesIssues.REF_053_KEY_NOT_SET,
+                        "The key of $name is not set: its reference${if (unresolved.size > 1) "s" else ""} ${unresolved.joinToString { "'${referenceNameOf(it)}'" }} ${if (unresolved.size > 1) "are" else "is"} not resolved, so it equals only itself"
+                    )
 
-        value is AsmStructure -> unresolvedAt(value.property[PropertyValueName(path.first())]?.value, path.drop(1))
-        value is Map<*, *> -> unresolvedAt(value[path.first()], path.drop(1))
-        else -> emptyList()
+                    else -> {
+                        // the accessor reports a getter that fails as an issue of its own (EXP-130), or it throws
+                        val mark = _accessor.issues.mark()
+                        val failure = runCatching {
+                            _accessor.allResolvedPropertyOf(type).filter { it.isIdentity }.forEach { _accessor.getProperty(tobj, it.name.value) }
+                        }.exceptionOrNull()
+                        val why = when {
+                            null != failure -> failure.message ?: failure::class.simpleName
+                            _accessor.issues.hasIssuesRaisedSince(LanguageIssueKind.ERROR, mark) -> _accessor.issues.issuesRaisedSince(mark).first { it.kind == LanguageIssueKind.ERROR }.message
+                            else -> null
+                        }
+                        if (null != why) raiseError(
+                            element, ReferencesIssues.REF_053_KEY_NOT_SET,
+                            "The key of $name is not set: reading it failed ($why), so it equals only itself"
+                        )
+                    }
+                }
+            }
+        })
     }
 
     private fun referenceNameOf(r: Any): String = when (r) {
         is AsmReference -> r.referenceString
+        is Reference<*, *> -> r.reference.toString()
         else -> r.toString()
     }
 

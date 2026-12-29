@@ -140,4 +140,7 @@ object TypesIssues {
 
     /** The type of an 'idn' property holds a tuple field marked 'ref' (D7d): a key holds no reference. */
     val TYP_043_REFERENCE_IN_KEY = LanguageIssueDefinition("TYP-043", "A key cannot hold a reference; read the referred object's identifying values through the 'ref' property instead.")
+
+    /** DP45b: a Map key type holds an object type whose key is set at resolution (a derived 'idn' implemented in Kotlin on a type that holds references). */
+    val TYP_044_MAP_KEY_SET_AT_RESOLUTION = LanguageIssueDefinition("TYP-044", "Key the Map by the object's identifying values, e.g. a String, or use a List of Pairs (see 'Keys' in the types documentation).")
 }

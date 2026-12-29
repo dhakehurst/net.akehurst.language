@@ -124,6 +124,16 @@ An `idn` property that is a `var`, a `ref`, a stored property not set by a const
 and so is one whose type holds a tuple field marked `ref` ([TYP-043](../issues/types.md#typ-043)).
 Objects of a type without `idn` properties are equal only to themselves.
 
+### Keys
+
+The `idn` values of an object are its key. A key is known when the object has been constructed, except in one case:
+a derived `idn` implemented in Kotlin, on a type that has a `ref` property or a tuple field marked `ref` (own or inherited, at any depth),
+or whose `idn` values hold objects of such a type. agl cannot see what the Kotlin getter reads, so it takes it that the key reads the references:
+the key is set when the references are resolved. Until then the object has no key: it is equal only to itself, and its hash is that of the object.
+A key that cannot be set then (a reference it holds is not resolved, or the getter fails) is an error naming the object
+([REF-053](../issues/references.md#ref-053)); the object stays equal only to itself.
+Such a type can't be (or be held in) a `Map` key type ([TYP-044](../issues/types.md#typ-044)), because its objects have no key before resolution.
+
 A tuple is a value too, so each field of the tuple that holds objects says whether it owns or refers to them,
 e.g. `t: TupleType<cmp item: Item, ref link: Item, name: String>`. As a shorthand, `cmp` or `ref` on a property marks every field, of every tuple type in the property's type at any depth
 (also in collections, unions written in the type and nested tuples, but not inside a named `union` type), that can hold an object with identity:

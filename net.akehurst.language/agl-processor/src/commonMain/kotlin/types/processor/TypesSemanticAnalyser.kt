@@ -56,6 +56,7 @@ import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.asm.PropertyDeclarationStored
+import net.akehurst.language.types.asm.PropertyDeclarationDerived
 import net.akehurst.language.types.asm.TypeArgumentNamedSimple
 
 /** a type named in a types definition: [item] is the property, parameter or type it is used in (for the location) */
@@ -930,6 +931,13 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                                 "$what has type '${ti.signature(ns, 0)}', whose Map key type '${k.signature(ns, 0)}' holds a tuple field marked 'ref'"
                             )
                         }
+                        // DP45b: nor a type whose key is set at resolution (its objects have no key before it)
+                        mapKeysIn(ti).flatMap { objectTypesIn(it) }.firstOrNull { keyIsSetAtResolution(it) }?.let { k ->
+                            issues.error(
+                                loc, TypesIssues.TYP_044_MAP_KEY_SET_AT_RESOLUTION,
+                                "$what has type '${ti.signature(ns, 0)}', whose Map key type holds '${k.signature(ns, 0)}', and the key of a '${k.signature(ns, 0)}' is set only when references are resolved"
+                            )
+                        }
                     }
                     td.property.filter { it.isIdentity && holdsReferenceField(it.typeInstance, mutableSetOf()) }.forEach { p ->
                         issues.error(
@@ -940,6 +948,32 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                 }
             }
             return issues
+        }
+
+        /**
+         * DP45b, D7d (David 29 Dec 2026): true if the key of an object of [type] is set at resolution, not when agl first sees the object.
+         * For a derived 'idn' implemented in Kotlin (no agl expression), agl cannot see what the getter reads, so it is decided from the declaration:
+         * the type has a 'ref' property or a field marked 'ref' at any depth (own or inherited, also through the DP40a shorthand),
+         * or an 'idn' property's type holds, at any depth, an object type whose key is set at resolution.
+         * A derived 'idn' with an agl expression (#84) is decided by what that expression reads (D7d), which is not done here.
+         */
+        internal fun keyIsSetAtResolution(type: TypeInstance): Boolean = keyIsSetAtResolution(type, mutableSetOf())
+
+        private fun keyIsSetAtResolution(type: TypeInstance, visited: MutableSet<TypeDefinition>): Boolean {
+            val td = type.resolvedDefinitionOrNull as? DataType ?: return false
+            if (visited.add(td).not()) return false
+            val props = type.allResolvedProperty
+            val idn = props.filter { it.isIdentity }
+            if (idn.isEmpty()) return false
+            val kotlinKey = idn.any { p -> p.isDerived && ((p as? net.akehurst.language.types.api.PropertyDeclarationResolved)?.original ?: p).let { o -> (o as? PropertyDeclarationDerived)?.expression.isNullOrBlank() } }
+            val holdsReferences = props.any { it.isReference || holdsReferenceField(it.typeInstance, mutableSetOf()) }
+            return (kotlinKey && holdsReferences) || idn.any { p -> objectTypesIn(p.typeInstance).any { keyIsSetAtResolution(it, visited) } }
+        }
+
+        /** the types written in [ti], itself included, through type arguments, tuple fields and written union alternatives */
+        private fun objectTypesIn(ti: TypeInstance): List<TypeInstance> = listOf(ti) + when (ti) {
+            is net.akehurst.language.types.asm.UnionTypeInstance -> ti.writtenAlternatives.flatMap { objectTypesIn(it) }
+            else -> ti.typeArguments.flatMap { objectTypesIn(it.type) }
         }
 
         /** the key types of the Maps written in [ti], at any depth (type arguments, tuple fields, unions written in the type) */

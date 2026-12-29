@@ -413,6 +413,7 @@ class SemanticAnalyserSimple(
             // the types do not change while the references are resolved, so lookups on types are cached (the identifying and import expressions are evaluated very often)
             _accessor.withTypeCache { resolver.walk(asm.root) }
             resolver.reportUncoveredTupleFieldReferences(asm.root)
+            _accessor.withTypeCache { resolver.reportKeysNotSet(asm.root) }
             // GI4: the declared global identities are evaluated after the references are resolved, so they may use them
             _accessor.withTypeCache { setGlobalIdentities(asm) }
             _specialValuesFor = NO_SPECIAL_VALUES

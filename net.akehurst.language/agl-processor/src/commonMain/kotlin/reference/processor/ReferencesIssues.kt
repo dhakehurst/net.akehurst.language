@@ -184,4 +184,7 @@ object ReferencesIssues {
 
     /** DP44a: a reference in a field marked 'ref' of a tuple is not resolved, because no references rule covers the field. */
     val REF_052_TUPLE_FIELD_REFERENCE_NO_RULE = LanguageIssueDefinition("REF-052", "Add a 'property' line whose navigation ends at the field, e.g. 'in Rule { property link.dest refers-to Item }' (see 'Tuple fields' in the references documentation).")
+
+    /** DP45b, D7d: the key of an object, set at resolution, cannot be set: a reference it holds is not resolved, or reading it fails. */
+    val REF_053_KEY_NOT_SET = LanguageIssueDefinition("REF-053", "Resolve the object's references, or make its derived 'idn' readable once they are resolved (see 'Keys' in the types documentation).")
 }

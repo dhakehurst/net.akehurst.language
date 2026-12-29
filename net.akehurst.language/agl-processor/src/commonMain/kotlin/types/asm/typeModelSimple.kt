@@ -1743,8 +1743,8 @@ abstract class TypeDefinitionSimpleAbstract(
     /**
      * append a derived property, with the expression that derived it
      */
-    override fun appendPropertyDerived(name: PropertyName, typeInstance: TypeInstance, description: String, expression: String): PropertyDeclarationDerived {
-        val prop = PropertyDeclarationDerived(this, name, typeInstance, description, expression)
+    override fun appendPropertyDerived(name: PropertyName, typeInstance: TypeInstance, description: String, expression: String, isIdentity: Boolean): PropertyDeclarationDerived {
+        val prop = PropertyDeclarationDerived(this, name, typeInstance, description, expression, isIdentity)
         this.addProperty(prop)
         return prop
     }
@@ -2623,10 +2623,14 @@ class PropertyDeclarationDerived(
     override val name: PropertyName,
     override val typeInstance: TypeInstance,
     override val description: String,
-    val expression: String
+    val expression: String,
+    /** an 'idn' derived property ('drv idn id: String'), allowed where Kotlin implements it (W9 c) */
+    val isIdentityProperty: Boolean = false
 ) : PropertyDeclarationAbstract() {
 
-    override val characteristics: Set<PropertyCharacteristic> get() = setOf(PropertyCharacteristic.READ_ONLY, PropertyCharacteristic.DERIVED)
+    override val characteristics: Set<PropertyCharacteristic>
+        get() = if (isIdentityProperty) setOf(PropertyCharacteristic.READ_ONLY, PropertyCharacteristic.DERIVED, PropertyCharacteristic.IDENTITY)
+        else setOf(PropertyCharacteristic.READ_ONLY, PropertyCharacteristic.DERIVED)
 
     override fun findInOrCloneTo(other: TypesDomain): PropertyDeclaration =
         owner.findInOrCloneTo(other).findOwnedPropertyOrNull(this.name)
@@ -2636,6 +2640,7 @@ class PropertyDeclarationDerived(
                     this.typeInstance.findInOrCloneTo(other),
                     this.description,
                     this.expression, //no need to clone this !
+                    this.isIdentityProperty
                 )
             }
 }

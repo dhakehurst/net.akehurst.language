@@ -37,7 +37,11 @@ import net.akehurst.language.objectgraph.api.TypedObject
 import net.akehurst.language.types.api.DataType
 import net.akehurst.language.types.api.EnumType
 import net.akehurst.language.types.api.SingletonType
+import net.akehurst.language.agl.simple.TupleFieldCoverage
+import net.akehurst.language.issues.api.LanguageProcessorPhase
+import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.types.api.TypeDefinition
+import net.akehurst.language.types.processor.TypesSemanticAnalyser
 import net.akehurst.language.types.api.TypeInstance
 import net.akehurst.language.types.api.ValueType
 import net.akehurst.language.types.asm.StdLibDefault
@@ -215,6 +219,25 @@ internal object AglValueEquality {
                 val idn = og.allResolvedPropertyOf(type).filter { it.isIdentity }.sortedBy { it.name.value }
                 when {
                     idn.isEmpty() -> ObjectKind.Same
+                    // DP45b, D7d: a key set at resolution: before its references are resolved the object has no key, it equals only itself
+                    // (a key that cannot be read then, e.g. a Kotlin getter that throws, is reported at resolution; '==' never fails)
+                    idn.any { it.isDerived } && TypesSemanticAnalyser.keyIsSetAtResolution(type) -> {
+                        val tobj = og.toTypedObject(x, type)
+                        val key = when {
+                            TupleFieldCoverage.unresolvedReferencesOf(og, tobj, type).isNotEmpty() -> null
+                            else -> {
+                                // read quietly: a failure was reported at resolution (REF-053)
+                                val quiet = IssueHolder(LanguageProcessorPhase.ALL)
+                                val qog = og.withIssues(quiet)
+                                runCatching { idn.map { qog.getProperty(tobj, it.name.value) } }.getOrNull()?.takeIf { quiet.errors.isEmpty() }
+                            }
+                        }
+                        when {
+                            null == key || key.any { Unit == plain(it) } -> ObjectKind.Same
+                            else -> ObjectKind.Keyed(def, key)
+                        }
+                    }
+
                     else -> {
                         val tobj = og.toTypedObject(x, type)
                         val key = idn.map { og.getProperty(tobj, it.name.value) }

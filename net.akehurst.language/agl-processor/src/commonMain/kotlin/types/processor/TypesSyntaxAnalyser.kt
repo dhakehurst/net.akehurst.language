@@ -434,7 +434,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
                     existing
                 }
                 // as the types builder does (derivedPropertyOf), the expression is not part of the text
-                characteristics.contains(PropertyCharacteristic.DERIVED) -> owner.appendPropertyDerived(name, typeInstance, "", "")
+                characteristics.contains(PropertyCharacteristic.DERIVED) -> owner.appendPropertyDerived(name, typeInstance, "", "", characteristics.contains(PropertyCharacteristic.IDENTITY))
                 else -> owner.appendPropertyStored(name, typeInstance, characteristics)
             }.also { setLocationFor(it, nodeInfo, sentence) }
         }

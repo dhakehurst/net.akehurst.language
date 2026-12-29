@@ -389,3 +389,11 @@ See [Tuple fields](../dsl/references.md#tuple-fields).
 Hint: Add a 'property' line whose navigation ends at the field, e.g. 'in Rule { property link.dest refers-to Item }' (see 'Tuple fields' in the references documentation).
 
 Reported after the references of a sentence are resolved, for each reference that is still unresolved. See [Tuple fields](../dsl/references.md#tuple-fields).
+
+### REF-053
+
+**The key of an object, set when references are resolved, cannot be set (error).**
+Hint: Resolve the object's references, or make its derived 'idn' readable once they are resolved (see 'Keys' in the types documentation).
+
+A derived `idn` implemented in Kotlin, on a type that holds references, is read when the references are resolved. If one of the object's
+references is not resolved, or reading the key fails, the object has no key and is equal only to itself. See [Keys](../dsl/types.md#keys).
