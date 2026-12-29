@@ -379,4 +379,17 @@ class test_Types_proofFixes {
         )
         assertEquals(emptyList(), errs)
     }
+
+    @Test
+    fun DP22a_marks_of_recursive_union_through_tuple_field_end() {
+        val d = domainOf(
+            """
+            union J = String | List<TupleType<x: J>>
+            """
+        )
+        val j = d.t("J")
+        assertFalse(net.akehurst.language.types.asm.TupleMarks.hasMarks(j))
+        assertEquals(j, net.akehurst.language.types.asm.TupleMarks.erase(j))
+        assertEquals(emptyList(), languageErrors("union J = String | List<TupleType<x: J>>"))
+    }
 }

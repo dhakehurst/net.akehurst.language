@@ -1003,26 +1003,31 @@ object TupleMarks {
     fun isReferenceField(f: TypeArgumentNamed): Boolean = f.characteristics.contains(PropertyCharacteristic.REFERENCE)
 
     /** [t] with the marks of tuple fields erased where a read dereferences, after [atReferredField] is applied to the type of each field marked 'ref' */
-    fun erase(t: TypeInstance, atReferredField: (TypeInstance) -> TypeInstance = { it }): TypeInstance {
+    fun erase(t: TypeInstance, atReferredField: (TypeInstance) -> TypeInstance = { it }): TypeInstance =
+        if (hasMarks(t)) erase(t, atReferredField, mutableSetOf()) else t
+
+    // a named union is entered once (it may be recursive through a tuple field or a type argument), a second time it is left as it is
+    private fun erase(t: TypeInstance, atReferredField: (TypeInstance) -> TypeInstance, visited: MutableSet<TypeDefinition>): TypeInstance {
         val def = t.resolvedDefinitionOrNull ?: return t
+        if (def is UnionType && def !is UnionTypeAnonymous && visited.add(def).not()) return t
         return when {
             t is TupleTypeInstance -> TupleTypeInstanceSimple(
                 t.namespace,
                 t.typeArguments.map { f ->
                     val ft = if (isReferenceField(f)) atReferredField(f.type) else f.type
-                    TypeArgumentNamedSimple(f.name, erase(ft, atReferredField), f.characteristics - MARKS)
+                    TypeArgumentNamedSimple(f.name, erase(ft, atReferredField, visited), f.characteristics - MARKS)
                 },
                 t.isNullable
             )
 
             def is UnionType -> {
                 val (alts, nullable) = UnionTypes.normalise(listOf(t))
-                val erased = alts.map { erase(it, atReferredField) }
+                val erased = alts.map { erase(it, atReferredField, visited) }
                 if (erased == alts) t else UnionTypes.unionOf(t.namespace, erased).let { UnionTypes.withNullability(it, nullable || it.isNullable) }
             }
 
             def is CollectionType && t.typeArguments.isNotEmpty() -> {
-                val args = t.typeArguments.map { erase(it.type, atReferredField) }
+                val args = t.typeArguments.map { erase(it.type, atReferredField, visited) }
                 if (args == t.typeArguments.map { it.type }) t else def.type(args.map { it.asTypeArgument }, t.isNullable)
             }
 
@@ -1031,12 +1036,18 @@ object TupleMarks {
     }
 
     /** true if [t] has a marked tuple field where a read dereferences */
-    fun hasMarks(t: TypeInstance): Boolean {
+    fun hasMarks(t: TypeInstance): Boolean = hasMarks(t, mutableSetOf())
+
+    private fun hasMarks(t: TypeInstance, visited: MutableSet<TypeDefinition>): Boolean {
         val def = t.resolvedDefinitionOrNull ?: return false
         return when {
-            t is TupleTypeInstance -> t.typeArguments.any { f -> f.characteristics.any { it in MARKS } || hasMarks(f.type) }
-            def is UnionType -> UnionTypes.normalise(listOf(t)).first.any { hasMarks(it) }
-            def is CollectionType -> t.typeArguments.any { hasMarks(it.type) }
+            t is TupleTypeInstance -> t.typeArguments.any { f -> f.characteristics.any { it in MARKS } || hasMarks(f.type, visited) }
+            def is UnionType -> when {
+                def !is UnionTypeAnonymous && visited.add(def).not() -> false
+                t is UnionTypeInstance -> t.writtenAlternatives.any { hasMarks(it, visited) }
+                else -> def.alternatives.any { hasMarks(it, visited) }
+            }
+            def is CollectionType -> t.typeArguments.any { hasMarks(it.type, visited) }
             else -> false
         }
     }
