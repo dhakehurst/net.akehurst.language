@@ -310,10 +310,11 @@ class test_ProvidedTransform_docsBugs {
         val result = Agl.processorFromStringSimple(GrammarString(GRAMMAR), typeStr = TypesString(types), transformStr = AsmTransformString(transform))
         val proc = result.processor!!
         proc.transformDomain // build it
-        assertTrue(proc.allIssues.errors.isEmpty(), proc.allIssues.toString())
-        val processed = proc.process(SENTENCE)
-        assertEquals(1, processed.allIssues.errors.size, processed.allIssues.toString())
-        assertTrue(processed.allIssues.errors.first().message.contains("Cannot create an object of type 'example.Shapes.Circle', it is not a data type or value type"))
+        // Part IV section F: the default rule for 'circle' creates an object of a type that is not a data type, a static error
+        // of that rule (ATR-024), located at the written asm-transform (it has no rule for 'circle'), no longer an error at run time
+        val errors = proc.allIssues.errors.filter { it.code?.value == "ATR-024" && it.message.startsWith("Cannot create an object of 'example.Shapes.Circle'") }
+        assertEquals(1, errors.size, proc.allIssues.toString())
+        assertEquals("Write a transform rule for 'circle', or make 'Circle' a data type.", errors.first().hint)
     }
 
     @Test
