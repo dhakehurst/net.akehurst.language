@@ -1144,7 +1144,7 @@ namespace net.akehurst.language.sysML
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { u: Usage -> isComposite := when { u is PortUsage -> u.isComposite else -> false } }
         ConjugatedPortTyping: ConjugatedPortTyping() {
             &conjugatedPortDefinition := ((child[1] as List<String>) + List('~' + (child[1] as List<String>).last)) as List<String>
-            general := $nothing
+            &general := ((child[1] as List<String>) + List('~' + (child[1] as List<String>).last)) as List<String>
         }
         ConnectionDefinition: ConnectionDefinition() {
             isAbstract := (child[0].isAbstract) as Boolean?

@@ -116,6 +116,10 @@ class ScopeCreator(
             val rootScope = currentScope.peek()
             ownerOfScope[rootScope] = root
             rootScope.ownerItem = context.createScopedItem.invoke(rootScope.scopePath, root, this.locationMap[root])
+        } else {
+            // a root that is not an element (e.g. the List of a goal rule 'unit = decl*') owns no scope, but it is kept as the
+            // owner item of the root scope, so that the elements of the sentence can be found from its scopes (see ReferenceResolverSimple)
+            currentScope.peek().ownerItem = context.createScopedItem.invoke(currentScope.peek().scopePath, root, this.locationMap[root])
         }
     }
 

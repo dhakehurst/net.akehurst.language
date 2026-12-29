@@ -86,8 +86,8 @@ class AsmTransformDomainDefault(
             typesDomain: TypesDomain = TypesDomainSimple(grammarDomain.allDefinitions.last().name),
             configuration: Grammar2TypesDomainMapping? = Grammar2TransformRuleSet.defaultConfiguration
         ): ProcessResult<AsmTransformDomain> {
-            val atfg = GrammarDomain2TransformDomain(typesDomain, grammarDomain, configuration)
-            val trDomain = atfg.build()
+            val atfg = GrammarDomain2TransformDomain.build(typesDomain, grammarDomain, configuration)
+            val trDomain = atfg.transDomain
             return ProcessResultDefault<AsmTransformDomain>(trDomain, processIssues=atfg.issues)
         }
 

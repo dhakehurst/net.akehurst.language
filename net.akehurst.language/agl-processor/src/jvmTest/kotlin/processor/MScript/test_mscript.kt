@@ -35,111 +35,72 @@ class test_mscript {
     @Test
     fun mscript_typeModel() {
         val actual = sut.typesDomain
-        val expected = grammarTypeModel("com.yakindu.modelviewer.parser.MScript", "Mscript") {
-            // script = statementList ;
-            dataFor("script", "Script") {
-                propertyListSeparatedType("statementList", false) { union("Line", "String"); ref("Line"); ref("String") }
-            }
-            // statementList = [line / EOL]* ;  the separator is a leaf, so the separators are kept
-            dataFor("statementList", "StatementList") {
-                propertyListSeparatedType("line", false) { union("Line", "String"); ref("Line"); ref("String") }
-            }
-            // line = [statement / ';']* ';'? ;
-            dataFor("line", "Line") {
-                propertyListTypeOf("statement", "Statement", false)
-            }
-            // statement = conditional | assignment | expressionStatement ;  all alternatives have 'expression' (EP22)
-            dataFor("statement", "Statement") {
-                subtypes("Conditional", "Assignment", "ExpressionStatement")
-                propertyDataTypeOf("expression", "Expression", false)
-            }
-            // assignment = lhs '=' expression ;
-            dataFor("assignment", "Assignment") {
-                supertypes("Statement")
-                propertyDataTypeOf("lhs", "Lhs", false)
-                propertyDataTypeOf("expression", "Expression", false)
-            }
-            // lhs = rootVariable | matrix ;
-            dataFor("lhs", "Lhs") {
-                subtypes("RootVariable", "Matrix")
-            }
-            // conditional = 'if' expression 'then' statementList 'else' statementList 'end' ;
-            dataFor("conditional", "Conditional") {
-                supertypes("Statement")
-                propertyDataTypeOf("expression", "Expression", false)
-                propertyListSeparatedType("statementList", false) { union("Line", "String"); ref("Line"); ref("String") }
-                propertyListSeparatedType("statementList2", false) { union("Line", "String"); ref("Line"); ref("String") }
-            }
-            // expressionStatement = expression ;
-            dataFor("expressionStatement", "ExpressionStatement") {
-                supertypes("Statement")
-                propertyDataTypeOf("expression", "Expression", false)
-            }
-            // expression = rootVariable | literalExpression | matrix | functionCallOrIndex | prefixExpression | infixExpression | groupExpression ;
-            dataFor("expression", "Expression") {
-                supertypes("Argument")
-                subtypes("RootVariable", "LiteralExpression", "Matrix", "FunctionCallOrIndex", "PrefixExpression", "InfixExpression", "GroupExpression")
-            }
-            // groupExpression = '(' expression ')' ;
-            dataFor("groupExpression", "GroupExpression") {
-                supertypes("Expression")
-                propertyDataTypeOf("expression", "Expression", false)
-            }
-            // functionCallOrIndex = NAME '(' argumentList ')' ;
-            dataFor("functionCallOrIndex", "FunctionCallOrIndex") {
-                supertypes("Expression")
-                propertyPrimitiveType("name", "String", false)
-                propertyListTypeOf("argumentList", "Argument", false)
-            }
-            // argumentList = [ argument / ',' ]* ;
-            dataFor("argumentList", "ArgumentList") {
-                propertyListTypeOf("argument", "Argument", false)
-            }
-            // argument = expression | colonOperator ;
-            dataFor("argument", "Argument") {
-                subtypes("Expression", "ColonOperator")
-            }
-            // prefixExpression = prefixOperator expression ;
-            dataFor("prefixExpression", "PrefixExpression") {
-                supertypes("Expression")
-                propertyPrimitiveType("prefixOperator", "String", false)
-                propertyDataTypeOf("expression", "Expression", false)
-            }
-            // infixExpression = [ expression / infixOperator ]2+ ;  the operators are kept
-            dataFor("infixExpression", "InfixExpression") {
-                supertypes("Expression")
-                propertyListSeparatedType("expression", false) { union("Expression", "String"); ref("Expression"); ref("String") }
-            }
-            // colonOperator = COLON ;
-            dataFor("colonOperator", "ColonOperator") {
-                supertypes("Argument")
-                propertyPrimitiveType("colon", "String", false)
-            }
-            // matrix = '[' [row / ';']* ']' ;
-            dataFor("matrix", "Matrix") {
-                supertypes("Expression", "Lhs")
-                propertyListTypeOf("row", "Row", false)
-            }
-            // row = [expression / rowSep ]+ ;  the separator is a rule, so the separators are kept
-            dataFor("row", "Row") {
-                propertyListSeparatedType("expression", false) { union("Expression", "RowSep"); ref("Expression"); ref("RowSep") }
-            }
-            // rowSep = ','? ;
-            dataFor("rowSep", "RowSep") {
-            }
-            // literalExpression = literalValue ;
-            dataFor("literalExpression", "LiteralExpression") {
-                supertypes("Expression")
-                propertyPrimitiveType("literalValue", "String", false)
-            }
-            // rootVariable = NAME ;
-            dataFor("rootVariable", "RootVariable") {
-                supertypes("Expression", "Lhs")
-                propertyPrimitiveType("name", "String", false)
-            }
-        }
-        assertEquals(expected.asString(), actual.asString())
-        GrammarTypeModelTest.tmAssertEquals(expected, actual)
+        // A33: list rules are Lists (no data type of their own), inline choices of literals give a String, choices that mix data types and lists are unions
+        val expected = """
+            namespace com.yakindu.modelviewer.parser.MScript
+              import std
+              data Assignment : Statement {
+                cmp var str lhs: Lhs
+                cmp var str expression: Expression
+              }
+              data ColonOperator {
+                var str colon: String
+              }
+              data Conditional : Statement {
+                cmp var str expression: Expression
+                cmp var str statementList: ListSeparated<Line | String, Line, String>
+                cmp var str statementList2: ListSeparated<Line | String, Line, String>
+              }
+              data ExpressionStatement : Statement {
+                cmp var str expression: Expression
+              }
+              data FunctionCallOrIndex {
+                var str name: String
+                cmp var str argumentList: List<Argument>
+              }
+              data GroupExpression {
+                cmp var str expression: Expression
+              }
+              data Lhs {
+                
+              }
+              data Line {
+                cmp var str statement: List<Statement>
+              }
+              data LiteralExpression {
+                var str literalValue: String
+              }
+              data Matrix : Lhs {
+                cmp var str row: List<ListSeparated<FunctionCallOrIndex | GroupExpression | ListSeparated<Expression${'$'}1, Expression, String> | LiteralExpression | Matrix | PrefixExpression | RootVariable | RowSep, Expression, RowSep>>
+              }
+              data PrefixExpression {
+                var str prefixOperator: String
+                cmp var str expression: Expression
+              }
+              data RootVariable : Lhs {
+                var str name: String
+              }
+              data RowSep {
+                
+              }
+              data Script {
+                cmp var str statementList: ListSeparated<Line | String, Line, String>
+              }
+              data Statement {
+                cmp var str expression: Expression
+              }
+              union Argument = Expression | ColonOperator
+              union Expression =
+                RootVariable
+                | LiteralExpression
+                | Matrix
+                | FunctionCallOrIndex
+                | PrefixExpression
+                | ListSeparated<Expression${'$'}1, Expression, String>
+                | GroupExpression
+              union Expression${'$'}1 = Expression | String
+        """.trimIndent()
+        assertEquals(expected, actual.asString())
     }
 
     @Test
@@ -798,30 +759,17 @@ class test_mscript {
         val result = sut.process(text, Agl.options { parse { goalRuleName("assignment") } })
         assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
         val actual = result.asm!!
-        val expected = asmSimple(typesDomain = sut.typesDomain)  {
-            element("Assignment") {
-                propertyElementExplicitType("lhs", "Matrix") {
-                    propertyListOfElement("row") {
-                        element("Row") {
-                            propertyListSeparatedOfElement("expression") {
-                                element("RootVariable") {
-                                    propertyString("name", "x")
-                                }
-                                element("RowSep") {}
-                                element("RootVariable") {
-                                    propertyString("name", "y")
-                                }
-                            }
-                        }
-                    }
-                }
-                propertyElementExplicitType("expression", "RootVariable") {
-                    propertyString("name", "pair")
-                }
+        // row = [expression / rowSep]+ is a list rule, so a row is a ListSeparated, not a Row object (A33)
+        val expected = """
+            com.yakindu.modelviewer.parser.MScript.Assignment() {
+              lhs := com.yakindu.modelviewer.parser.MScript.Matrix() { row := List(List(
+                com.yakindu.modelviewer.parser.MScript.RootVariable() { name := 'x' },
+                com.yakindu.modelviewer.parser.MScript.RootVariable() { name := 'y' }
+              ).separatedBy(com.yakindu.modelviewer.parser.MScript.RowSep() { })) }
+              expression := com.yakindu.modelviewer.parser.MScript.RootVariable() { name := 'pair' }
             }
-        }
-
-        assertEquals(expected.asString(), actual.asString())
+        """.trimIndent()
+        assertEquals(expected, actual.asString())
     }
 
     @Test

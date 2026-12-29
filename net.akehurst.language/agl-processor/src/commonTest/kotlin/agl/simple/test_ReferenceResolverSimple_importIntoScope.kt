@@ -162,4 +162,16 @@ class test_ReferenceResolverSimple_importIntoScope {
     fun deep_import_in_def_body__nested_members() = test(
         "package A { package A2 { def X } } package B { def D { import deep A use u : X } }"
     )
+
+    // the root of the sentence is the List of 'unit = element*': an import at the top level imports into the root scope
+    @Test
+    fun import_at_top_level__found_in_all_packages() = test(
+        "package A { def X } import all A package B { use u : X } package C { def D { use v : X } }"
+    )
+
+    @Test
+    fun import_one_at_top_level__only_that_element() = test(
+        "package A { def X def Y } import A::X package B { use u : X use w : Y }",
+        listOf("Reference 'Y' not resolved, to type(s) [Def] in scope '/B/w'")
+    )
 }

@@ -78,7 +78,7 @@ class test_ReferenceResolverSimple_namedByReference {
     @Test
     fun same_rule_children__different_parse_paths() {
         val result = test("def A def B link A to B")
-        val link = (result.asm!!.root[0] as AsmStructure).getProperty(net.akehurst.language.asm.api.PropertyValueName("element")).let { (it as List<*>)[2] as AsmStructure }
+        val link = (result.asm!!.root[0] as List<*>)[2] as AsmStructure
         val r1 = link.getProperty(net.akehurst.language.asm.api.PropertyValueName("ref")) as AsmStructure
         val r2 = link.getProperty(net.akehurst.language.asm.api.PropertyValueName("ref2")) as AsmStructure
         assertNotEquals(r1.parsePath, r2.parsePath)

@@ -11,7 +11,7 @@ For the [Shapes language](../GETTING_STARTED.md#the-example-language):
 ```agl
 namespace example
 format Shapes {
-    Unit -> "$[item sep $EOL]"
+    Unit -> "$[itemList sep $EOL]"
     Circle -> "circle $name${radius}"
     Radius -> " r $number"
     Square -> "square $name { $[point sep ', '] }"

@@ -38,7 +38,8 @@ class test_ReferenceResolverSimple_rootScope {
             namespace test
             grammar Test {
                 skip leaf WS = "\s+" ;
-                unit = element* ;
+                unit = elementList ;
+                elementList = element* ;
                 element = package | def | use | allImport ;
                 package = 'package' ID '{' element* '}' ;
                 def = 'def' ID ;
@@ -57,7 +58,7 @@ class test_ReferenceResolverSimple_rootScope {
                 identify Use by id
 
                 scope Unit {
-                    import forall element of-type AllImport members-of qname
+                    import forall elementList of-type AllImport members-of qname
                 }
                 scope Package {
                     import forall element of-type AllImport members-of qname

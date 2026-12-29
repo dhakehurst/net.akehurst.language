@@ -254,7 +254,7 @@ Hint: Check the spelling or the imports of the type.
 #override-default-transform
 namespace example
 asm-transform Shapes {
-    unit: Unit() { item := children } modify ($result.item) { c: Circl -> name := 'x' }
+    unit: Unit() { itemList := child[0] } modify ($result.itemList) { c: Circl -> name := 'x' }
 }
 ```
 
@@ -269,7 +269,7 @@ Hint: Check the spelling of the property.
 #override-default-transform
 namespace example
 asm-transform Shapes {
-    unit: Unit() { item := children } modify ($result.item) { c: Circle -> label := 'x' }
+    unit: Unit() { itemList := child[0] } modify ($result.itemList) { c: Circle -> label := 'x' }
 }
 ```
 
@@ -435,6 +435,22 @@ asm-transform Shapes { circle: Circle() { name := child[1] } }
 ```
 
 The first asm-transform is kept, the second is ignored.
+
+### ATR-027
+
+**`$nothing` is assigned to a property that is not nullable (error).**
+Hint: Make the property nullable ('T?'), or give it a value in every case.
+
+```agl
+#override-default-transform
+namespace example
+asm-transform Shapes {
+    circle: Circle() { name := $nothing }
+}
+```
+
+`name` is a `String`, which has no `$nothing`. An expression whose type is not known (e.g. a property the type does not have)
+is reported by its own issue, not by this one. See [Static types of the values](../dsl/asm-transform.md#static-types-of-the-values-ep45).
 
 ## Issues found when the asm-transform runs
 

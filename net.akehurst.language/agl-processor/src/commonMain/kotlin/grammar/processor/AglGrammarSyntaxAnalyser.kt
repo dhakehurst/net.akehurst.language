@@ -31,6 +31,7 @@ import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.regex.api.EscapedLiteral
 import net.akehurst.language.regex.api.EscapedPattern
 import net.akehurst.language.sentence.api.Sentence
+import net.akehurst.language.sppt.api.TreeData
 import net.akehurst.language.sppt.api.SpptDataNodeInfo
 
 internal class AglGrammarSyntaxAnalyser(
@@ -130,13 +131,13 @@ internal class AglGrammarSyntaxAnalyser(
         return namespace
     }
 
-    // grammar : 'grammar' IDENTIFIER extends? '{' option* rule+ '}' ;
+    // grammar : 'grammar' IDENTIFIER extends? '{' option* rule* '}' ;
     private fun grammar(target: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (GrammarNamespace) -> Grammar? {
         //val namespace = _localStore["namespace"] as GrammarNamespace
         val name = SimpleName(children[1] as String)
         val extends = (children[2] as ((GrammarNamespace) -> List<DefinitionReference<Grammar>>)?) ?: { emptyList() }
         val options = (children[4] as List<Pair<String, String>>)
-        val rules = children[5] as List<Pair<Boolean, (Grammar) -> GrammarItem>>
+        val rules = children[5] as List<Pair<Boolean, (Grammar) -> GrammarItem>>? ?: emptyList() // B32a: a grammar may have no rules of its own
 
         val optHolder = OptionHolderDefault(null, options.toMap())
         val grmRules = rules.filter { it.first }.map { it.second }
@@ -220,7 +221,9 @@ internal class AglGrammarSyntaxAnalyser(
 
         return Pair(true, { grammar ->
             val result = OverrideRuleDefault(grammar, identifier, isSkip, isLeaf, overrideKind)
-            result.overriddenRhs = rhs.invoke(grammar)
+            val written = rhs.invoke(grammar)
+            result.overriddenRhs = written
+            result.writtenInBrackets = bracketedChoices.any { it === written }
             result.also { setLocationFor(it, target, sentence) }
         })
     }
@@ -381,13 +384,21 @@ internal class AglGrammarSyntaxAnalyser(
         }
     }
 
+    // the choices written in brackets: a group of a choice is the choice itself (C12c), except for an append (DP32.18)
+    private val bracketedChoices = mutableListOf<Choice>()
+
+    override fun walkTree(sentence: Sentence, treeData: TreeData, skipDataAsTree: Boolean) {
+        bracketedChoices.clear()
+        super.walkTree(sentence, treeData, skipDataAsTree)
+    }
+
     // group = '(' groupedContent ')' ;
     private fun group(target: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (Grammar) -> RuleItem {
         val groupContentFunc = children[1] as (Grammar) -> RuleItem
         return { grm ->
             val groupContent = groupContentFunc.invoke(grm)
             when (groupContent) {
-                is Choice -> groupContent
+                is Choice -> groupContent.also { bracketedChoices.add(it) }
                 is Concatenation -> {
                     val reduced = groupContent.reduced()
                     GroupDefault(reduced)

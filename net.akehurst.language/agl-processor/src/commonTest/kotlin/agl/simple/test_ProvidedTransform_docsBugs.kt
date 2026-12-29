@@ -65,7 +65,7 @@ class test_ProvidedTransform_docsBugs {
         val processed = result.processor!!.process(SENTENCE)
         assertTrue(processed.allIssues.errors.isEmpty(), processed.allIssues.toString())
         val expected = """
-            example.Shapes.Unit() { item := List(
+            List(
               example.Shapes.Circle() {
                 name := 'c'
                 radius := example.Shapes.Radius() { number := '5' }
@@ -74,7 +74,7 @@ class test_ProvidedTransform_docsBugs {
                 name := 'c'
                 name2 := 'c'
               }
-            ) }
+            )
         """.trimIndent()
         assertEquals(expected, processed.asm!!.asString().trim())
     }
@@ -119,13 +119,13 @@ class test_ProvidedTransform_docsBugs {
         assertTrue(proc.allIssues.errors.isEmpty(), proc.allIssues.toString())
         assertTrue(processed.allIssues.errors.isEmpty(), processed.allIssues.toString())
         val expected = """
-            example.Shapes.Unit() { item := List(
+            List(
               my.model.Disc() { name := 'c' },
               example.Shapes.Connection() {
                 name := 'c'
                 name2 := 'c'
               }
-            ) }
+            )
         """.trimIndent()
         assertEquals(expected, processed.asm!!.asString().trim())
     }
@@ -169,7 +169,7 @@ class test_ProvidedTransform_docsBugs {
             assertTrue(null != circle.findOwnedPropertyOrNull(net.akehurst.language.types.api.PropertyName(pn)), "property '$pn' missing in\n" + proc.typesDomain.asString())
         }
         val expected = """
-            example.Shapes.Unit() { item := List(
+            List(
               example.Shapes.Circle() {
                 name := 'c'
                 radius := example.Shapes.Radius() { number := '5' }
@@ -178,7 +178,7 @@ class test_ProvidedTransform_docsBugs {
                 name := 'c'
                 name2 := 'c'
               }
-            ) }
+            )
         """.trimIndent()
         assertEquals(expected, processed.asm!!.asString().trim())
     }

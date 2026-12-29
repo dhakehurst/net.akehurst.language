@@ -31,7 +31,7 @@ processor.process("circle c r 5 connect c to c").asm
 ```
 
 ```
-example.Shapes.Unit() { item := List(
+example.Shapes.Unit() { itemList := List(
   example.Shapes.Circle() {
     name := 'c'
     radius := '5'

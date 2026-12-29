@@ -78,7 +78,8 @@ class test_ExpressionsInterpreter_asmReference {
         }
 
         @Suppress("UNCHECKED_CAST")
-        fun items(root: AsmStructure) = (root.getProperty(PropertyValueName("item")) as List<Any>).map { (it as? AsmStructure) ?: error("not a structure: $it") }
+        // the goal rule 'unit = item*' is a List (A33)
+        fun items(root: Any) = (root as List<*>).map { (it as? AsmStructure) ?: error("not a structure: $it") }
 
         fun eval(self: AsmStructure, expression: String) = let {
             val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
@@ -94,7 +95,7 @@ class test_ExpressionsInterpreter_asmReference {
         val res = processor.process("req SYS-6 link satisfies SYS-6", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
         assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
 
-        val (req, link) = items(res.asm!!.root.first() as AsmStructure)
+        val (req, link) = items(res.asm!!.root.first())
         assertTrue(link.getProperty(PropertyValueName("target")) is AsmReference)
 
         // EP36/EP37 (David 2026-12-05): 'target', derived from the grammar, is changed by the references definition into 'ref target: Requirement'
@@ -117,7 +118,7 @@ class test_ExpressionsInterpreter_asmReference {
     @Test
     fun unresolved_reference__derived_property__fails_with_error() {
         val res = processor.process("link satisfies SYS-7", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
-        val link = items(res.asm!!.root.first() as AsmStructure).first()
+        val link = items(res.asm!!.root.first()).first()
         // Q4 (David 25/26 Dec 2026): after resolution, reading a non-nullable 'ref' property that is not resolved fails the evaluation
         val (target, issues) = eval(link, "target")
         assertEquals(Unit, target.self, target.toString())
@@ -134,7 +135,7 @@ class test_ExpressionsInterpreter_asmReference {
     fun ampersand__gives_the_reference() {
         val res = processor.process("req SYS-6 link satisfies SYS-6", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
         assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
-        val (req, link) = items(res.asm!!.root.first() as AsmStructure)
+        val (req, link) = items(res.asm!!.root.first())
 
         val (rootRef, issues1) = eval(link, "&target")
         assertTrue(issues1.errors.isEmpty(), issues1.toString())
@@ -157,7 +158,7 @@ class test_ExpressionsInterpreter_asmReference {
     @Test
     fun ampersand__unresolved__reference_and_value() {
         val res = processor.process("link satisfies SYS-7", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
-        val link = items(res.asm!!.root.first() as AsmStructure).first()
+        val link = items(res.asm!!.root.first()).first()
         val (refName, issues1) = eval(link, "&target.reference")
         assertTrue(issues1.all.isEmpty(), issues1.toString())
         assertEquals(ReferenceKey(listOf("SYS-7")), refName.untyped)
@@ -172,7 +173,7 @@ class test_ExpressionsInterpreter_asmReference {
     @Test
     fun ampersand__other_property__is_an_error() {
         val res = processor.process("req SYS-6 link satisfies SYS-6", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
-        val (_, link) = items(res.asm!!.root.first() as AsmStructure)
+        val (_, link) = items(res.asm!!.root.first())
         // 'id' is a property of the referred element, not of the reference
         val (_, issues) = eval(link, "&target.id")
         assertTrue(issues.errors.isNotEmpty(), issues.toString())
@@ -195,7 +196,7 @@ class test_ExpressionsInterpreter_asmReference {
         // a list property that holds references (e.g. created by a transform)
         val res = processor.process("req A req B link satisfies A", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
         assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
-        val (a, b, link) = items(res.asm!!.root.first() as AsmStructure)
+        val (a, b, link) = items(res.asm!!.root.first())
         val refs = net.akehurst.language.asm.simple.AsmListSimple(
             listOf(
                 net.akehurst.language.asm.simple.AsmReferenceSimple("A", a),

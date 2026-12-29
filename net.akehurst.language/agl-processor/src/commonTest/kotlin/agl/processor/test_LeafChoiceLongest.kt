@@ -78,7 +78,9 @@ class test_LeafChoiceLongest {
         parses(proc, "pne", "pne")
         parses(proc, "pnex", "pnex")
         parses(proc, "pn", "pn")
-        assertEquals(emptyList(), leafWarnings(warnings))
+        // the choice has alternatives of different lengths and is followed by more of the leaf ('x'?), so it is warned (GRM-005)
+        assertEquals(1, leafWarnings(warnings).size, warnings.toString())
+        assertTrue(leafWarnings(warnings)[0].contains("followed by more of the leaf"), warnings.toString())
     }
 
     @Test

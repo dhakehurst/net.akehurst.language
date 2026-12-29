@@ -41,7 +41,7 @@ The default engine (`PLATFORM`) is used. See [Options](../dsl/grammar.md#options
 
 ### GRM-005
 
-**A leaf rule is a choice with an alternative that can match texts of different lengths (warning).**
+**A leaf rule has a choice whose alternatives can match texts of different lengths (warning).**
 Hint: Put the alternatives that can match more text first, or write the choice as one pattern.
 
 A leaf is matched by the scanner as one regular expression. For a choice whose alternatives are all literals, the
@@ -51,6 +51,14 @@ the alternatives are tried in order and the first that matches is taken, as in a
 ```agl
 leaf NUM = "[0-9]+" | "[0-9]+\.[0-9]+" ;   // GRM-005: in "1.5" NUM matches only '1'
 leaf NUM = "[0-9]+\.[0-9]+" | "[0-9]+" ;   // NUM matches '1.5', and '1'
+```
+
+Alternatives of fixed length (e.g. literals) are tried longest first, but that gives the longest match only when the choice is the
+whole leaf. When more of the leaf follows the choice, the first alternative that lets the rest match is taken, so the warning is given
+then too:
+
+```agl
+leaf L = ('ab' | 'a') ('bcd' | 'c') ;   // GRM-005: on "abcd" L matches 'abc'
 ```
 
 ### GRM-006
@@ -164,7 +172,7 @@ The rule is looked up in the grammar and the grammars it extends.
 **A pattern is not a valid regular expression (error).**
 Hint: Patterns use the syntax of Kotlin regular expressions; escape characters such as `(` or `[` that are meant literally.
 
-The message gives the first line of the regex engine's own message. E.g. `leaf X = "a(b" ;` (unclosed group).
+The message gives the reason found by the agl regex parser, the same on every platform. E.g. `leaf X = "a(b" ;` (unclosed group).
 
 ### GRM-019
 
@@ -236,3 +244,228 @@ grammar G { S = 'b' ; }
 ```
 
 The second `G` is reported. A grammar that extends `G` would not know which one it means.
+
+### GRM-028
+
+**Alternatives are appended to a rule that two extended grammars define differently (error).**
+Hint: Choose one version with 'override R == B.R ;', or write the whole rule with 'override R = ... ;'.
+
+`+=|` adds to the rule as the extended grammars have it; when they have different rules of that name it is not known which.
+
+```
+grammar A { S = R ; R = 'a' ; }
+grammar B { S2 = R ; R = 'b' ; }
+grammar C : A, B { override R +=| 'c' ; }   // GRM-028
+grammar C : A, B { override R = 'a' | 'c' ; }
+```
+
+See [Extending a grammar](../dsl/grammar.md#extending-a-grammar).
+
+### GRM-029
+
+**A replacing override has other `skip` or `leaf` markers than the rule it replaces (warning).**
+Hint: Write the markers of the replaced rule (e.g. 'override skip WS = ... ;') unless the change is meant.
+
+A replace takes the markers as written. Leaving out `skip` makes a skip rule a normal rule, so it is no longer skipped
+between the tokens of every other rule, and, if it is the first rule of the grammar, it becomes the default goal.
+
+```
+grammar A { skip WS = "\s+" ; S = 'a' 'b' ; }
+grammar B : A { override WS = "[ \t]+" ; }        // GRM-029, WS is now a normal rule
+grammar B : A { override skip WS = "[ \t]+" ; }
+```
+
+See [Extending a grammar](../dsl/grammar.md#extending-a-grammar).
+
+### GRM-030
+
+**`+=|` or `==` is written with a `skip` or `leaf` marker that the inherited rule does not have (error).**
+Hint: Leave the marker out: '+=|' and '==' keep the markers of the inherited rule; to change them replace the rule with 'override R = ... ;'.
+
+```
+grammar A { S = 'a' R ; R = 'b' ; }
+grammar B : A { override leaf R +=| 'c' ; }        // GRM-030
+```
+
+See [Extending a grammar](../dsl/grammar.md#extending-a-grammar).
+
+### GRM-031
+
+**A grammar has no rules and extends no grammar (error).**
+Hint: Add rules, or extend a grammar.
+
+A grammar with no rules of its own is allowed when it extends a grammar, e.g. `grammar B : A1, A2 { }`.
+
+See [Extending a grammar](../dsl/grammar.md#extending-a-grammar).
+
+### GRM-032
+
+**A parse names no goal rule and the grammar has no default goal rule (error).**
+Hint: Give the grammar a default goal with '#defaultGoalRule: R', or give a goal rule in the parse options.
+
+The default goal rule is given by `#defaultGoalRule`, otherwise it is the first non-skip rule written in the grammar.
+A grammar with no rules of its own takes the default goal of the grammar it extends, or of the grammars it extends when they
+all have the same one. Otherwise there is none:
+
+```
+grammar A { S = 'a' ; }
+grammar B { T = 'b' ; }
+grammar C : A, B { }                      // parsing with C and no goal: GRM-032
+grammar C : A, B { #defaultGoalRule: S }
+```
+
+See [Extending a grammar](../dsl/grammar.md#extending-a-grammar).
+
+### GRM-033
+
+**A leaf rule contains an embedded rule `G::r` (error).**
+Hint: Make the rule a normal (non-leaf) rule, or write the embedded grammar's text as a pattern.
+
+A leaf is one regular expression: the rules it references are inlined as text. An embedded rule is parsed with another grammar,
+so it cannot be part of that regular expression.
+
+```
+grammar Inner { S = 'a' ; }
+grammar Outer { S = X ; leaf X = 'x' Inner::S ; }   // GRM-033
+grammar Outer { S = X ; X = 'x' Inner::S ; }
+```
+
+See [References inside a leaf rule](../dsl/grammar.md#references-inside-a-leaf-rule).
+
+### GRM-034
+
+**A grammar has two preference blocks for the same rule (error).**
+Hint: Write the options in one preference block for the rule.
+
+```
+grammar G {
+    E = v | add | div ; add = E '+' E ; div = E '/' E ; leaf v = "[a-z]+" ;
+    preference E { add on '+' left }
+    preference E { div on '/' left }   // GRM-034
+}
+```
+
+See [Preference rules](../dsl/grammar.md#preference-rules).
+
+### GRM-035
+
+**A grammar inherits different preference blocks for one rule (error).**
+Hint: Write a preference block for the rule in this grammar (an empty one, preference E { }, for none): it replaces the inherited ones.
+
+Two bases each have their own preference block for the same rule, and the grammar that extends both has none, so it is not clear which applies.
+The same block reached through two bases (from a common base) is no conflict.
+
+```
+grammar A { E = v | add ; add = E '+' E ; leaf v = "[a-z]+" ; preference E { add on '+' left } }
+grammar B : A { preference E { add on '+' right } }
+grammar C : A, B { }   // GRM-035: E has the block of A and the block of B
+grammar C : A, B { preference E { add on '+' left } }
+grammar C : A, B { preference E { } }   // no preference for E
+grammar C : A, B { override E == B.E ; }   // E with B's block (or none, if B has no block for E)
+```
+
+A rule taken from one base with `override E == B.E` brings that base's preference block for it, unless the grammar has its own block.
+
+See [Preference rules](../dsl/grammar.md#preference-rules).
+
+### GRM-036
+
+**The option `#defaultGoalRule` names a rule that the grammar does not have (error).**
+Hint: Name a rule of the grammar (its own or inherited) in '#defaultGoalRule', or leave the option out.
+
+```agl
+grammar G {
+    #defaultGoalRule: Unit     // GRM-036: there is no rule Unit
+    unit = 'a' ;
+}
+```
+
+See [Options](../dsl/grammar.md#options).
+
+### GRM-037
+
+**The default goal rule is a skip rule (error).**
+Hint: Name a rule that is not a skip rule in '#defaultGoalRule'.
+
+A skip rule can be skipped between any two tokens, so it cannot be what a whole text is. This also happens when an override makes the
+inherited goal a skip rule.
+
+```agl
+grammar G {
+    #defaultGoalRule: WS       // GRM-037
+    skip leaf WS = "\s+" ;
+    S = 'a' ;
+}
+```
+
+See [Options](../dsl/grammar.md#options).
+
+### GRM-038
+
+**An inherited preference option with a spine of two rules ends in a rule that this grammar appends to (error).**
+Hint: Write a preference block of this grammar for that rule, with the options you want after the append.
+
+After an append to a rule that is not a choice, `R = R$base | ...`, an inherited option for `R` applies to the hidden rule `R$base`
+(see [Extending a grammar](../dsl/grammar.md#extending-a-grammar)). An option whose spine has two rules, `X <- R`, would then have
+to reach `R$base` inside `R` inside `X`, which a spine cannot say.
+
+```agl
+grammar Base {
+    S = E ;
+    E = v | add | X ;
+    X = '(' add ')' ;
+    add = E '+' E ;
+    leaf v = "[a-z]+" ;
+    preference E { X <- add on '+' left }
+}
+grammar Ext : Base {
+    override add +=| E 'plus' E ;   // GRM-038
+}
+```
+
+### GRM-039
+
+**The appended alternatives are a choice of the other kind (error).**
+Hint: Use the inherited choice kind, or put the other kind in a group: '+=| (c || d)'.
+
+An append keeps the kind of the inherited choice (`|` or `||`; a rule that is not a choice becomes a `|` choice). Appended text whose
+top level is the other kind cannot be added to it. In brackets it is one new alternative.
+
+```agl
+grammar A { S = R ; R = 'a' | 'b' ; }
+grammar B : A {
+    override R +=| 'c' || 'd' ;     // GRM-039
+}
+grammar C : A {
+    override R +=| ('c' || 'd') ;   // one alternative: R = 'a' | 'b' | ('c' || 'd')
+}
+```
+
+### GRM-040
+
+**A pattern uses a construct that agl patterns do not have (error).**
+Hint: Write the pattern without back references, lookbehind, atomic groups, possessive quantifiers or the flags d, u, U, c; for \p{..} use a general category (e.g. \p{L}) or a code-point range.
+
+Patterns are written in the agl regex language: the syntax and meaning of Kotlin regular expressions (on the JVM) without
+back references (`\1`, `\k<name>`), lookbehind (`(?<=...)`, `(?<!...)`; lookahead is allowed), atomic groups (`(?>...)`), possessive quantifiers (`a*+`), the flags `d`, `u`, `U` and `c`,
+`\X`, `\N{...}`, `\b{g}`, characters above `\uFFFF` inside a character class, and `\p{..}` names other than the general categories
+(`\p{L}`, `\p{Lu}`, `\p{IsL}`, `\p{gc=Lu}`, ...) and the POSIX classes (`\p{Lower}`, `\p{Alpha}`, `\p{Digit}`, ...).
+It is an error for both regex engines (`#regexEngine: PLATFORM` and `AGL`), so that a grammar means the same with either.
+
+```agl
+leaf Twice = "(a)\1" ;        // GRM-040: back reference
+leaf Greek = "\p{IsGreek}+" ; // GRM-040: script
+leaf Twice = "aa" ;
+```
+
+### GRM-041
+
+**A list has a minimum greater than its maximum (error).**
+Hint: The minimum must not exceed the maximum: write e.g. 'X{2..3}'.
+
+```agl
+S = 'a'{3..2} ;           // GRM-041
+S = [ 'a' / ',' ]{3..2} ; // GRM-041
+S = 'a'{2..3} ;
+```
+

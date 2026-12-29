@@ -40,6 +40,8 @@ class TypesDomainFromGrammarConfigurationDefault() : Grammar2TypesDomainMapping 
             is UnionType -> baseName
             is CollectionType -> when (ruleItem) {
                 is NonTerminal -> ruleItem.ruleReference.value.lower()
+                // an embedded rule is named like a non-terminal, also when its rule is a list rule (a List, A33)
+                is Embedded -> baseName
                 is Terminal -> Grammar2TransformRuleSet.UNNAMED_LIST_PROPERTY_NAME.value
                 is Group -> Grammar2TransformRuleSet.UNNAMED_LIST_PROPERTY_NAME.value
                 else -> "${baseName}List"

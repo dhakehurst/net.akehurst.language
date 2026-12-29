@@ -17,6 +17,11 @@ If the property is nullable in only some alternatives, the supertype has it null
 a `var` would let `$nothing` be written into an alternative whose property is not nullable (see [Type parameters and variance](#type-parameters-and-variance)
 and [Redefined properties](#redefined-properties)).
 
+The generated types are simplified: no type is generated that nothing uses (a rule `xs = x* ;` is typed `List<X>`, not a type
+holding the list), and the types are normalised unions (`Nothing | X` is `X?`). A choice whose alternatives have no common
+supertype gets a union, e.g. `List<String> | X` for `('z'+ | x)`. A choice with an alternative that may give no value
+(an optional item, or `$nothing`) is nullable.
+
 ## Giving a processor your own types
 
 Pass a types string as `typeStr`. A namespace named after the grammar's qualified name (`example.Shapes`)

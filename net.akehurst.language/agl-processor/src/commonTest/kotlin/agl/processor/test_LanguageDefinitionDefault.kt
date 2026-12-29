@@ -685,20 +685,18 @@ class test_LanguageDefinitionDefault {
         val result = sut.processor!!.process(sentence, Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
 
         val expected = asmSimple(typesDomain = typeModel!!, crossReferenceDomain = crossReferenceModel!!, sentenceContext = contextAsmSimple()) {
-            element("Unit") {
-                propertyListOfElement("declaration") {
-                    element("Primitive") {
-                        propertyString("id", "String")
-                    }
-                    element("Datatype") {
-                        propertyString("id", "A")
-                        propertyListOfElement("property") {
-                            element("Property") {
-                                propertyString("id", "a")
-                                propertyElementExplicitType("typeReference", "TypeReference") {
-                                    reference("type", "String")
-                                    propertyNothing("typeArguments")
-                                }
+            list {
+                element("Primitive") {
+                    propertyString("id", "String")
+                }
+                element("Datatype") {
+                    propertyString("id", "A")
+                    propertyListOfElement("property") {
+                        element("Property") {
+                            propertyString("id", "a")
+                            propertyElementExplicitType("typeReference", "TypeReference") {
+                                reference("type", "String")
+                                propertyNothing("typeArguments")
                             }
                         }
                     }

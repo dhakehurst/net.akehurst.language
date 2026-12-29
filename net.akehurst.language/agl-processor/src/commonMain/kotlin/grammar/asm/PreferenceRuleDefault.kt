@@ -28,8 +28,14 @@ data class PreferenceRuleDefault(
 
     override fun asString(indent: Indent, imports: List<Import>): String {
         val ni = indent.inc
-        val optStr = optionList.joinToString(separator = "\n") { it.asString(ni) }
-        return "preference $forItem {\n${optStr}\n$indent}"
+        return when {
+            // DP31a: an empty block (it removes an inherited block)
+            optionList.isEmpty() -> "preference $forItem { }"
+            else -> {
+                val optStr = optionList.joinToString(separator = "\n") { it.asString(ni) }
+                "preference $forItem {\n${optStr}\n$indent}"
+            }
+        }
     }
 
     override fun toString(): String = "preference $forItem { ... }"

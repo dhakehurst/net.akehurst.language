@@ -20,6 +20,7 @@ import net.akehurst.language.agl.runtime.structure.*
 import net.akehurst.language.agl.util.Debug
 import net.akehurst.language.base.api.Namespace
 import net.akehurst.language.grammar.api.*
+import net.akehurst.language.grammar.asm.OverrideRuleDefault
 import net.akehurst.language.grammar.asm.TerminalDefault
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
@@ -141,10 +142,13 @@ internal class ConverterToRuntimeRules(
     }
 
     private fun convertGrammar(target: Grammar, arg: String): Set<RuntimeRule> {
-        val rules = target.allResolvedGrammarRule.map {
+        // DP30a: a rule used only inside leaves is text there, it has no parser rule
+        val textOnly = target.allResolvedTextOnlyRuleName
+        val rules = target.allResolvedGrammarRule.filter { it.name !in textOnly }.map {
             this.convertGrammarRule(it, arg)
         }.toSet()
-        _precRules = target.allResolvedPreferenceRuleRule.map {
+        // DP31a: an empty block only removes the inherited block for its rule, it gives no preference
+        _precRules = target.allResolvedPreferenceRuleRule.filter { it.optionList.isNotEmpty() }.map {
             this.convertPreferenceRule(it, arg)
         }
         return rules
@@ -153,15 +157,24 @@ internal class ConverterToRuntimeRules(
     private fun convertPreferenceRule(target: PreferenceRule, arg: String): RuntimePreferenceRule {
         val forItem = target.forItem
         val contextRule = when (forItem) {
-            is NonTerminal -> findNamedRule(forItem.ruleReference.value)!!
+            // DP32.13: an inherited block for a non-choice rule that was appended to is for its hidden rule R$base
+            is NonTerminal -> OverrideRuleDefault.hiddenBaseRuleForInheritedOptionOrNull(target, forItem.referencedRule(grammar))
+                ?.let { findNamedRule(it.name.value)!! }
+                ?: findNamedRule(forItem.ruleReference.value)!!
             is Embedded -> TODO()
             is Terminal -> findTerminal(forItem)!!
             else -> error("Internal Error: subtype '${forItem::class.simpleName}' of SimpleItem not handled")
         }
         val options = target.optionList.mapIndexed { idx, it ->
             val prec = idx
-            val tgtSpine = it.spine.parts.map { findNamedRule(it.ruleReference.value)!! }
-            val refRhs = it.spine.parts.last().referencedRule(grammar).rhs
+            val lastRule = it.spine.parts.last().referencedRule(grammar)
+            // DP32.13: an option written before its rule R was appended to (R = R$base | ...) applies to the hidden rule R$base,
+            // with its original indicator; in a block of the appending grammar or below, R's alternative 0 is R$base
+            val hidden = OverrideRuleDefault.hiddenBaseRuleForInheritedOptionOrNull(target, lastRule)
+            val tgtSpine = it.spine.parts.map { findNamedRule(it.ruleReference.value)!! }.let { sp ->
+                if (null == hidden) sp else sp.dropLast(1) + findNamedRule(hidden.name.value)!!
+            }
+            val refRhs = (hidden ?: lastRule).rhs
 
             val optionNum = when (it.choiceIndicator) {
                 ChoiceIndicator.NONE -> RulePosition.OPTION_NONE

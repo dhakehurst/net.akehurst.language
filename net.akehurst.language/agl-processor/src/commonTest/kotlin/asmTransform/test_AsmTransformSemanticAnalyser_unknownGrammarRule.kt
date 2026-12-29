@@ -63,7 +63,7 @@ class test_AsmTransformSemanticAnalyser_unknownGrammarRule {
             """
             namespace example
             asm-transform Shapes {
-                unit: Unit() { item := children }
+                unit: children as List<Item>
                 item: child[0] as Item
                 circle: Circle() { id := child[1] }
                 square: Square() { id := child[1] }
@@ -71,7 +71,7 @@ class test_AsmTransformSemanticAnalyser_unknownGrammarRule {
             }
             """
         )
-        assertEquals(listOf(Pair(InputLocation(190, 5, 7, 10, null), MESSAGE)), errors)
+        assertEquals(listOf(Pair(InputLocation(185, 5, 7, 10, null), MESSAGE)), errors)
     }
 
     @Test

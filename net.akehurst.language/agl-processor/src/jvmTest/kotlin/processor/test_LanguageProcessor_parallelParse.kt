@@ -185,7 +185,8 @@ class test_LanguageProcessor_parallelParse {
             namespace example
             grammar Shapes {
                 skip leaf WS = "\s+" ;
-                unit = item* ;
+                unit = itemList ;
+                itemList = item* ;
                 item = circle | square ;
                 circle = 'circle' NAME radius? ;
                 radius = 'r' NUMBER ;
@@ -197,7 +198,7 @@ class test_LanguageProcessor_parallelParse {
         """.trimIndent()
         val format = "namespace example\n" +
                 "format Shapes {\n" +
-                "    Unit -> \"$[item sep \$EOL]\"\n" +
+                "    Unit -> \"$[itemList sep \$EOL]\"\n" +
                 "    Circle -> \"circle \$name\${radius}\"\n" +
                 "    Radius -> \" r \$number\"\n" +
                 "    Square -> \"square \$name { \$[point sep ', '] }\"\n" +
