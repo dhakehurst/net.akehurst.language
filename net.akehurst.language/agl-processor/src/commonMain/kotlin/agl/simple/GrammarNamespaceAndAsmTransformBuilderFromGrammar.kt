@@ -17,6 +17,7 @@
 
 package net.akehurst.language.agl.simple
 
+import net.akehurst.language.asmTransform.processor.AsmTransformIssues
 import net.akehurst.language.grammar.api.GrammarRuleNameExt.asReferenceKey
 import net.akehurst.language.base.asm.DefinitionReferenceDefault
 import net.akehurst.language.base.api.key
@@ -756,11 +757,11 @@ internal class Grammar2TransformRuleSet(
             val tn = typeNameForRule(gr) { SimpleName(gr.name.value) }
             when {
                 gr.isLeaf -> StdLibDefault.String
-                gr is NormalRule -> grammarTypeNamespace.findOwnedDataTypeOrCreate(tn).type()
+                gr is NormalRule -> ownedDataTypeForRule(tn, gr)
                 gr is OverrideRule -> when (gr.overrideKind) {
                     // C13a: an append is typed as the new choice, like a replace (a subtype of the inherited type only if compatible)
-                    OverrideKind.APPEND_ALTERNATIVE -> grammarTypeNamespace.findOwnedDataTypeOrCreate(tn).type()
-                    OverrideKind.REPLACE -> grammarTypeNamespace.findOwnedDataTypeOrCreate(tn).type()
+                    OverrideKind.APPEND_ALTERNATIVE -> ownedDataTypeForRule(tn, gr)
+                    OverrideKind.REPLACE -> ownedDataTypeForRule(tn, gr)
                     OverrideKind.SUBSTITUTION -> substitutedRuleTypeOrNull(gr)
                         ?: grammarTypeNamespace.findVisibleTypeByPossiblyQualifiedNameOrNull(tn)?.type()
                         ?: error("Type for override (substitution) rule '${gr.qualifiedName}' not found")
@@ -770,6 +771,35 @@ internal class Grammar2TransformRuleSet(
             }
         } else {
             existing
+        }
+    }
+
+    /**
+     * the data type named [tn] for the rule [gr]: the one already in the namespace (e.g. declared in a types definition) or a new one.
+     * A type of another kind with that name (interface, union, value or singleton type, e.g. from a types definition) is a static ERROR
+     * (David 29 Dec 2026, Part IV 'Names'); so that the rest can still be built, the rule then gets a data type with the next free numbered name.
+     */
+    private fun ownedDataTypeForRule(tn: SimpleName, gr: GrammarRule): TypeInstance {
+        val found = grammarTypeNamespace.findOwnedTypeOrNull(tn)
+        return when {
+            null == found -> grammarTypeNamespace.createOwnedDataTypeNamed(tn).type()
+            found is DataType -> found.type()
+            else -> {
+                val kind = when (found) {
+                    is InterfaceType -> "an interface"
+                    is UnionType -> "a union"
+                    is ValueType -> "a value type"
+                    is SingletonType -> "a singleton"
+                    else -> "a ${found::class.simpleName}"
+                }
+                issues.error(
+                    null, AsmTransformIssues.ATR_028_RULE_TYPE_NAME_NOT_A_DATA_TYPE,
+                    "The type '${found.qualifiedName.value}' is $kind, but it has the name of the type generated for grammar rule '${gr.name.value}' of grammar '${gr.grammar.qualifiedName.value}'"
+                )
+                var n = 2
+                while (null != grammarTypeNamespace.findOwnedTypeOrNull(SimpleName("${tn.value}$n"))) n++
+                grammarTypeNamespace.createOwnedDataTypeNamed(SimpleName("${tn.value}$n")).type()
+            }
         }
     }
 

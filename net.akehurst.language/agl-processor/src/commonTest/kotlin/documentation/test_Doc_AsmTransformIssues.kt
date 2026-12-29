@@ -27,6 +27,7 @@ import net.akehurst.language.issues.api.LanguageIssue
 import net.akehurst.language.issues.api.LanguageIssueDefinition
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
@@ -377,4 +378,28 @@ class test_Doc_AsmTransformIssues {
         asm-transform Shapes { }
         """
     )
+
+    private fun issuesOfTypes(types: String): List<LanguageIssue> {
+        val grammar = """namespace test  grammar Test { skip leaf WS = "\\s+" ;  S = 'a' NAME ;  leaf NAME = "[a-z]+" ; }"""
+        val pr = Agl.processorFromStringSimple(GrammarString(grammar), typeStr = TypesString(types.trimIndent()))
+        val proc = pr.processor
+        return pr.issues.all.toList() + (proc?.let { p -> p.typesDomain; p.transformDomain; p.allIssues.all.toList() } ?: emptyList())
+    }
+
+    @Test
+    fun ATR_028() {
+        for (decl in listOf("interface S { }", "union S = String | Integer", "value S(val v: String)", "singleton S")) {
+            assertIn(AsmTransformIssues.ATR_028_RULE_TYPE_NAME_NOT_A_DATA_TYPE, issuesOfTypes("namespace test.Test\nimport std\n$decl"))
+        }
+        val ok = issuesOfTypes("namespace test.Test\nimport std\ndata S { }")
+        assertTrue(ok.none { it.code == AsmTransformIssues.ATR_028_RULE_TYPE_NAME_NOT_A_DATA_TYPE.code }, ok.toString())
+        // a transform rule of its own: the rule's type is the one the transform rule gives
+        val grammar = """namespace test  grammar Test { skip leaf WS = "\\s+" ;  S = 'a' NAME ;  leaf NAME = "[a-z]+" ; }"""
+        val types = "namespace test.Test\nimport std\ninterface S { }\ndata SImpl : S { }"
+        val transform = "namespace test\nasm-transform Test { S: SImpl() { } }"
+        val pr = Agl.processorFromStringSimple(GrammarString(grammar), typeStr = TypesString(types), transformStr = AsmTransformString(transform))
+        val all = pr.issues.all.toList() + (pr.processor?.let { p -> p.typesDomain; p.transformDomain; p.allIssues.all.toList() } ?: emptyList())
+        assertTrue(all.none { it.code == AsmTransformIssues.ATR_028_RULE_TYPE_NAME_NOT_A_DATA_TYPE.code }, all.toString())
+    }
 }
+
