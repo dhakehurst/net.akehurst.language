@@ -392,6 +392,14 @@ class test_Doc_GrammarIssues {
         assertRaises(AglGrammarIssues.GRM_040_REGEX_NOT_IN_AGL_LANGUAGE, """leaf A = "a*+" ;""")
         assertRaises(AglGrammarIssues.GRM_040_REGEX_NOT_IN_AGL_LANGUAGE, """leaf A = "(?>a|ab)c" ;""")
         assertRaises(AglGrammarIssues.GRM_040_REGEX_NOT_IN_AGL_LANGUAGE, """leaf A = "(?u)a" ;""")
+        assertRaises(AglGrammarIssues.GRM_040_REGEX_NOT_IN_AGL_LANGUAGE, """leaf A = "(?<=a)b" ;""")
+    }
+
+    @Test
+    fun GRM_041() {
+        assertRaises(AglGrammarIssues.GRM_041_LIST_MIN_ABOVE_MAX, """S = 'a'{3..2} ;""")
+        assertRaises(AglGrammarIssues.GRM_041_LIST_MIN_ABOVE_MAX, """S = [ 'a' / ',' ]{3..2} ;""")
+        assertTrue(issuesOf("""S = 'a'{2..3} ;""").none { it.code == AglGrammarIssues.GRM_041_LIST_MIN_ABOVE_MAX.code })
     }
 }
 

@@ -458,3 +458,14 @@ leaf Greek = "\p{IsGreek}+" ; // GRM-040: script
 leaf Twice = "aa" ;
 ```
 
+### GRM-041
+
+**A list has a minimum greater than its maximum (error).**
+Hint: The minimum must not exceed the maximum: write e.g. 'X{2..3}'.
+
+```agl
+S = 'a'{3..2} ;           // GRM-041
+S = [ 'a' / ',' ]{3..2} ; // GRM-041
+S = 'a'{2..3} ;
+```
+

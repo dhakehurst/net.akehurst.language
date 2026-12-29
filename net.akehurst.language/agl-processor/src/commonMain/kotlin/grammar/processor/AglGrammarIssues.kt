@@ -140,4 +140,7 @@ object AglGrammarIssues {
 
     /** A pattern uses a construct of Kotlin regular expressions that agl patterns do not have: back references, lookbehind, atomic groups, possessive quantifiers, the flags d u U c, unknown \p{..} (DP32.15). */
     val GRM_040_REGEX_NOT_IN_AGL_LANGUAGE = LanguageIssueDefinition("GRM-040", "Write the pattern without back references, lookbehind, atomic groups, possessive quantifiers or the flags d, u, U, c; for \\p{..} use a general category (e.g. \\p{L}) or a code-point range.")
+
+    /** A list, simple or separated, has a minimum greater than its maximum, e.g. 'X{3..2}'. */
+    val GRM_041_LIST_MIN_ABOVE_MAX = LanguageIssueDefinition("GRM-041", "The minimum must not exceed the maximum: write e.g. 'X{2..3}'.")
 }

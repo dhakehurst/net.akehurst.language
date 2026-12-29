@@ -871,11 +871,13 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
             is OptionalItem -> analyseRuleItem(context, grammar, rhs.item)
             is SimpleList -> {
                 if (0 == rhs.max) issueError(rhs, AglGrammarIssues.GRM_016_LIST_MAX_ZERO, "A list must have a maximum greater than 0")
+                if (-1 != rhs.max && rhs.min > rhs.max) issueError(rhs, AglGrammarIssues.GRM_041_LIST_MIN_ABOVE_MAX, "A list must have a minimum (${rhs.min}) that is not greater than its maximum (${rhs.max})")
                 analyseRuleItem(context, grammar, rhs.item)
             }
 
             is SeparatedList -> {
                 if (0 == rhs.max) issueError(rhs, AglGrammarIssues.GRM_016_LIST_MAX_ZERO, "A list must have a maximum greater than 0")
+                if (-1 != rhs.max && rhs.min > rhs.max) issueError(rhs, AglGrammarIssues.GRM_041_LIST_MIN_ABOVE_MAX, "A list must have a minimum (${rhs.min}) that is not greater than its maximum (${rhs.max})")
                 analyseRuleItem(context, grammar, rhs.item)
                 analyseRuleItem(context, grammar, rhs.separator)
             }
