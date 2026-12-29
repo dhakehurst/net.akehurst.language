@@ -195,6 +195,36 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
     }
 
     @Test
+    fun embedded_goal_inherited_by_the_embedded_grammar() {
+        // the goal 'S' of 'I::S' is a rule that 'I' inherits from 'B': its type is the one of 'B' (before: "Internal error: type for 'S' not found")
+        val grammarStr = """
+            namespace test
+            grammar B {
+                S = 'x' ;
+            }
+            grammar I : B {
+                T = 'y' ;
+            }
+            grammar O {
+               R = 'r' I::S ;
+            }
+        """.trimIndent()
+
+        val result = grammarProc.process(grammarStr, Agl.options {
+            semanticAnalysis {
+                sentenceContext(contextFromRegistryGrammars(Agl.registry))
+            }
+        })
+        assertNotNull(result.asm)
+        assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
+
+        val actual = AsmTransformDomainDefault.fromGrammarDomain(result.asm!!).asm!!.typesDomain!!
+        val r = actual.findFirstDefinitionByPossiblyQualifiedNameOrNull(net.akehurst.language.base.api.QualifiedName("test.O.R")) as? net.akehurst.language.types.api.StructuredType
+        assertNotNull(r, actual.asString())
+        assertEquals("test.B.S", r.findAllPropertyOrNull(net.akehurst.language.types.api.PropertyName("s"))?.typeInstance?.qualifiedTypeName?.value, actual.asString())
+    }
+
+    @Test
     fun embedded2() {
         val grammarStr = """
             namespace test

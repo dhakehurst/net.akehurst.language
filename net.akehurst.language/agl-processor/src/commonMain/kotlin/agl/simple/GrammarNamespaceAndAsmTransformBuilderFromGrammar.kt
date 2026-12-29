@@ -1409,7 +1409,11 @@ internal class Grammar2TransformRuleSet(
 
     private fun trRuleForRuleItemEmbedded(ruleItem: Embedded, forProperty: Boolean): AsmTransformationRule {
         val g2ns = transformForEmbedded(ruleItem)
-        val t = g2ns.g2rs!!.findTypeForRuleName(ruleItem.embeddedGoalName) ?: error("Internal error: type for '${ruleItem.embeddedGoalName}' not found")
+        val g2rs = g2ns.g2rs!!
+        // the goal may be a rule the embedded grammar inherits from a grammar it extends: its type is found where the rule is owned
+        val t = g2rs.findTypeForRuleName(ruleItem.embeddedGoalName)
+            ?: ruleItem.embeddedGrammarReference.resolved?.findAllGrammarRuleOrNull(ruleItem.embeddedGoalName)?.let { gr -> g2rs.ownerFor(gr).findTypeForRuleName(gr.name) }
+            ?: error("Internal error: type for '${ruleItem.embeddedGoalName}' not found")
 //        val t = g2ns.tpNs!!.findVisibleTypeForGrammarRuleOrNull(ruleItem.embeddedGoalName) ?: error("Internal error: type for '${ruleItem.embeddedGoalName}' not found")
         return asmTransformationRule(t, RootExpressionDefault.SELF)
     }

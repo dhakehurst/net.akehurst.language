@@ -244,9 +244,12 @@ top mapping CircleToDisc {
 
 Result: only `:Disc { label = 'c' }`.
 
-A `when` can also require that another rule was already applied: `related R { ... }` for a relation,
-`mapped R { ... }` for a mapping. Give a value for each source domain and a variable for the target domain;
-the variable is bound to what `R` produced. `related all` / `mapped all` require it for every element of a collection.
+A `when` can also ask whether another rule holds: `related R { ... }` for a relation, `mapped R { ... }` for a mapping.
+It holds if `R` applies to the given source values (its source templates match and its own `when` holds) and the target model
+has an object that matches `R`'s target template (for a mapping, its target expression). Give a value for each source domain and a
+variable for the target domain; the variable is bound to the object found. The target domain may be left out: the call then asks
+whether any object of the target model matches, and binds nothing. `related all` / `mapped all` ask it for every element of a collection.
+A call only asks: it never applies `R`.
 
 ```
 top relation CircleDisc {
@@ -262,9 +265,48 @@ top mapping CircleToLabel {
 
 Result: the discs `c` and `d`, and `'disc c'`, `'disc d'`.
 
-If `R` has not been applied yet for those values, it is applied first, so the order of the `top` rules does not matter.
+### Boolean when
 
-A `when` holds one condition: either one Boolean expression or one `related` / `mapped` check. The two cannot be combined in one `when`.
+A `related` / `mapped` call is a Boolean expression, so `and`, `or`, `not` and parentheses combine calls and other conditions in one `when`:
+
+```
+top relation CircleDiscSize {
+  domain s c:Circle { size == z }
+  domain d disc:Disc { size == z }
+  when { related CircleDisc { s := c  d := disc } and z != '0' }
+}
+```
+
+The operands are evaluated left to right and evaluation stops as soon as the result is known.
+A call binds the variable given for its target domain only where it stands alone or is joined to the rest only by `and`.
+Under `not` or `or` it binds nothing: there a variable given only to the call matches any value, and using it anywhere else is an error (M2M-012).
+If evaluating a part gives an error, the whole `when` does not hold; `not` does not turn an error into true.
+
+A call may stand only as an operand of `and`, `or`, `not` or parentheses in a `when`. Under `==`, `xor`, `?:`, in a lambda,
+as an argument of another call, or anywhere outside a `when` it is an error (M2M-054).
+
+A rule depends on the rules called in its `when`, and also on the rules that extend those, because choosing an extending rule
+means the base rule does not apply. It also depends on the rules called in the `when`s that its `where` calls reach, except
+calls about a rule on the way down (see [Waiting](#waiting)). If such dependencies form a cycle that goes through `not` (or through the choice of an extending rule),
+the semantic analysis gives a warning (M2M-055). The transform is still allowed, because for most values the answers are clear.
+Only bindings that really wait on each other through `not` get an error when the transform runs or checks, and those bindings are not applied.
+
+### Waiting
+
+When a transform enforces, the answer to a call may not be known yet: `R` applies to the source values, its target object
+does not exist yet, but a rule that has not run yet could still build it. Then the binding that asks waits, and is tried again
+after the other rules have run, so the order of the `top` rules does not change the result. A `top` binding waits together with
+everything its `where` calls reach, as one unit, and builds nothing until every `when` it would meet has an answer.
+A call in such a `when` about a binding on the way down to it (the `top` binding, or a rule that called it from `where`) is answered
+at once, because that binding has already built its target. A call about another binding of the same unit (one built beside it
+or later) is an error (M2M-111), because the answer would depend on the order inside the unit.
+
+If the bindings left wait only for each other, a call that waits does not hold, unless it stands under `not`:
+then it is an error (M2M-110), and that binding is not applied. At the end of an enforce, every `when` that contained a call is evaluated
+again on the final models; if its answer, or a value it bound, has changed, that is an error (M2M-112).
+
+When the semantic analysis sees that a `when` reached through `where` may ask about another binding of its own unit,
+it gives a warning (M2M-056).
 
 ## table
 

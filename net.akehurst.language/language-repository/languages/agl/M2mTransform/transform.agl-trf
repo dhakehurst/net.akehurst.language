@@ -178,6 +178,27 @@ namespace net.akehurst.language.repository
     }
     typeArgumentList: ((with(child[1]) children as ListSeparated<Any, TypeReference, String>).items) as List<TypeReference>
   }
+  asm-transform M2mExpressions : Expressions {
+    #override-default-transform
+    import-types net.akehurst.language.base.api
+    import-types net.akehurst.language.expressions.api
+    import-types net.akehurst.language.m2mTransform.api
+    import-types net.akehurst.language.m2mTransform.asm
+    // 'expression' is overridden here (+=| whenCall), so its rule is given again
+    expression: child[0] as net.akehurst.language.expressions.api.Expression
+    whenCall: child[0] as RuleWhen
+    relationHolds: ({ c := child[1] as RuleCall  in RuleWhenRelationHolds() { ruleName := c.ruleName  ruleArgument := c.ruleArgument  domainArgument := c.domainArgument } }) as RuleWhenRelationHolds
+    relationHoldsForAll: ({ c := child[2] as RuleCall  in RuleWhenRelationHoldsForAll() { ruleName := c.ruleName  ruleArgument := c.ruleArgument  domainArgument := c.domainArgument } }) as RuleWhenRelationHoldsForAll
+    mappingHolds: ({ c := child[1] as RuleCall  in RuleWhenMappingHolds() { ruleName := c.ruleName  ruleArgument := c.ruleArgument  domainArgument := c.domainArgument } }) as RuleWhenMappingHolds
+    mappingHoldsForAll: ({ c := child[2] as RuleCall  in RuleWhenMappingHoldsForAll() { ruleName := c.ruleName  ruleArgument := c.ruleArgument  domainArgument := c.domainArgument } }) as RuleWhenMappingHoldsForAll
+    ruleCall: RuleCall() {
+      ruleName := SimpleName(value := child[0]) { }
+      ruleArgument := ((with(child[1]) when { child[0] == $nothing -> List() else -> child[0] }) as List<Pair<String, net.akehurst.language.expressions.api.Expression>>).map({ p -> ArgumentAssignment() { name := SimpleName(value := p.first) { }  expression := p.second } }) as List<ArgumentAssignment>
+      domainArgument := (with(child[3]) children as List<Pair<String, net.akehurst.language.expressions.api.Expression>>).map({ p -> DomainAssignment() { domainRef := DomainReference(value := p.first) { }  expression := p.second } }) as List<DomainAssignment>
+    }
+    arguments: ((with(child[1]) children as ListSeparated<Any, Pair<String, net.akehurst.language.expressions.api.Expression>, String>).items) as List<Pair<String, net.akehurst.language.expressions.api.Expression>>
+    argAssignment: Pair(child[0], child[2]) as Pair<String, net.akehurst.language.expressions.api.Expression>
+  }
   asm-transform M2mTransform : Base {
     #override-default-transform
     import-types net.akehurst.language.base.api
@@ -292,25 +313,29 @@ namespace net.akehurst.language.repository
     values: ((with(child[1]) children as ListSeparated<Any, net.akehurst.language.expressions.api.Expression, String>).items) as List<net.akehurst.language.expressions.api.Expression>
     typeReference: child[0] as net.akehurst.language.expressions.api.TypeReference
     expression: child[0] as net.akehurst.language.expressions.api.Expression
+    ruleCall: child[0] as RuleCall
     when: child[2] as net.akehurst.language.expressions.api.Expression
-    whenExpression: child[0] as net.akehurst.language.expressions.api.Expression
-    relationHolds: ({ c := child[1] as RuleCall  in RuleWhenRelationHolds() { ruleName := c.ruleName  ruleArgument := c.ruleArgument  domainArgument := c.domainArgument } }) as RuleWhenRelationHolds
-    relationHoldsForAll: ({ c := child[2] as RuleCall  in RuleWhenRelationHoldsForAll() { ruleName := c.ruleName  ruleArgument := c.ruleArgument  domainArgument := c.domainArgument } }) as RuleWhenRelationHoldsForAll
-    mappingHolds: ({ c := child[1] as RuleCall  in RuleWhenMappingHolds() { ruleName := c.ruleName  ruleArgument := c.ruleArgument  domainArgument := c.domainArgument } }) as RuleWhenMappingHolds
-    mappingHoldsForAll: ({ c := child[2] as RuleCall  in RuleWhenMappingHoldsForAll() { ruleName := c.ruleName  ruleArgument := c.ruleArgument  domainArgument := c.domainArgument } }) as RuleWhenMappingHoldsForAll
     where: with(child[2]) children as List<RuleWhere>
     whereExpression: child[0] as RuleWhere
     callRelation: ({ c := child[1] as RuleCall  in RuleWhereCallRelation() { ruleName := c.ruleName  ruleArgument := c.ruleArgument  domainArgument := c.domainArgument } }) as RuleWhereCallRelation
-    callRelationForAll: ({ c := child[2] as RuleCall  in RuleWhereCallRelationForAll() { ruleName := c.ruleName  ruleArgument := c.ruleArgument  domainArgument := c.domainArgument } }) as RuleWhereCallRelationForAll
-    callMapping: ({ c := child[1] as RuleCall  in RuleWhereCallMapping() { ruleName := c.ruleName  ruleArgument := c.ruleArgument  domainArgument := c.domainArgument } }) as RuleWhereCallMapping
-    callMappingForAll: ({ c := child[2] as RuleCall  in RuleWhereCallMappingForAll() { ruleName := c.ruleName  ruleArgument := c.ruleArgument  domainArgument := c.domainArgument } }) as RuleWhereCallMappingForAll
-    ruleCall: RuleCall() {
-      ruleName := SimpleName(value := child[0]) { }
-      ruleArgument := ((with(child[1]) when { child[0] == $nothing -> List() else -> child[0] }) as List<Pair<String, net.akehurst.language.expressions.api.Expression>>).map({ p -> ArgumentAssignment() { name := SimpleName(value := p.first) { }  expression := p.second } }) as List<ArgumentAssignment>
-      domainArgument := (with(child[3]) children as List<Pair<String, net.akehurst.language.expressions.api.Expression>>).map({ p -> DomainAssignment() { domainRef := DomainReference(value := p.first) { }  expression := p.second } }) as List<DomainAssignment>
+    // R3d: 'all' (0..*), 'all[min..max]', 'opt' (= all[0..1])
+    callMultiplicity: (when {
+      $alternative == 0 -> child[0]
+      else -> CallBounds() { min := 0  max := 1  isOpt := true }
+    }) as CallBounds
+    callAll: (with(child[1]) when {
+      child[0] == $nothing -> CallBounds() { min := 0  max := $nothing  isOpt := false }
+      else -> child[0]
+    }) as CallBounds
+    callBounds: CallBounds() {
+      min := (child[1] as String).toInteger() as Integer
+      isOpt := false
+      max := (when { (child[3] as String) == '*' -> $nothing  else -> (child[3] as String).toInteger() }) as Integer?
     }
-    arguments: ((with(child[1]) children as ListSeparated<Any, Pair<String, net.akehurst.language.expressions.api.Expression>, String>).items) as List<Pair<String, net.akehurst.language.expressions.api.Expression>>
-    argAssignment: Pair(child[0], child[2]) as Pair<String, net.akehurst.language.expressions.api.Expression>
+    callUpperBound: child[0] as String
+    callRelationForAll: ({ c := child[2] as RuleCall  in RuleWhereCallRelationForAll() { ruleName := c.ruleName  ruleArgument := c.ruleArgument  domainArgument := c.domainArgument  bounds := child[1] as CallBounds } }) as RuleWhereCallRelationForAll
+    callMapping: ({ c := child[1] as RuleCall  in RuleWhereCallMapping() { ruleName := c.ruleName  ruleArgument := c.ruleArgument  domainArgument := c.domainArgument } }) as RuleWhereCallMapping
+    callMappingForAll: ({ c := child[2] as RuleCall  in RuleWhereCallMappingForAll() { ruleName := c.ruleName  ruleArgument := c.ruleArgument  domainArgument := c.domainArgument  bounds := child[1] as CallBounds } }) as RuleWhereCallMappingForAll
     propertyTemplateRhs: (when {
       $alternative == 2 -> PropertyTemplateExpression() { expression := child[0] as net.akehurst.language.expressions.api.Expression }
       else -> child[0]

@@ -44,6 +44,7 @@ import net.akehurst.language.m2mTransform.api.M2mTransformPatternRule
 import net.akehurst.language.m2mTransform.api.RuleCall
 import net.akehurst.language.m2mTransform.api.RuleWhenMappingHoldsForAll
 import net.akehurst.language.m2mTransform.api.RuleWhenRelationHoldsForAll
+import net.akehurst.language.m2mTransform.api.RuleWhen
 import net.akehurst.language.m2mTransform.api.RuleWhereCallMappingForAll
 import net.akehurst.language.m2mTransform.api.RuleWhereCallRelationForAll
 import net.akehurst.language.m2mTransform.api.RuleWhereForAll
@@ -138,6 +139,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         checkCallBounds(asm)
         checkTableRowsUsed(asm)
         checkSubRuleTemplates(asm)
+        checkWhenCycles(asm)
         when {
             null == sentenceContext -> _issues.warn(null, M2mTransformIssues.M2M_001_NO_CONTEXT, "No sentence context provided.")
             else -> {
@@ -209,9 +211,8 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                                     v.domainAssignment.forEach { checkCreateObject(def, k, it.domainRef, v, it.expression) }
                                 }
 
-                                when (val wn = v.when_) {
-                                    is RuleCall -> resolveRuleCall(def, k, "when", wn, locationMap)
-                                }
+                                M2mWhenCalls.sites(v.when_).forEach { resolveRuleCall(def, k, "when", it.call, locationMap) }
+                                checkCallPositions(def, v)
                                 v.where.forEach { w ->
                                     resolveRuleCall(def, k, "where", w, locationMap)
                                 }
@@ -364,7 +365,8 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             if (r is M2mTransformPatternRule) {
                 r.pivot.forEach { bound.add(it.name.value) }
                 r.domainTemplate.map { it.rhs }.forEach { bindTemplate(it, bound) }
-                val calls = listOfNotNull(r.when_ as? RuleCall) + r.where
+                // A2: a 'when' call binds only where it stands alone or is joined only by 'and'
+                val calls = M2mWhenCalls.sites(r.when_).filter { it.binds }.map { it.call } + r.where
                 calls.forEach { c -> c.domainArgumentByDomain.values.forEach { a -> if (a is RootExpression) bound.add(a.name) } }
             }
             r.extends.forEach { e -> e.resolved?.let { bindAll(it) } }
@@ -374,11 +376,14 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         val used = mutableListOf<String>()
         rule.domainTemplate.map { it.rhs }.forEach { usesInTemplate(it, used) }
         if (rule is M2MTransformMapping) rule.domainAssignment.forEach { usesIn(it.expression, emptySet(), used) }
-        when (val wn = rule.when_) {
-            null -> Unit
-            is RuleCall -> callUses(wn, used)
-            else -> usesIn(wn, emptySet(), used)
+        // A2: the bare variable given to a call under 'not' or 'or' is not bound by it, and is no use of a variable either
+        // (any value matches there); used anywhere else it must be bound
+        _unboundCallArgs.clear()
+        M2mWhenCalls.sites(rule.when_).filterNot { it.binds }.forEach { site ->
+            site.call.domainArgument.map { it.expression }.filterIsInstance<RootExpression>().filter { it.name !in bound }.forEach { _unboundCallArgs.add(it) }
         }
+        rule.when_?.let { usesIn(it, emptySet(), used) }
+        _unboundCallArgs.clear()
         rule.where.forEach { callUses(it, used) }
 
         // 'E.LITERAL' with 'E' an enum type of the transform's domains (and not a bound variable) is an enum value, not a use of the variable 'E'
@@ -766,7 +771,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
     private fun usesIn(expr: Expression, local: Set<String>, used: MutableList<String>) {
         fun u(e: Expression) = usesIn(e, local, used)
         when (expr) {
-            is RootExpression -> if (!expr.isSelf && !expr.isNothing && !expr.name.startsWith("$") && expr.name !in local) used.add(expr.name)
+            is RootExpression -> if (!expr.isSelf && !expr.isNothing && !expr.name.startsWith("$") && expr.name !in local && _unboundCallArgs.none { it === expr }) used.add(expr.name)
             is LiteralExpression -> Unit
             is NavigationExpression -> {
                 // 'E.x': 'E' may be an enum type, see checkVariablesBound
@@ -812,6 +817,9 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
     }
 
     private var _asm: M2mTransformDomain? = null
+
+    /** A2: the bare variables given to 'when' calls under 'not' or 'or' and bound nowhere else (see [checkVariablesBound]) */
+    private val _unboundCallArgs = mutableListOf<RootExpression>()
 
     // IV1: option [M2mTransform.OPTIONS_KEY_ENFORCE_DIRECTIONS]
     private var _checkEnforceDirections = false
@@ -1025,7 +1033,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             // the rule's type names as written in [owner] (its 'import-types'); an ambiguous name is reported for [owner] itself
             val typeNames = _typeNames.getOrPut(owner) { M2mTypeNames(owner) }
             ExpressionTypeResolver(
-                firstDomain, ns, exprIssues, strict = true, specialValueTypes = variableTypes, functionLib = _functionLib,
+                firstDomain, ns, exprIssues, strict = true, specialValueTypes = variableTypes, functionLib = _functionLib, otherExpressionType = whenCallType,
                 typeLookup = { pqn -> typeNames.lookup(pqn, lookup) }
             )
         }
@@ -1069,7 +1077,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                 if (rule is M2mTransformPatternRule) {
                     rule.pivot.reportDuplicates({ it.name }) { _issues.error(_locationMap?.get(rule), M2mTransformIssues.M2M_030_DUPLICATE_PIVOT, "$inRule, pivot '${it.value}' is declared more than once.") }
                     rule.domainTemplate.forEach { checkTemplate(it.rhs, inRule) }
-                    (listOfNotNull(rule.when_ as? RuleCall) + rule.where).forEach { checkCall(it, inRule) }
+                    (M2mWhenCalls.sites(rule.when_).map { it.call } + rule.where).forEach { checkCall(it, inRule) }
                 }
             }
         }
@@ -1137,7 +1145,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         fun resolverFor(dr: DomainReference?) = resolvers.getOrPut(dr) {
             val lookup = typesDomainsFor(def.domainParameterResolved, dr)
             ExpressionTypeResolver(
-                firstDomain, ns, exprIssues, strict = true, specialValueTypes = variableTypes, functionLib = _functionLib,
+                firstDomain, ns, exprIssues, strict = true, specialValueTypes = variableTypes, functionLib = _functionLib, otherExpressionType = whenCallType,
                 typeLookup = { pqn -> lookupType(def, rule.name, pqn, lookup) }
             )
         }
@@ -1208,7 +1216,11 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         when (val wn = rule.when_) {
             null -> Unit
             is RuleCall -> inCall(wn)
-            else -> exprs.add(Pair(wn, null))
+            else -> {
+                // a Boolean 'when': the calls in it are typed Boolean (see [whenCallType]), their arguments here
+                exprs.add(Pair(wn, null))
+                M2mWhenCalls.sites(wn).forEach { inCall(it.call) }
+            }
         }
         rule.where.forEach { inCall(it) }
         return exprs
@@ -1247,7 +1259,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             if (r is M2mTransformPatternRule) {
                 r.pivot.forEach { bound.add(it.name.value) }
                 r.domainTemplate.map { it.rhs }.forEach { bindTemplate(it, bound) }
-                (listOfNotNull(r.when_ as? RuleCall) + r.where).forEach { c -> c.domainArgumentByDomain.values.forEach { a -> if (a is RootExpression) bound.add(a.name) } }
+                (M2mWhenCalls.sites(r.when_).filter { it.binds }.map { it.call } + r.where).forEach { c -> c.domainArgumentByDomain.values.forEach { a -> if (a is RootExpression) bound.add(a.name) } }
             }
             r.extends.forEach { e -> e.resolved?.let { bindAll(it) } }
         }
@@ -1290,7 +1302,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         rule.domainTemplateByDomain.forEach { (dr, rhs) -> bindTemplate(rhs, rule.findOwnedDomainSignatureOrNull(dr)?.variable?.type) }
         // a variable that is only given to a called rule gets the type of that rule's domain
         val boundByRule = typed.keys.toSet()
-        (listOfNotNull(rule.when_ as? RuleCall) + rule.where).forEach { c ->
+        (M2mWhenCalls.sites(rule.when_).filter { it.binds }.map { it.call } + rule.where).forEach { c ->
             val forAll = c is RuleWhenRelationHoldsForAll || c is RuleWhenMappingHoldsForAll || c is RuleWhereCallRelationForAll || c is RuleWhereCallMappingForAll
             c.domainArgumentByDomain.forEach { (dr, a) ->
                 if (a is RootExpression && !a.isSelf && !a.isNothing && a.name !in boundByRule) {
@@ -1328,6 +1340,42 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
      * C18a (David 28 Dec 2026): the first row (in written order) with the source values wins. A row whose values for all domains but one
      * are literals equal to those of an earlier row is never used towards that one domain: WARNING.
      */
+    /** a 'related'/'mapped' call is typed Boolean (its arguments are typed as expressions of the rule, see [expressionsByDomainOf]) */
+    private val whenCallType: (ExpressionTypeResolver, Expression, TypeInstance) -> TypeInstance? = { _, e, _ -> if (e is RuleWhen) StdLibDefault.Boolean else null }
+
+    /**
+     * A6 (Boolean 'when', David 28 Dec 2026): a 'related'/'mapped' call may stand only as an operand of 'and', 'or', 'not' or parentheses
+     * in a 'when'; under '==', 'xor', '?:', in a lambda or in any other expression of the rule it is an ERROR (M2M-054).
+     */
+    private fun checkCallPositions(def: M2mTransformRuleSet, rule: M2mTransformRule) {
+        fun report(call: RuleWhen, where: String) = _issues.error(
+            ruleLocation(def, rule.name), M2mTransformIssues.M2M_054_CALL_POSITION,
+            "In rule '${rule.name.value}' of transform '${def.name.value}', '${call.asString().replace(Regex("\\s+"), " ").trim()}' $where."
+        )
+        fun callsIn(e: Expression?): List<RuleWhen> = when (e) {
+            null -> emptyList()
+            is RuleWhen -> listOf(e) + M2mWhenCalls.subExpressions(e).flatMap { callsIn(it) }
+            else -> M2mWhenCalls.subExpressions(e).flatMap { callsIn(it) }
+        }
+        fun inTemplate(rhs: PropertyTemplateRhs?): List<RuleWhen> = when (rhs) {
+            is ObjectTemplate -> rhs.propertyTemplate.flatMap { inTemplate(it.rhs) }
+            is CollectionTemplate -> rhs.elements.flatMap { inTemplate(it) }
+            is PropertyTemplateExpression -> callsIn(rhs.expression)
+            else -> emptyList()
+        }
+        val sites = M2mWhenCalls.sites((rule as? M2mTransformPatternRule)?.when_)
+        sites.filterNot { it.allowed }.forEach { report(it.call, "may be combined only by 'and', 'or', 'not' and parentheses") }
+        sites.forEach { site -> M2mWhenCalls.subExpressions(site.call).flatMap { callsIn(it) }.forEach { report(it, "is an argument of a call") } }
+        val outside = mutableListOf<RuleWhen>()
+        if (rule is M2mTransformPatternRule) {
+            rule.domainTemplate.forEach { outside += inTemplate(it.rhs) }
+            rule.where.forEach { w -> (w.ruleArgument.map { it.expression } + w.domainArgument.map { it.expression }).forEach { outside += callsIn(it) } }
+        }
+        if (rule is M2MTransformMapping) rule.domainAssignment.forEach { outside += callsIn(it.expression) }
+        if (rule is M2MTransformTable) rule.row.forEach { row -> row.value.forEach { outside += callsIn(it) } }
+        outside.forEach { report(it, "may stand only in a 'when'") }
+    }
+
     private fun checkTableRowsUsed(asm: M2mTransformDomain) {
         fun literalKey(e: Expression?): Any? = (e as? LiteralExpression)?.let { Pair(it.qualifiedTypeName, it.value) }
         asm.allTransformRuleSet.forEach { rs ->
@@ -1375,6 +1423,99 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    /**
+     * A3/B4 (Boolean 'when', David 28 Dec 2026): a rule depends on every rule called in its 'when' (negatively under an odd number of 'not'),
+     * and negatively on the rules that extend those (choosing an extending rule hides a negation); 'where' calls add no dependency.
+     * A cycle of dependencies with a negative one is a WARNING (M2M-055): such answers may be caught waiting for each other,
+     * which is a run-time ERROR for those bindings only.
+     */
+    private fun checkWhenCycles(asm: M2mTransformDomain) {
+        asm.allTransformRuleSet.forEach { rs ->
+            val rules = rs.allRule
+            fun named(n: SimpleName) = rs.findAllRuleOrNull(n)
+            fun withExtending(r: M2mTransformRule) = listOf(r) + rules.filter { e -> e !== r && e.extendsRule(r) { named(it) } }
+            // the edges of one call site: (called rule, negative), and each rule extending it (negative: choosing it means the base does not apply)
+            fun siteEdges(site: WhenCallSite): List<Pair<M2mTransformRule, Boolean>> = when (val called = site.call.resolved ?: named(site.call.ruleName)) {
+                null -> emptyList()
+                else -> listOf(Pair(called, site.negative)) + withExtending(called).drop(1).map { Pair(it, true) }
+            }
+            // edges: rule -> (called rule, negative); nested waits (1', 28 Dec 2026): a rule also depends on the 'when's its 'where' reaches,
+            // except calls about a rule on the way down (an ancestor binding, answered in place)
+            val edges = rules.associateWith { top ->
+                val own = M2mWhenCalls.sites((top as? M2mTransformPatternRule)?.when_).flatMap { siteEdges(it) }
+                val reached = mutableListOf<Pair<M2mTransformRule, List<M2mTransformRule>>>()
+                val seen = mutableSetOf<M2mTransformRule>()
+                fun walk(r: M2mTransformRule, path: List<M2mTransformRule>) {
+                    val pr = r as? M2mTransformPatternRule ?: return
+                    for (w in pr.where) {
+                        val called = w.resolved ?: named(w.ruleName) ?: continue
+                        for (c in withExtending(called)) {
+                            if (c in path || c === r || seen.add(c).not()) continue
+                            reached.add(Pair(c, path + r))
+                            walk(c, path + r)
+                        }
+                    }
+                }
+                walk(top, emptyList())
+                val inTree = reached.map { it.first }.toSet()
+                val nested = reached.flatMap { (q, path) ->
+                    M2mWhenCalls.sites((q as? M2mTransformPatternRule)?.when_).flatMap { site ->
+                        val called = site.call.resolved ?: named(site.call.ruleName)
+                        when {
+                            null == called || called in path -> emptyList()
+                            else -> {
+                                if (called in inTree && called !== q) {
+                                    _issues.warn(
+                                        ruleLocation(rs, q.name), M2mTransformIssues.M2M_056_WHEN_CALL_INSIDE_OWN_UNIT,
+                                        "The 'when' of rule '${q.name.value}', reached through the 'where' of rule '${top.name.value}', asks about rule '${called.name.value}', which the same 'where' calls also reach, not on the way down to '${q.name.value}': if it asks about a binding of the same unit, that is an ERROR when the transform runs."
+                                    )
+                                }
+                                siteEdges(site)
+                            }
+                        }
+                    }
+                }
+                own + nested
+            }
+            // strongly connected components (Tarjan)
+            var index = 0
+            val idx = mutableMapOf<M2mTransformRule, Int>()
+            val low = mutableMapOf<M2mTransformRule, Int>()
+            val stack = mutableListOf<M2mTransformRule>()
+            val onStack = mutableSetOf<M2mTransformRule>()
+            val sccs = mutableListOf<List<M2mTransformRule>>()
+            fun strong(v: M2mTransformRule) {
+                idx[v] = index; low[v] = index; index++
+                stack.add(v); onStack.add(v)
+                edges[v]?.forEach { (w, _) ->
+                    if (null == idx[w]) {
+                        strong(w); low[v] = minOf(low[v]!!, low[w]!!)
+                    } else if (w in onStack) low[v] = minOf(low[v]!!, idx[w]!!)
+                }
+                if (low[v] == idx[v]) {
+                    val c = mutableListOf<M2mTransformRule>()
+                    do {
+                        val w = stack.removeLast(); onStack.remove(w); c.add(w)
+                    } while (w !== v)
+                    sccs.add(c)
+                }
+            }
+            rules.forEach { if (null == idx[it]) strong(it) }
+            sccs.forEach { c ->
+                val inC = c.toSet()
+                val negative = c.any { r -> edges[r]?.any { (w, neg) -> neg && w in inC } ?: false }
+                if (negative) {
+                    val first = rules.first { it in inC }
+                    val names = rules.filter { it in inC }.joinToString { "'${it.name.value}'" }
+                    _issues.warn(
+                        ruleLocation(rs, first.name), M2mTransformIssues.M2M_055_WHEN_CYCLE_THROUGH_NOT,
+                        "The 'when' clauses of rule(s) $names depend on each other through 'not' (or the choice of an extending rule): bindings that wait only for each other there cannot be answered, which is an ERROR when the transform runs or checks."
+                    )
                 }
             }
         }

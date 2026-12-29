@@ -55,7 +55,10 @@ object M2mEnforceDirection {
         rule.domainSignature.forEach { ruleVariables.add(it.variable.name.value) }
         rule.domainTemplate.forEach { bindIn(it.rhs, ruleVariables) }
         val whenCallVariables = mutableSetOf<String>()
-        (rule.when_ as? RuleCall)?.domainArgument?.forEach { a -> (a.expression as? RootExpression)?.let { if (plainVariable(it)) whenCallVariables.add(it.name) } }
+        // A2: only a 'when' call that stands alone or is joined only by 'and' binds
+        M2mWhenCalls.sites(rule.when_).filter { it.binds }.forEach { site ->
+            site.call.domainArgument.forEach { a -> (a.expression as? RootExpression)?.let { if (plainVariable(it)) whenCallVariables.add(it.name) } }
+        }
         ruleVariables.addAll(whenCallVariables)
 
         val sourceBound = mutableSetOf<String>()
