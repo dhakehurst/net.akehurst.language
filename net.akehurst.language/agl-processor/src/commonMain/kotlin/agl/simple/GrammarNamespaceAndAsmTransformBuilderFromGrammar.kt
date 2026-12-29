@@ -840,9 +840,13 @@ internal class Grammar2TransformRuleSet(
     private fun TypeInstance.toWhenAlternativeTrRule(subtypeTransforms: List<AsmTransformationRule>): AsmTransformationRule =
         asmTransformationRule(type = this, expression = whenAlternativeExpression(subtypeTransforms))
 
-    /** 'when { 0 == \$alternative -> e0 ... else -> \$nothing }' over the expressions of the alternatives (each evaluated in the choice node) */
+    /**
+     * 'when { 0 == \$alternative -> e0 ... else -> e(k-1) }' over the expressions of the alternatives (each evaluated in the choice node):
+     * the last alternative is the 'else' branch (Part IV review L5)
+     */
     private fun whenAlternativeExpression(alternativeTransforms: List<AsmTransformationRule>): Expression {
-        val options = alternativeTransforms.mapIndexed { idx, it ->
+        if (alternativeTransforms.isEmpty()) return RootExpressionDefault.NOTHING
+        val options = alternativeTransforms.dropLast(1).mapIndexed { idx, it ->
             WhenOptionDefault(
                 condition = InfixExpressionDefault(
                     listOf(LiteralExpressionDefault(StdLibDefault.Integer.qualifiedTypeName, idx.toLong()), RootExpressionDefault("\$alternative")),
@@ -851,7 +855,7 @@ internal class Grammar2TransformRuleSet(
                 expression = it.expression
             )
         }
-        return WhenExpressionDefault(options, WhenOptionElseDefault(RootExpressionDefault.NOTHING))
+        return WhenExpressionDefault(options, WhenOptionElseDefault(alternativeTransforms.last().expression))
     }
 
     /**

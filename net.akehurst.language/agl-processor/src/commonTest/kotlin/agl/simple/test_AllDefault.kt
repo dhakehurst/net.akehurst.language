@@ -796,8 +796,7 @@ class test_AllDefault {
                 "S","S", $$"""
                 when {
                   0==$alternative -> tuple { a:=child[0] b:=child[1] }
-                  1==$alternative -> tuple { c:=child[0] d:=child[1] }
-                  else -> $nothing
+                  else -> tuple { c:=child[0] d:=child[1] }
                 }
             """
             ) {
@@ -1242,8 +1241,7 @@ class test_AllDefault {
                 "B", "B", $$"""
                 when {
                   0 == $alternative -> with(child[0]) $self
-                  1 == $alternative -> with(child[0]) $self
-                  else -> $nothing
+                  else -> with(child[0]) $self
                 }"""
             ) {
                 typeRef("String")
@@ -1254,8 +1252,7 @@ class test_AllDefault {
                 when {
                   0 == $alternative -> with(child[0]) $self
                   1 == $alternative -> with(child[0]) $self
-                  2 == $alternative -> with(child[0]) $self
-                  else -> $nothing
+                  else -> with(child[0]) $self
                 }"""
             ) {
                 typeRef("A")
@@ -1346,8 +1343,7 @@ class test_AllDefault {
                 "S", "S",$$"""
                 when {
                   0 == $alternative -> with(child[0]) $self
-                  1 == $alternative -> with(child[0]) children
-                  else -> $nothing
+                  else -> with(child[0]) children
                 }"""
             ) {
                 typeRef("BC")
@@ -1452,8 +1448,7 @@ class test_AllDefault {
                 "S", "S",$$"""
                 when {
                   0 == $alternative -> with(child[0]) $self
-                  1 == $alternative -> with(child[0]) children
-                  else -> $nothing
+                  else -> with(child[0]) children
                 }"""
             ) {
                 typeRef("BC")
@@ -1573,8 +1568,7 @@ class test_AllDefault {
                 "S","S", $$"""
                 when {
                   0 == $alternative -> with(child[0]) $self
-                  1 == $alternative -> with(child[0]) $self
-                  else -> $nothing
+                  else -> with(child[0]) $self
                 }"""
             ) {
                 typeRef("String")
@@ -2945,8 +2939,7 @@ class test_AllDefault {
                 |    A: children
                 |    E: when {
                 |      0 == ${'$'}alternative -> with(child[0]) ${'$'}self
-                |      1 == ${'$'}alternative -> with(child[0]) ${'$'}self
-                |      else -> ${'$'}nothing
+                |      else -> with(child[0]) ${'$'}self
                 |    }
                 |    N: ${'$'}self
                 |    S: S() {
@@ -4221,8 +4214,7 @@ class test_AllDefault {
                 assignment("\$choice", $$"""
                     with(child[1]) when {
                        0==$alternative -> tuple { b:=child[0] c:=child[1] }
-                       1==$alternative -> with(child[0]) $self
-                       else -> $nothing
+                       else -> with(child[0]) $self
                     }
                 """
                 )
@@ -4329,8 +4321,7 @@ class test_AllDefault {
                 assignment("\$choice", $$"""
                         with(child[1]) when {
                           0==$alternative -> tuple { b:=child[0] c:=child[1] }
-                          1==$alternative -> tuple { d:=child[0] e:=child[1] }
-                          else -> $nothing
+                          else -> tuple { d:=child[0] e:=child[1] }
                         }
                     """
                 )
@@ -4432,11 +4423,10 @@ class test_AllDefault {
                 |          b := child[1]
                 |          c := child[2]
                 |        }
-                |        1 == ${'$'}alternative -> tuple {
+                |        else -> tuple {
                 |          d := child[0]
                 |          e := child[1]
                 |        }
-                |        else -> ${'$'}nothing
                 |      }
                 |      f := child[2]
                 |    }
@@ -4542,8 +4532,7 @@ class test_AllDefault {
                 assignment("\$choice", $$"""
                     with(child[1]) with(child[0]) when {
                        0==$alternative -> tuple { b:=child[0] c:=child[1] }
-                       1==$alternative -> tuple { d:=child[0] e:=child[1] }
-                       else -> $nothing
+                       else -> tuple { d:=child[0] e:=child[1] }
                     }
                 """.trimIndent().replace("§", "$")
                 )
@@ -4870,8 +4859,7 @@ class test_AllDefault {
                 assignment("\$choice", $$"""
                     with(child[1]) when {
                        0 == $alternative -> with(child[0]) $self
-                       1 == $alternative -> with(child[0]) children
-                       else -> $nothing
+                       else -> with(child[0]) children
                     }
                 """.trimMargin()
                 )
@@ -4999,8 +4987,7 @@ class test_AllDefault {
                 assignment("\$choice", $$"""
                     with(child[1]) with(child[0]) when {
                        0 == $alternative -> with(child[0]) $self
-                       1 == $alternative -> with(child[0]) children
-                       else -> $nothing
+                       else -> with(child[0]) children
                     }
                 """.trimMargin()
                 )
@@ -5129,8 +5116,7 @@ class test_AllDefault {
                 "S", "S",$$"""
                     when {
                         0 == $alternative -> tuple { a := child[0] b:= child[1] }
-                        1 == $alternative -> tuple { c := child[0] d:= child[1] e := child[2] }
-                        else -> $nothing
+                        else -> tuple { c := child[0] d:= child[1] e := child[2] }
                     }
                 """.trimIndent()
             ) {
@@ -5238,8 +5224,7 @@ class test_AllDefault {
                 "S", "S",$$"""
                     when {
                         0 == $alternative -> tuple { $group := with(child[0]) tuple { a := child[0] b:= child[1] } }
-                        1 == $alternative -> tuple { $group := with(child[0]) tuple { c := child[0] d:= child[1] e := child[2] } }
-                        else -> $nothing
+                        else -> tuple { $group := with(child[0]) tuple { c := child[0] d:= child[1] e := child[2] } }
                     }
                 """.trimIndent().replace("§", "\$")
             ) {
@@ -5356,8 +5341,7 @@ class test_AllDefault {
                 "S", "S",$$"""
                     when {
                         0 == $alternative -> tuple { $group := with(child[0]) tuple { a := child[0] b:= child[1] } }
-                        1 == $alternative -> tuple { $group := with(child[0]) tuple { c := child[0] d:= child[1] e := child[2] } }
-                        else -> $nothing
+                        else -> tuple { $group := with(child[0]) tuple { c := child[0] d:= child[1] e := child[2] } }
                     }
                 """.trimIndent()
             ) {
@@ -5480,8 +5464,7 @@ class test_AllDefault {
                 assignment("\$choice", $$"""
                     with(child[1]) when {
                       0 == $alternative -> tuple { a := child[0] b:= child[1] }
-                      1 == $alternative -> tuple { c := child[0] d:= child[1] e:= child[2] }
-                      else -> $nothing
+                      else -> tuple { c := child[0] d:= child[1] e:= child[2] }
                     }
                     """.trimIndent().replace("§", "\$")
                 )
@@ -5596,12 +5579,11 @@ class test_AllDefault {
                       a := child[0]
                       b := child[1]
                   }
-                  1 == $alternative -> tuple {
+                  else -> tuple {
                       c := child[0]
                       d := child[1]
                       e := child[2]
                   }
-                  else -> $nothing
                 }
             """.trimIndent()
             ) {
@@ -5728,12 +5710,11 @@ class test_AllDefault {
                       a := child[0]
                       b := child[1]
                   }
-                  1 == $alternative -> tuple {
+                  else -> tuple {
                       c := child[0]
                       d := child[1]
                       e := child[2]
                   }
-                  else -> $nothing
                 }
             """.trimIndent()
             ) {
@@ -5835,8 +5816,7 @@ class test_AllDefault {
                 "S", "S", $$"""
                     when {
                         0 == $alternative -> with(child[0]) $self
-                        1 == $alternative -> tuple { b := child[0] c := child[1] }
-                        else -> $nothing
+                        else -> tuple { b := child[0] c := child[1] }
                     }
                 """.trimIndent()
             ) {
@@ -5940,8 +5920,7 @@ class test_AllDefault {
                         b := child[0]
                         $choice := with(child[1]) when {
                             0 == $alternative -> with(child[0]) $self
-                            1 == $alternative -> tuple { d := child[0] e := child[1] }
-                            else -> $nothing
+                            else -> tuple { d := child[0] e := child[1] }
                         }
                     }
                 """
@@ -6085,13 +6064,12 @@ class test_AllDefault {
                           c := child[1]
                       }
                   }
-                  1 == $alternative -> tuple {
+                  else -> tuple {
                       $group := with(child[0]) tuple {
                           c := child[0]
                           d := child[1]
                       }
                   }
-                  else -> $nothing
                 } 
                 """.trimIndent()
             ) {
@@ -6112,8 +6090,7 @@ class test_AllDefault {
                 "X", "X",$$"""
                 when {
                     0 == $alternative -> with(child[0]) $self
-                    1 == $alternative -> with(child[0]) $self
-                    else -> $nothing
+                    else -> with(child[0]) $self
                 }"""
             ) {
                 typeRef("R", false)
@@ -6266,8 +6243,7 @@ class test_AllDefault {
                         "S", "S",$$"""
                                    when {
                                       0 == $alternative -> with(child[0]) $self
-                                      1 == $alternative -> with(child[0]) $self
-                                      else -> $nothing
+                                      else -> with(child[0]) $self
                                    }
                                 """.trimIndent()
                     ) {
@@ -6286,8 +6262,7 @@ class test_AllDefault {
                         "S", "S",$$"""
                                    when {
                                       0 == $alternative -> with(child[0]) $self
-                                      1 == $alternative -> with(child[0]) $self
-                                      else -> $nothing
+                                      else -> with(child[0]) $self
                                    }
                                 """.trimIndent()
                     ) {
@@ -6306,12 +6281,11 @@ class test_AllDefault {
                                           s := with(child[1]) $self
                                           b2 := child[2]
                                       }
-                                      1 == $alternative -> tuple {
+                                      else -> tuple {
                                           c := child[0]
                                           s := with(child[1]) $self
                                           c2 := child[2]
                                       }
-                                      else -> $nothing
                                    }
                                 """
                     ) {
@@ -6578,8 +6552,7 @@ class test_AllDefault {
                         "S", "S", $$"""
                         when {
                           0 == $alternative -> with(child[0]) $self
-                          1 == $alternative -> tuple { s := child[0] }
-                          else -> $nothing
+                          else -> tuple { s := child[0] }
                         }
                     """
                     ) {
@@ -6596,8 +6569,7 @@ class test_AllDefault {
                         "B", $$"""
                         when {
                           0 == $alternative -> tuple { s := with(child[1]) $self }
-                          1 == $alternative -> tuple { s := with(child[1]) $self }
-                          else -> $nothing
+                          else -> tuple { s := with(child[1]) $self }
                         }
                     """
                     ) {
@@ -6607,8 +6579,7 @@ class test_AllDefault {
                         "S", "S", $$"""
                         when {
                           0 == $alternative -> with(child[0]) $self
-                          1 == $alternative -> tuple { s := child[0] b := child[1] }
-                          else -> $nothing
+                          else -> tuple { s := child[0] b := child[1] }
                         }
                     """
                     ) {
@@ -6776,8 +6747,7 @@ class test_AllDefault {
                         "S", "S", $$"""
                         when {
                           0 == $alternative -> with(child[0]) $self
-                          1 == $alternative -> tuple { s := child[0] bc := child[1] }
-                          else -> $nothing
+                          else -> tuple { s := child[0] bc := child[1] }
                         }
                     """
                     ) {
@@ -7986,8 +7956,7 @@ class test_AllDefault {
                 |    expr: when {
                 |      0 == ${'$'}alternative -> with(child[0]) ${'$'}self
                 |      1 == ${'$'}alternative -> with(child[0]) ${'$'}self
-                |      2 == ${'$'}alternative -> with(child[0]) ${'$'}self
-                |      else -> ${'$'}nothing
+                |      else -> with(child[0]) ${'$'}self
                 |    }
                 |    exprList: ExprList() {
                 |      expr := child[0]
@@ -8238,8 +8207,7 @@ class test_AllDefault {
                 |    S: when {
                 |      0 == ${'$'}alternative -> with(child[0]) ${'$'}self
                 |      1 == ${'$'}alternative -> with(child[0]) ${'$'}self
-                |      2 == ${'$'}alternative -> with(child[0]) ${'$'}self
-                |      else -> ${'$'}nothing
+                |      else -> with(child[0]) ${'$'}self
                 |    }
                 |    a: ${'$'}self
                 |    as: children
@@ -8247,10 +8215,9 @@ class test_AllDefault {
                 |    bs: children.items
                 |    cs: when {
                 |      0 == ${'$'}alternative -> with(child[0]) ${'$'}self
-                |      1 == ${'$'}alternative -> tuple {
+                |      else -> tuple {
                 |        cs := child[0]
                 |      }
-                |      else -> ${'$'}nothing
                 |    }
                 |  }
                 """.trimMargin(),
