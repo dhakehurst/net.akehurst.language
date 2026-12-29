@@ -175,4 +175,7 @@ object ReferencesIssues {
 
     /** DP15 C5: the element found for a reference is not of the type the reference was made for, e.g. '&{ 'a' : Item }' finds an 'Other'. */
     val REF_049_TARGET_NOT_OF_RECORDED_TYPE = LanguageIssueDefinition("REF-049", "Give the reference the type of the element it should find, or rename the elements so that the name finds one of that type (see 'References' in the expressions documentation).")
+
+    /** DP44a: a 'property' navigation ends at a field of a tuple that is not marked 'ref', e.g. 'property link.n refers-to Item' with 'link: TupleType<ref dest: Item, n: Integer>'. */
+    val REF_050_TUPLE_FIELD_NOT_REF = LanguageIssueDefinition("REF-050", "Mark the field 'ref' in the tuple type, e.g. 'TupleType<ref dest: Item>' (see 'Tuple fields' in the references documentation).")
 }

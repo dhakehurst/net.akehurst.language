@@ -359,3 +359,14 @@ r := &{ 'a' : Item }      // the element named 'a' is an 'Other'
 
 A reference records the type it was made for (`&{ 'a' : Item }` records `Item`), and resolution accepts only an element of that type
 or a subtype of it. The reference is left unresolved. See [References](../dsl/expressions.md#references).
+
+### REF-050
+
+**A referring navigation ends at a field of a tuple that is not marked `ref` (error).**
+Hint: Mark the field 'ref' in the tuple type, e.g. 'TupleType<ref dest: Item>' (see 'Tuple fields' in the references documentation).
+
+```
+in Rule { property link.n refers-to Item }      // link: TupleType<ref dest: Item, n: Integer>
+```
+
+Only a field marked `ref` holds a reference. See [Tuple fields](../dsl/references.md#tuple-fields).

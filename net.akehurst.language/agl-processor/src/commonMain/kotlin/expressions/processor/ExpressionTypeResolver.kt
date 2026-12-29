@@ -673,6 +673,45 @@ class ExpressionTypeResolver(
         return pd
     }
 
+    /**
+     * DP44a (David 29 Dec 2026): the tuple field this navigation ends at, when its last step reads a field of a tuple type
+     * ('target.dest' where 'target' holds a tuple, or 'dest' on a tuple, as in 'forall leg { property dest ... }'), else null
+     */
+    fun lastTupleFieldFor(expr: NavigationExpression, self: TypeInstance): TypeArgumentNamed? {
+        val (front, last) = when {
+            expr.parts.isEmpty() -> when (val st = expr.start) {
+                is RootExpression -> if (st.isNothing || st.isSelf) return null else Pair(self, st.name)
+                else -> return null
+            }
+
+            else -> {
+                val lastPart = expr.parts.last() as? PropertyCall ?: return null
+                val frontExpr = NavigationExpressionDefault(expr.start, expr.parts.dropLast(1))
+                val frontType = when {
+                    frontExpr.parts.isEmpty() -> (frontExpr.start as? RootExpression)?.let { r -> self.findAllResolvedPropertyOrNull(PropertyName(r.name))?.typeInstance }
+                    else -> navigatedTypeOrNull(frontExpr, self)
+                } ?: return null
+                Pair(frontType, lastPart.propertyName)
+            }
+        }
+        return (front as? TupleTypeInstance)?.typeArguments?.firstOrNull { it.name.value == last }
+    }
+
+    /** the type this navigation of properties and indexes gives on [self], or null (as [lastPropertyDeclarationFor]) */
+    private fun navigatedTypeOrNull(expr: NavigationExpression, self: TypeInstance): TypeInstance? {
+        val st = expr.start as? RootExpression ?: return null
+        if (st.isNothing || st.isSelf) return null
+        var acc: TypeInstance? = self.findAllResolvedPropertyOrNull(PropertyName(st.name))?.typeInstance
+        expr.parts.forEach {
+            acc = when (it) {
+                is PropertyCall -> acc?.let { ti -> resolvedOrIssue(ti) }?.findAllResolvedPropertyOrNull(PropertyName(it.propertyName))?.typeInstance
+                is IndexOperation -> indexedTypeOrNull(acc)
+                else -> null
+            }
+        }
+        return acc
+    }
+
     /** the type, or null with an error issue if it does not resolve (e.g. a missing import) */
     private fun resolvedOrIssue(ti: TypeInstance): TypeInstance? = when (ti.resolvedDefinitionOrNull) {
         null -> {
