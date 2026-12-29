@@ -41,6 +41,9 @@ import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.objectgraph.api.TypedLambda
 import net.akehurst.language.m2mTransform.asm.DomainAssignmentDefault
+import net.akehurst.language.m2mTransform.asm.CallBoundsDefault
+import net.akehurst.language.issues.api.LanguageIssueKind
+import net.akehurst.language.m2mTransform.asm.RuleWhenRelationHoldsDefault
 import net.akehurst.language.m2mTransform.api.*
 import net.akehurst.language.m2mTransform.processor.M2mTransformInterpreterHelpers.RESULT
 import net.akehurst.language.m2mTransform.processor.M2mTransformInterpreterHelpers.cartesianProduct
@@ -53,7 +56,9 @@ import net.akehurst.language.m2mTransform.processor.M2mTransformInterpreterHelpe
 import net.akehurst.language.m2mTransform.processor.M2mTransformInterpreterHelpers.extendsRule
 import net.akehurst.language.m2mTransform.processor.M2mTransformInterpreterHelpers.ruleFor
 import net.akehurst.language.m2mTransform.processor.M2mTransformInterpreterHelpers.ruleNamed
+import net.akehurst.language.m2mTransform.processor.M2mTransformInterpreterHelpers.hasOverridingRule
 import net.akehurst.language.m2mTransform.processor.TemplateMatchResult.Companion.merge
+import net.akehurst.language.m2mTransform.api.RuleWhereForAll
 import net.akehurst.language.objectgraph.api.EvaluationContext
 import net.akehurst.language.objectgraph.api.ExecutionTraceListener
 import net.akehurst.language.objectgraph.api.TraceStepKind
@@ -142,7 +147,7 @@ class M2mTransformInterpreterCombined(
     private fun checkRelationOwn(m2mExecution: M2mTransformExecution, rule: M2MTransformRelation, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) =
         checkRelationOwnInternal(
             m2mExecution, rule, source, ruleArguments,
-            { x, r, s -> matchSourceVariables(x, r, s) },
+            { x, r, s, a -> matchSourceVariables(x, r, s, a) },
             { x, r, w, e -> executeWhen(x, r, w, e) },
             { x, e, og, s, rhs -> matchVariablesFromRhs(x, e, og, s, rhs) },
             { x, r, w, e -> checkWhere(x, r, w, e) },
@@ -151,11 +156,27 @@ class M2mTransformInterpreterCombined(
 
     private fun checkWhere(m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, where: RuleWhere, evc: EvaluationContext): Pair<EvaluationContext?, String?> =
         m2mExecution.evaluationStep(TraceStepKind.WHERE, where, evc.allVisibleNamedValues(), { whereText(owningRule, where) }) {
-            checkWhereInternal(m2mExecution, owningRule, where, evc, { x, r, a, ra, e -> checkRelation(x, r, a, e, ra) }, { x, c, t, r, e -> checkRuleCall(x, c, t, r, e) }) { x, c, t, r, e -> checkForAllCall(x, c, t, r, e) }
+            checkWhereInternal(
+                m2mExecution, owningRule, where, evc,
+                { og, e, ex -> evaluate(m2mExecution, og, e, ex) },
+                { x, c, r, t, e -> sourceApplicabilityInternal(x, c, r, t, e, { og, e2, ex -> evaluate(m2mExecution, og, e2, ex) }, { x2, e2, og, s, rhs -> matchVariablesFromRhs(x2, e2, og, s, rhs) }, { x2, r2, w, e2 -> executeWhen(x2, r2, w, e2) }, false) },
+                { x, c, t, r, e -> checkRuleCall(x, c, t, r, e) }
+            ) { x, c, t, r, e -> checkForAllCall(x, c, t, r, e) }
         }
 
     /** check mode: a call of a mapping or table, from a 'where' or a 'when' */
-    private fun checkRuleCall(m2mExecution: M2mTransformExecution, call: RuleCall, callText: String, rule: M2mTransformRule, evc: EvaluationContext): Pair<EvaluationContext?, String?> = when (rule) {
+    private fun checkRuleCall(m2mExecution: M2mTransformExecution, call: RuleCall, callText: String, rule: M2mTransformRule, evc: EvaluationContext): Pair<EvaluationContext?, String?> = when {
+        // A10: a call of a rule that other rules extend is checked by the rule enforcing would choose (abstract or not)
+        rule is M2mTransformAbstractRule || m2mExecution.hasOverridingRule(rule) -> checkWithOverridesInternal(
+            m2mExecution, call, callText, rule, evc,
+            { x, c, r, e -> subruleAppliesToCallInternal(x, c, r, e, { og, e2, ex -> evaluate(m2mExecution, og, e2, ex) }, { x2, e2, og, s, rhs -> matchVariablesFromRhs(x2, e2, og, s, rhs) }) { x2, r2, w, e2 -> executeWhen(x2, r2, w, e2) } },
+            { x, c, t, r, e -> checkRuleCall(x, c, t, r, e) }
+        ) { x, c, t, r, e -> checkRuleCallOwn(x, c, t, r, e) }
+
+        else -> checkRuleCallOwn(m2mExecution, call, callText, rule, evc)
+    }
+
+    private fun checkRuleCallOwn(m2mExecution: M2mTransformExecution, call: RuleCall, callText: String, rule: M2mTransformRule, evc: EvaluationContext): Pair<EvaluationContext?, String?> = when (rule) {
         is M2MTransformMapping -> checkMappingCallInternal(
             m2mExecution, call, callText, rule, evc,
             { og, e, ex -> evaluate(m2mExecution, og, e, ex) },
@@ -166,11 +187,6 @@ class M2mTransformInterpreterCombined(
 
         is M2MTransformTable -> checkTableCallInternal(m2mExecution, call, callText, rule, evc) { og, e, ex -> evaluate(m2mExecution, og, e, ex) }
         is M2MTransformRelation -> checkRelation(m2mExecution, rule, call.domainArgumentByDomain, evc, call.ruleArgumentByName).let { (holds, after) -> if (holds) Pair(after, null) else Pair(null, "$callText does not hold") }
-        is M2mTransformAbstractRule -> checkAbstractCallInternal(
-            m2mExecution, call, callText, rule, evc,
-            { x, c, r, e -> subruleAppliesToCallInternal(x, c, r, e, { og, e2, ex -> evaluate(m2mExecution, og, e2, ex) }, { x2, e2, og, s, rhs -> matchVariablesFromRhs(x2, e2, og, s, rhs) }) { x2, r2, w, e2 -> executeWhen(x2, r2, w, e2) } }
-        ) { x, c, t, r, e -> checkRuleCall(x, c, t, r, e) }
-
         else -> Pair(null, "$callText: rule '${rule.name.value}' is not a relation, mapping or table")
     }
 
@@ -179,13 +195,13 @@ class M2mTransformInterpreterCombined(
         checkForAllCallInternal(
             m2mExecution, call, callText, rule, evc,
             { og, e, ex -> evaluate(m2mExecution, og, e, ex) },
-            { x, c, r, t, e -> whenHoldsForSourcesInternal(x, c, r, t, e, { og, e2, ex -> evaluate(m2mExecution, og, e2, ex) }, { x2, e2, og, s, rhs -> matchVariablesFromRhs(x2, e2, og, s, rhs) }) { x2, r2, w, e2 -> executeWhen(x2, r2, w, e2) } }
+            { x, c, r, t, e -> sourceApplicabilityInternal(x, c, r, t, e, { og, e2, ex -> evaluate(m2mExecution, og, e2, ex) }, { x2, e2, og, s, rhs -> matchVariablesFromRhs(x2, e2, og, s, rhs) }, { x2, r2, w, e2 -> executeWhen(x2, r2, w, e2) }) }
         ) { x, c, t, r, e -> checkRuleCall(x, c, t, r, e) }
 
     private fun checkMappingOwn(m2mExecution: M2mTransformExecution, rule: M2MTransformMapping, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) =
         checkMappingOwnInternal(
             m2mExecution, rule, source, ruleArguments,
-            { x, r, s -> matchSourceVariables(x, r, s) },
+            { x, r, s, a -> matchSourceVariables(x, r, s, a) },
             { x, r, w, e -> executeWhen(x, r, w, e) },
             { x, r, w, e -> checkWhere(x, r, w, e) },
             { og, e, ex -> evaluate(m2mExecution, og, e, ex) }
@@ -205,7 +221,7 @@ class M2mTransformInterpreterCombined(
     private fun ruleApplies(m2mExecution: M2mTransformExecution, rule: M2mTransformRule, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>): Boolean =
         ruleAppliesInternal(
             m2mExecution, rule, source, ruleArguments,
-            { x, r, s -> matchSourceVariables(x, r, s) },
+            { x, r, s, a -> matchSourceVariables(x, r, s, a) },
             { og, e, ex -> evaluate(m2mExecution, og, e, ex) }
         ) { x, r, w, e -> executeWhen(x, r, w, e) }
 
@@ -240,7 +256,7 @@ class M2mTransformInterpreterCombined(
     private fun executeMapping(m2mExecution: M2mTransformExecution, rule: M2MTransformMapping, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) =
         executeMappingInternal(
             m2mExecution, rule, source, ruleArguments,
-            { x, r, s -> matchSourceVariables(x, r, s) },
+            { x, r, s, a -> matchSourceVariables(x, r, s, a) },
             { og, e, ex -> evaluate(m2mExecution, og, e, ex) },
             { x, r, w, e -> executeWhen(x, r, w, e) },
             { x, e, t, ex -> createFromExpression(x, e, t, ex) },
@@ -250,7 +266,7 @@ class M2mTransformInterpreterCombined(
     private fun executeRelation(m2mExecution: M2mTransformExecution, rule: M2MTransformRelation, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) =
         executeRelationInternal(
             m2mExecution, rule, source, ruleArguments,
-            { x, r, s -> matchSourceVariables(x, r, s) },
+            { x, r, s, a -> matchSourceVariables(x, r, s, a) },
             { og, e, ex -> evaluate(m2mExecution, og, e, ex) },
             { x, r, w, e -> executeWhen(x, r, w, e) }
         ) { x, r, alt, e, steps -> executeRelationMainBody(x, r, alt, e, steps) }
@@ -263,8 +279,8 @@ class M2mTransformInterpreterCombined(
     private fun executeTable(m2mExecution: M2mTransformExecution, rule: M2MTransformTable, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) =
         executeTableInternal(m2mExecution, rule, source, ruleArguments) { og, e, ex -> evaluate(m2mExecution, og, e, ex) }
 
-    private fun matchSourceVariables(m2mExecution: M2mTransformExecution, rule: M2mTransformPatternRule, source: Map<DomainReference, List<TypedObject>>): Map<DomainReference, TemplateMatchAlternatives> =
-        matchSourceVariablesInternal(m2mExecution, rule, source) { x, e, og, s, rhs -> matchVariablesFromRhs(x, e, og, s, rhs) }
+    private fun matchSourceVariables(m2mExecution: M2mTransformExecution, rule: M2mTransformPatternRule, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>): Map<DomainReference, TemplateMatchAlternatives> =
+        matchSourceVariablesInternal(m2mExecution, rule, source, ruleArguments) { x, e, og, s, rhs -> matchVariablesFromRhs(x, e, og, s, rhs) }
 
     fun matchVariablesFromRhs(m2mExecution: M2mTransformExecution, evc: EvaluationContext, accessorMutator: ObjectGraphAccessorMutator, src: TypedObject, rhs: PropertyTemplateRhs): TemplateMatchAlternatives =
         matchVariablesFromRhsInternal(
@@ -292,9 +308,34 @@ class M2mTransformInterpreterCombined(
 
     fun executeWhen(m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, when_: Expression, evc: EvaluationContext): Pair<Boolean, EvaluationContext> =
         m2mExecution.evaluationStep(TraceStepKind.WHEN, when_, evc.allVisibleNamedValues(), { whenText(owningRule, when_) }) {
-            executeWhenInternal(m2mExecution, owningRule, when_, evc, { x, r, a, e -> getSource(x, r, a, e) }, { x, r, s, a -> executeRule(x, r, s, a) }, { x, c, t, r, e -> checkRuleCall(x, c, t, r, e) }, { x, c, t, r, e -> checkForAllCall(x, c, t, r, e) }) { og, e, ex -> evaluate(m2mExecution, og, e, ex) }
+            executeWhenInternal(m2mExecution, owningRule, when_, evc) { og, e, ex -> evaluate(m2mExecution, og, e, ex) }
+                .also { recordUsedWhen(m2mExecution, owningRule, when_, evc, it) }
                 .also { m2mExecution.evaluationTrace(if (it.first) "when holds" else "when does not hold") }
         }
+
+    /** tries the units that waited again; a unit not yet tried in this round (in the final round: every unit left) still counts as one that could build a partner */
+    private fun retry(m2mExecution: M2mTransformExecution, units: List<M2mTransformExecution.PostponedUnit>) {
+        m2mExecution.retryingUnits.clear()
+        m2mExecution.retryingUnits.addAll(units)
+        for (u in units) {
+            // B2 point 4: in the final round the units left are decided together, each still counts for the others
+            if (m2mExecution.finalRound.not()) m2mExecution.retryingUnits.remove(u)
+            executeRule(m2mExecution, u.rule, u.source, u.ruleArguments)
+        }
+        m2mExecution.retryingUnits.clear()
+    }
+
+    /**
+     * B5 (David 28 Dec 2026), enforce: a 'when' that a binding used (to apply it or not), evaluated again at the end; not one asked while answering a call,
+     * in the pre-evaluation of a unit, or in a wait (its answer is used only once it is final)
+     */
+    private fun recordUsedWhen(m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, when_: Expression, evc: EvaluationContext, result: Pair<Boolean, EvaluationContext>) {
+        if (m2mExecution.checkOnly || m2mExecution.recheck || m2mExecution.relatedInProgress.isNotEmpty() || m2mExecution.preEvaluationPath.isNotEmpty() || m2mExecution.whenWaited) return
+        // only a call can give another answer on the final models: the source models do not change
+        if (M2mWhenCalls.hasCall(when_).not()) return
+        val bound = result.second.allVisibleNamedValues().filterKeys { null == evc.getOrInParent(it) }
+        m2mExecution.usedWhens.add(M2mTransformExecution.UsedWhen(owningRule, when_, evc, result.first, bound))
+    }
 
     fun checkRelation(
         m2mExecution: M2mTransformExecution,
@@ -322,7 +363,8 @@ class M2mTransformInterpreterCombined(
             executeWhereInternal(
                 m2mExecution, owningRule, where, evc,
                 { og, e, ex -> evaluate(m2mExecution, og, e, ex) },
-                { x, a, e -> evaluateArguments(x, a, e) }
+                { x, a, e -> evaluateArguments(x, a, e) },
+                { x, r, s, a -> sourceMatchesInternal(x, r, s, a, { x2, r2, s2, a2 -> matchSourceVariables(x2, r2, s2, a2) }) { og, e, ex -> evaluate(m2mExecution, og, e, ex) } }
             ) { x, o, r, a, s -> executeRuleWhere(x, o, r, a, s) }
         }
 
@@ -418,7 +460,7 @@ class M2mTransformInterpreterCombined(
     private suspend fun checkRelationOwnSuspend(m2mExecution: M2mTransformExecution, rule: M2MTransformRelation, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) =
         checkRelationOwnInternal(
             m2mExecution, rule, source, ruleArguments,
-            { x, r, s -> matchSourceVariablesSuspend(x, r, s) },
+            { x, r, s, a -> matchSourceVariablesSuspend(x, r, s, a) },
             { x, r, w, e -> executeWhenSuspend(x, r, w, e) },
             { x, e, og, s, rhs -> matchVariablesFromRhsSuspend(x, e, og, s, rhs) },
             { x, r, w, e -> checkWhereSuspend(x, r, w, e) },
@@ -427,10 +469,26 @@ class M2mTransformInterpreterCombined(
 
     private suspend fun checkWhereSuspend(m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, where: RuleWhere, evc: EvaluationContext): Pair<EvaluationContext?, String?> =
         m2mExecution.evaluationStep(TraceStepKind.WHERE, where, evc.allVisibleNamedValues(), { whereText(owningRule, where) }) {
-            checkWhereInternal(m2mExecution, owningRule, where, evc, { x, r, a, ra, e -> checkRelationSuspend(x, r, a, e, ra) }, { x, c, t, r, e -> checkRuleCallSuspend(x, c, t, r, e) }) { x, c, t, r, e -> checkForAllCallSuspend(x, c, t, r, e) }
+            checkWhereInternal(
+                m2mExecution, owningRule, where, evc,
+                { og, e, ex -> evaluateSuspend(m2mExecution, og, e, ex) },
+                { x, c, r, t, e -> sourceApplicabilityInternal(x, c, r, t, e, { og, e2, ex -> evaluateSuspend(m2mExecution, og, e2, ex) }, { x2, e2, og, s, rhs -> matchVariablesFromRhsSuspend(x2, e2, og, s, rhs) }, { x2, r2, w, e2 -> executeWhenSuspend(x2, r2, w, e2) }, false) },
+                { x, c, t, r, e -> checkRuleCallSuspend(x, c, t, r, e) }
+            ) { x, c, t, r, e -> checkForAllCallSuspend(x, c, t, r, e) }
         }
 
-    private suspend fun checkRuleCallSuspend(m2mExecution: M2mTransformExecution, call: RuleCall, callText: String, rule: M2mTransformRule, evc: EvaluationContext): Pair<EvaluationContext?, String?> = when (rule) {
+    private suspend fun checkRuleCallSuspend(m2mExecution: M2mTransformExecution, call: RuleCall, callText: String, rule: M2mTransformRule, evc: EvaluationContext): Pair<EvaluationContext?, String?> = when {
+        // A10: a call of a rule that other rules extend is checked by the rule enforcing would choose (abstract or not)
+        rule is M2mTransformAbstractRule || m2mExecution.hasOverridingRule(rule) -> checkWithOverridesInternal(
+            m2mExecution, call, callText, rule, evc,
+            { x, c, r, e -> subruleAppliesToCallInternal(x, c, r, e, { og, e2, ex -> evaluateSuspend(m2mExecution, og, e2, ex) }, { x2, e2, og, s, rhs -> matchVariablesFromRhsSuspend(x2, e2, og, s, rhs) }) { x2, r2, w, e2 -> executeWhenSuspend(x2, r2, w, e2) } },
+            { x, c, t, r, e -> checkRuleCallSuspend(x, c, t, r, e) }
+        ) { x, c, t, r, e -> checkRuleCallOwnSuspend(x, c, t, r, e) }
+
+        else -> checkRuleCallOwnSuspend(m2mExecution, call, callText, rule, evc)
+    }
+
+    private suspend fun checkRuleCallOwnSuspend(m2mExecution: M2mTransformExecution, call: RuleCall, callText: String, rule: M2mTransformRule, evc: EvaluationContext): Pair<EvaluationContext?, String?> = when (rule) {
         is M2MTransformMapping -> checkMappingCallInternal(
             m2mExecution, call, callText, rule, evc,
             { og, e, ex -> evaluateSuspend(m2mExecution, og, e, ex) },
@@ -441,11 +499,6 @@ class M2mTransformInterpreterCombined(
 
         is M2MTransformTable -> checkTableCallInternal(m2mExecution, call, callText, rule, evc) { og, e, ex -> evaluateSuspend(m2mExecution, og, e, ex) }
         is M2MTransformRelation -> checkRelationSuspend(m2mExecution, rule, call.domainArgumentByDomain, evc, call.ruleArgumentByName).let { (holds, after) -> if (holds) Pair(after, null) else Pair(null, "$callText does not hold") }
-        is M2mTransformAbstractRule -> checkAbstractCallInternal(
-            m2mExecution, call, callText, rule, evc,
-            { x, c, r, e -> subruleAppliesToCallInternal(x, c, r, e, { og, e2, ex -> evaluateSuspend(m2mExecution, og, e2, ex) }, { x2, e2, og, s, rhs -> matchVariablesFromRhsSuspend(x2, e2, og, s, rhs) }) { x2, r2, w, e2 -> executeWhenSuspend(x2, r2, w, e2) } }
-        ) { x, c, t, r, e -> checkRuleCallSuspend(x, c, t, r, e) }
-
         else -> Pair(null, "$callText: rule '${rule.name.value}' is not a relation, mapping or table")
     }
 
@@ -453,13 +506,13 @@ class M2mTransformInterpreterCombined(
         checkForAllCallInternal(
             m2mExecution, call, callText, rule, evc,
             { og, e, ex -> evaluateSuspend(m2mExecution, og, e, ex) },
-            { x, c, r, t, e -> whenHoldsForSourcesInternal(x, c, r, t, e, { og, e2, ex -> evaluateSuspend(m2mExecution, og, e2, ex) }, { x2, e2, og, s, rhs -> matchVariablesFromRhsSuspend(x2, e2, og, s, rhs) }) { x2, r2, w, e2 -> executeWhenSuspend(x2, r2, w, e2) } }
+            { x, c, r, t, e -> sourceApplicabilityInternal(x, c, r, t, e, { og, e2, ex -> evaluateSuspend(m2mExecution, og, e2, ex) }, { x2, e2, og, s, rhs -> matchVariablesFromRhsSuspend(x2, e2, og, s, rhs) }, { x2, r2, w, e2 -> executeWhenSuspend(x2, r2, w, e2) }) }
         ) { x, c, t, r, e -> checkRuleCallSuspend(x, c, t, r, e) }
 
     private suspend fun checkMappingOwnSuspend(m2mExecution: M2mTransformExecution, rule: M2MTransformMapping, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) =
         checkMappingOwnInternal(
             m2mExecution, rule, source, ruleArguments,
-            { x, r, s -> matchSourceVariablesSuspend(x, r, s) },
+            { x, r, s, a -> matchSourceVariablesSuspend(x, r, s, a) },
             { x, r, w, e -> executeWhenSuspend(x, r, w, e) },
             { x, r, w, e -> checkWhereSuspend(x, r, w, e) },
             { og, e, ex -> evaluateSuspend(m2mExecution, og, e, ex) }
@@ -479,7 +532,7 @@ class M2mTransformInterpreterCombined(
     private suspend fun ruleAppliesSuspend(m2mExecution: M2mTransformExecution, rule: M2mTransformRule, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>): Boolean =
         ruleAppliesInternal(
             m2mExecution, rule, source, ruleArguments,
-            { x, r, s -> matchSourceVariablesSuspend(x, r, s) },
+            { x, r, s, a -> matchSourceVariablesSuspend(x, r, s, a) },
             { og, e, ex -> evaluateSuspend(m2mExecution, og, e, ex) }
         ) { x, r, w, e -> executeWhenSuspend(x, r, w, e) }
 
@@ -514,7 +567,7 @@ class M2mTransformInterpreterCombined(
     private suspend fun executeMappingSuspend(m2mExecution: M2mTransformExecution, rule: M2MTransformMapping, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) =
         executeMappingInternal(
             m2mExecution, rule, source, ruleArguments,
-            { x, r, s -> matchSourceVariablesSuspend(x, r, s) },
+            { x, r, s, a -> matchSourceVariablesSuspend(x, r, s, a) },
             { og, e, ex -> evaluateSuspend(m2mExecution, og, e, ex) },
             { x, r, w, e -> executeWhenSuspend(x, r, w, e) },
             { x, e, t, ex -> createFromExpressionSuspend(x, e, t, ex) },
@@ -524,7 +577,7 @@ class M2mTransformInterpreterCombined(
     private suspend fun executeRelationSuspend(m2mExecution: M2mTransformExecution, rule: M2MTransformRelation, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) =
         executeRelationInternal(
             m2mExecution, rule, source, ruleArguments,
-            { x, r, s -> matchSourceVariablesSuspend(x, r, s) },
+            { x, r, s, a -> matchSourceVariablesSuspend(x, r, s, a) },
             { og, e, ex -> evaluateSuspend(m2mExecution, og, e, ex) },
             { x, r, w, e -> executeWhenSuspend(x, r, w, e) }
         ) { x, r, alt, e, steps -> executeRelationMainBodySuspend(x, r, alt, e, steps) }
@@ -537,8 +590,8 @@ class M2mTransformInterpreterCombined(
     private suspend fun executeTableSuspend(m2mExecution: M2mTransformExecution, rule: M2MTransformTable, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) =
         executeTableInternal(m2mExecution, rule, source, ruleArguments) { og, e, ex -> evaluateSuspend(m2mExecution, og, e, ex) }
 
-    private suspend fun matchSourceVariablesSuspend(m2mExecution: M2mTransformExecution, rule: M2mTransformPatternRule, source: Map<DomainReference, List<TypedObject>>): Map<DomainReference, TemplateMatchAlternatives> =
-        matchSourceVariablesInternal(m2mExecution, rule, source) { x, e, og, s, rhs -> matchVariablesFromRhsSuspend(x, e, og, s, rhs) }
+    private suspend fun matchSourceVariablesSuspend(m2mExecution: M2mTransformExecution, rule: M2mTransformPatternRule, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>): Map<DomainReference, TemplateMatchAlternatives> =
+        matchSourceVariablesInternal(m2mExecution, rule, source, ruleArguments) { x, e, og, s, rhs -> matchVariablesFromRhsSuspend(x, e, og, s, rhs) }
 
     suspend fun matchVariablesFromRhsSuspend(m2mExecution: M2mTransformExecution, evc: EvaluationContext, accessorMutator: ObjectGraphAccessorMutator, src: TypedObject, rhs: PropertyTemplateRhs): TemplateMatchAlternatives =
         matchVariablesFromRhsInternal(
@@ -564,7 +617,8 @@ class M2mTransformInterpreterCombined(
 
     suspend fun executeWhenSuspend(m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, when_: Expression, evc: EvaluationContext): Pair<Boolean, EvaluationContext> =
         m2mExecution.evaluationStep(TraceStepKind.WHEN, when_, evc.allVisibleNamedValues(), { whenText(owningRule, when_) }) {
-            executeWhenInternal(m2mExecution, owningRule, when_, evc, { x, r, a, e -> getSourceSuspend(x, r, a, e) }, { x, r, s, a -> executeRuleSuspend(x, r, s, a) }, { x, c, t, r, e -> checkRuleCallSuspend(x, c, t, r, e) }, { x, c, t, r, e -> checkForAllCallSuspend(x, c, t, r, e) }) { og, e, ex -> evaluateSuspend(m2mExecution, og, e, ex) }
+            executeWhenInternal(m2mExecution, owningRule, when_, evc) { og, e, ex -> evaluateSuspend(m2mExecution, og, e, ex) }
+                .also { recordUsedWhen(m2mExecution, owningRule, when_, evc, it) }
                 .also { m2mExecution.evaluationTrace(if (it.first) "when holds" else "when does not hold") }
         }
 
@@ -594,7 +648,8 @@ class M2mTransformInterpreterCombined(
             executeWhereInternal(
                 m2mExecution, owningRule, where, evc,
                 { og, e, ex -> evaluateSuspend(m2mExecution, og, e, ex) },
-                { x, a, e -> evaluateArgumentsSuspend(x, a, e) }
+                { x, a, e -> evaluateArgumentsSuspend(x, a, e) },
+                { x, r, s, a -> sourceMatchesInternal(x, r, s, a, { x2, r2, s2, a2 -> matchSourceVariablesSuspend(x2, r2, s2, a2) }) { og, e, ex -> evaluateSuspend(m2mExecution, og, e, ex) } }
             ) { x, o, r, a, s -> executeRuleWhereSuspend(x, o, r, a, s) }
         }
 
@@ -798,21 +853,9 @@ class M2mTransformInterpreterCombined(
         return fromWhen + fromWhere
     }
 
-    private fun extractWhenTarget(exp: Expression, tgt: DomainReference): List<String> {
-        return when (exp) {
-            is RuleWhen -> {
-                val exp = exp.domainArgumentByDomain[tgt]
-                when (exp) {
-                    is RootExpression -> listOf(exp.name)
-                    else -> emptyList()
-                }
-            }
-
-            is InfixExpression -> exp.expressions.flatMap { extractWhenTarget(it, tgt) }
-            //TODO: do we need any other cases here ?
-            else -> emptyList()
-        }
-    }
+    // A2: the bare variables a 'when' call that binds gives for the target domain
+    private fun extractWhenTarget(exp: Expression, tgt: DomainReference): List<String> =
+        M2mWhenCalls.sites(exp).filter { it.binds }.mapNotNull { (it.call.domainArgumentByDomain[tgt] as? RootExpression)?.name }
 
     /**
      * the record of 'rule' whose source values are the given ones, i.e. 'rule' was applied for them (as QVT 'when'),
@@ -830,7 +873,7 @@ class M2mTransformInterpreterCombined(
                 when (dr) {
                     m2mExecution.targetDomainRef -> true // do not match it
                     else -> source[dr]?.any { //FIXME: this maybe not correct if multiple alternatives !
-                        m2mExecution.domainAccessorMutator[dr]!!.equalTo(v, it)
+                        M2mTraceKey.same(v, it) // the trace: the same object (B25-E)
                     } ?: false
                 }
             }
@@ -872,7 +915,7 @@ class M2mTransformInterpreterCombined(
     }
 
     private fun sameBinding(a: Map<String, TypedObject>, b: Map<String, TypedObject>): Boolean =
-        a.keys == b.keys && a.all { (k, v) -> v.accessor.equalTo(v, b[k]!!) }
+        a.keys == b.keys && a.all { (k, v) -> M2mTraceKey.same(v, b[k]!!) } // the trace: the same object (B25-E)
 
     /** the values of the parameters of 'rule' (MT13: results are kept per rule arguments) */
     private inline fun parameterArguments(rule: M2mTransformRule, value: (String) -> TypedObject?): Map<String, TypedObject> =
@@ -913,27 +956,6 @@ class M2mTransformInterpreterCombined(
         return sourceElements
     }
 
-    /**
-     * 'related all R {..}' / 'mapped all R {..}' holds if 'rule' was applied for every element, the target variable is bound to the list of results
-     */
-    private fun whenForAllResult(
-        m2mExecution: M2mTransformExecution,
-        owningRule: M2mTransformRule,
-        when_: RuleWhen,
-        rule: M2mTransformRule,
-        found: List<Map<DomainReference, TypedObject>?>,
-        evc: EvaluationContext
-    ): Pair<Boolean, EvaluationContext> = when {
-        found.any { null == it } -> Pair(false, evc)
-        else -> {
-            val tgtElemType = rule.findOwnedDomainSignatureOrNull(m2mExecution.targetDomainRef)?.variable?.type ?: StdLibDefault.AnyType
-            val tgtType = StdLibDefault.List.type(listOf(tgtElemType.asTypeArgument))
-            val tgtList = found.mapNotNull { it!![m2mExecution.targetDomainRef] }
-            val tgtValue = m2mExecution.targetAccessorMutator.createCollection(tgtType, tgtList)
-            Pair(true, bindWhenTarget(m2mExecution, owningRule, when_, tgtValue, evc))
-        }
-    }
-
     fun checkMapping(
         m2mExecution: M2mTransformExecution,
         rule: M2MTransformMapping,
@@ -954,7 +976,7 @@ class M2mTransformInterpreterCombined(
         val alts = record.alternatives.filterIndexed { i, _ -> sameBinding(record.arguments[i], arguments) }.filter { rec ->
             source.all { (k, v) ->
                 val alt = rec[k]!!
-                v.any { alt.accessor.equalTo(alt, it) }
+                v.any { M2mTraceKey.same(alt, it) } // the trace: the same object (B25-E)
             }
         }
         return when (alts.size) {
@@ -1078,7 +1100,7 @@ class M2mTransformInterpreterCombined(
         rule: M2MTransformMapping,
         source: Map<DomainReference, List<TypedObject>>,
         ruleArguments: Map<String, TypedObject>,
-        matchSourceVariables: (m2mExecution: M2mTransformExecution, rule: M2mTransformPatternRule, source: Map<DomainReference, List<TypedObject>>) -> Map<DomainReference, TemplateMatchAlternatives>,
+        matchSourceVariables: (m2mExecution: M2mTransformExecution, rule: M2mTransformPatternRule, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) -> Map<DomainReference, TemplateMatchAlternatives>,
         executeWhen: (m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, when_: Expression, evc: EvaluationContext) -> Pair<Boolean, EvaluationContext>,
         checkWhere: (m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, where: RuleWhere, evc: EvaluationContext) -> Pair<EvaluationContext?, String?>,
         evaluate: (og: ObjectGraphAccessorMutator, evc: EvaluationContext, expression: Expression) -> TypedObject,
@@ -1093,7 +1115,7 @@ class M2mTransformInterpreterCombined(
         val tgtName = rule.findOwnedDomainSignatureOrNull(td)?.variable?.name?.value
         val candidates = (m2mExecution.checkDomainGraphs?.get(td) ?: emptyList()).filter { null == tgtType || it.type.conformsTo(tgtType) }
         val args = parameterArguments(rule) { ruleArguments[it] }
-        val altSources = matchSourceVariables(m2mExecution, rule, source).map { (k, v) -> Pair(k, v.alternatives) }.toMap().cartesianProduct()
+        val altSources = matchSourceVariables(m2mExecution, rule, source, ruleArguments).map { (k, v) -> Pair(k, v.alternatives) }.toMap().cartesianProduct()
         for (alt in altSources) {
             val allVars = alt.values.merge()
             if (allVars.isMatch.not()) continue
@@ -1173,12 +1195,12 @@ class M2mTransformInterpreterCombined(
                 combo.all { (dr, v) ->
                     val og = m2mExecution.domainAccessorMutator[dr] ?: error("ObjectGraph not found for domain '${dr.value}'")
                     val rowExp = vs[dr]
-                    null != rowExp && tableValueEqual(og, v, evaluate(og, noVars, rowExp))
+                    null != rowExp && tableValueEqual(og, v, rowExp, evaluate(og, noVars, rowExp))
                 }
             } ?: continue
             val tgtExp = row[td] ?: continue
             val expected = evaluate(tdOg, noVars, tgtExp)
-            val found = candidates.firstOrNull { tableValueEqual(tdOg, it, expected) }
+            val found = candidates.firstOrNull { tableValueEqual(tdOg, it, tgtExp, expected) }
             when (found) {
                 null -> outcome.notHeld.add(M2mCheckBinding(combo, emptyMap(), "no object in domain '${td.value}' equals ${valueText(tdOg, expected)}"))
                 else -> {
@@ -1201,7 +1223,7 @@ class M2mTransformInterpreterCombined(
         rule: M2MTransformRelation,
         source: Map<DomainReference, List<TypedObject>>,
         ruleArguments: Map<String, TypedObject>,
-        matchSourceVariables: (m2mExecution: M2mTransformExecution, rule: M2mTransformPatternRule, source: Map<DomainReference, List<TypedObject>>) -> Map<DomainReference, TemplateMatchAlternatives>,
+        matchSourceVariables: (m2mExecution: M2mTransformExecution, rule: M2mTransformPatternRule, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) -> Map<DomainReference, TemplateMatchAlternatives>,
         executeWhen: (m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, when_: Expression, evc: EvaluationContext) -> Pair<Boolean, EvaluationContext>,
         matchVariablesFromRhs: (m2mExecution: M2mTransformExecution, evc: EvaluationContext, accessorMutator: ObjectGraphAccessorMutator, src: TypedObject, rhs: PropertyTemplateRhs) -> TemplateMatchAlternatives,
         checkWhere: (m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, where: RuleWhere, evc: EvaluationContext) -> Pair<EvaluationContext?, String?>,
@@ -1219,7 +1241,7 @@ class M2mTransformInterpreterCombined(
         val candidates = (m2mExecution.checkDomainGraphs?.get(tgtRef) ?: emptyList()).filter { it.type.conformsTo(tgtType) }
         val args = parameterArguments(rule) { ruleArguments[it] }
         // TX1 b: a property expression using a variable that another domain binds is compared after the target template is matched
-        val domToListOfAlts = deferringUnbound(m2mExecution) { matchSourceVariables(m2mExecution, rule, source) }
+        val domToListOfAlts = deferringUnbound(m2mExecution) { matchSourceVariables(m2mExecution, rule, source, ruleArguments) }
         val altSources = domToListOfAlts.map { (k, v) -> Pair(k, v.alternatives) }.toMap().cartesianProduct()
         for (alt in altSources) {
             val allVars = alt.values.merge()
@@ -1304,7 +1326,7 @@ class M2mTransformInterpreterCombined(
     ): Boolean {
         for (d in deferred) {
             val value = evaluate(d.accessorMutator, evc, d.expression)
-            val isMatch = M2mTransformInterpreterHelpers.referenceKeyEqualsOrNull(d.lhs, value) ?: d.accessorMutator.equalTo(d.lhs, value)
+            val isMatch = M2mTransformInterpreterHelpers.referenceKeyEqualsOrNull(d.lhs, value) ?: tableValueEqual(d.accessorMutator, d.lhs, d.expression, value) // R2
             if (isMatch.not()) return false
         }
         return true
@@ -1483,17 +1505,18 @@ class M2mTransformInterpreterCombined(
         val tdOg = m2mExecution.domainAccessorMutator[td] ?: error("ObjectGraph not found for domain '${td.value}'")
         // source domains
         var matched = TemplateMatchResult.EMPTY()
+        // A13: the call's rule arguments are bound when the source templates are matched
+        val ruleArgs = call.ruleArgumentByName.entries.associate { Pair(it.key.value, evaluate(tdOg, evc, it.value)) }
         for ((dr, tmpl) in rule.domainTemplateByDomain) {
             if (dr == td) continue
             val argExpr = call.domainArgumentByDomain[dr] ?: return Pair(null, "$callText does not hold: no argument for domain '${dr.value}'")
             val og = m2mExecution.domainAccessorMutator[dr] ?: error("ObjectGraph not found for domain '${dr.value}'")
             val arg = evaluate(og, evc, argExpr)
             if (og.isNothing(arg)) return Pair(null, "$callText does not hold: the argument for domain '${dr.value}' has no value")
-            val m = matchVariablesFromRhs(m2mExecution, EvaluationContext.of(emptyMap()), og, arg, tmpl)
+            val m = matchVariablesFromRhs(m2mExecution, EvaluationContext.of(ruleArgs), og, arg, tmpl)
             matched = m.alternatives.map { matched.merge(it) }.firstOrNull { it.isMatch }
                 ?: return Pair(null, "$callText does not hold: the argument for domain '${dr.value}' does not match: ${tmpl.asString().replace(Regex("\\s+"), " ")}")
         }
-        val ruleArgs = call.ruleArgumentByName.entries.associate { Pair(it.key.value, evaluate(tdOg, evc, it.value)) }
         var mevc = EvaluationContext.of(ruleArgs + matched.matchedVariables)
         rule.when_?.let { w ->
             val (ok, after) = executeWhen(m2mExecution, rule, w, mevc)
@@ -1564,7 +1587,22 @@ class M2mTransformInterpreterCombined(
             val v = evaluate(og, evc, ex)
             Pair(dr, if (og.isNothing(v)) null else v)
         }
-        for (row in rule.rowValueByDomain) {
+        // C18a (David 28 Dec 2026): the first row (in written order) that has the source values is the one enforcing uses,
+        // so the call holds only if that row also has the value of the checked domain
+        val tgt = m2mExecution.targetDomainRef
+        val firstSourceRow = rule.rowValueByDomain.firstOrNull { row ->
+            call.domainArgumentByDomain.all { (dr, _) ->
+                val og = m2mExecution.domainAccessorMutator[dr] ?: error("ObjectGraph not found for domain '${dr.value}'")
+                val rowExp = row[dr]
+                val arg = args[dr]
+                when {
+                    dr == tgt -> true
+                    null == rowExp || null == arg -> false
+                    else -> tableValueEqual(og, arg, rowExp, evaluate(og, EvaluationContext.of(emptyMap()), rowExp))
+                }
+            }
+        }
+        for (row in listOfNotNull(firstSourceRow)) {
             val toBind = mutableMapOf<String, TypedObject>()
             val rowMatches = call.domainArgumentByDomain.all { (dr, ex) ->
                 val og = m2mExecution.domainAccessorMutator[dr] ?: error("ObjectGraph not found for domain '${dr.value}'")
@@ -1579,7 +1617,7 @@ class M2mTransformInterpreterCombined(
                     }
 
                     null == arg -> false
-                    else -> tableValueEqual(og, arg, rowValue)
+                    else -> tableValueEqual(og, arg, rowExp, rowValue)
                 }
             }
             if (rowMatches) return Pair(if (toBind.isEmpty()) evc else evc.child(toBind), null)
@@ -1588,7 +1626,10 @@ class M2mTransformInterpreterCombined(
             val og = m2mExecution.domainAccessorMutator[dr]!!
             "${dr.value} = ${v?.let { valueText(og, it) } ?: "\$nothing"}"
         }
-        return Pair(null, "$callText does not hold: no row of table '${rule.name.value}' has $argText")
+        return when (firstSourceRow) {
+            null -> Pair(null, "$callText does not hold: no row of table '${rule.name.value}' has $argText")
+            else -> Pair(null, "$callText does not hold: the first row of table '${rule.name.value}' with the source values does not have $argText")
+        }
     }
 
     /**
@@ -1607,26 +1648,33 @@ class M2mTransformInterpreterCombined(
         rule: M2mTransformRule,
         evc: EvaluationContext,
         evaluate: (og: ObjectGraphAccessorMutator, evc: EvaluationContext, expression: Expression) -> TypedObject,
-        whenHoldsForSources: (m2mExecution: M2mTransformExecution, call: RuleCall, rule: M2mTransformRule, tgt: DomainReference, evc: EvaluationContext) -> Boolean,
+        sourceApplicability: (m2mExecution: M2mTransformExecution, call: RuleCall, rule: M2mTransformRule, tgt: DomainReference, evc: EvaluationContext) -> SourceApplies,
         checkOne: (m2mExecution: M2mTransformExecution, call: RuleCall, callText: String, rule: M2mTransformRule, evc: EvaluationContext) -> Pair<EvaluationContext?, String?>
     ): Pair<EvaluationContext?, String?> {
         val tgt = m2mExecution.targetDomainRef.takeIf { call.domainArgumentByDomain.containsKey(it) } ?: call.domainArgumentByDomain.keys.last()
+        // R3d (David 28 Dec 2026): 'all[min..max]' / 'opt'; with max <= 1 a domain value may be a single (nullable) value, \$nothing is no element
+        val bounds = (call as? RuleWhereForAll)?.bounds ?: CallBoundsDefault.ANY
         val elements = mutableMapOf<DomainReference, List<TypedObject>>()
-        var tgtValue: TypedObject? = null
+        var tgtOrdered = true
         for ((dr, ex) in call.domainArgumentByDomain) {
             val og = m2mExecution.domainAccessorMutator[dr] ?: error("ObjectGraph not found for domain '${dr.value}'")
             val v = evaluate(og, evc, ex)
+            val l = mutableListOf<TypedObject>()
             when {
-                og.isNothing(v) -> return Pair(null, "$callText does not hold: the argument for domain '${dr.value}' has no value")
-                v.type.isCollection.not() -> {
+                bounds.atMostOne && og.isNothing(v) -> Unit
+                // C2a: a source collection that is \$nothing has no elements (as when enforcing, FR1)
+                og.isNothing(v) -> Unit
+                v.type.isCollection -> og.forEachIndexed(v) { _, el -> l.add(el) }
+                bounds.atMostOne -> l.add(v)
+                else -> {
                     m2mExecution.errorIssue("In $callText, the argument for domain '${dr.value}' must be a collection.")
                     return Pair(null, "$callText does not hold: the argument for domain '${dr.value}' is not a collection")
                 }
             }
-            val l = mutableListOf<TypedObject>()
-            og.forEachIndexed(v) { _, el -> l.add(el) }
             elements[dr] = l
-            if (dr == tgt) tgtValue = v
+            if (dr == tgt && v.type.isCollection) {
+                tgtOrdered = v.type.resolvedDefinitionOrNull?.let { it.conformsTo(StdLibDefault.List) || it.conformsTo(StdLibDefault.OrderedSet) } ?: false
+            }
         }
         val sourceRefs = elements.keys.filter { it != tgt }
         val nSource = sourceRefs.firstOrNull()?.let { elements[it]!!.size } ?: elements[tgt]!!.size
@@ -1638,16 +1686,27 @@ class M2mTransformInterpreterCombined(
         // the indexes of the source elements that are related
         val skipNotApplicable = sourceRefs.isNotEmpty() && (call is RuleWhereCallRelationForAll || call is RuleWhereCallMappingForAll)
         val related = (0 until nSource).filter { i ->
-            skipNotApplicable.not() || whenHoldsForSources(m2mExecution, elementCall, rule, tgt, evc.child(sourceRefs.associate { Pair(names[it]!!, elements[it]!![i]) }))
+            skipNotApplicable.not() || when (sourceApplicability(m2mExecution, elementCall, rule, tgt, evc.child(sourceRefs.associate { Pair(names[it]!!, elements[it]!![i]) }))) {
+                SourceApplies.APPLIES -> true
+                SourceApplies.WHEN_FALSE -> false
+                SourceApplies.NOT_MATCHING -> {
+                    // C2a: skipped, with the same warning as when enforcing
+                    m2mExecution.warnSourceNotMatched(rule, sourceRefs.associateWith { listOf(elements[it]!![i]) })
+                    false
+                }
+            }
         }
         val n = related.size
+        // R3d with C2a: the bounds count the elements that are related (not those skipped)
+        if (bounds.allows(n).not()) {
+            return Pair(null, "$callText does not hold: $n element(s) are related, the call allows ${bounds.min} to ${bounds.max ?: "*"}")
+        }
         if (elements[tgt]!!.size != n) {
             val skipped = nSource - n
-            val skippedText = if (skipped > 0) ", $skipped source element(s) skipped as the 'when' of '${rule.name.value}' does not hold" else ""
+            val skippedText = if (skipped > 0) ", $skipped source element(s) skipped as '${rule.name.value}' does not apply to them" else ""
             return Pair(null, "$callText does not hold: the collections have different sizes (${elements.entries.joinToString { "${it.key.value}: ${it.value.size}" }}$skippedText)")
         }
-        val ordered = tgtValue!!.type.resolvedDefinitionOrNull?.let { it.conformsTo(StdLibDefault.List) || it.conformsTo(StdLibDefault.OrderedSet) } ?: false
-        if (ordered) {
+        if (tgtOrdered) {
             for (k in 0 until n) {
                 val i = related[k]
                 val (after, reason) = checkOne(m2mExecution, elementCall, callText, rule, evc.child(forAllElementValues(names, elements, tgt, i, k)))
@@ -1672,12 +1731,12 @@ class M2mTransformInterpreterCombined(
     }
 
     /**
-     * MT-Q34 (as QVT): whether the 'when' of 'rule' holds for the values the call gives for its source domains (every domain but 'tgt',
-     * for a mapping every domain but its own target). True if 'rule' has no 'when', or the source values do not match the source
-     * templates (then the call itself does not hold); false only if the 'when' holds for no match of the source templates.
-     * For an abstract rule: whether a rule that extends it applies to the source values (as enforcing chooses one).
+     * MT-Q34 (as QVT) and C2a (David 28 Dec 2026): how 'rule' applies to the values the call gives for its source domains (every domain but 'tgt',
+     * for a mapping every domain but its own target): NOT_MATCHING if the values do not match the source templates (the element is skipped,
+     * with a warning, in check and enforce), WHEN_FALSE if they match but the 'when' holds for no match, else APPLIES.
+     * For an abstract rule: APPLIES if a rule that extends it applies to the source values (as enforcing chooses one), else WHEN_FALSE.
      */
-    private inline fun whenHoldsForSourcesInternal(
+    private inline fun sourceApplicabilityInternal(
         m2mExecution: M2mTransformExecution,
         call: RuleCall,
         rule: M2mTransformRule,
@@ -1685,21 +1744,24 @@ class M2mTransformInterpreterCombined(
         evc: EvaluationContext,
         evaluate: (og: ObjectGraphAccessorMutator, evc: EvaluationContext, expression: Expression) -> TypedObject,
         matchVariablesFromRhs: (m2mExecution: M2mTransformExecution, evc: EvaluationContext, accessorMutator: ObjectGraphAccessorMutator, src: TypedObject, rhs: PropertyTemplateRhs) -> TemplateMatchAlternatives,
-        executeWhen: (m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, when_: Expression, evc: EvaluationContext) -> Pair<Boolean, EvaluationContext>
-    ): Boolean {
-        // an abstract rule: as enforcing, an element is related only if a rule that extends it applies (see checkAbstractCallInternal)
+        executeWhen: (m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, when_: Expression, evc: EvaluationContext) -> Pair<Boolean, EvaluationContext>,
+        evaluateWhen: Boolean = true
+    ): SourceApplies {
+        // an abstract rule: as enforcing, an element is related only if a rule that extends it applies (see checkWithOverridesInternal)
         if (rule is M2mTransformAbstractRule) {
-            return m2mExecution.targetTransform.allRule.any { r ->
+            val anyApplies = m2mExecution.targetTransform.allRule.any { r ->
                 r !is M2mTransformAbstractRule && r !== rule && r.extendsRule(rule) { m2mExecution.ruleNamed(it) }
                         && subruleAppliesToCallInternal(m2mExecution, call, r, evc, evaluate, matchVariablesFromRhs, executeWhen)
             }
+            return if (anyApplies) SourceApplies.APPLIES else SourceApplies.WHEN_FALSE
         }
-        if (rule !is M2mTransformPatternRule) return true // a table has no 'when'
-        val w = rule.when_ ?: return true
+        if (rule !is M2mTransformPatternRule) return SourceApplies.APPLIES // a table has no templates and no 'when'
         val ruleTgt = when (rule) {
             is M2MTransformMapping -> mappingTarget(rule)?.first ?: tgt
             else -> tgt
         }
+        // A13: the call's rule arguments are bound when the source templates are matched
+        val ruleArgs = call.ruleArgumentByName.entries.associate { Pair(it.key.value, evaluate(m2mExecution.targetAccessorMutator, evc, it.value)) }
         var alts = listOf(TemplateMatchResult.EMPTY())
         val params = mutableMapOf<String, TypedObject>()
         for ((dr, tmpl) in rule.domainTemplateByDomain) {
@@ -1707,16 +1769,18 @@ class M2mTransformInterpreterCombined(
             val argExpr = call.domainArgumentByDomain[dr] ?: continue
             val og = m2mExecution.domainAccessorMutator[dr] ?: error("ObjectGraph not found for domain '${dr.value}'")
             val arg = evaluate(og, evc, argExpr)
-            if (og.isNothing(arg)) return true
+            if (og.isNothing(arg)) return SourceApplies.NOT_MATCHING
             rule.findOwnedDomainSignatureOrNull(dr)?.variable?.name?.value?.let { params[it] = arg }
-            val m = deferringUnbound(m2mExecution) { matchVariablesFromRhs(m2mExecution, EvaluationContext.of(emptyMap()), og, arg, tmpl) }
+            val m = deferringUnbound(m2mExecution) { matchVariablesFromRhs(m2mExecution, EvaluationContext.of(ruleArgs), og, arg, tmpl) }
             alts = alts.flatMap { a -> m.alternatives.map { a.merge(it) } }.filter { it.isMatch }
-            if (alts.isEmpty()) return true
+            if (alts.isEmpty()) return SourceApplies.NOT_MATCHING
         }
         alts = alts.filter { deferredHoldWhereBound(it, evaluate) }
-        if (alts.isEmpty()) return true
-        val ruleArgs = call.ruleArgumentByName.entries.associate { Pair(it.key.value, evaluate(m2mExecution.targetAccessorMutator, evc, it.value)) }
-        return alts.any { executeWhen(m2mExecution, rule, w, EvaluationContext.of(ruleArgs + params + it.matchedVariables)).first }
+        if (alts.isEmpty()) return SourceApplies.NOT_MATCHING
+        if (evaluateWhen.not()) return SourceApplies.APPLIES // only the templates are asked about
+        val w = rule.when_ ?: return SourceApplies.APPLIES
+        val holds = alts.any { executeWhen(m2mExecution, rule, w, EvaluationContext.of(ruleArgs + params + it.matchedVariables)).first }
+        return if (holds) SourceApplies.APPLIES else SourceApplies.WHEN_FALSE
     }
 
     /**
@@ -1725,19 +1789,23 @@ class M2mTransformInterpreterCombined(
      * If no rule that extends it applies, the call holds trivially (enforcing applies nothing, as for a 'when' that does not hold, MT-Q34);
      * if more than one applies and none of them extends the others, that is an error issue (as when enforcing) and the call does not hold.
      */
-    private inline fun checkAbstractCallInternal(
+    private inline fun checkWithOverridesInternal(
         m2mExecution: M2mTransformExecution,
         call: RuleCall,
         callText: String,
-        rule: M2mTransformAbstractRule,
+        rule: M2mTransformRule,
         evc: EvaluationContext,
         subruleApplies: (m2mExecution: M2mTransformExecution, call: RuleCall, rule: M2mTransformRule, evc: EvaluationContext) -> Boolean,
-        checkOne: (m2mExecution: M2mTransformExecution, call: RuleCall, callText: String, rule: M2mTransformRule, evc: EvaluationContext) -> Pair<EvaluationContext?, String?>
+        checkOne: (m2mExecution: M2mTransformExecution, call: RuleCall, callText: String, rule: M2mTransformRule, evc: EvaluationContext) -> Pair<EvaluationContext?, String?>,
+        checkSelf: (m2mExecution: M2mTransformExecution, call: RuleCall, callText: String, rule: M2mTransformRule, evc: EvaluationContext) -> Pair<EvaluationContext?, String?>
     ): Pair<EvaluationContext?, String?> {
         val overriding = m2mExecution.targetTransform.allRule.filter { r -> r !is M2mTransformAbstractRule && r !== rule && r.extendsRule(rule) { m2mExecution.ruleNamed(it) } }
         val applying = overriding.filter { subruleApplies(m2mExecution, call, it, evc) }
         val mostSpecific = applying.filter { r -> applying.none { o -> o !== r && o.extendsRule(r) { m2mExecution.ruleNamed(it) } } }
         return when {
+            // A10: a rule that is not abstract is checked itself when no rule that extends it applies, as enforcing applies it
+            mostSpecific.isEmpty() && rule !is M2mTransformAbstractRule -> checkSelf(m2mExecution, call, callText, rule, evc)
+
             mostSpecific.isEmpty() -> {
                 m2mExecution.evaluationTrace("no rule that extends abstract rule '${rule.name.value}' applies towards '${m2mExecution.targetDomainRef.value}': the call holds trivially.")
                 Pair(evc, null)
@@ -1784,6 +1852,8 @@ class M2mTransformInterpreterCombined(
         rule as M2mTransformPatternRule
         var alts = listOf(TemplateMatchResult.EMPTY())
         val params = mutableMapOf<String, TypedObject>()
+        // A13: the call's rule arguments are bound when the source templates are matched
+        val ruleArgs = call.ruleArgumentByName.entries.associate { Pair(it.key.value, evaluate(m2mExecution.targetAccessorMutator, evc, it.value)) }
         for ((dr, tmpl) in rule.domainTemplateByDomain) {
             if (dr == tgt) continue
             val argExpr = call.domainArgumentByDomain[dr] ?: continue
@@ -1792,14 +1862,13 @@ class M2mTransformInterpreterCombined(
             if (og.isNothing(arg)) return false
             rule.findOwnedDomainSignatureOrNull(dr)?.variable?.name?.value?.let { params[it] = arg }
             // an expression over a variable that another property binds (e.g. n == 'p_' + m with k == m) is compared once all are matched
-            val m = deferringUnbound(m2mExecution) { matchVariablesFromRhs(m2mExecution, EvaluationContext.of(emptyMap()), og, arg, tmpl) }
+            val m = deferringUnbound(m2mExecution) { matchVariablesFromRhs(m2mExecution, EvaluationContext.of(ruleArgs), og, arg, tmpl) }
             alts = alts.flatMap { a -> m.alternatives.map { a.merge(it) } }.filter { it.isMatch }
             if (alts.isEmpty()) return false
         }
         alts = alts.filter { deferredHoldWhereBound(it, evaluate) }
         if (alts.isEmpty()) return false
         val w = rule.when_ ?: return true
-        val ruleArgs = call.ruleArgumentByName.entries.associate { Pair(it.key.value, evaluate(m2mExecution.targetAccessorMutator, evc, it.value)) }
         return alts.any { executeWhen(m2mExecution, rule, w, EvaluationContext.of(ruleArgs + params + it.matchedVariables)).first }
     }
 
@@ -1829,6 +1898,15 @@ class M2mTransformInterpreterCombined(
         return null
     }
 
+    /** C2a (David 28 Dec 2026): a source element that the called rule's templates do not match is skipped, with this warning, in check and enforce */
+    private fun M2mTransformExecution.warnSourceNotMatched(rule: M2mTransformRule, source: Map<DomainReference, List<TypedObject>>) {
+        val text = source.entries.joinToString { (dr, vs) ->
+            val og = domainAccessorMutator[dr] ?: error("ObjectGraph not found for domain '${dr.value}'")
+            "${dr.value}: ${vs.joinToString { valueText(og, it).replace(Regex("\\s+"), " ") }}"
+        }
+        warnIssue(M2mTransformIssues.M2M_109_SOURCE_NOT_MATCHED, "Rule '${rule.name.value}' is not applied to ($text): the values do not match its source templates, so they are skipped.")
+    }
+
     private fun valueText(og: ObjectGraphAccessorMutator, value: TypedObject): String = when {
         og.isNothing(value) -> "\$nothing"
         else -> when (val v = og.valueOf(value)) {
@@ -1846,7 +1924,8 @@ class M2mTransformInterpreterCombined(
         owningRule: M2mTransformRule,
         where: RuleWhere,
         evc: EvaluationContext,
-        checkRelation: (m2mExecution: M2mTransformExecution, rule: M2MTransformRelation, domainArguments: Map<DomainReference, Expression>, ruleArguments: Map<SimpleName, Expression>, callerEvc: EvaluationContext) -> Pair<Boolean, EvaluationContext>,
+        evaluate: (og: ObjectGraphAccessorMutator, evc: EvaluationContext, expression: Expression) -> TypedObject,
+        sourceApplicability: (m2mExecution: M2mTransformExecution, call: RuleCall, rule: M2mTransformRule, tgt: DomainReference, evc: EvaluationContext) -> SourceApplies,
         checkRuleCall: (m2mExecution: M2mTransformExecution, call: RuleCall, callText: String, rule: M2mTransformRule, evc: EvaluationContext) -> Pair<EvaluationContext?, String?>,
         checkForAllCall: (m2mExecution: M2mTransformExecution, call: RuleCall, callText: String, rule: M2mTransformRule, evc: EvaluationContext) -> Pair<EvaluationContext?, String?>
     ): Pair<EvaluationContext?, String?> {
@@ -1858,13 +1937,19 @@ class M2mTransformInterpreterCombined(
                 Pair(null, "rule '${where.ruleName.value}' is unresolved")
             }
 
-            where is RuleWhereCallRelation && rule is M2MTransformRelation -> {
-                val (holds, after) = checkRelation(m2mExecution, rule, where.domainArgumentByDomain, where.ruleArgumentByName, evc)
-                when {
-                    holds -> Pair(after, null)
-                    else -> Pair(null, "$callText does not hold")
+            // C2a: source values that the called rule's templates do not match are skipped (the call holds), with the same warning as when enforcing
+            (where is RuleWhereCallRelation || where is RuleWhereCallMapping) && rule is M2mTransformPatternRule
+                    && SourceApplies.NOT_MATCHING == sourceApplicability(m2mExecution, where, rule, m2mExecution.targetDomainRef, evc) -> {
+                val srcArgs = where.domainArgumentByDomain.filterKeys { it != m2mExecution.targetDomainRef }.mapValues { (dr, ex) ->
+                    val og = m2mExecution.domainAccessorMutator[dr] ?: error("ObjectGraph not found for domain '${dr.value}'")
+                    listOf(evaluate(og, evc, ex))
                 }
+                m2mExecution.warnSourceNotMatched(rule, srcArgs)
+                Pair(evc, null)
             }
+
+            // A10: through checkRuleCall, so that a rule that extends the called relation is chosen as when enforcing
+            where is RuleWhereCallRelation && rule is M2MTransformRelation -> checkRuleCall(m2mExecution, where, callText, rule, evc)
 
             where is RuleWhereCallMapping && (rule is M2MTransformMapping || rule is M2MTransformTable) -> checkRuleCall(m2mExecution, where, callText, rule, evc)
 
@@ -1902,8 +1987,29 @@ class M2mTransformInterpreterCombined(
             call.allFronts.withTypeCache {
                 when {
                     targetTransform.topRule.isEmpty() -> m2mExecution.errorIssue("No conforming top rule found for target domain '${targetDomainRef.value}'")
-                    else -> targetTransform.topRule.forEach { topRule ->
-                        executeRule(m2mExecution, topRule, domainGraphs, ruleArguments)
+                    else -> {
+                        m2mExecution.enforceDomainGraphs = domainGraphs
+                        m2mExecution.pendingTopRules.addAll(targetTransform.topRule)
+                        targetTransform.topRule.forEach { topRule ->
+                            executeRule(m2mExecution, topRule, domainGraphs, ruleArguments)
+                            m2mExecution.pendingTopRules.removeAll { it === topRule }
+                        }
+                        // B2 (David 28 Dec 2026): the units that waited are tried again while that answers some of them
+                        while (m2mExecution.postponedUnits.isNotEmpty()) {
+                            val waiting = m2mExecution.postponedUnits.toList()
+                            m2mExecution.postponedUnits.clear()
+                            retry(m2mExecution, waiting)
+                            if (m2mExecution.postponedUnits.size >= waiting.size) {
+                                // B2 point 4: the units left wait only for each other: a wait not under 'not' is false, under 'not' an ERROR
+                                val left = m2mExecution.postponedUnits.toList()
+                                m2mExecution.postponedUnits.clear()
+                                m2mExecution.finalRound = true
+                                retry(m2mExecution, left)
+                                m2mExecution.finalRound = false
+                                m2mExecution.postponedUnits.clear()
+                            }
+                        }
+                        recheckUsedWhens(m2mExecution)
                     }
                 }
             }
@@ -1937,7 +2043,14 @@ class M2mTransformInterpreterCombined(
                 val tgtPart = source.filterKeys { it == m2mExecution.targetDomainRef }
                 srcDomains.cartesianProduct().forEach { combination ->
                     val single = combination.mapValues { listOf(it.value) } + tgtPart
+                    m2mExecution.whenWaited = false
                     val applying = overriding.filter { ruleApplies(m2mExecution, it, single, ruleArguments) }
+                    // B2: the choice among the extending rules waits for an answer of one of their 'when's
+                    if (m2mExecution.whenWaited && m2mExecution.checkOnly.not()) {
+                        m2mExecution.whenWaited = false
+                        postponeOrReport(m2mExecution, rule, combination, ruleArguments)
+                        return@forEach
+                    }
                     val mostSpecific = applying.filter { r -> applying.none { o -> o !== r && o.extendsRule(r) { m2mExecution.ruleNamed(it) } } }
                     when {
                         mostSpecific.isEmpty() -> executeRuleOwn(m2mExecution, rule, single, ruleArguments)
@@ -1947,7 +2060,17 @@ class M2mTransformInterpreterCombined(
 
                         else -> {
                             val winner = mostSpecific.first()
+                            // A9: in a check, the outcome of the rule that was applied is the outcome of 'rule' for this binding
+                            val winnerOutcomeBefore = m2mExecution.checkOutcome[winner]?.let { Triple(it.held.size, it.notHeld.size, it.notApplicable.size) } ?: Triple(0, 0, 0)
                             executeRule(m2mExecution, winner, single, ruleArguments)
+                            if (m2mExecution.checkOnly) {
+                                m2mExecution.checkOutcome[winner]?.let { wo ->
+                                    val ro = m2mExecution.checkOutcome.getOrPut(rule) { M2mTransformExecution.CheckOutcome() }
+                                    ro.held.addAll(wo.held.drop(winnerOutcomeBefore.first))
+                                    ro.notHeld.addAll(wo.notHeld.drop(winnerOutcomeBefore.second))
+                                    ro.notApplicable.addAll(wo.notApplicable.drop(winnerOutcomeBefore.third))
+                                }
+                            }
                             // the winner's results are also results of 'rule' (e.g. for 'where map Rule' and 'mapped Rule')
                             // entries are added after the loop, so 'known' does not change while it is used (as when records were copied on each add)
                             val known = m2mExecution.records[rule]?.alternatives ?: emptyList()
@@ -1977,7 +2100,7 @@ class M2mTransformInterpreterCombined(
         rule: M2mTransformRule,
         source: Map<DomainReference, List<TypedObject>>,
         ruleArguments: Map<String, TypedObject>,
-        matchSourceVariables: (m2mExecution: M2mTransformExecution, rule: M2mTransformPatternRule, source: Map<DomainReference, List<TypedObject>>) -> Map<DomainReference, TemplateMatchAlternatives>,
+        matchSourceVariables: (m2mExecution: M2mTransformExecution, rule: M2mTransformPatternRule, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) -> Map<DomainReference, TemplateMatchAlternatives>,
         evaluate: (og: ObjectGraphAccessorMutator, evc: EvaluationContext, expression: Expression) -> TypedObject,
         executeWhen: (m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, when_: Expression, evc: EvaluationContext) -> Pair<Boolean, EvaluationContext>
     ): Boolean = when (rule) {
@@ -1988,7 +2111,7 @@ class M2mTransformInterpreterCombined(
         // MT-Q35: in a check, nor does a relation whose 'when' cannot be evaluated in this direction (reported once)
         is M2MTransformRelation if m2mExecution.checkOnly && m2mExecution.cannotCheck(rule) -> false
         is M2mTransformPatternRule -> {
-            val domToListOfAlts = deferringUnbound(m2mExecution) { matchSourceVariables(m2mExecution, rule, source) }
+            val domToListOfAlts = deferringUnbound(m2mExecution) { matchSourceVariables(m2mExecution, rule, source, ruleArguments) }
             val altSources = domToListOfAlts.map { (k, v) -> Pair(k, v.alternatives) }.toMap().cartesianProduct()
             altSources.any { alt ->
                 val allVars = alt.values.merge()
@@ -2033,7 +2156,7 @@ class M2mTransformInterpreterCombined(
         rule: M2MTransformMapping,
         source: Map<DomainReference, List<TypedObject>>,
         ruleArguments: Map<String, TypedObject>,
-        matchSourceVariables: (m2mExecution: M2mTransformExecution, rule: M2mTransformPatternRule, source: Map<DomainReference, List<TypedObject>>) -> Map<DomainReference, TemplateMatchAlternatives>,
+        matchSourceVariables: (m2mExecution: M2mTransformExecution, rule: M2mTransformPatternRule, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) -> Map<DomainReference, TemplateMatchAlternatives>,
         evaluate: (og: ObjectGraphAccessorMutator, evc: EvaluationContext, expression: Expression) -> TypedObject,
         executeWhen: (m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, when_: Expression, evc: EvaluationContext) -> Pair<Boolean, EvaluationContext>,
         createFromExpression: (m2mExecution: M2mTransformExecution, evc: EvaluationContext, lhsType: TypeInstance, expression: Expression) -> TypedObject,
@@ -2048,7 +2171,7 @@ class M2mTransformInterpreterCombined(
         // for each domain reference get the match alternatives for each source object
         // Map of DomainReference -> List< TemplateMatchAlternatives per object >
         // IV1: a source property expression using a variable that another template (or a rule parameter) binds is compared once the sources are matched
-        val domToListOfAlts = deferringUnbound(m2mExecution) { matchSourceVariables(m2mExecution, rule, source) }
+        val domToListOfAlts = deferringUnbound(m2mExecution) { matchSourceVariables(m2mExecution, rule, source, ruleArguments) }
         when {
             domToListOfAlts.isEmpty() -> m2mExecution.warnIssue("No matches found in source domains for rule '${rule.name}'.")
             else -> {
@@ -2068,11 +2191,20 @@ class M2mTransformInterpreterCombined(
                                 if (deferredHoldInternal(allVars.deferred, EvaluationContext.of(ruleArguments + allVars.matchedVariables), evaluate).not()) return@map Unit
                                 val evcForWhen = EvaluationContext.of(ruleArguments + allVars.matchedVariables)
                                 if (isAlreadyApplied(m2mExecution, rule, allVars, parameterArguments(rule) { ruleArguments[it] })) return@map Unit
+                                m2mExecution.whenWaited = false
                                 val whenResult = rule.when_?.let {
                                     executeWhen(m2mExecution, rule, it, evcForWhen)
                                 } ?: Pair(true, evcForWhen)
+                                val unitKey = Pair<M2mTransformRule, Map<DomainReference, TypedObject>>(rule, bindingSourceObjects(m2mExecution, rule, allVars))
+                                // B2 / nested waits (1'): the binding (a unit, with the bindings its 'where' calls reach) waits for an answer
+                                if (waitsForAnswer(m2mExecution, rule, unitKey.second, whenResult)) {
+                                    postponeOrReport(m2mExecution, rule, unitKey.second, ruleArguments)
+                                    return@map Unit
+                                }
                                 if (whenResult.first) {
                                     markApplied(m2mExecution, rule, allVars, parameterArguments(rule) { ruleArguments[it] })
+                                    enterUnitBinding(m2mExecution, rule, unitKey)
+                                    try {
                                     val varsAfterWhen = whenResult.second// + allVars.matchedVariables
                                     val tgtExpr = rule.findOwnedDomainAssignmentOrNull(m2mExecution.targetDomainRef)?.expression
                                         ?: error("No expression found for target domain '${m2mExecution.targetDomainRef.value}'") // should never happen
@@ -2139,7 +2271,9 @@ class M2mTransformInterpreterCombined(
                                             )
                                         }
                                     }
-
+                                    } finally {
+                                        m2mExecution.unitStack.removeLast()
+                                    }
                                 } else {
                                     // as QVT, a false 'when' means the rule does not apply; trace only, as for a relation (MT-Q29)
                                     m2mExecution.evaluationTrace("when clause evaluated to false for target domain ref '${m2mExecution.targetDomainRef.value}' of rule '${rule.name}'.")
@@ -2152,18 +2286,190 @@ class M2mTransformInterpreterCombined(
         }
     }
 
+    /**
+     * B5 (David 28 Dec 2026), enforce: every 'when' a binding used is evaluated again on the final models, as check would;
+     * an answer, or a value a call bound, that changed is an ERROR (a later step changed what the 'when' asked about)
+     */
+    private fun recheckUsedWhens(m2mExecution: M2mTransformExecution) {
+        m2mExecution.recheck = true
+        try {
+            val seen = mutableListOf<M2mTransformExecution.UsedWhen>()
+            for (u in m2mExecution.usedWhens.toList()) {
+                val values = u.evc.allVisibleNamedValues()
+                if (seen.any { o -> o.rule === u.rule && o.whenExpression === u.whenExpression && o.evc.allVisibleNamedValues().let { ov -> ov.keys == values.keys && ov.all { (k, v) -> M2mTraceKey.same(v, values[k]!!) } } }) continue
+                seen.add(u)
+                val (holds, after) = executeWhen(m2mExecution, u.rule, u.whenExpression, u.evc)
+                val bound = after.allVisibleNamedValues().filterKeys { null == u.evc.getOrInParent(it) }
+                val sameBound = holds.not() || (bound.keys == u.bound.keys && bound.all { (k, v) -> M2mTraceKey.same(v, u.bound[k]!!) })
+                if (holds != u.holds || sameBound.not()) {
+                    val what = when {
+                        holds != u.holds -> "it ${if (u.holds) "held" else "did not hold"} when enforce used it, but ${if (holds) "holds" else "does not hold"} on the final models"
+                        else -> "a call in it bound a different value on the final models than when enforce used it"
+                    }
+                    m2mExecution.issues.error(null, M2mTransformIssues.M2M_112_WHEN_CHANGED, "The 'when' of rule '${u.rule.name.value}' changed during enforce: $what: ${whenText(u.rule, u.whenExpression)}")
+                }
+            }
+        } finally {
+            m2mExecution.recheck = false
+        }
+    }
+
+    /** the source objects of a binding of 'rule': the value of each source domain's variable */
+    private fun bindingSourceObjects(m2mExecution: M2mTransformExecution, rule: M2mTransformRule, vars: TemplateMatchResult): Map<DomainReference, TypedObject> =
+        rule.domainSignature.filter { it.domainRef != m2mExecution.targetDomainRef }
+            .mapNotNull { ds -> vars.matchedVariables[ds.variable.name.value]?.let { Pair(ds.domainRef, it) } }.toMap()
+
+    /**
+     * B2 and nested waits (1') (David 28 Dec 2026), enforce: a top binding waits if its 'when' waited, or, before anything is built,
+     * if a 'when' that its 'where' calls would meet must wait (pre-evaluation; calls about an ancestor binding are deferred).
+     * A binding reached through 'where' waits only if its 'when' waited (see [postponeOrReport]).
+     */
+    private fun waitsForAnswer(m2mExecution: M2mTransformExecution, rule: M2mTransformRule, source: Map<DomainReference, TypedObject>, whenResult: Pair<Boolean, EvaluationContext>): Boolean {
+        if (m2mExecution.checkOnly) return false
+        val waited = m2mExecution.whenWaited
+        m2mExecution.whenWaited = false
+        return when {
+            waited -> true
+            whenResult.first.not() -> false
+            m2mExecution.unitStack.isNotEmpty() -> false
+            whereReachesCallWhen(m2mExecution, rule).not() -> false
+            else -> {
+                // a look ahead only: what it would report is reported when the unit is applied
+                val before = m2mExecution.issues.all
+                val accessorBefore = m2mExecution.domainAccessorMutator.values.distinct().map { Pair(it, it.issues.all) }
+                try {
+                    preEvaluateNestedWaits(m2mExecution, rule, source, whenResult.second)
+                } finally {
+                    LanguageIssueKind.entries.forEach { k ->
+                        m2mExecution.issues.dropIssuesRaisedSince(k, before)
+                        accessorBefore.forEach { (am, b) -> am.issues.dropIssuesRaisedSince(k, b) }
+                    }
+                }
+            }
+        }
+    }
+
+    /** whether a rule that the 'where' of 'rule' reaches (directly or further, or a rule extending one of them) has a 'when' with a call: only then can the unit of 'rule' wait for it */
+    private fun whereReachesCallWhen(m2mExecution: M2mTransformExecution, rule: M2mTransformRule): Boolean = m2mExecution.whereReachesCallWhen.getOrPut(rule) {
+        val seen = mutableSetOf<M2mTransformRule>()
+        val todo = ArrayDeque<M2mTransformRule>().also { it.add(rule) }
+        var found = false
+        while (todo.isNotEmpty() && found.not()) {
+            val pr = todo.removeFirst() as? M2mTransformPatternRule ?: continue
+            for (w in pr.where) {
+                val called = m2mExecution.ruleFor(w) ?: continue
+                val candidates = listOf(called) + m2mExecution.targetTransform.allRule.filter { e -> e !== called && e.extendsRule(called) { m2mExecution.ruleNamed(it) } }
+                for (c in candidates) {
+                    if (seen.add(c).not()) continue
+                    if (M2mWhenCalls.hasCall((c as? M2mTransformPatternRule)?.when_)) found = true
+                    todo.add(c)
+                }
+            }
+        }
+        found
+    }
+
+    /**
+     * a binding of 'rule' starts to be applied (its template is built next): pushed on the unit stack.
+     * Nested waits (1'): a binding of the unit that a 'when' of the same unit already asked about (not as an ancestor) is an ERROR.
+     */
+    private fun enterUnitBinding(m2mExecution: M2mTransformExecution, rule: M2mTransformRule, unitKey: Pair<M2mTransformRule, Map<DomainReference, TypedObject>>) {
+        if (m2mExecution.unitStack.isEmpty()) {
+            m2mExecution.unitBuilt.clear()
+            m2mExecution.unitAsked.clear()
+        } else {
+            val asked = m2mExecution.unitAsked.firstOrNull { (r, src) ->
+                (rule === r || rule.extendsRule(r) { m2mExecution.ruleNamed(it) }) && src.keys == unitKey.second.keys && src.all { (d, v) -> M2mTraceKey.same(v, unitKey.second[d]!!) }
+            }
+            if (null != asked) reportSiblingCall(m2mExecution, asked.first, asked.second)
+            m2mExecution.unitBuilt.add(unitKey)
+        }
+        m2mExecution.unitStack.add(unitKey)
+    }
+
+    private fun reportSiblingCall(m2mExecution: M2mTransformExecution, rule: M2mTransformRule, source: Map<DomainReference, TypedObject>) {
+        val top = m2mExecution.unitStack.firstOrNull()?.first?.name?.value ?: "?"
+        m2mExecution.issues.error(
+            null, M2mTransformIssues.M2M_111_WHEN_CALL_INSIDE_OWN_UNIT,
+            "A 'when' asks whether rule '${rule.name.value}' holds for ${source.entries.joinToString { (dr, v) -> "${dr.value}: ${valueText(m2mExecution.domainAccessorMutator[dr]!!, v)}" }}, a binding that the same unit of rule '$top' builds beside it or later, not one of its callers: the answer would depend on the order inside the unit."
+        )
+    }
+
+    /** a top binding that waits is applied later; a binding reached through 'where' that waits asks about a binding of its own unit that is not an ancestor: an ERROR */
+    private fun postponeOrReport(m2mExecution: M2mTransformExecution, rule: M2mTransformRule, source: Map<DomainReference, TypedObject>, ruleArguments: Map<String, TypedObject>) {
+        when {
+            m2mExecution.unitStack.isEmpty() -> {
+                m2mExecution.evaluationTrace("rule '${rule.name.value}' waits for an answer of its 'when' (or of a 'when' its 'where' calls meet), it is applied later.")
+                m2mExecution.postponedUnits.add(M2mTransformExecution.PostponedUnit(rule, source.mapValues { listOf(it.value) }, ruleArguments))
+            }
+
+            else -> m2mExecution.issues.error(
+                null, M2mTransformIssues.M2M_111_WHEN_CALL_INSIDE_OWN_UNIT,
+                "The 'when' of rule '${rule.name.value}' for ${source.entries.joinToString { (dr, v) -> "${dr.value}: ${valueText(m2mExecution.domainAccessorMutator[dr]!!, v)}" }} cannot be answered while the rule '${m2mExecution.unitStack.first().first.name.value}' that it is called for is applied: it asks about a binding of the same unit that is not one of its callers."
+            )
+        }
+    }
+
+    /**
+     * nested waits (1'): true if a 'when' that the 'where' calls of 'rule' would meet (for its binding 'source', variables 'evc') must wait.
+     * Only source values are needed (M2M-108); calls about a binding on the way down (an ancestor) are deferred, they are answered in place.
+     */
+    private fun preEvaluateNestedWaits(m2mExecution: M2mTransformExecution, rule: M2mTransformRule, source: Map<DomainReference, TypedObject>, evc: EvaluationContext): Boolean {
+        val pr = rule as? M2mTransformPatternRule ?: return false
+        if (pr.where.isEmpty()) return false
+        val td = m2mExecution.targetDomainRef
+        m2mExecution.preEvaluationPath.add(Pair(rule, source))
+        try {
+            for (w in pr.where) {
+                val called = m2mExecution.ruleFor(w) ?: continue
+                val candidates = (listOf(called) + m2mExecution.targetTransform.allRule.filter { e -> e !== called && e.extendsRule(called) { m2mExecution.ruleNamed(it) } })
+                    .filterIsInstance<M2mTransformPatternRule>()
+                val tdOg = m2mExecution.domainAccessorMutator[td] ?: continue
+                val ruleArgs = w.ruleArgumentByName.entries.associate { Pair(it.key.value, evaluate(m2mExecution, tdOg, evc, it.value)) }
+                val values = w.domainArgumentByDomain.filterKeys { it != td }.entries.associate { (dr, ex) ->
+                    val og = m2mExecution.domainAccessorMutator[dr] ?: error("ObjectGraph not found for domain '${dr.value}'")
+                    val v = evaluate(m2mExecution, og, evc, ex)
+                    val elements = when {
+                        og.isNothing(v) -> emptyList()
+                        w is RuleWhereForAll && v.type.isCollection -> mutableListOf<TypedObject>().also { l -> og.forEachIndexed(v) { _, el -> l.add(el) } }
+                        else -> listOf(v)
+                    }
+                    Pair(dr, elements)
+                }
+                val combinations: List<Map<DomainReference, TypedObject>> = when (w) {
+                    is RuleWhereForAll -> (0 until (values.values.maxOfOrNull { it.size } ?: 0)).map { i -> values.mapNotNull { (dr, l) -> l.getOrNull(i)?.let { Pair(dr, it) } }.toMap() }
+                    else -> values.mapValues { it.value }.cartesianProduct()
+                }
+                for (combination in combinations) {
+                    if (m2mExecution.preEvaluationPath.any { (r, src) -> r === called && src.keys == combination.keys && src.all { (d, v) -> M2mTraceKey.same(v, combination[d]!!) } }) continue
+                    for (r in candidates) {
+                        val (applying, waited) = applyingAlternatives(m2mExecution, r, combination, ruleArgs)
+                        if (waited) return true
+                        for (after in applying) {
+                            if (preEvaluateNestedWaits(m2mExecution, r, combination, after)) return true
+                        }
+                    }
+                }
+            }
+            return false
+        } finally {
+            m2mExecution.preEvaluationPath.removeLast()
+            m2mExecution.whenWaited = false
+        }
+    }
+
     private inline fun executeRelationInternal(
         m2mExecution: M2mTransformExecution,
         rule: M2MTransformRelation,
         source: Map<DomainReference, List<TypedObject>>,
         ruleArguments: Map<String, TypedObject>,
-        matchSourceVariables: (m2mExecution: M2mTransformExecution, rule: M2mTransformPatternRule, source: Map<DomainReference, List<TypedObject>>) -> Map<DomainReference, TemplateMatchAlternatives>,
+        matchSourceVariables: (m2mExecution: M2mTransformExecution, rule: M2mTransformPatternRule, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) -> Map<DomainReference, TemplateMatchAlternatives>,
         evaluate: (og: ObjectGraphAccessorMutator, evc: EvaluationContext, expression: Expression) -> TypedObject,
         executeWhen: (m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, when_: Expression, evc: EvaluationContext) -> Pair<Boolean, EvaluationContext>,
         executeRelationMainBody: (m2mExecution: M2mTransformExecution, rule: M2MTransformRelation, srcMatch: Map<DomainReference, TemplateMatchResult>, varsAfterWhen: EvaluationContext, whereSteps: List<ExecutionStepCombined>) -> Unit
     ) {
         // IV1: a source property expression using a variable that another template (or a rule parameter) binds is compared once the sources are matched
-        val domToListOfAlts = deferringUnbound(m2mExecution) { matchSourceVariables(m2mExecution, rule, source) }
+        val domToListOfAlts = deferringUnbound(m2mExecution) { matchSourceVariables(m2mExecution, rule, source, ruleArguments) }
         when {
             domToListOfAlts.isEmpty() -> m2mExecution.warnIssue("No matches found in source domains for rule '${rule.name}'.")
             else -> {
@@ -2179,15 +2485,25 @@ class M2mTransformInterpreterCombined(
                         if (deferredHoldInternal(allVars.deferred, EvaluationContext.of(ruleArguments + allVars.matchedVariables), evaluate).not()) return@map Unit
                         if (isAlreadyApplied(m2mExecution, rule, allVars, parameterArguments(rule) { ruleArguments[it] })) return@map Unit
                         val evcForWhen = EvaluationContext.of(ruleArguments + allVars.matchedVariables)
+                        m2mExecution.whenWaited = false
                         val whenResult = rule.when_?.let { executeWhen(m2mExecution, rule, it, evcForWhen) }
                             ?: Pair(true, evcForWhen)
+                        val unitKey = Pair<M2mTransformRule, Map<DomainReference, TypedObject>>(rule, bindingSourceObjects(m2mExecution, rule, allVars))
+                        when {
+                            // B2 / nested waits (1'): the binding (a unit, with the bindings its 'where' calls reach) waits for an answer
+                            waitsForAnswer(m2mExecution, rule, unitKey.second, whenResult) -> postponeOrReport(m2mExecution, rule, unitKey.second, ruleArguments)
+                            whenResult.first -> {
+                                markApplied(m2mExecution, rule, allVars, parameterArguments(rule) { ruleArguments[it] })
+                                val whereClauseSteps = compileRelationWhereClause(m2mExecution, rule, whenResult.second)
+                                enterUnitBinding(m2mExecution, rule, unitKey)
+                                try {
+                                    executeRelationMainBody(m2mExecution, rule, alt, whenResult.second, whereClauseSteps)
+                                } finally {
+                                    m2mExecution.unitStack.removeLast()
+                                }
+                            }
 
-                        if (whenResult.first) {
-                            markApplied(m2mExecution, rule, allVars, parameterArguments(rule) { ruleArguments[it] })
-                            val whereClauseSteps = compileRelationWhereClause(m2mExecution, rule, whenResult.second)
-                            executeRelationMainBody(m2mExecution, rule, alt, whenResult.second, whereClauseSteps)
-                        } else {
-                            m2mExecution.evaluationTrace("when clause evaluated to false for target domain ref '${m2mExecution.targetDomainRef.value}' of rule '${rule.name}'.")
+                            else -> m2mExecution.evaluationTrace("when clause evaluated to false for target domain ref '${m2mExecution.targetDomainRef.value}' of rule '${rule.name}'.")
                         }
 
                     }
@@ -2197,27 +2513,53 @@ class M2mTransformInterpreterCombined(
     }
 
     /**
-     * A table row value is a new value, so it is compared with the source value by value (MT-Q27, David 2026-11-22):
-     * objects are equal if both have the same semantic identity (from 'identify'),
-     * or, if either has none, if they are deeply equal (AsmValue.equalToDeep: same type and deeply equal property values).
-     * Other values are compared by the object graph.
+     * R2 (B25-E, David 28 Dec 2026; Part III, matching): a table row value built by an expression is read as a template, not compared by '==':
+     * - a row value written as an object construction 'T(..) { p := e }' matches a value whose runtime type conforms to T
+     *   and whose given properties (constructor arguments and assignments) match, each read the same way;
+     * - another object built by the row's expression (e.g. a function result) matches an object of the same type whose stored properties all match;
+     * - any other value is compared by '==' (one equality; B25a's comparison by property values is dropped).
      */
-    private fun tableValueEqual(og: ObjectGraphAccessorMutator, lhs: TypedObject, rhs: TypedObject): Boolean {
-        val l = lhs.self.let { if (it is AsmReference) it.value ?: it else it }
-        val r = rhs.self.let { if (it is AsmReference) it.value ?: it else it }
+    private fun tableValueEqual(og: ObjectGraphAccessorMutator, value: TypedObject, rowExp: Expression?, rowValue: TypedObject): Boolean =
+        valueMatchesBuilt(og, resolvedOrSelf(og, value), rowExp, resolvedOrSelf(og, rowValue), mutableSetOf())
+
+    /** a resolved AsmReference stands for the object it refers to, as reading the property gives it */
+    private fun resolvedOrSelf(og: ObjectGraphAccessorMutator, v: TypedObject): TypedObject = when (val s = v.self) {
+        is AsmReference -> s.value?.let { og.toTypedObject(it, v.type) } ?: v
+        else -> v
+    }
+
+    private fun isBuiltDataObject(og: ObjectGraphAccessorMutator, v: TypedObject): Boolean =
+        og.isNothing(v).not() && og.typeFor(v.self, v.type).resolvedDefinitionOrNull is DataType
+
+    private fun valueMatchesBuilt(og: ObjectGraphAccessorMutator, value: TypedObject, rowExp: Expression?, rowValue: TypedObject, visited: MutableSet<Pair<Any, Any>>): Boolean {
+        if (value.self === rowValue.self) return true
         return when {
-            l is AsmStructure && r is AsmStructure && null != l.semanticQualifiedPath && null != r.semanticQualifiedPath ->
-                l.qualifiedTypeName == r.qualifiedTypeName && l.semanticQualifiedPath == r.semanticQualifiedPath
-            l is AsmValue && r is AsmValue -> l.equalToDeep(r)
-            else -> {
-                // ID2: objects with a declared global identity (e.g. Kotlin objects) are equal when their identities are
-                val li = og.globalIdentityOf(lhs)
-                val ri = if (null == li) null else og.globalIdentityOf(rhs)
+            rowExp is CreateObjectExpression && isBuiltDataObject(og, rowValue) -> {
+                val rowType = og.typeFor(rowValue.self, rowValue.type)
+                val valueType = og.typeFor(value.self, value.type)
                 when {
-                    null != li && null != ri -> li == ri && lhs.type.qualifiedTypeName == rhs.type.qualifiedTypeName
-                    else -> og.equalTo(lhs, rhs)
+                    og.isNothing(value) || valueType.conformsTo(rowType).not() -> false
+                    else -> (rowExp.constructorArguments + rowExp.propertyAssignments).all { a ->
+                        val n = a.variable.name
+                        valueMatchesBuilt(og, resolvedOrSelf(og, og.getProperty(value, n)), a.rhs, resolvedOrSelf(og, og.getProperty(rowValue, n)), visited)
+                    }
                 }
             }
+
+            isBuiltDataObject(og, rowValue) && og.isNothing(value).not() -> {
+                val rowType = og.typeFor(rowValue.self, rowValue.type)
+                val valueType = og.typeFor(value.self, value.type)
+                when {
+                    rowType.resolvedDefinitionOrNull?.qualifiedName != valueType.resolvedDefinitionOrNull?.qualifiedName -> false
+                    visited.add(Pair(value.self, rowValue.self)).not() -> true // already being compared (a cycle)
+                    else -> og.allResolvedPropertyOf(rowType).filter { it.isStored }.all { p ->
+                        val n = p.name.value
+                        valueMatchesBuilt(og, resolvedOrSelf(og, og.getProperty(value, n)), null, resolvedOrSelf(og, og.getProperty(rowValue, n)), visited)
+                    }
+                }
+            }
+
+            else -> og.equalTo(value, rowValue)
         }
     }
 
@@ -2235,7 +2577,7 @@ class M2mTransformInterpreterCombined(
                     val evc = EvaluationContext.of(emptyMap<String, TypedObject>()) //TODO: are there any variables !
                     val drExp = vs[srcDomainRef] ?: error("")
                     val value = evaluate(srcObjectGraph, evc, drExp)
-                    val match = tableValueEqual(srcObjectGraph, v, value)
+                    val match = tableValueEqual(srcObjectGraph, v, drExp, value)
                     if (match) {
                         Pair(srcDomainRef, value)
                     } else {
@@ -2262,8 +2604,11 @@ class M2mTransformInterpreterCombined(
         m2mExecution: M2mTransformExecution, //FIXME: only needed for 'issues' - just pass issues!
         rule: M2mTransformPatternRule,
         source: Map<DomainReference, List<TypedObject>>,
+        ruleArguments: Map<String, TypedObject>,
         matchVariablesFromRhs: (m2mExecution: M2mTransformExecution, evc: EvaluationContext, accessorMutator: ObjectGraphAccessorMutator, src: TypedObject, rhs: PropertyTemplateRhs) -> TemplateMatchAlternatives
     ): Map<DomainReference, TemplateMatchAlternatives> {
+        // A13: matching starts with the rule's parameters bound (a parameter in a template is a value, not a variable)
+        val initialEvc = EvaluationContext.of(parameterArguments(rule) { ruleArguments[it] })
         val srcDomainRefs = rule.domainSignatureByDomain.filterKeys { k -> k != m2mExecution.targetDomainRef }
         val results = srcDomainRefs.map { (srcDomainRef, srcDomainItem) ->
             val srcDomainType = rule.findOwnedDomainSignatureOrNull(srcDomainRef)?.variable?.type ?: error("Source domain type not found for domain '$srcDomainRef'")
@@ -2274,7 +2619,7 @@ class M2mTransformInterpreterCombined(
             //filter list to only those objects whoes types match this rule
             val filtered = srcList.filter { it.type.conformsTo(srcDomainType) }
             val alts = filtered.map { src ->
-                matchVariablesFromRhs(m2mExecution, EvaluationContext.of(emptyMap()), srcOg, src, srcObjPat)
+                matchVariablesFromRhs(m2mExecution, initialEvc, srcOg, src, srcObjPat)
             }.filter { it.isMatch }
             Pair(srcDomainRef, TemplateMatchAlternatives(alts.flatMap { it.alternatives }))
         }
@@ -2321,7 +2666,8 @@ class M2mTransformInterpreterCombined(
         // 2) rhs is an expression with a value that matches the lhs
         val expr = rhs.expression
         return when {
-            expr is RootExpression && null == evc.getOrInParent(expr.name) -> {
+            // A12: '$nothing' (as every '$' name) is a value, never a variable of the template
+            expr is RootExpression && expr.name.startsWith("\$").not() && null == evc.getOrInParent(expr.name) -> {
                 TemplateMatchResult(true, mapOf(expr.name to lhs))
             }
 
@@ -2331,7 +2677,7 @@ class M2mTransformInterpreterCombined(
 
             else -> {
                 val value = evaluate(accessorMutator, evc, expr)
-                val isMatch = M2mTransformInterpreterHelpers.referenceKeyEqualsOrNull(lhs, value) ?: accessorMutator.equalTo(lhs, value)
+                val isMatch = M2mTransformInterpreterHelpers.referenceKeyEqualsOrNull(lhs, value) ?: tableValueEqual(accessorMutator, lhs, expr, value) // R2: a built object is read as a template
                 TemplateMatchResult(isMatch, emptyMap())
             }
         }
@@ -2407,10 +2753,8 @@ class M2mTransformInterpreterCombined(
         fun whenHolds(vars: Map<String, TypedObject>): Boolean {
             if (null == w) return true
             val all = vars + listOfNotNull(variable?.name?.value?.let { Pair(it, el) })
-            return when {
-                w.freeVariables.all { all.containsKey(it) } -> executeWhen(m2mExecution, rule, w, EvaluationContext.of(all)).first
-                else -> true
-            }
+            // A7: Kleene logic, a call and an expression with a variable that has no value yet are unknown; unknown accepts
+            return M2mWhenCalls.kleene(w, all.keys) { e -> executeWhen(m2mExecution, rule, e, EvaluationContext.of(all)).first } ?: true
         }
         return when {
             el.isNothing -> false
@@ -2518,90 +2862,382 @@ class M2mTransformInterpreterCombined(
         owningRule: M2mTransformRule,
         when_: Expression,
         evc: EvaluationContext,
-        getSource: (m2mExecution: M2mTransformExecution, rule: M2mTransformRule, arguments: Map<DomainReference, Expression>, evc: EvaluationContext) -> Map<DomainReference, List<TypedObject>>,
-        executeRule: (m2mExecution: M2mTransformExecution, rule: M2mTransformRule, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) -> Unit,
-        checkRuleCall: (m2mExecution: M2mTransformExecution, call: RuleCall, callText: String, rule: M2mTransformRule, evc: EvaluationContext) -> Pair<EvaluationContext?, String?>,
-        checkForAllCall: (m2mExecution: M2mTransformExecution, call: RuleCall, callText: String, rule: M2mTransformRule, evc: EvaluationContext) -> Pair<EvaluationContext?, String?>,
         evaluate: (og: ObjectGraphAccessorMutator, evc: EvaluationContext, expression: Expression) -> TypedObject
     ): Pair<Boolean, EvaluationContext> {
-        // check mode: 'mapped M { ... }' / 'mapped all M { ... }' is checked like a 'where' call of the mapping (or table), never applied
-        if (m2mExecution.checkOnly && (when_ is RuleWhenMappingHolds || when_ is RuleWhenMappingHoldsForAll)) {
-            val rule = m2mExecution.ruleFor(when_)
-            if (rule is M2MTransformMapping || rule is M2MTransformTable) {
-                val text = "when '${when_.asString()}'"
-                val (after, _) = when (when_) {
-                    is RuleWhenMappingHoldsForAll -> checkForAllCall(m2mExecution, when_, text, rule, evc)
-                    else -> checkRuleCall(m2mExecution, when_, text, rule, evc)
+        // Boolean 'when' (item 11, David 28 Dec 2026): 'and', 'or', 'not' and parentheses over calls and expressions,
+        // evaluated left to right and stopping early (A8); an ERROR is neither true nor false and 'not' keeps it (A5);
+        // only a call that stands alone or is joined only by 'and' binds (A2). Iterative, as this function is inline.
+        // B2 (enforce): an answer that must wait is WAIT, combined with Kleene logic; in the last round (B2 point 4) a wait under 'not'
+        // is an ERROR and any other wait is false. Nested waits (1'): a deferred call (UNKNOWN) takes no part in the pre-evaluation.
+        val stack = mutableListOf(WhenFrame(WhenNode.of(when_), evc))
+        var result = WhenValue.TRUE
+        var resultEvc = evc
+        while (stack.isNotEmpty()) {
+            val f = stack.last()
+            when (val n = f.node) {
+                is WhenNode.Atom -> {
+                    val errorsBefore = m2mExecution.errorsRaisedCount()
+                    val (v, after) = whenAtomInternal(m2mExecution, owningRule, n.expression, n.binds, f.evcIn, evaluate)
+                    result = if (m2mExecution.errorsRaisedCount() > errorsBefore) WhenValue.ERROR else v
+                    resultEvc = if (WhenValue.TRUE == result && n.binds) after else f.evcIn
+                    stack.removeLast()
                 }
-                return Pair(null != after, after ?: evc)
+
+                is WhenNode.Not -> when (f.phase) {
+                    0 -> { f.phase = 1; stack.add(WhenFrame(n.child, f.evcIn)) }
+                    else -> {
+                        result = when (result) {
+                            WhenValue.TRUE -> WhenValue.FALSE
+                            WhenValue.FALSE -> WhenValue.TRUE
+                            WhenValue.WAIT -> when {
+                                m2mExecution.finalRound -> {
+                                    m2mExecution.issues.error(
+                                        null, M2mTransformIssues.M2M_110_WHEN_WAITS_UNDER_NOT,
+                                        "The 'when' of rule '${owningRule.name.value}' cannot be answered: under 'not' it waits for bindings that wait only for each other: ${whenText(owningRule, when_)}"
+                                    )
+                                    WhenValue.ERROR
+                                }
+
+                                else -> WhenValue.WAIT
+                            }
+
+                            else -> result
+                        }
+                        resultEvc = f.evcIn
+                        stack.removeLast()
+                    }
+                }
+
+                is WhenNode.And -> when (f.phase) {
+                    0 -> { f.phase = 1; stack.add(WhenFrame(n.left, f.evcIn)) }
+                    1 -> when (result) {
+                        WhenValue.FALSE, WhenValue.ERROR -> { resultEvc = f.evcIn; stack.removeLast() }
+                        else -> { f.phase = 2; f.left = result; stack.add(WhenFrame(n.right, if (WhenValue.TRUE == result) resultEvc else f.evcIn)) }
+                    }
+                    else -> {
+                        result = when {
+                            WhenValue.FALSE == result || WhenValue.ERROR == result -> result
+                            WhenValue.TRUE == f.left -> result
+                            WhenValue.WAIT == f.left || WhenValue.WAIT == result -> WhenValue.WAIT
+                            else -> WhenValue.UNKNOWN
+                        }
+                        if (WhenValue.TRUE != result) resultEvc = f.evcIn
+                        stack.removeLast()
+                    }
+                }
+
+                is WhenNode.Or -> when (f.phase) {
+                    0 -> { f.phase = 1; stack.add(WhenFrame(n.left, f.evcIn)) }
+                    1 -> when (result) {
+                        WhenValue.TRUE, WhenValue.ERROR -> { resultEvc = f.evcIn; stack.removeLast() }
+                        else -> { f.phase = 2; f.left = result; stack.add(WhenFrame(n.right, f.evcIn)) }
+                    }
+                    else -> {
+                        result = when {
+                            WhenValue.TRUE == result || WhenValue.ERROR == result -> result
+                            WhenValue.FALSE == f.left -> result
+                            WhenValue.WAIT == f.left || WhenValue.WAIT == result -> WhenValue.WAIT
+                            else -> WhenValue.UNKNOWN
+                        }
+                        resultEvc = f.evcIn
+                        stack.removeLast()
+                    }
+                }
             }
         }
-        // TODO: use an extended Expression evaluator that handles the RuleWhen options, so we can have compound when-expressions
-        return when (when_) {
-            is RuleWhenRelationHolds, is RuleWhenMappingHolds -> m2mExecution.ruleFor(when_)?.let { rule ->
-                // as QVT: a rule in 'when' is a precondition, it holds if the rule was applied with these source values
-                val source = getSource(m2mExecution, rule, when_.domainArgumentByDomain, evc)
-                val ruleArguments = when_.ruleArgumentByName.entries.associate { Pair(it.key.value, evaluate(m2mExecution.targetAccessorMutator, evc, it.value)) }
-                val args = parameterArguments(rule) { ruleArguments[it] }
-                val found = findAppliedRecord(m2mExecution, rule, source, args) ?: run {
-                    // as QVT, a rule in 'when' that was not yet applied for these values is applied first
-                    if (m2mExecution.rulesAppliedForWhen.add(rule)) {
-                        executeRule(m2mExecution, rule, source, ruleArguments)
-                        m2mExecution.rulesAppliedForWhen.remove(rule)
-                        findAppliedRecord(m2mExecution, rule, source, args)
-                    } else null
+        // B2 point 4: in the last round a wait not under 'not' is false
+        if (WhenValue.WAIT == result && m2mExecution.finalRound.not()) m2mExecution.whenWaited = true
+        if (WhenValue.UNKNOWN == result) m2mExecution.deferredCallMet = true
+        return Pair(WhenValue.TRUE == result, resultEvc)
+    }
+
+    /**
+     * A1 (David 28 Dec 2026): 'related R {args}' / 'mapped M {args}' holds if R, with the same choice among the rules that extend it,
+     * applies to the source values (its source templates match and its 'when' holds) and the target value matches R's target template
+     * (for a mapping: its target expression). R's 'where' is not part of it, and it is never trivially true.
+     * A9: a domain without an argument, or whose argument is a variable without a value, ranges over all objects of that domain.
+     * B1b: the call only asks the models (in check the given ones, in enforce the source models and the target objects built so far), it never applies a rule.
+     * B2: in enforce, when R applies but no partner is there yet and a binding that has not run yet could still build one, the answer waits;
+     * a call about an ancestor binding of the unit being applied (nested waits (1')) is answered at once, and in the pre-evaluation it is deferred.
+     * Not suspending: the models are given. A call asked again for the same rule and source values while it is answered is false (least fixed point).
+     */
+    private fun relatedInModels(m2mExecution: M2mTransformExecution, call: RuleCall, rule: M2mTransformRule, evc: EvaluationContext): Pair<WhenValue, TypedObject?> {
+        val evaluate: (og: ObjectGraphAccessorMutator, evc: EvaluationContext, expression: Expression) -> TypedObject = { og, e, ex -> evaluate(m2mExecution, og, e, ex) }
+        val getProperty: (obj: TypedObject, name: String) -> TypedObject = { o, n -> o.getProperty(n) }
+        val td = m2mExecution.targetDomainRef
+        val tdOg = m2mExecution.domainAccessorMutator[td] ?: error("ObjectGraph not found for domain '${td.value}'")
+        val ruleArgs = call.ruleArgumentByName.entries.associate { Pair(it.key.value, evaluate(tdOg, evc, it.value)) }
+        fun modelObjects(dr: DomainReference): List<TypedObject> = when {
+            m2mExecution.checkOnly -> m2mExecution.checkDomainGraphs?.get(dr) ?: emptyList()
+            dr == td -> m2mExecution.targetModelObjects()
+            else -> m2mExecution.enforceDomainGraphs[dr] ?: emptyList()
+        }
+        fun valuesOf(dr: DomainReference, type: TypeInstance?): List<TypedObject> {
+            val og = m2mExecution.domainAccessorMutator[dr] ?: error("ObjectGraph not found for domain '${dr.value}'")
+            val arg = call.domainArgumentByDomain[dr]
+            val unbound = null == arg || (arg is RootExpression && !arg.isNothing && !arg.isSelf && null == evc.getOrInParent(arg.name))
+            return when {
+                unbound -> modelObjects(dr).filter { null == type || it.type.conformsTo(type) }
+                else -> listOfNotNull(evaluate(og, evc, arg!!).takeIf { og.isNothing(it).not() })
+            }
+        }
+        fun sameKey(k: Pair<M2mTransformRule, Map<DomainReference, TypedObject>>, r: M2mTransformRule, combination: Map<DomainReference, TypedObject>) =
+            k.first === r && k.second.keys == combination.keys && k.second.all { (d, v) -> M2mTraceKey.same(v, combination[d]!!) }
+        fun applying(r: M2mTransformRule, source: Map<DomainReference, TypedObject>) = applyingAlternatives(m2mExecution, r, source, ruleArgs)
+        val srcDomains = rule.domainSignature.map { it.domainRef }.filter { it != td }.distinct()
+        val srcValues = srcDomains.associateWith { dr -> valuesOf(dr, rule.findOwnedDomainSignatureOrNull(dr)?.variable?.type) }
+        val overriding = m2mExecution.targetTransform.allRule.filter { r -> r !is M2mTransformAbstractRule && r !== rule && r.extendsRule(rule) { m2mExecution.ruleNamed(it) } }
+        var anyApplies = false
+        var anyWait = false
+        var aboutAncestor = false
+        var deferred = false
+        for (combination in srcValues.cartesianProduct()) {
+            // nested waits (1'): a call about an ancestor binding of the unit takes no part in the pre-evaluation of the unit
+            if (m2mExecution.preEvaluationPath.any { sameKey(it, rule, combination) }) {
+                deferred = true
+                continue
+            }
+            if (m2mExecution.unitStack.any { sameKey(it, rule, combination) }) {
+                aboutAncestor = true
+            } else if (m2mExecution.unitStack.isNotEmpty() && m2mExecution.checkOnly.not() && m2mExecution.recheck.not() && m2mExecution.preEvaluationPath.isEmpty() && m2mExecution.relatedInProgress.isEmpty()) {
+                // nested waits (1'): a call about a binding its own unit builds beside it or later (not an ancestor) is an ERROR
+                if (m2mExecution.unitBuilt.any { (r, src) -> (r === rule || r.extendsRule(rule) { m2mExecution.ruleNamed(it) }) && sameKey(Pair(rule, src), rule, combination) }) {
+                    reportSiblingCall(m2mExecution, rule, combination)
+                    return Pair(WhenValue.ERROR, null)
                 }
-                found?.let { Pair(true, bindWhenTarget(m2mExecution, owningRule, when_, found[m2mExecution.targetDomainRef], evc)) } ?: Pair(false, evc)
-            } ?: run {
+                m2mExecution.unitAsked.add(Pair(rule, combination))
+            }
+            if (m2mExecution.relatedInProgress.any { sameKey(it, rule, combination) }) continue
+            m2mExecution.relatedInProgress.add(Pair(rule, combination))
+            try {
+                // the same choice among the extending rules as when the rule is applied
+                val subs = overriding.map { r -> Pair(r, applying(r, combination)) }
+                if (subs.any { it.second.second }) anyWait = true
+                val applyingSubs = subs.filter { it.second.first.isNotEmpty() }.map { Pair(it.first, it.second.first) }
+                val mostSpecific = applyingSubs.filter { (r, _) -> applyingSubs.none { (o, _) -> o !== r && o.extendsRule(r) { m2mExecution.ruleNamed(it) } } }
+                val (chosen, alts) = when {
+                    mostSpecific.size > 1 -> {
+                        m2mExecution.errorIssue("More than one rule that extends '${rule.name.value}' applies to the same source, and none of them extends the others: ${mostSpecific.joinToString { "'${it.first.name.value}'" }}.")
+                        return Pair(WhenValue.ERROR, null)
+                    }
+
+                    mostSpecific.size == 1 -> mostSpecific.first()
+                    rule is M2mTransformAbstractRule -> continue
+                    else -> applying(rule, combination).let { (al, w) -> if (w) anyWait = true; Pair(rule, al) }
+                }
+                if (alts.isEmpty()) continue
+                anyApplies = true
+                val tgtType = chosen.findOwnedDomainSignatureOrNull(td)?.variable?.type
+                val tgtName = chosen.findOwnedDomainSignatureOrNull(td)?.variable?.name?.value
+                for (cand in valuesOf(td, tgtType)) {
+                    for (aevc in alts) {
+                        val matches = when (chosen) {
+                            is M2MTransformMapping -> mappingTarget(chosen)?.let { (_, tgtExpr) ->
+                                val cevc = bindTargetExpressionVariablesInternal(tgtExpr, cand, aevc, getProperty)
+                                null == matchTargetExpressionInternal(tdOg, tgtExpr, cand, cevc, evaluate, getProperty)
+                            } ?: false
+
+                            is M2mTransformPatternRule -> when (val tmpl = chosen.findOwnedDomainTemplateOrNull(td)?.rhs) {
+                                null -> true
+                                else -> {
+                                    val cevc = tgtName?.let { aevc.child(mapOf(it to cand)) } ?: aevc
+                                    matchVariablesFromRhs(m2mExecution, cevc, tdOg, cand, tmpl).alternatives.any { it.isMatch && deferredHoldWhereBound(it, evaluate) }
+                                }
+                            }
+
+                            else -> false
+                        }
+                        if (matches) return Pair(WhenValue.TRUE, cand)
+                    }
+                }
+            } finally {
+                m2mExecution.relatedInProgress.removeLast()
+            }
+        }
+        if (deferred) m2mExecution.deferredCallMet = true
+        return when {
+            deferred && anyApplies.not() && anyWait.not() -> Pair(WhenValue.UNKNOWN, null)
+            m2mExecution.checkOnly || m2mExecution.recheck -> Pair(WhenValue.FALSE, null)
+            aboutAncestor -> Pair(WhenValue.FALSE, null) // answered in place by B2 points 1 and 2
+            anyWait -> Pair(WhenValue.WAIT, null)
+            anyApplies && m2mExecution.couldStillBuild(rule.findOwnedDomainSignatureOrNull(td)?.variable?.type) { r -> builtTypes(m2mExecution, r) } -> Pair(WhenValue.WAIT, null)
+            else -> Pair(WhenValue.FALSE, null)
+        }
+    }
+
+    /**
+     * the alternatives (variables) of 'r' that apply to 'source', one object per source domain: its templates match and its 'when' holds;
+     * and whether a 'when' had to wait (B2). A mapping that does not map towards the target domain does not apply (MA4).
+     */
+    private fun applyingAlternatives(m2mExecution: M2mTransformExecution, r: M2mTransformRule, source: Map<DomainReference, TypedObject>, ruleArgs: Map<String, TypedObject>): Pair<List<EvaluationContext>, Boolean> {
+        val pr = r as? M2mTransformPatternRule ?: return Pair(emptyList(), false)
+        if (r is M2MTransformMapping && null == r.findOwnedDomainAssignmentOrNull(m2mExecution.targetDomainRef)) return Pair(emptyList(), false)
+        var alts = listOf(TemplateMatchResult.EMPTY())
+        for ((dr, v) in source) {
+            val tmpl = pr.findOwnedDomainTemplateOrNull(dr)?.rhs
+            val sigType = r.findOwnedDomainSignatureOrNull(dr)?.variable?.type
+            if (null != sigType && v.type.conformsTo(sigType).not()) return Pair(emptyList(), false)
+            val name = r.findOwnedDomainSignatureOrNull(dr)?.variable?.name?.value
+            val og = m2mExecution.domainAccessorMutator[dr] ?: error("ObjectGraph not found for domain '${dr.value}'")
+            val withName = alts.map { a -> name?.let { a.withVariable(it, v) } ?: a }.filter { it.isMatch }
+            alts = when (tmpl) {
+                null -> withName
+                else -> {
+                    val m = matchVariablesFromRhs(m2mExecution, EvaluationContext.of(ruleArgs), og, v, tmpl)
+                    withName.flatMap { a -> m.alternatives.map { a.merge(it) } }.filter { it.isMatch }
+                }
+            }
+            if (alts.isEmpty()) return Pair(emptyList(), false)
+        }
+        alts = alts.filter { deferredHoldWhereBound(it) { og, e, ex -> evaluate(m2mExecution, og, e, ex) } }
+        val params = parameterArguments(r) { ruleArgs[it] }
+        val w = pr.when_
+        var waited = false
+        val applies = alts.mapNotNull { a ->
+            val aevc = EvaluationContext.of(params + a.matchedVariables)
+            when (w) {
+                null -> aevc
+                else -> {
+                    val waitedBefore = m2mExecution.whenWaited
+                    m2mExecution.whenWaited = false
+                    val (ok, after) = executeWhen(m2mExecution, r, w, aevc)
+                    if (m2mExecution.whenWaited) waited = true
+                    m2mExecution.whenWaited = waitedBefore
+                    if (ok) after else null
+                }
+            }
+        }
+        return Pair(applies, waited)
+    }
+
+    /** the types of the objects 'rule' can build towards the target domain: its target template and the rules its 'where' calls, and the rules extending those */
+    private fun builtTypes(m2mExecution: M2mTransformExecution, rule: M2mTransformRule): List<TypeInstance> {
+        val td = m2mExecution.targetDomainRef
+        val visited = mutableListOf<M2mTransformRule>()
+        val types = mutableListOf<TypeInstance>()
+        val work = ArrayDeque(listOf(rule))
+        while (work.isNotEmpty()) {
+            val r = work.removeFirst()
+            if (visited.any { it === r }) continue
+            visited.add(r)
+            r.findOwnedDomainSignatureOrNull(td)?.variable?.type?.let { types.add(it) }
+            val tw = ArrayDeque<PropertyTemplateRhs>()
+            (r as? M2mTransformPatternRule)?.findOwnedDomainTemplateOrNull(td)?.rhs?.let { tw.add(it) }
+            while (tw.isNotEmpty()) {
+                when (val t = tw.removeFirst()) {
+                    is ObjectTemplate -> { t.type?.let { types.add(it) }; t.propertyTemplate.forEach { tw.add(it.rhs) } }
+                    is CollectionTemplate -> t.elements.forEach { tw.add(it) }
+                    else -> Unit
+                }
+            }
+            (r as? M2mTransformPatternRule)?.where?.forEach { w ->
+                m2mExecution.ruleFor(w)?.let { c ->
+                    work.add(c)
+                    m2mExecution.targetTransform.allRule.filter { e -> e !== c && e.extendsRule(c) { m2mExecution.ruleNamed(it) } }.forEach { work.add(it) }
+                }
+            }
+        }
+        return types
+    }
+
+    /**
+     * one atom of a 'when': a 'related'/'mapped' call, or an expression without calls (see [executeWhenInternal]).
+     * B1b (David 28 Dec 2026): a call only asks the models, see [relatedInModels]; a table call is answered by its first row with the source values (C18a).
+     */
+    private inline fun whenAtomInternal(
+        m2mExecution: M2mTransformExecution,
+        owningRule: M2mTransformRule,
+        when_: Expression,
+        binds: Boolean,
+        evc: EvaluationContext,
+        evaluate: (og: ObjectGraphAccessorMutator, evc: EvaluationContext, expression: Expression) -> TypedObject
+    ): Pair<WhenValue, EvaluationContext> = when (when_) {
+        is RuleWhenRelationHolds, is RuleWhenMappingHolds -> when (val rule = m2mExecution.ruleFor(when_)) {
+            null -> {
                 m2mExecution.errorIssue("In 'when' clause of rule '${owningRule.name.value}', rule '${when_.ruleName.value}' is unresolved in '${m2mExecution.targetTransform.name.value}'.")
-                Pair(false, evc)
+                Pair(WhenValue.ERROR, evc)
             }
 
-            is RuleWhenRelationHoldsForAll, is RuleWhenMappingHoldsForAll -> m2mExecution.ruleFor(when_)?.let { rule ->
-                val source = getSource(m2mExecution, rule, when_.domainArgumentByDomain, evc)
+            is M2MTransformTable -> {
+                val (after, _) = checkTableCallInternal(m2mExecution, when_, "when '${when_.asString()}'", rule, evc, evaluate)
+                when (after) {
+                    null -> Pair(WhenValue.FALSE, evc)
+                    else -> Pair(WhenValue.TRUE, if (binds) after else evc)
+                }
+            }
+
+            else -> {
+                val (v, found) = relatedInModels(m2mExecution, when_, rule, evc)
+                val bindTarget = binds && when_.domainArgumentByDomain[m2mExecution.targetDomainRef].let { it is RootExpression && null == evc.getOrInParent(it.name) }
+                Pair(v, if (WhenValue.TRUE == v && bindTarget) bindWhenTarget(m2mExecution, owningRule, when_, found, evc) else evc)
+            }
+        }
+
+        is RuleWhenRelationHoldsForAll, is RuleWhenMappingHoldsForAll -> when (val rule = m2mExecution.ruleFor(when_)) {
+            null -> {
+                m2mExecution.errorIssue("In 'when' clause of rule '${owningRule.name.value}', rule '${when_.ruleName.value}' is unresolved in '${m2mExecution.targetTransform.name.value}'.")
+                Pair(WhenValue.ERROR, evc)
+            }
+
+            else -> {
+                // element-wise: element i of each source collection; the target value is the list of the partners found
+                val source = when_.domainArgumentByDomain.filterKeys { it != m2mExecution.targetDomainRef }.entries.associate { (dr, ex) ->
+                    val og = m2mExecution.domainAccessorMutator[dr] ?: error("ObjectGraph not found for domain '${dr.value}'")
+                    Pair(dr, listOf(evaluate(og, evc, ex)))
+                }
                 when (val elements = sourceElementsForAll(m2mExecution, owningRule, when_, source)) {
-                    null -> Pair(false, evc)
+                    null -> Pair(WhenValue.ERROR, evc)
                     else -> {
-                        val ruleArguments = when_.ruleArgumentByName.entries.associate { Pair(it.key.value, evaluate(m2mExecution.targetAccessorMutator, evc, it.value)) }
-                        val args = parameterArguments(rule) { ruleArguments[it] }
-                        val found = elements.map { el ->
-                            findAppliedRecord(m2mExecution, rule, el, args) ?: run {
-                                // as QVT, a rule in 'when' that was not yet applied for these values is applied first
-                                if (m2mExecution.rulesAppliedForWhen.add(rule)) {
-                                    executeRule(m2mExecution, rule, el, ruleArguments)
-                                    m2mExecution.rulesAppliedForWhen.remove(rule)
-                                    findAppliedRecord(m2mExecution, rule, el, args)
-                                } else null
+                        var result = WhenValue.TRUE
+                        val partners = mutableListOf<TypedObject>()
+                        for (el in elements) {
+                            val names = el.keys.associateWith { "\$element ${it.value}" }
+                            val elEvc = evc.child(names.entries.associate { (dr, n) -> Pair(n, el[dr]!!.first()) })
+                            val elCall = RuleWhenRelationHoldsDefault(when_.ruleName, when_.ruleArgument, names.entries.map { (dr, n) -> DomainAssignmentDefault(dr, RootExpressionDefault(n)) })
+                            val (v, found) = when (rule) {
+                                is M2MTransformTable -> checkTableCallInternal(m2mExecution, elCall, "when '${when_.asString()}'", rule, elEvc, evaluate).first
+                                    ?.let { Pair(WhenValue.TRUE, null) } ?: Pair(WhenValue.FALSE, null)
+
+                                else -> relatedInModels(m2mExecution, elCall, rule, elEvc)
+                            }
+                            when (v) {
+                                WhenValue.TRUE -> found?.let { partners.add(it) }
+                                WhenValue.FALSE, WhenValue.ERROR -> { result = v; break }
+                                WhenValue.WAIT, WhenValue.UNKNOWN -> if (WhenValue.TRUE == result) result = v
                             }
                         }
-                        whenForAllResult(m2mExecution, owningRule, when_, rule, found, evc)
+                        when {
+                            WhenValue.TRUE != result -> Pair(result, evc)
+                            binds -> {
+                                val tgtElemType = rule.findOwnedDomainSignatureOrNull(m2mExecution.targetDomainRef)?.variable?.type ?: StdLibDefault.AnyType
+                                val tgtValue = m2mExecution.targetAccessorMutator.createCollection(StdLibDefault.List.type(listOf(tgtElemType.asTypeArgument)), partners)
+                                val bindTarget = when_.domainArgumentByDomain[m2mExecution.targetDomainRef].let { it is RootExpression && null == evc.getOrInParent(it.name) }
+                                Pair(WhenValue.TRUE, if (bindTarget) bindWhenTarget(m2mExecution, owningRule, when_, tgtValue, evc) else evc)
+                            }
+
+                            else -> Pair(WhenValue.TRUE, evc)
+                        }
                     }
                 }
-            } ?: run {
-                m2mExecution.errorIssue("In 'when' clause of rule '${owningRule.name.value}', rule '${when_.ruleName.value}' is unresolved in '${m2mExecution.targetTransform.name.value}'.")
-                Pair(false, evc)
             }
-            else -> {
-                val srcOg = m2mExecution.domainAccessorMutator.entries.filterNot { it.key == m2mExecution.targetDomainRef }.first().value //should never be null!
-                //FIXME: which og to use? all might be needed!
-                val errorsBefore = m2mExecution.errorsRaisedCount()
-                val res = evaluate(srcOg, evc, when_)
-                val v: Boolean = when {
-                    res.type.conformsTo(StdLibDefault.Boolean) -> {
-                        srcOg.valueOf(res) as Boolean
-                    }
+        }
 
-                    // FR2 (David 24 Dec 2026): \$nothing because the evaluation raised an ERROR (e.g. a property that could not be read):
-                    // the 'when' does not hold, without a second ERROR, the first one reports the cause
-                    res.isNothing && m2mExecution.errorsRaisedCount() > errorsBefore -> false
-
-                    else -> {
-                        m2mExecution.errorIssue("In 'when' clause of rule '${owningRule.name.value}', the expression '${when_.asString()}' must give a Boolean, not a '${res.type.qualifiedTypeName.value}'.")
-                        false
-                    }
+        else -> {
+            val srcOg = m2mExecution.domainAccessorMutator.entries.filterNot { it.key == m2mExecution.targetDomainRef }.first().value //should never be null!
+            //FIXME: which og to use? all might be needed!
+            val errorsBefore = m2mExecution.errorsRaisedCount()
+            val res = evaluate(srcOg, evc, when_)
+            val v = when {
+                res.type.conformsTo(StdLibDefault.Boolean) -> if (srcOg.valueOf(res) as Boolean) WhenValue.TRUE else WhenValue.FALSE
+                // FR2 (David 24 Dec 2026): \$nothing because the evaluation raised an ERROR (e.g. a property that could not be read):
+                // the 'when' does not hold, without a second ERROR, the first one reports the cause
+                res.isNothing && m2mExecution.errorsRaisedCount() > errorsBefore -> WhenValue.ERROR
+                else -> {
+                    m2mExecution.errorIssue("In 'when' clause of rule '${owningRule.name.value}', the expression '${when_.asString()}' must give a Boolean, not a '${res.type.qualifiedTypeName.value}'.")
+                    WhenValue.ERROR
                 }
-                Pair(v, evc)
             }
+            Pair(v, evc)
         }
     }
 
@@ -2649,6 +3285,9 @@ class M2mTransformInterpreterCombined(
         var currentAlternatives = listOf(childInitialEvc)
         // TX1 b: for each alternative, the property templates whose expressions use a variable another domain binds (compared before the 'where')
         var deferredOf: Map<EvaluationContext, List<TemplateDeferredCheck>> = emptyMap()
+        // A11: the source binding (index) each alternative extends; every source binding must hold, not just one
+        var bindingOf: Map<EvaluationContext, Int> = emptyMap()
+        var bindingCount = 0
         val (checkedTemplates, sourceTemplates) = rule.domainTemplateByDomain.entries.partition { it.key == m2mExecution.targetDomainRef }
         for (phase in listOf(sourceTemplates, checkedTemplates)) {
             if (phase === checkedTemplates) {
@@ -2662,11 +3301,14 @@ class M2mTransformInterpreterCombined(
                     }
                     currentAlternatives = holding
                 }
+                bindingOf = currentAlternatives.withIndex().associate { (i, a) -> Pair(a, i) }
+                bindingCount = currentAlternatives.size
             }
             for ((domainRef, objectTemplate) in phase) {
                 val og = m2mExecution.domainAccessorMutator[domainRef] ?: error("ObjectGraph not found for domain $domainRef")
                 val nextAlternatives = mutableListOf<EvaluationContext>()
                 val nextDeferred = mutableMapOf<EvaluationContext, List<TemplateDeferredCheck>>()
+                val nextBinding = mutableMapOf<EvaluationContext, Int>()
 
                 for (altEvc in currentAlternatives) {
                     val localParamName = rule.findOwnedDomainSignatureOrNull(domainRef)?.variable?.name?.value ?: error("Domain signature name not found")
@@ -2680,6 +3322,7 @@ class M2mTransformInterpreterCombined(
                                 val newFrame = altEvc.child(it.matchedVariables)
                                 nextAlternatives.add(newFrame)
                                 nextDeferred[newFrame] = (deferredOf[altEvc] ?: emptyList()) + it.deferred
+                                bindingOf[altEvc]?.let { b -> nextBinding[newFrame] = b }
                             }
                         }
                     } else {
@@ -2703,6 +3346,7 @@ class M2mTransformInterpreterCombined(
                                     newFrame.setNamedValue(localParamName, candidate)
                                     nextAlternatives.add(newFrame)
                                     nextDeferred[newFrame] = (deferredOf[altEvc] ?: emptyList()) + it.deferred
+                                    bindingOf[altEvc]?.let { b -> nextBinding[newFrame] = b }
                                 }
                             }
                         }
@@ -2710,6 +3354,7 @@ class M2mTransformInterpreterCombined(
                 }
                 currentAlternatives = nextAlternatives
                 deferredOf = nextDeferred
+                bindingOf = nextBinding
                 if (currentAlternatives.isEmpty()) return Pair(false, callerEvc) // Early exit if any domain match falls through
             }
         }
@@ -2717,22 +3362,15 @@ class M2mTransformInterpreterCombined(
         currentAlternatives = currentAlternatives.filter { deferredHoldInternal(deferredOf[it] ?: emptyList(), it, evaluate) }
 
         // --- STEP 3: the 'where' calls (of any kind: relation, mapping, table, 'all'), each may bind variables for the next ---
+        // A11: every source binding must hold (by one of its alternatives); the values bound back are those of the first binding
         var winningAlternative: EvaluationContext? = null
-        for (altEvc in currentAlternatives) {
-            var cevc: EvaluationContext = altEvc
-            var wherePassed = true
-            for (rw in rule.where) {
-                val next = checkWhere(m2mExecution, rule, rw, cevc).first
-                if (null == next) {
-                    wherePassed = false
-                    break
-                }
-                cevc = next
-            }
-            if (wherePassed) {
-                winningAlternative = cevc
+        for (b in 0 until bindingCount) {
+            val winner = firstAlternativeWhereHolds(m2mExecution, rule, currentAlternatives.filter { bindingOf[it] == b }, checkWhere)
+            if (null == winner) {
+                winningAlternative = null
                 break
             }
+            if (0 == b) winningAlternative = winner
         }
 
         // --- STEP 4: PREPARE PAIR RETURN FOR CALLER ---
@@ -2754,6 +3392,29 @@ class M2mTransformInterpreterCombined(
         } else {
             Pair(false, callerEvc)
         }
+    }
+
+    /** the first of 'alternatives' for which every 'where' call of 'rule' holds, with the variables the calls bind; null if there is none */
+    private inline fun firstAlternativeWhereHolds(
+        m2mExecution: M2mTransformExecution,
+        rule: M2mTransformPatternRule,
+        alternatives: List<EvaluationContext>,
+        checkWhere: (m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, where: RuleWhere, evc: EvaluationContext) -> Pair<EvaluationContext?, String?>
+    ): EvaluationContext? {
+        for (altEvc in alternatives) {
+            var cevc: EvaluationContext = altEvc
+            var wherePassed = true
+            for (rw in rule.where) {
+                val next = checkWhere(m2mExecution, rule, rw, cevc).first
+                if (null == next) {
+                    wherePassed = false
+                    break
+                }
+                cevc = next
+            }
+            if (wherePassed) return cevc
+        }
+        return null
     }
 
     private inline fun lookupTargetViaBoundNeighborsInternal(
@@ -2805,8 +3466,21 @@ class M2mTransformInterpreterCombined(
         evc: EvaluationContext,
         evaluate: (og: ObjectGraphAccessorMutator, evc: EvaluationContext, expression: Expression) -> TypedObject,
         evaluateArguments: (m2mExecution: M2mTransformExecution, arguments: Map<DomainReference, Expression>, evc: EvaluationContext) -> Map<DomainReference, List<TypedObject>>,
+        sourceMatches: (m2mExecution: M2mTransformExecution, rule: M2mTransformRule, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) -> Boolean,
         executeRuleWhere: (m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, rule: M2mTransformRule, ruleArguments: Map<String, TypedObject>, source: Map<DomainReference, List<TypedObject>>) -> TypedObject?
     ): EvaluationContext {
+        // R2 (David 28 Dec 2026, Part III "Calls that do not apply"): a call's arguments are evaluated only when the called rule applies
+        // in the current direction; a mapping that does not map towards the target domain is skipped without evaluating them
+        m2mExecution.ruleFor(where)?.let { rule ->
+            if (rule is M2MTransformMapping && null == rule.findOwnedDomainAssignmentOrNull(m2mExecution.targetDomainRef)) {
+                m2mExecution.evaluationTrace("mapping '${rule.name.value}' does not map towards '${m2mExecution.targetDomainRef.value}', the call in the 'where' of '${owningRule.name.value}' is skipped, its arguments are not evaluated.")
+                val targetArg = where.domainArgumentByDomain[m2mExecution.targetDomainRef]
+                return when (targetArg) {
+                    is RootExpression -> evc.setNamedValue(targetArg.name, m2mExecution.targetAccessorMutator.nothing())
+                    else -> evc
+                }
+            }
+        }
         val ruleArguments = where.ruleArgumentByName.entries.associate {
             val value = evaluate(m2mExecution.targetAccessorMutator, evc, it.value)
             Pair(it.key.value, value)
@@ -2814,9 +3488,19 @@ class M2mTransformInterpreterCombined(
         return when (where) { //TODO: support more complex expressions - override the expression interpreter to intercept function calls as rule-calls
             is RuleWhereCallRelation, is RuleWhereCallMapping -> m2mExecution.ruleFor(where)?.let { rule ->
                 val boundArgs = evaluateArguments(m2mExecution, where.domainArgumentByDomain, evc)
-                val tgtValue = executeRuleWhere(m2mExecution, owningRule, rule, ruleArguments, boundArgs)
-                // IV1: a relation that cannot be enforced towards the target domain is already reported
-                if (null == tgtValue && (rule is M2MTransformRelation && m2mExecution.cannotEnforce(rule)).not()) m2mExecution.warnIssue("In rule '${owningRule.name.value}' the 'where' clause matched nothing.")
+                val srcArgs = boundArgs.filterKeys { it != m2mExecution.targetDomainRef }
+                val tgtValue = when {
+                    // C2a: source values that the called rule's templates do not match are skipped, with the same warning as in a check
+                    sourceMatches(m2mExecution, rule, srcArgs, ruleArguments).not() -> {
+                        m2mExecution.warnSourceNotMatched(rule, srcArgs)
+                        null
+                    }
+
+                    else -> executeRuleWhere(m2mExecution, owningRule, rule, ruleArguments, boundArgs).also {
+                        // IV1: a relation that cannot be enforced towards the target domain is already reported
+                        if (null == it && (rule is M2MTransformRelation && m2mExecution.cannotEnforce(rule)).not()) m2mExecution.warnIssue("In rule '${owningRule.name.value}' the 'where' clause matched nothing.")
+                    }
+                }
                 val targetArg = where.domainArgumentByDomain[m2mExecution.targetDomainRef]
                 when (targetArg) {
                     null -> {
@@ -2847,9 +3531,14 @@ class M2mTransformInterpreterCombined(
                 val tgtElemType = rule.findOwnedDomainSignatureOrNull(m2mExecution.targetDomainRef)?.variable?.type ?: StdLibDefault.AnyType
                 val tgtType = StdLibDefault.List.type(listOf(tgtElemType.asTypeArgument)) //TODO: get this from tgt variable
                 val boundArgs = evaluateArguments(m2mExecution, where.domainArgumentByDomain, evc)
+                // R3d (David 28 Dec 2026): 'all[min..max]' / 'opt'; with max <= 1 a domain value may be a single (nullable) value
+                val bounds = (where as? RuleWhereForAll)?.bounds ?: CallBoundsDefault.ANY
+                val callText = "the '${if (rule is M2MTransformRelation) "relate" else "map"} ${bounds.keyword()}' call to rule '${where.ruleName.value}' in the 'where' of '${owningRule.name.value}'"
+                val targetArgName = (where.domainArgumentByDomain[m2mExecution.targetDomainRef] as? RootExpression)?.name
+                val targetSingle = bounds.atMostOne && null != targetArgName && isSingleValuedVariable(owningRule, m2mExecution.targetDomainRef, targetArgName)
                 val tgtValue = when {
                     // FR1 (David 24 Dec 2026): \$nothing (e.g. a property that could not be read, or is null) is no elements, without an issue
-                    boundArgs.all { (k, v) -> v.all { it.type.isCollection || it.isNothing } } -> {
+                    boundArgs.all { (k, v) -> v.all { it.type.isCollection || it.isNothing || bounds.atMostOne } } -> {
                         val sourceElements = mutableListOf<Map<DomainReference, List<TypedObject>>>()
                         val sourceCollType = mutableListOf<TypeInstance>()
                         boundArgs.entries.forEach { (dr, alts) ->
@@ -2857,7 +3546,7 @@ class M2mTransformInterpreterCombined(
                                 sourceCollType.add(to.type)
                                 if (to.isNothing) return@forEach
                                 val og = m2mExecution.domainAccessorMutator[dr]!!
-                                og.forEachIndexed(to) { idx, el ->
+                                val add = { idx: Int, el: TypedObject ->
                                     if (idx >= sourceElements.size) {
                                         sourceElements.add(mutableMapOf())
                                     }
@@ -2866,15 +3555,35 @@ class M2mTransformInterpreterCombined(
                                     }
                                     (sourceElements[idx][dr] as MutableList).add(el)
                                 }
+                                when {
+                                    to.type.isCollection -> og.forEachIndexed(to) { idx, el -> add(idx, el) }
+                                    else -> add(0, to) // R3d: a single value is one element
+                                }
                             }
                         }
                         val tgtList = sourceElements.mapNotNull { src ->
-                            executeRuleWhere(m2mExecution, owningRule, rule, ruleArguments, src)
+                            val srcOnly = src.filterKeys { it != m2mExecution.targetDomainRef }
+                            when {
+                                // C2a: an element that the called rule's templates do not match is skipped, with the same warning as in a check
+                                sourceMatches(m2mExecution, rule, srcOnly, ruleArguments).not() -> {
+                                    m2mExecution.warnSourceNotMatched(rule, srcOnly)
+                                    null
+                                }
+
+                                else -> executeRuleWhere(m2mExecution, owningRule, rule, ruleArguments, src)
+                            }
                         }
                         // warn only when no element matched
                         if (sourceElements.isNotEmpty() && tgtList.isEmpty() && (rule is M2MTransformRelation && m2mExecution.cannotEnforce(rule)).not()) m2mExecution.warnIssue("In rule '${owningRule.name.value}' the 'where' clause matched nothing.")
+                        // R3d with C2a: the bounds count the elements that are related (the results), not those skipped
                         //if(sourceCollType.all { it. }) //TODO: check all colls are type of tgt
                         when {
+                            bounds.allows(tgtList.size).not() -> {
+                                m2mExecution.errorIssue("In ${callText}, ${tgtList.size} element(s) are related, the call allows ${bounds.min} to ${bounds.max ?: "*"}.")
+                                null
+                            }
+                            // R3d: the target is a single nullable value, \$nothing for no element
+                            targetSingle -> tgtList.firstOrNull() ?: m2mExecution.targetAccessorMutator.nothing()
                             sourceCollType.isEmpty() -> m2mExecution.targetAccessorMutator.nothing()
                             else -> m2mExecution.targetAccessorMutator.createCollection(tgtType, tgtList)
                         }
@@ -2917,6 +3626,55 @@ class M2mTransformInterpreterCombined(
                 m2mExecution.errorIssue("Cannot execute the 'where' clause.")
                 evc
             }
+        }
+    }
+
+    /**
+     * R3d: true if variable [varName] of [rule]'s template for [domain] holds a single value (it is bound by a property whose type is not a collection),
+     * false if it holds a collection (a collection property or a named gap) or is not found
+     */
+    private fun isSingleValuedVariable(rule: M2mTransformRule, domain: DomainReference, varName: String): Boolean {
+        fun inRhs(rhs: PropertyTemplateRhs, owner: TypeInstance?, propertyName: SimpleName?): Boolean? = when (rhs) {
+            is PropertyTemplateExpression -> when {
+                (rhs.expression as? RootExpression)?.name == varName -> owner?.findAllResolvedPropertyOrNull(PropertyName(propertyName?.value ?: ""))?.typeInstance?.let { it.isCollection.not() }
+                else -> null
+            }
+
+            is ObjectTemplate -> rhs.propertyTemplate.firstNotNullOfOrNull { pt -> inRhs(pt.rhs, rhs.type, pt.propertyName) }
+            is CollectionTemplate -> when {
+                rhs.gaps.any { it?.name?.value == varName } -> false
+                else -> rhs.elements.firstNotNullOfOrNull { inRhs(it, null, null) }
+            }
+
+            else -> null
+        }
+        val pr = rule as? M2mTransformPatternRule ?: return false
+        return pr.domainTemplate.filter { it.domainRef == domain }.firstNotNullOfOrNull { inRhs(it.rhs, null, null) } ?: false
+    }
+
+    /**
+     * C2a: whether the source values of a call (one value per source domain) match the source templates of 'rule' (its 'when' is not evaluated).
+     * True for a rule without templates (a table, an abstract rule: there the rules that extend it decide) and for a call that does not give
+     * every source domain (a partial call).
+     */
+    private inline fun sourceMatchesInternal(
+        m2mExecution: M2mTransformExecution,
+        rule: M2mTransformRule,
+        source: Map<DomainReference, List<TypedObject>>,
+        ruleArguments: Map<String, TypedObject>,
+        matchSourceVariables: (m2mExecution: M2mTransformExecution, rule: M2mTransformPatternRule, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) -> Map<DomainReference, TemplateMatchAlternatives>,
+        evaluate: (og: ObjectGraphAccessorMutator, evc: EvaluationContext, expression: Expression) -> TypedObject
+    ): Boolean {
+        if (rule !is M2mTransformPatternRule) return true
+        // IV1: a relation that cannot be enforced towards the target domain is reported when it is applied
+        if (rule is M2MTransformRelation && m2mExecution.checkOnly.not() && m2mExecution.cannotEnforce(rule)) return true
+        val srcDomains = rule.domainSignatureByDomain.keys.filter { it != m2mExecution.targetDomainRef }
+        if (srcDomains.any { source.containsKey(it).not() }) return true
+        val domToListOfAlts = deferringUnbound(m2mExecution) { matchSourceVariables(m2mExecution, rule, source, ruleArguments) }
+        val altSources = domToListOfAlts.map { (k, v) -> Pair(k, v.alternatives) }.toMap().cartesianProduct()
+        return altSources.any { alt ->
+            val allVars = alt.values.merge()
+            allVars.isMatch && deferredHoldInternal(allVars.deferred, EvaluationContext.of(ruleArguments + allVars.matchedVariables), evaluate)
         }
     }
 
@@ -3308,3 +4066,6 @@ private class ForAllElementCall(
         this.resolved = resolved
     }
 }
+
+/** C2a / MT-Q34: how a called rule applies to the source values of one element of a call */
+internal enum class SourceApplies { APPLIES, WHEN_FALSE, NOT_MATCHING }

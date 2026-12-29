@@ -294,6 +294,147 @@ class test_m2mTransform_check {
         assertEquals(1, discs.size)
     }
 
+    // item 11 (David 28 Dec 2026): 'related'/'mapped' calls are expressions, combined with others by 'and', 'or', 'not' and parentheses
+    @Test
+    fun boolean_when_call_and_expression() {
+        val su = Setup(
+            """
+            top relation CircleDisc {
+                domain s c:Circle { name == n }
+                domain d disc:Disc { label == n }
+            }
+            top relation CircleDiscSize {
+                domain s c:Circle { size == z }
+                domain d disc:Disc { size == z }
+                when { related CircleDisc { s := c  d := disc } and z != '0' }
+            }
+            """
+        )
+        val discs = listOf(su.objD("Disc(label := 'c') { size := '3' }"), su.objD("Disc(label := 'z') { size := '0' }"))
+        val circles = listOf(su.objS("Circle(name := 'c') { size := '3' }"), su.objS("Circle(name := 'z') { size := '0' }"))
+        val res = su.interpreter.check(su.ruleSet, mapOf(S to circles, D to discs), directions = setOf(D))
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        val cds = res.ruleCheckFor(SimpleName("CircleDiscSize")).single()
+        assertEquals(1, cds.held.size, res.asString())
+        assertEquals(1, cds.notApplicable.size, res.asString())
+    }
+
+    @Test
+    fun boolean_when_or_and_parentheses() {
+        val su = Setup(
+            """
+            top relation CircleDisc {
+                domain s c:Circle { name == n }
+                domain d disc:Disc { label == n }
+            }
+            top relation CircleDiscSize {
+                domain s c:Circle { size == z }
+                domain d disc:Disc { size == z }
+                when { (z == '0' or related CircleDisc { s := c  d := disc }) and not (z == '9') }
+            }
+            """
+        )
+        val discs = listOf(su.objD("Disc(label := 'c') { size := '3' }"), su.objD("Disc(label := 'q') { size := '0' }"))
+        val circles = listOf(su.objS("Circle(name := 'c') { size := '3' }"), su.objS("Circle(name := 'z') { size := '0' }"), su.objS("Circle(name := 'n') { size := '9' }"))
+        val res = su.interpreter.check(su.ruleSet, mapOf(S to circles, D to discs), directions = setOf(D))
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        val cds = res.ruleCheckFor(SimpleName("CircleDiscSize")).single()
+        // 'c' (related) and 'z' (size 0, a disc of size 0 exists) hold, 'n' is not applicable (size 9)
+        assertEquals(2, cds.held.size, res.asString())
+        assertEquals(1, cds.notApplicable.size, res.asString())
+    }
+
+    // A6: a call only as operand of 'and', 'or', 'not' and parentheses
+    @Test
+    fun boolean_when_call_under_equality_is_an_error() {
+        val res = Agl.m2mTransformDomain(
+            M2mTransformString(
+                header(
+                    """
+                    top relation CircleDisc {
+                        domain s c:Circle { name == n }
+                        domain d disc:Disc { label == n }
+                    }
+                    top relation CircleDiscSize {
+                        domain s c:Circle { size == z }
+                        domain d disc:Disc { size == z }
+                        when { (related CircleDisc { s := c  d := disc }) == true }
+                    }
+                    """
+                )
+            ), typeDomains
+        )
+        assertEquals(listOf("M2M-054"), res.allIssues.errors.map { it.code?.value }, res.allIssues.toString())
+    }
+
+    // A2: a call under 'or' binds nothing, so its target variable is unbound where it is used elsewhere
+    @Test
+    fun boolean_when_call_under_or_binds_nothing() {
+        val res = Agl.m2mTransformDomain(
+            M2mTransformString(
+                header(
+                    """
+                    top relation CircleDisc {
+                        domain s c:Circle { name == n }
+                        domain d disc:Disc { label == n }
+                    }
+                    top relation CircleDiscSize {
+                        domain s c:Circle { name == n  size == z }
+                        domain d disc:Disc { size == z }
+                        when { (related CircleDisc { s := c  d := x } or z == '1') and x.label == n }
+                    }
+                    """
+                )
+            ), typeDomains
+        )
+        assertTrue(res.allIssues.errors.any { it.code?.value == "M2M-012" && it.message.contains("'x'") }, res.allIssues.toString())
+    }
+
+    // A3/B4: a cycle through 'not' is a WARNING, not an ERROR (alternate levels of a tree are legal)
+    @Test
+    fun boolean_when_cycle_through_not_is_a_warning() {
+        val res = Agl.m2mTransformDomain(
+            M2mTransformString(
+                header(
+                    """
+                    top relation Black {
+                        domain s c:Circle { name == n  child == p }
+                        domain d disc:Disc { label == n  size == 'black' }
+                        when { not related Black { s := p  d := x } }
+                    }
+                    """
+                )
+            ), typeDomains
+        )
+        assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
+        assertEquals(listOf("M2M-055"), res.allIssues.warnings.map { it.code?.value }, res.allIssues.toString())
+    }
+
+    // item 12 / A9: a partial call (a domain not given) asks whether some partner exists, in every direction
+    @Test
+    fun partial_related_call_in_both_directions() {
+        val su = Setup(
+            """
+            top relation CircleDisc {
+                domain s c:Circle { name == n }
+                domain d disc:Disc { label == n }
+            }
+            top relation CircleDiscSize {
+                domain s c:Circle { name == n  size == z }
+                domain d disc:Disc { label == n  size == z }
+                when { related CircleDisc { s := c } and z != '0' }
+            }
+            """
+        )
+        val res = su.interpreter.check(
+            su.ruleSet,
+            mapOf(S to listOf(su.objS("Circle(name := 'c') { size := '3' }")), D to listOf(su.objD("Disc(label := 'c') { size := '3' }")))
+        )
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertTrue(res.holds, res.asString())
+        res.ruleCheckFor(SimpleName("CircleDiscSize")).forEach { assertEquals(1, it.held.size, res.asString()) }
+    }
+
     @Test
     fun check_suspend() = runTest {
         val su = Setup(CIRCLE_DISC)

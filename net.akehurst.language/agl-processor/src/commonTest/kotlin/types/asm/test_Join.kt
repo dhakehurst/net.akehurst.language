@@ -92,7 +92,8 @@ class test_Join {
     fun any_absorbs() = assertJoin(StdLibDefault.AnyType, t("A"), StdLibDefault.AnyType)
 
     @Test
-    fun list_of_siblings__list_of_union() = assertJoin(list(union(t("A"), t("B"))), list(t("A")), list(t("B")))
+    // DP1a: collections are not merged
+    fun list_of_siblings__union_of_lists() = assertJoin(union(list(t("A")), list(t("B"))), list(t("A")), list(t("B")))
 
     @Test
     fun list_of_subtype__list_of_supertype() = assertJoin(list(t("C")), list(t("A")), list(t("C")))
@@ -101,7 +102,7 @@ class test_Join {
     fun list_and_set__union() = assertJoin(union(list(t("A")), set(t("B"))), list(t("A")), set(t("B")))
 
     @Test
-    fun nested_lists() = assertJoin(list(list(union(t("A"), t("B")))), list(list(t("A"))), list(list(t("B"))))
+    fun nested_lists() = assertJoin(union(list(list(t("A"))), list(list(t("B")))), list(list(t("A"))), list(list(t("B"))))
 
     @Test
     fun union_and_alternative() = assertJoin(union(t("A"), t("B")), union(t("A"), t("B")), t("A"))

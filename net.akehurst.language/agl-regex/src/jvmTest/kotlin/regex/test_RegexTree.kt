@@ -17,6 +17,7 @@
 package net.akehurst.language.regex.agl
 
 import kotlin.test.Test
+import kotlin.test.assertFailsWith
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -31,7 +32,7 @@ class test_RegexTree {
             "", "a", "abc", "a|b|", "a*b+c?", "a{2}b{2,}c{2,3}", "a*?b+?c??d{1,2}?", "(a)(?<n>b)(?:c)", "(a|b)*c",
             "[abc]", "[^a-z0-9_]", "[a-z&&[^aeiou]]", "[]a]", "[\\]\\[\\-^&]", "[\\d\\s\\p{Lu}]", "\\d+\\.\\d*", "\\w\\W\\s\\S\\h\\v",
             "\\Qa.b*\\E+", "\\Qa.b", "(?x)a b # note\n c", "(?x)[ a b ]", "(?i)ab", "a(?i)b|c", "(?i:ab)c", "(?i)a(?-i)b", "(?s).", ".", "(?m)^a$",
-            "^a$", "\\Aa\\z", "a\\Z", "\\ba\\B", "a(?=b)", "a(?!b)", "(?<=a)b", "(?<!a)b", "\\R", "\\R{2}", "\\t\\n\\x41\\u0042\\x{1F600}\\0101",
+            "^a$", "\\Aa\\z", "a\\Z", "\\ba\\B", "a(?=b)", "a(?!b)", "\\R", "\\R{2}", "\\t\\n\\x41\\u0042\\x{1F600}\\0101",
             "\\cA", "\\.\\{\\}\\(\\)\\*\\+\\?\\^\\$\\|", "\\#", "#", " ", "\uD83D\uDE00+", "(?i)[a-c]x", "\\p{L}\\pL\\P{Lu}", "a\\Qb\\Ec",
             "/\\*[^*]*\\*+(?:[^/*][^*]*\\*+)*/"
         )
@@ -40,6 +41,11 @@ class test_RegexTree {
 
         fun kotlin(pattern: String, text: String, at: Int): String? = Regex(pattern).matchAt(text, at)?.value
         fun agl(pattern: String, text: String, at: Int): String? = regexMatcher(pattern).match(text, at)?.matchedText
+    }
+
+    @Test
+    fun lookbehind_is_refused() {
+        for (p in listOf("(?<=a)b", "(?<!a)b", "a(?=(?<=a))")) assertFailsWith<IllegalStateException>("pattern '$p'") { RegexTree.parse(p) }
     }
 
     @Test

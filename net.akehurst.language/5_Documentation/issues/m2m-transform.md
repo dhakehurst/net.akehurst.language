@@ -494,6 +494,124 @@ Enforcing towards `d` puts the discs `CircleDiscMake` makes into `cd`, but check
 accepts them, so they are in no part and the relation does not hold. Make `CircleDiscMake` extend an abstract rule, call that rule, and add
 a rule extending it with a template for `d` (e.g. `domain d disc:Disc { label == n  size == 1 }`).
 
+### M2M-050
+
+**The bounds of an `all[min..max]` call are not valid (error).**
+Hint: Write the bounds as [min..max] with 0 <= min <= max and max >= 1, or [min..*] (see 'Bounded collection calls' in the m2m documentation).
+
+```agl
+top relation PictureSheet {
+  domain s p:Picture { circle == cs }
+  domain d sh:Sheet { disc == ds }
+  where { relate all[2..1] CircleDisc { s := cs  d := ds } }
+}
+relation CircleDisc { domain s c:Circle { name == n }  domain d disc:Disc { label == n  size == 1 } }
+```
+
+`min` must be 0 or more, and `max` at least `min` and at least 1 (or `*`). See [Bounded collection calls](../dsl/m2m-transform.md#bounded-collection-calls).
+
+### M2M-051
+
+**A table row is never used towards a domain (warning).**
+Hint: Remove the row, or change its values; the first row with the source values wins (see 'Tables' in the m2m documentation).
+
+```agl
+table SizeName {
+  domain s :String   domain d :String
+  values '5'  to  'small'
+  values '5'  to  'tiny'
+}
+```
+
+The first row with the source values is used, so towards `d` the second row is never used for `'5'`. See [table](../dsl/m2m-transform.md#table).
+
+### M2M-052
+
+**A rule that extends another omits a property template of the extended rule's template (warning).**
+Hint: Repeat the property template in the extending rule, or extend an abstract rule (see 'Extending rules' in the m2m documentation).
+
+```agl
+relation CircleDisc { domain s c:Circle { name == n }  domain d disc:Disc { label == n  size == 1 } }
+relation BigCircleDisc : CircleDisc { domain s c:Circle { name == n  radius == 10 }  domain d disc:Disc { label == n } }
+```
+
+Where `BigCircleDisc` is chosen instead of `CircleDisc`, only its own templates are checked or applied, so `size == 1` is not. See [Extending rules](../dsl/m2m-transform.md#extending-rules).
+
+### M2M-053
+
+**Two members of one `&` or `|` group can match the same element (warning).**
+Hint: Make the member templates exclusive (e.g. different literal values of a property) if only one split is meant (see 'Members in & and |' in the m2m documentation).
+
+```agl
+top relation PictureSheet {
+  domain s p:Picture { circle == cs }
+  domain d sh:Sheet { disc == [ x:Disc { } & y:Disc { } & ... ] }
+}
+```
+
+Each member takes one element and every split is tried, so each way of choosing `x` and `y` is a binding. See [Members in & and |](../dsl/m2m-transform.md#members-in--and-).
+
+### M2M-054
+
+**A `related` / `mapped` call is used where it may not stand.**
+Hint: Combine the call with other conditions only by 'and', 'or', 'not' and parentheses, in a 'when' (see 'Boolean when' in the m2m documentation).
+
+```agl
+top relation CircleDiscSize {
+  domain s c:Circle { radius == z }
+  domain d disc:Disc { size == z }
+  when { (related CircleDisc { s := c  d := disc }) == true }
+}
+```
+
+A call is a condition of a `when`: write `when { related CircleDisc { s := c  d := disc } }`. See [Boolean when](../dsl/m2m-transform.md#boolean-when).
+
+### M2M-055
+
+**The `when` clauses of rules depend on each other through `not` (warning).**
+Hint: Make sure no binding can wait on its own answer through 'not': e.g. the rules only ask about objects of other levels (see 'Boolean when' in the m2m documentation).
+
+```agl
+top relation Big {
+  domain s c:Circle { name == n }
+  domain d disc:Disc { label == n  size == 1 }
+  when { not related Small { s := c  d := x } }
+}
+top relation Small {
+  domain s c:Circle { name == n }
+  domain d disc:Disc { label == n  size == 0 }
+  when { not related Big { s := c  d := y } }
+}
+```
+
+For a circle, `Big` applies only if `Small` does not, and `Small` only if `Big` does not, so neither answer can be given: both bindings get an error when the transform runs. See [Boolean when](../dsl/m2m-transform.md#boolean-when).
+
+### M2M-056
+
+**A `when` reached through `where` may ask about another binding of its own unit (warning).**
+Hint: Ask only about bindings outside the unit, or about the rules on the way down that called it; move the condition to the 'when' of the calling rule otherwise (see 'Waiting' in the m2m documentation).
+
+```agl
+top mapping PictureToSheet {
+  domain s p:Picture { circle == cs }
+  domain d sh:Sheet := Sheet() { disc := ds  mark := ms }
+  where {
+    map all CircleToDisc { s := cs  d := ds }
+    map all CircleToMark { s := cs  d := ms }
+  }
+}
+mapping CircleToDisc { domain s c:Circle { name == n }  domain d disc:Disc := Disc() { label := n  size := 1 } }
+mapping CircleToMark {
+  domain s c:Circle { name == n }
+  domain d disc:Disc := Disc() { label := n  size := 0 }
+  when { mapped CircleToDisc { s := c } }
+}
+```
+
+`CircleToDisc` for a circle is built by the same unit as `CircleToMark` for that circle, beside it: whether the call holds would depend
+on the order of the `where` calls. When the transform runs, such a call is an error (M2M-111).
+See [Waiting](../dsl/m2m-transform.md#waiting).
+
 ### M2M-101
 
 **The type of a domain of a rule is not resolved; the rule is not run (error).**
@@ -547,3 +665,49 @@ Hint: In the 'when', use only values of the other domains, or check only the dir
 
 The `when` is evaluated before the checked domain is matched, so its variables must come from the other domains. The relation is
 skipped in that direction. See [A `when` that cannot be checked in a direction](../dsl/m2m-transform.md#a-when-that-cannot-be-checked-in-a-direction).
+
+### M2M-109
+
+**Source values of a call that the called rule's source templates do not match; they are skipped (warning).**
+Hint: If these values should be related, change the called rule's source templates; otherwise filter them out before the call (see 'Calls whose source does not match' in the m2m documentation).
+
+```agl
+top relation PictureSheet {
+  domain s p:Picture { shape == ss }
+  domain d sh:Sheet { disc == ds }
+  where { relate all CircleDisc { s := ss  d := ds } }
+}
+relation CircleDisc { domain s c:Circle { name == n }  domain d disc:Disc { label == n } }
+```
+
+A shape that is not a `Circle` is skipped, when enforcing and when checking, as one for which the rule's `when` does not hold would be.
+See [Calls whose source does not match](../dsl/m2m-transform.md#calls-whose-source-does-not-match).
+
+### M2M-110
+
+**Under `not`, a call in a `when` waits for bindings that wait only for each other; the binding is not applied (error).**
+Hint: Break the circle: make the rules ask only about objects that do not depend on their own answer (see 'Waiting' in the m2m documentation).
+
+```agl
+top mapping A { domain s c:Circle { name == n }  domain d disc:Disc := Disc() { label := 'a' }  when { not mapped B { s := c } } }
+top mapping B { domain s c:Circle { name == n }  domain d disc:Disc := Disc() { label := 'b' }  when { not mapped A { s := c } } }
+```
+
+Whether `A` applies to a circle depends on whether `B` does, and the other way round, both through `not`. The semantic analysis
+warns about such rules (M2M-055); the error is given for each binding that really waits like this.
+See [Waiting](../dsl/m2m-transform.md#waiting).
+
+### M2M-111
+
+**A `when` asks about a binding that its own unit builds beside it or later (error).**
+Hint: Ask only about bindings outside the unit, or about the rules on the way down that called it; move the condition to the 'when' of the calling rule otherwise (see 'Waiting' in the m2m documentation).
+
+The example of M2M-056 gives this error when it runs. See [Waiting](../dsl/m2m-transform.md#waiting).
+
+### M2M-112
+
+**At the end of an enforce, a `when` gives another answer, or binds another value, than when it was used (error).**
+Hint: A later step changed what the 'when' asked about; make the rules that build those objects independent of this answer (see 'Waiting' in the m2m documentation).
+
+A binding that asks waits while its answer can still change, so this is a last safety check: it names the `when` whose answer
+the result no longer supports. See [Waiting](../dsl/m2m-transform.md#waiting).

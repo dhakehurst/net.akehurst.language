@@ -35,8 +35,9 @@ import kotlin.test.assertTrue
 
 /**
  * ID2 (David 15 Dec 2026): a Kotlin object stores no identity, its declared global identity ('globally-identify') is evaluated when needed.
- * A table row matches a Kotlin object by that identity: the row's object is a different Kotlin object (and differs in another property),
- * so without the declared identity (Kotlin equality is reference equality for this class) no row matches.
+ * Equality decision 6b-f with R2 (David 28 Dec 2026): a table row is compared with '==' and an object the row builds is read as a template
+ * (its type and the properties it gives must match); the declared global identity is not used by '==' (it is compared with '\$identity'
+ * or 'sameIdentityAs'). So a row whose object differs in a property it gives does not match, with or without the declared identity.
  */
 class test_m2mTransform_kotlinObjectIdentity {
 
@@ -81,6 +82,7 @@ class test_m2mTransform_kotlinObjectIdentity {
                     domain s :Thing   domain d :String
                     values Thing(owner := 'p', name := 'a', note := 'row') {} to 'pa'
                     values Thing(owner := 'p', name := 'b', note := 'row') {} to 'pb'
+                    values Thing(owner := 'p', name := 'c', note := 'source') {} to 'pc'
                 }
             }
         """.trimIndent()
@@ -100,10 +102,19 @@ class test_m2mTransform_kotlinObjectIdentity {
     }
 
     @Test
-    fun row_matches_by_declared_global_identity() {
+    fun row_does_not_match_by_declared_global_identity() {
+        // before 6b-f the declared global identity made the 'pb' row match
         val res = run(Thing("p", "b", "source"), thingRefs)
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
-        assertEquals(listOf("pb"), res.targets.map { it.self.toString() })
+        assertEquals(emptyList(), res.targets.map { it.self.toString() })
+    }
+
+    @Test
+    fun row_matches_as_template() {
+        // R2: the row's object gives every property, all equal: it matches though it is another Kotlin object
+        val res = run(Thing("p", "c", "source"), null)
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertEquals(listOf("pc"), res.targets.map { it.self.toString() })
     }
 
     @Test

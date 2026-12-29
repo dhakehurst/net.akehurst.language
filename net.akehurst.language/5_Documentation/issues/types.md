@@ -231,3 +231,177 @@ data Z : X, Y { }
 
 A type inherits a property from several supertypes without conflict when one of the inherited types conforms to all the others
 and is the same type as each one that is `var`; the type then gets that one. See [Redefined properties](../dsl/types.md#redefined-properties).
+
+### TYP-019
+
+**A redefined property has a type that does not fit the inherited one (error).**
+Hint: Give it the inherited type or a subtype of it, the same type if the inherited property is 'var'.
+
+```
+data Shape { val name: String }
+data Circle : Shape { val name: Integer }
+```
+
+A property with the name of an inherited property redefines it; its type must conform to the inherited type, and be the same if the inherited one is `var`. It is checked against every inherited declaration, also one that another supertype redefines. A type parameter conforms only to `Any?`, so `val p: T` can't redefine `val p: Any`. See [Redefined properties](../dsl/types.md#redefined-properties).
+
+### TYP-020
+
+**A `val` property redefines an inherited `var` (error).**
+Hint: Make it 'var', with the same type: the inherited 'var' can be written through the supertype.
+
+```
+data Shape { var name: String }
+data Circle : Shape { val name: String }
+```
+
+A value can be written into the property through the supertype, so the redefinition must stay writable. See [Redefined properties](../dsl/types.md#redefined-properties).
+
+### TYP-021
+
+**A redefined or inherited property changes `cmp` to `ref` or `ref` to `cmp` (error).**
+Hint: Keep the 'cmp' or 'ref' of the inherited property: what is read through the supertype must be what the object holds.
+
+```
+data Item { }
+data A { ref val p: Item }
+data B : A { cmp val p: Item }
+```
+
+Also an error when the same property is inherited `cmp` from one supertype and `ref` from another. See [Redefined properties](../dsl/types.md#redefined-properties).
+
+### TYP-022
+
+**Expansive supertypes (error).**
+Hint: Use a property instead of the supertype, e.g. 'val box: Box<C<C<T>>>' instead of ': Box<C<C<T>>>'.
+
+```
+data Box<T> { val v: T }
+data C<T> : Box<C<C<T>>> { }
+```
+
+A type parameter is passed, inside a larger type, round a cycle of supertypes back to itself. Checking such types against each other can meet ever larger types and not end. `data Tree<T> : Node<Tree<T>>` is fine. See [Type parameters and variance](../dsl/types.md#type-parameters-and-variance).
+
+### TYP-023
+
+**A type has a std supertype its kind can't have (error).**
+Hint: Use a property instead, e.g. 'val child: List<Tree<T>>' instead of the supertype 'List<Tree<T>>'.
+
+```
+data Tree<T> : List<Tree<T>> { }
+```
+
+A data, value, singleton or interface type has no std supertype other than `Any`; only a collection type may extend a std collection; `Reference`, `Type` and `Pair` can't be extended. See [Syntax](../dsl/types.md#syntax).
+
+### TYP-024
+
+**A redefined method does not fit an inherited one (error).**
+Hint: Give it the same number of parameters, parameter types the inherited ones conform to, and a result type that conforms to the inherited one.
+
+```
+interface A { fun f(x: Integer): String }
+data B : A { fun f(x: Integer): Any }
+```
+
+Parameters may be wider than the inherited ones, the result narrower. A parameter with a default stays optional. Checked against every inherited declaration. See [Redefined properties](../dsl/types.md#redefined-properties).
+
+### TYP-025
+
+**A method inherited from several supertypes has no declaration that fits all the others (error).**
+Hint: Redefine the method in the type, with a signature that fits each inherited one.
+
+```
+interface A { fun f(x: Integer): String }
+interface B { fun f(x: String): String }
+data C : A, B { }
+```
+
+See [Redefined properties](../dsl/types.md#redefined-properties).
+
+### TYP-026
+
+**A parameter default is not an expression (error).**
+Hint: Write the default as an agl expression with no variables and no '$self', e.g. a literal or 'List()'.
+
+A default is evaluated before the object exists, with no variables. See [Syntax](../dsl/types.md#syntax).
+
+### TYP-027
+
+**A `ref` property holds a `Pair` where a reference would be (error).**
+Hint: Use a tuple type with a 'ref' field instead of the Pair, e.g. '(ref a: Item, n: Integer)'.
+
+```
+data Item { }
+data A { ref val p: Pair<String, Item> }
+```
+
+See [Syntax](../dsl/types.md#syntax).
+
+### TYP-028
+
+**A `ref` property is, or holds, a `ListSeparated` (error).**
+Hint: Use a List of the referred type: the separators of a ListSeparated are tokens, not references.
+
+```
+data Item { }
+data A { ref val p: ListSeparated<Item, Item, Item> }
+```
+
+See [Syntax](../dsl/types.md#syntax).
+
+### TYP-030
+
+**A property marked `idn` that cannot be part of the identity (error).**
+Hint: Make it a 'val' set by the constructor (a constructor parameter 'val idn p: T'), or remove 'idn' (see 'Equality' in the expressions documentation).
+
+```
+data Item {
+  var idn name: String
+}
+```
+
+The `idn` properties of a `data` type decide `==` on its objects, so their values must be known when an object is constructed and never change:
+an `idn` property is a stored `val` set by a constructor parameter, or a derived property implemented in Kotlin. A `var`, a `ref`, a stored property
+that no constructor parameter sets, or a derived property with no Kotlin implementation is an error. See [Equality](../dsl/expressions.md#equality).
+
+### TYP-031
+
+**A `ref` property refers to a supertype of a value or singleton type (error).**
+Hint: Mark it 'cmp', or give it a type that only data types are below: a value or singleton has no identity to refer to.
+
+```
+interface I { }
+value V : I(val s: String)
+data A { ref val p: I }
+```
+
+See [Syntax](../dsl/types.md#syntax).
+
+### TYP-032
+
+**Parameter defaults create objects in a cycle (error).**
+Hint: Remove the creation from one default in the cycle, e.g. make the parameter nullable with the default '$nothing', or require the argument.
+
+```
+data A {
+  constructor(x: A = A() { })
+}
+```
+
+Creating an `A` without `x` evaluates the default, which creates an `A` without `x`, and so on. The cycle may go through the defaults of other
+types; the message names it. The check counts every creation in a default, also one that gives the argument, or one inside a lambda.
+See [Syntax](../dsl/types.md#syntax).
+
+### TYP-033
+
+**A union of tuple types that differ only in their marks, or of a marked tuple type and Any (error).**
+Hint: Give the tuple types different field names, or the same marks; or use a named data type instead of the tuple type.
+
+```
+data A {
+  t: TupleType<ref a: Item> | TupleType<cmp a: Item>
+}
+```
+
+A tuple value has no marks, so it would fit both alternatives, and whether its field `a` is stored as a reference could not be told.
+See [Syntax](../dsl/types.md#syntax).
+

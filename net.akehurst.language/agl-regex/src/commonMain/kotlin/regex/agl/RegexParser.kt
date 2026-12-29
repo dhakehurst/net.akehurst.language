@@ -159,6 +159,7 @@ class RegexParser {
             this.parseSequence()
             this.matcherBuilder.choice()
         }
+        this.atomIsNothing = false // the content of a group, which is an atom (the flags inside it do not make it nothing)
     }
 
     // sequence = quantifiedAtom*
@@ -167,8 +168,12 @@ class RegexParser {
         while (true) {
             this.skipComments()
             if (this.more.not() || peek() == '|' || peek() == ')') break
+            this.atomIsNothing = false
+            this.quotedPrefix = false
             this.parseAtom()
+            val prefix = this.quotedPrefix // read before the quantifier, which may hold a group that sets it
             this.parseQuantifier()
+            if (prefix) this.matcherBuilder.concatenate() // the chars of \Q..\E before the last one, which the quantifier applied to
             count++
             if (count > 1) this.matcherBuilder.concatenate()
         }
@@ -188,8 +193,16 @@ class RegexParser {
         }
     }
 
+    // true if the last atom is '(?flags)' or an empty '\Q\E', after which '*', '+' and '?' are an error, as in Kotlin/JVM
+    private var atomIsNothing = false
+
+    // true if the last atom is a '\Q..\E' of two or more code points: the code points before the last one are a fragment of their own,
+    // as a quantifier applies to the last code point only, as in Kotlin/JVM
+    private var quotedPrefix = false
+
     private fun parseQuantifier() {
         this.skipComments()
+        if (atomIsNothing && peek() in "*+?") fail("Dangling meta character '${peek()}'")
         when (peek()) {
             '*' -> {
                 pp++
@@ -287,10 +300,7 @@ class RegexParser {
             else -> {
                 pp++
                 if (c.isHighSurrogate() && peek().isLowSurrogate()) {
-                    // one code point, so that a quantifier applies to both chars
-                    this.literal(c)
-                    this.literal(next())
-                    this.matcherBuilder.concatenate()
+                    this.literal(toCodePoint(c, next())) // one code point, as the text is read by code point
                 } else {
                     this.literal(c)
                 }
@@ -298,20 +308,22 @@ class RegexParser {
         }
     }
 
-    private fun literal(c: Char) {
-        if (flags.caseInsensitive && c.isAsciiLetter()) {
-            this.matcherBuilder.characterClass(this.literalLeaf(c))
+    private fun literal(c: Char) = literal(c.code)
+
+    private fun literal(cp: Int) {
+        if (flags.caseInsensitive && cp < 0x80 && cp.toChar().isAsciiLetter()) {
+            this.matcherBuilder.characterClass(this.literalLeaf(cp.toChar()))
         } else {
-            this.matcherBuilder.character(c)
+            this.matcherBuilder.character(cp)
         }
     }
 
-    private fun literals(chars: CharSequence) {
-        if (chars.isEmpty()) {
+    private fun literals(codePoints: List<Int>) {
+        if (codePoints.isEmpty()) {
             this.matcherBuilder.empty()
         } else {
-            chars.forEachIndexed { i, ch ->
-                this.literal(ch)
+            codePoints.forEachIndexed { i, cp ->
+                this.literal(cp)
                 if (i > 0) this.matcherBuilder.concatenate()
             }
         }
@@ -328,15 +340,7 @@ class RegexParser {
                 '!' -> this.parseLookaround(MatcherKind.ASSERT_NEGATIVE_LOOKAHEAD)
                 '>' -> unsupported("Atomic groups (?>X) are not supported")
                 '<' -> when (peek()) {
-                    '=' -> {
-                        pp++
-                        this.parseLookaround(MatcherKind.ASSERT_LOOKBEHIND)
-                    }
-
-                    '!' -> {
-                        pp++
-                        this.parseLookaround(MatcherKind.ASSERT_NEGATIVE_LOOKBEHIND)
-                    }
+                    '=', '!' -> unsupported("Lookbehind (?<=X) and (?<!X) is not supported (the parser handles what comes before a leaf)")
 
                     else -> { // named group, the name is not used as groups are not captured
                         if (peek().isAsciiLetter().not()) fail("Capturing group name does not start with a Latin letter")
@@ -351,6 +355,7 @@ class RegexParser {
                     this.parseFlags()
                     when (next()) {
                         ')' -> { // (?flags) changes the flags until the end of the enclosing group
+                            this.atomIsNothing = true
                             this.matcherBuilder.empty()
                             return
                         }
@@ -401,7 +406,7 @@ class RegexParser {
             'p', 'P' -> this.matcherBuilder.characterClass(this.parseProperty(c == 'P'))
             'R' -> this.linebreak()
             'b' -> {
-                if (peek() == '{') unsupported("\\b{g} is not supported")
+                if (peek() == '{' && peek(1) == 'g' && peek(2) == '}') unsupported("\\b{g} is not supported")
                 this.matcherBuilder.assertion(CharacterMatcher(MatcherKind.ASSERT_WORD_BOUNDARY))
             }
 
@@ -410,11 +415,26 @@ class RegexParser {
             'z' -> this.matcherBuilder.assertion(CharacterMatcher(MatcherKind.ASSERT_END_OF_INPUT))
             'Z' -> this.matcherBuilder.assertion(CharacterMatcher(MatcherKind.ASSERT_END_OF_INPUT_OR_FINAL_TERMINATOR))
             'G' -> this.matcherBuilder.assertion(CharacterMatcher(MatcherKind.ASSERT_START_OF_MATCH))
-            'Q' -> this.literals(this.parseQuoted())
-            'E' -> this.matcherBuilder.empty() // \E without \Q is ignored
+            'Q' -> codePointsOf(this.parseQuoted()).let { q ->
+                when (q.size) {
+                    0 -> {
+                        this.atomIsNothing = true
+                        this.matcherBuilder.empty()
+                    }
+
+                    1 -> this.literal(q[0])
+                    else -> {
+                        this.literals(q.dropLast(1))
+                        this.literal(q.last())
+                        this.quotedPrefix = true
+                    }
+                }
+            }
+
+            'E' -> fail("Illegal/unsupported escape sequence '\\E'") // \E without \Q, as Kotlin/JVM
             'k', in '1'..'9' -> unsupported("Back references are not supported")
             'X', 'N' -> unsupported("\\$c is not supported")
-            else -> this.literals(this.escapedChar(c))
+            else -> this.literals(codePointsOf(this.escapedChar(c)))
         }
     }
 
@@ -466,7 +486,21 @@ class RegexParser {
             codePointToString(codePoint)
         }
 
-        'u' -> this.parseHexDigits(4).toChar().toString()
+        'u' -> {
+            // as Kotlin/JVM, \\uD835\\uDC00 (a high and a low surrogate) is one code point
+            val high = this.parseHexDigits(4).toChar()
+            if (high.isHighSurrogate() && peek() == '\\' && peek(1) == 'u' && (2..5).all { peek(it).digitToIntOrNull(16) != null }) {
+                val save = pp
+                pp += 2
+                val low = this.parseHexDigits(4).toChar()
+                if (low.isLowSurrogate()) "$high$low" else {
+                    pp = save
+                    high.toString()
+                }
+            } else {
+                high.toString()
+            }
+        }
         else -> when {
             c.isAsciiLetter() || c in '0'..'9' -> fail("Illegal/unsupported escape sequence '\\$c'")
             else -> c.toString() // any other char is itself
@@ -496,12 +530,12 @@ class RegexParser {
     private fun linebreak() {
         this.skipComments()
         val quantified = peek() in "*+?{"
-        this.matcherBuilder.character('\r')
-        this.matcherBuilder.character('\n')
+        this.matcherBuilder.character('\r'.code)
+        this.matcherBuilder.character('\n'.code)
         this.matcherBuilder.concatenate()
         if (quantified) {
-            this.matcherBuilder.character('\r')
-            this.matcherBuilder.character('\n')
+            this.matcherBuilder.character('\r'.code)
+            this.matcherBuilder.character('\n'.code)
             this.matcherBuilder.lookaround(MatcherKind.ASSERT_NEGATIVE_LOOKAHEAD)
             this.matcherBuilder.concatenate()
             this.matcherBuilder.choice()
@@ -540,11 +574,14 @@ class RegexParser {
         } else {
             next().toString()
         }
-        val m = propertyMatcher(name) ?: unsupported("Unknown or unsupported character property name {$name}")
+        val m = propertyMatcher(name) ?: unsupported("Unknown or unsupported character property name {$name}; use a Unicode general category (e.g. \\p{L}, \\p{Lu}) or a range of code points")
         return if (negated) CharacterMatcher(MatcherKind.NEGATED, options = arrayOf(m)) else m
     }
 
     private fun propertyMatcher(name: String): CharacterMatcher? {
+        // as Kotlin/JVM (java.util.regex.CharPredicates): with (?i), \p{Lower} and \p{Upper} are any ASCII letter,
+        // and \p{Lu}, \p{Ll} and \p{Lt} any cased letter
+        if (flags.caseInsensitive && (name == "Lower" || name == "Upper")) return POSIX_CLASSES["Alpha"]
         POSIX_CLASSES[name]?.let { return it }
         val category = when {
             name.startsWith("general_category=") -> name.substring(17)
@@ -553,9 +590,9 @@ class RegexParser {
             else -> name
         }
         return when {
-            category == "LC" -> predicate("\\p{LC}") { it.category.code in setOf("Lu", "Ll", "Lt") }
-            category.length == 1 && CharCategory.entries.any { it.code.startsWith(category) } -> predicate("\\p{$category}") { it.category.code.startsWith(category) }
-            category.length == 2 && CharCategory.entries.any { it.code == category } -> predicate("\\p{$category}") { it.category.code == category }
+            category == "LC" || (flags.caseInsensitive && category in setOf("Lu", "Ll", "Lt")) -> predicate("\\p{LC}") { categoryCodeOf(it) in CASED_LETTER }
+            category.length == 1 && CharCategory.entries.any { it.code.startsWith(category) } -> predicate("\\p{$category}") { categoryCodeOf(it).startsWith(category) }
+            category.length == 2 && CharCategory.entries.any { it.code == category } -> predicate("\\p{$category}") { categoryCodeOf(it) == category }
             else -> null
         }
     }
@@ -618,16 +655,16 @@ class RegexParser {
                     }
 
                     'Q' -> {
-                        this.parseQuoted().forEach { union.add(this.literalLeaf(it)) }
+                        codePointsOf(this.parseQuoted()).forEach { union.add(this.literalLeaf(it)) }
                         return
                     }
 
-                    'E' -> return
+                    'E' -> fail("Illegal/unsupported escape sequence '\\E'") // \E without \Q, as Kotlin/JVM
                     else -> this.classEscapedChar(c)
                 }
             }
 
-            else -> next()
+            else -> nextCodePoint()
         }
         if (peek() == '-' && peek(1) != ']' && peek(1) != '[') {
             pp++ // -
@@ -640,7 +677,7 @@ class RegexParser {
                     }
                 }
 
-                else -> next()
+                else -> nextCodePoint()
             }
             if (to < from) fail("Illegal character range")
             union.add(this.rangeLeaf(from, to))
@@ -649,27 +686,35 @@ class RegexParser {
         }
     }
 
-    private fun classEscapedChar(c: Char): Char {
+    // the code point of an escape in a class
+    private fun classEscapedChar(c: Char): Int {
         if (c == 'b' || c == 'B') fail("Illegal/unsupported escape sequence '\\$c'")
-        val s = this.escapedChar(c)
-        if (s.length != 1) unsupported("Characters above \\uFFFF are not supported in a character class")
-        return s[0]
+        return codePointsOf(this.escapedChar(c)).single()
     }
 
-    private fun literalLeaf(c: Char): CharacterMatcher = when {
-        flags.caseInsensitive && c.isAsciiLetter() -> CharacterMatcher(
+    // the code point at pp (a surrogate pair is one code point), and moves past it
+    private fun nextCodePoint(): Int {
+        val c = next()
+        return if (c.isHighSurrogate() && this.more && peek().isLowSurrogate()) toCodePoint(c, next()) else c.code
+    }
+
+    private fun literalLeaf(c: Char): CharacterMatcher = literalLeaf(c.code)
+
+    private fun literalLeaf(cp: Int): CharacterMatcher = when {
+        flags.caseInsensitive && cp.isAsciiLetter() -> CharacterMatcher(
             MatcherKind.ONE_OF, options = arrayOf(
-                CharacterMatcher(MatcherKind.LITERAL, c.lowercaseChar()),
-                CharacterMatcher(MatcherKind.LITERAL, c.uppercaseChar())
+                CharacterMatcher(MatcherKind.LITERAL, cp.toChar().lowercaseChar()),
+                CharacterMatcher(MatcherKind.LITERAL, cp.toChar().uppercaseChar())
             )
         )
 
-        else -> CharacterMatcher(MatcherKind.LITERAL, c)
+        else -> CharacterMatcher(MatcherKind.LITERAL, cp)
     }
 
-    private fun rangeLeaf(from: Char, to: Char): CharacterMatcher = when {
-        flags.caseInsensitive -> predicate("[$from-$to]") { ch ->
-            ch in from..to || (ch.isAsciiLetter() && (ch.uppercaseChar() in from..to || ch.lowercaseChar() in from..to))
+    // (?i) folds ASCII letters only, as an inline (?i) in Kotlin/JVM
+    private fun rangeLeaf(from: Int, to: Int): CharacterMatcher = when {
+        flags.caseInsensitive -> predicate("[${codePointToString(from)}-${codePointToString(to)}]") { cp ->
+            cp in from..to || (cp.isAsciiLetter() && (cp.toChar().uppercaseChar().code in from..to || cp.toChar().lowercaseChar().code in from..to))
         }
 
         else -> CharacterMatcher(MatcherKind.RANGE, from, to)
@@ -690,8 +735,18 @@ class RegexParser {
 }
 
 private fun Char.isAsciiLetter() = this in 'a'..'z' || this in 'A'..'Z'
+private fun Int.isAsciiLetter() = this < 0x80 && this.toChar().isAsciiLetter()
 
-private fun predicate(name: String, p: (Char) -> Boolean) = CharacterMatcher(MatcherKind.PREDICATE, name = name, predicate = p)
+private val CASED_LETTER = setOf("Lu", "Ll", "Lt")
+
+// p is given a code point
+private fun predicate(name: String, p: (Int) -> Boolean) = CharacterMatcher(MatcherKind.PREDICATE, name = name, predicate = p)
+
+/** the Unicode general category (e.g. "Lu") of a code point (Kotlin common gives the category of a Char only) */
+internal fun categoryCodeOf(cp: Int): String = when {
+    cp < 0x10000 -> cp.toChar().category.code
+    else -> UnicodeCategoriesAboveBmp.categoryCodeOf(cp)
+}
 
 private fun charsOf(name: String, chars: String) = CharacterMatcher(MatcherKind.ONE_OF, name = name, options = chars.map { CharacterMatcher(MatcherKind.LITERAL, it) }.toTypedArray())
 

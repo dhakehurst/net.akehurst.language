@@ -77,4 +77,46 @@ object TypesIssues {
 
     /** A property inherited from several supertypes has types of which none conforms to all the others (W8). */
     val TYP_018_INHERITED_PROPERTY_CONFLICT = LanguageIssueDefinition("TYP-018", "Redefine the property in the type, with a type that conforms to each inherited type (and is the same as each 'var' one).")
+
+    /** A redefined property has a type that does not conform to the inherited one, or is not the same as an inherited 'var' (W6). */
+    val TYP_019_REDEFINED_PROPERTY_TYPE = LanguageIssueDefinition("TYP-019", "Give it the inherited type or a subtype of it, the same type if the inherited property is 'var'.")
+
+    /** A 'val' property redefines an inherited 'var' (W6, DP4a). */
+    val TYP_020_VAL_REDEFINES_VAR = LanguageIssueDefinition("TYP-020", "Make it 'var', with the same type: the inherited 'var' can be written through the supertype.")
+
+    /** A redefined or multiply inherited property mixes 'cmp' and 'ref' (W6/W8, DP4a, DP8a). */
+    val TYP_021_CMP_REF_CHANGED = LanguageIssueDefinition("TYP-021", "Keep the 'cmp' or 'ref' of the inherited property: what is read through the supertype must be what the object holds.")
+
+    /** A type parameter is passed, inside a larger type, round a cycle of supertypes back to itself (W11, DP3a). */
+    val TYP_022_EXPANSIVE_SUPERTYPE = LanguageIssueDefinition("TYP-022", "Use a property instead of the supertype, e.g. 'val box: Box<C<C<T>>>' instead of ': Box<C<C<T>>>'.")
+
+    /** A user type has a std supertype its kind can't have (W13, DP17a). */
+    val TYP_023_STD_SUPERTYPE = LanguageIssueDefinition("TYP-023", "Use a property instead, e.g. 'val child: List<Tree<T>>' instead of the supertype 'List<Tree<T>>'.")
+
+    /** A redefined method does not fit an inherited one: parameter count, parameter types or result type (W12, DP6b). */
+    val TYP_024_REDEFINED_METHOD = LanguageIssueDefinition("TYP-024", "Give it the same number of parameters, parameter types the inherited ones conform to, and a result type that conforms to the inherited one.")
+
+    /** A method inherited from several supertypes has no declaration that fits all the others (W12, DP6b). */
+    val TYP_025_INHERITED_METHOD_CONFLICT = LanguageIssueDefinition("TYP-025", "Redefine the method in the type, with a signature that fits each inherited one.")
+
+    /** A default of a constructor or method parameter is not an agl expression (DP19a). */
+    val TYP_026_DEFAULT_NOT_AN_EXPRESSION = LanguageIssueDefinition("TYP-026", "Write the default as an agl expression with no variables and no '\$self', e.g. a literal or 'List()'.")
+
+    /** A 'ref' property or tuple field has a Pair at a referred position (DP15 C3). */
+    val TYP_027_REF_ON_PAIR = LanguageIssueDefinition("TYP-027", "Use a tuple type with a 'ref' field instead of the Pair, e.g. '(ref a: Item, n: Integer)'.")
+
+    /** A 'ref' property or tuple field is (or holds) a ListSeparated (DP13a). */
+    val TYP_028_REF_ON_LIST_SEPARATED = LanguageIssueDefinition("TYP-028", "Use a List of the referred type: the separators of a ListSeparated are tokens, not references.")
+
+    /** An 'idn' property is not one that may be part of the identity (R4c): data types only, a constructor-set 'val' or a Kotlin-implemented derived property. */
+    val TYP_030_IDN_PROPERTY = LanguageIssueDefinition("TYP-030", "Make it a 'val' set by the constructor (a constructor parameter 'val idn p: T'), or remove 'idn' (see 'Equality' in the expressions documentation).")
+
+    /** A 'ref' property refers to a type that a value or singleton type is below (DP21). */
+    val TYP_031_REF_ON_VALUE_SUPERTYPE = LanguageIssueDefinition("TYP-031", "Mark it 'cmp', or give it a type that only data types are below: a value or singleton has no identity to refer to.")
+
+    /** Parameter defaults create objects in a cycle, e.g. 'data A(x: A = A())' (DP23a). */
+    val TYP_032_DEFAULT_CYCLE = LanguageIssueDefinition("TYP-032", "Remove the creation from one default in the cycle, e.g. make the parameter nullable with the default '\$nothing', or require the argument.")
+
+    /** A union of tuple types with the same field names and different marks, or a marked tuple type beside Any (DP22a). */
+    val TYP_033_TUPLE_MARKS_IN_UNION = LanguageIssueDefinition("TYP-033", "Give the tuple types different field names, or the same marks; or use a named data type instead of the tuple type.")
 }

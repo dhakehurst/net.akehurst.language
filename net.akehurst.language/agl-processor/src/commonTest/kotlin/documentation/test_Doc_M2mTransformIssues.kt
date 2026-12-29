@@ -278,4 +278,96 @@ class test_Doc_M2mTransformIssues {
         }
         """
     )
+
+    @Test
+    fun M2M_050() = assertRaises(
+        M2mTransformIssues.M2M_050_CALL_BOUNDS, """
+        top relation PictureSheet {
+          domain s p:Picture { circle == cs }
+          domain d sh:Sheet { disc == ds }
+          where { relate all[2..1] CircleDisc { s := cs  d := ds } }
+        }
+        relation CircleDisc { domain s c:Circle { name == n }  domain d disc:Disc { label == n  size == 1 } }
+    """
+    )
+
+    @Test
+    fun M2M_051() = assertRaises(
+        M2mTransformIssues.M2M_051_TABLE_ROW_NEVER_USED, """
+        table SizeName {
+          domain s :String   domain d :String
+          values '5'  to  'small'
+          values '5'  to  'tiny'
+        }
+    """
+    )
+
+    @Test
+    fun M2M_052() = assertRaises(
+        M2mTransformIssues.M2M_052_SUBRULE_OMITS_BASE_TEMPLATE, """
+        relation CircleDisc { domain s c:Circle { name == n }  domain d disc:Disc { label == n  size == 1 } }
+        relation BigCircleDisc : CircleDisc { domain s c:Circle { name == n  radius == 10 }  domain d disc:Disc { label == n } }
+    """
+    )
+
+    @Test
+    fun M2M_053() = assertRaises(
+        M2mTransformIssues.M2M_053_MEMBERS_MAY_OVERLAP, """
+        top relation PictureSheet {
+          domain s p:Picture { circle == cs }
+          domain d sh:Sheet { disc == [ x:Disc { } & y:Disc { } & ... ] }
+        }
+    """
+    )
+
+    @Test
+    fun M2M_054() = assertRaises(
+        M2mTransformIssues.M2M_054_CALL_POSITION, """
+        top relation CircleDisc {
+          domain s c:Circle { name == n }
+          domain d disc:Disc { label == n }
+        }
+        top relation CircleDiscSize {
+          domain s c:Circle { radius == z }
+          domain d disc:Disc { size == z }
+          when { (related CircleDisc { s := c  d := disc }) == true }
+        }
+    """
+    )
+
+    @Test
+    fun M2M_055() = assertRaises(
+        M2mTransformIssues.M2M_055_WHEN_CYCLE_THROUGH_NOT, """
+        top relation Big {
+          domain s c:Circle { name == n }
+          domain d disc:Disc { label == n  size == 1 }
+          when { not related Small { s := c  d := x } }
+        }
+        top relation Small {
+          domain s c:Circle { name == n }
+          domain d disc:Disc { label == n  size == 0 }
+          when { not related Big { s := c  d := y } }
+        }
+    """
+    )
+
+    @Test
+    fun M2M_056() = assertRaises(
+        M2mTransformIssues.M2M_056_WHEN_CALL_INSIDE_OWN_UNIT, """
+        top mapping PictureToSheet {
+          domain s p:Picture { circle == cs }
+          domain d sh:Sheet := Sheet() { disc := ds  mark := ms }
+          where {
+            map all CircleToDisc { s := cs  d := ds }
+            map all CircleToMark { s := cs  d := ms }
+          }
+        }
+        mapping CircleToDisc { domain s c:Circle { name == n }  domain d disc:Disc := Disc() { label := n  size := 1 } }
+        mapping CircleToMark {
+          domain s c:Circle { name == n }
+          domain d disc:Disc := Disc() { label := n  size := 0 }
+          when { mapped CircleToDisc { s := c } }
+        }
+    """
+    )
 }

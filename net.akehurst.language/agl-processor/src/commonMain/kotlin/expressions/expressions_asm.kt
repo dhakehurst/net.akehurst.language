@@ -354,6 +354,8 @@ data class PropertyCallDefault(
         const val TYPE = "\$type"
         /** RQ4 (David 23 Dec 2026): 'T.\$self' is the type T itself (a TypeLiteralExpression); after anything else it is an ERROR (RQ7) */
         const val SELF = "\$self"
+        /** R7 (B25-E, David 28 Dec 2026): '.\$identity', the semantic identity of an object (List<String>?), \$nothing when it has none (yet) */
+        const val IDENTITY = "\$identity"
     }
 
     override fun asString(indent: Indent, imports: List<Import>): String {

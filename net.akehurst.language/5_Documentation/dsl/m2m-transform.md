@@ -140,6 +140,9 @@ result.ruleCheck   // for each top rule and direction: held, notHeld (each with 
 
 * A relation holds in direction `d` if every binding of the other domains has a matching binding in the objects of `d`:
   an object that matches the template of `d` (with the same values for shared variables and pivots) and for which every `where` call holds.
+  This is so for a `top` relation and for a relation called from `where`: every binding of the values given must hold, not just one.
+* Rules are chosen as enforcing chooses them: where a rule extends the rule that is checked or called, and applies to a binding, that rule is
+  checked for it (see [Extending rules](#extending-rules)), and its outcome is reported for the `top` rule.
 * A binding whose `when` does not hold is not applicable (not a failure).
 * The `when` is a condition on the other domains (the source side), so it is evaluated before the checked domain is matched.
   Each variable it uses must get its value from them: a rule parameter, another domain's variable, a variable their templates bind
@@ -156,9 +159,11 @@ result.ruleCheck   // for each top rule and direction: held, notHeld (each with 
 * `related R` / `mapped R` (and `related all` / `mapped all`) in a `when` are checked, never applied.
 * A `top mapping` is checked only towards its own target domain. A `top table` is checked in every direction:
   each combination of the other domains' objects that a row has must have an object equal to the row's value in the checked domain
-  (a combination that no row has is not a binding). A `where` call of a table holds if a row has the values given.
+  (a combination that no row has is not a binding). A `where` call of a table holds if the first row that has the source values
+  (the row enforcing uses) also has the value given for the checked domain.
 * `relate all` / `map all` take the elements of the source arguments (all but the checked domain's) element by element, skip those for which
-  the rule's `when` does not hold (as enforcing does), and hold if the remaining elements are as many as those of the checked domain's argument
+  the rule's `when` does not hold and those its source templates do not match (with warning M2M-109, as enforcing does,
+  see [Calls whose source does not match](#calls-whose-source-does-not-match)), and hold if the remaining elements are as many as those of the checked domain's argument
   and are related according to its collection type: `List` and `OrderedSet` in order; `Set`, `Bag` and `Collection` one to one in any order.
   Which elements are skipped depends on the direction: the `when` only sees the source side. `related all` / `mapped all` in a `when` skip nothing.
 
@@ -239,9 +244,12 @@ top mapping CircleToDisc {
 
 Result: only `:Disc { label = 'c' }`.
 
-A `when` can also require that another rule was already applied: `related R { ... }` for a relation,
-`mapped R { ... }` for a mapping. Give a value for each source domain and a variable for the target domain;
-the variable is bound to what `R` produced. `related all` / `mapped all` require it for every element of a collection.
+A `when` can also ask whether another rule holds: `related R { ... }` for a relation, `mapped R { ... }` for a mapping.
+It holds if `R` applies to the given source values (its source templates match and its own `when` holds) and the target model
+has an object that matches `R`'s target template (for a mapping, its target expression). Give a value for each source domain and a
+variable for the target domain; the variable is bound to the object found. The target domain may be left out: the call then asks
+whether any object of the target model matches, and binds nothing. `related all` / `mapped all` ask it for every element of a collection.
+A call only asks: it never applies `R`.
 
 ```
 top relation CircleDisc {
@@ -257,9 +265,48 @@ top mapping CircleToLabel {
 
 Result: the discs `c` and `d`, and `'disc c'`, `'disc d'`.
 
-If `R` has not been applied yet for those values, it is applied first, so the order of the `top` rules does not matter.
+### Boolean when
 
-A `when` holds one condition: either one Boolean expression or one `related` / `mapped` check. The two cannot be combined in one `when`.
+A `related` / `mapped` call is a Boolean expression, so `and`, `or`, `not` and parentheses combine calls and other conditions in one `when`:
+
+```
+top relation CircleDiscSize {
+  domain s c:Circle { size == z }
+  domain d disc:Disc { size == z }
+  when { related CircleDisc { s := c  d := disc } and z != '0' }
+}
+```
+
+The operands are evaluated left to right and evaluation stops as soon as the result is known.
+A call binds the variable given for its target domain only where it stands alone or is joined to the rest only by `and`.
+Under `not` or `or` it binds nothing: there a variable given only to the call matches any value, and using it anywhere else is an error (M2M-012).
+If evaluating a part gives an error, the whole `when` does not hold; `not` does not turn an error into true.
+
+A call may stand only as an operand of `and`, `or`, `not` or parentheses in a `when`. Under `==`, `xor`, `?:`, in a lambda,
+as an argument of another call, or anywhere outside a `when` it is an error (M2M-054).
+
+A rule depends on the rules called in its `when`, and also on the rules that extend those, because choosing an extending rule
+means the base rule does not apply. It also depends on the rules called in the `when`s that its `where` calls reach, except
+calls about a rule on the way down (see [Waiting](#waiting)). If such dependencies form a cycle that goes through `not` (or through the choice of an extending rule),
+the semantic analysis gives a warning (M2M-055). The transform is still allowed, because for most values the answers are clear.
+Only bindings that really wait on each other through `not` get an error when the transform runs or checks, and those bindings are not applied.
+
+### Waiting
+
+When a transform enforces, the answer to a call may not be known yet: `R` applies to the source values, its target object
+does not exist yet, but a rule that has not run yet could still build it. Then the binding that asks waits, and is tried again
+after the other rules have run, so the order of the `top` rules does not change the result. A `top` binding waits together with
+everything its `where` calls reach, as one unit, and builds nothing until every `when` it would meet has an answer.
+A call in such a `when` about a binding on the way down to it (the `top` binding, or a rule that called it from `where`) is answered
+at once, because that binding has already built its target. A call about another binding of the same unit (one built beside it
+or later) is an error (M2M-111), because the answer would depend on the order inside the unit.
+
+If the bindings left wait only for each other, a call that waits does not hold, unless it stands under `not`:
+then it is an error (M2M-110), and that binding is not applied. At the end of an enforce, every `when` that contained a call is evaluated
+again on the final models; if its answer, or a value it bound, has changed, that is an error (M2M-112).
+
+When the semantic analysis sees that a `when` reached through `where` may ask about another binding of its own unit,
+it gives a warning (M2M-056).
 
 ## table
 
@@ -280,8 +327,11 @@ table SizeName {
 
 Result: `:Disc { label = 'c'  size = 'small' }` and `:Disc { label = 'd'  size = 'big' }`.
 A `table` can be `top`, and is used like a relation, in both directions.
-A row matches when the value of every source domain equals its column: objects are equal if they have the same identity (from `identify`),
-otherwise if they have the same type and equal property values. A `table` has no `when` or `where` (that is an error).
+A row matches when the value of every source domain equals its column, compared with `==` (see [Equality](expressions.md#equality));
+an object that a column builds (`Radius(number := 5) { }`) is read as a template: the value must have its type and the properties it gives.
+The first row (in the order written) that matches the source values is used, when enforcing and when checking. A row whose literal values for
+all domains but one are those of an earlier row is never used towards that domain: that is a warning (M2M-051).
+A `table` has no `when` or `where` (that is an error).
 
 ## Calling rules
 
@@ -292,6 +342,8 @@ otherwise if they have the same type and equal property values. A `table` has no
 * The `when` of a called rule is a precondition on its source values (as QVT): for an element whose `when` does not hold nothing is
   created and the call does not fail, so `relate all` / `map all` relate only the elements whose `when` holds (and `ys` has only their results).
 * A rule can have parameters, `mapping R(prefix:String) { ... }`, passed as `map R(prefix := 'disc-') { ... }`.
+  The parameters have their values when the templates are matched, so `domain s c:Circle { name == prefix }` matches only a `Circle` with that name.
+  (`$nothing` in a template is a value too: `label == $nothing` matches only an object without a label.)
   The parameters of a top rule get their values from the rule arguments given to the transform (`Agl.transform(..., ruleArguments = mapOf("prefix" to ...))`).
 
 ```
@@ -311,6 +363,29 @@ Result: one `Drawing` with the discs `disc-c` and `disc-d`. Items that are not a
 The target and the `where` calls are done in the order their variables need, in a mapping as in a relation. A `where` call runs before a target expression that uses the variable it binds (`domain d l:String := x  where { map Up { s := n  d := x } }`), and after the target is created when it uses the target (`map Up { s := disc.label  d := x }`). The `{ ... }` properties of a constructor are set once the variables they use are bound. If the target and a `where` call each need a variable the other binds, that is an error.
 
 A rule is applied at most once for the same variable binding, so a `top` rule that is also called from `where` or `when` gives no duplicate targets.
+
+### Calls whose source does not match
+
+A value given to a `where` call that the called rule's source template does not match is skipped, like one for which the rule's `when` does not hold,
+when enforcing and when checking, with warning M2M-109 naming it: nothing is made for it and the call does not fail.
+For `relate all` / `map all` that is each element the template does not match; a source collection that is `$nothing` has no elements.
+
+### Bounded collection calls
+
+`relate all[min..max] Rule { ... }` and `map all[min..max] Rule { ... }` give the number of elements the call may relate: from `min` to `max`
+(`max` may be `*`), counting the elements that are related, not those skipped (see [Calls whose source does not match](#calls-whose-source-does-not-match)). Outside the bounds, enforcing reports an error and checking does not hold.
+`relate opt` / `map opt` is short for `all[0..1]`. When `max` is at most 1, a domain's value may be a single value, possibly `$nothing`, instead of a collection:
+`$nothing` is no element, and a target variable that holds a single value gets the one result or `$nothing`.
+
+```
+relation BoxToCard {
+  domain a b:Box { label == l }
+  domain b c:Card { entry == es }
+  where { relate opt LabelToEntry { a := l  b := es } }
+}
+```
+
+Bounds that are not valid (`min` below 0, `max` below `min` or below 1) are an error (M2M-050).
 
 ## Abstract rules
 
@@ -358,6 +433,10 @@ mapping CircleLabel : AnyLabel {
 Result: `'circle c'`, `'other'`, `'circle d'`, `'other'` (the square and the connector are `'other'`), one result per source object.
 
 If more than one extending rule applies to the same source and none of them extends the others, that is an error and none is applied for that source.
+
+Checking chooses the same rule as enforcing. Where an extending rule is chosen, only its templates are matched or applied: if its template for a domain
+does not have a property template that the extended rule's template has, that part of the extended rule's template is neither checked nor applied
+there, and a warning says so (M2M-052). Extending an abstract rule avoids this.
 
 A fallback that works in both directions is an abstract rule extended by one mapping per direction, with the specific relations extending both mappings
 (so they are more specific in either direction):
@@ -506,6 +585,13 @@ An element that no guided segment accepts goes to the remainder `...`; an elemen
 Each segment must be given by at most one `relate all` or `map all` call. A group of `&` or `|` can have at most one part that can hold
 the remaining elements. If the templates of two calls in a `,` or `&` can match the same element, a warning is given, and when an element
 is matched by both, an error ([M2M-041 to M2M-047, M2M-107](../issues/m2m-transform.md#collection-templates-with-combined-parts)).
+
+#### Members in `&` and `|`
+
+A member template in an `&` or `|` group takes exactly one element, and every way of choosing it is tried: each that matches is a separate binding.
+So `[ x:Item { } & ... ]` on a list with two items gives two bindings, and `[ x & y ]` on two elements gives two. In `&` a member does not take an element
+that a guided segment of the group accepts. When two members of one group can match the same element a warning is given (M2M-053):
+the bindings may be more than intended, and a long collection gives many. Error M2M-107 is only for elements accepted by two guided segments.
 
 Updating an existing target collection (keeping its elements where they are valid) is not implemented yet: enforcing creates the collection.
 

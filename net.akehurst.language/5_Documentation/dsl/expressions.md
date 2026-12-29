@@ -188,15 +188,17 @@ A type in an expression may be a union of types, as in the types DSL (see [Union
 `( )` groups types, so `(A | B)?` is the nullable union. `A | B?` means the same, but gives a warning with the hint to write `(A | B)?`.
 Union types are structural and normalised, e.g. `Square | Circle` is the same type as `Circle | Square`.
 
-On a value typed with a union, only a property of every alternative can be read. A value cast to a union keeps its own type at run time,
-e.g. a `Circle` cast to `Circle | Square` is still a `Circle`.
+A value typed with a union is used alternative by alternative: a property read, an index (`u[i]`, `u[k]`), an operator (`u + 1`) or a method call
+(`u.size()`) must be defined for every alternative, and its type is the join of its types for the alternatives.
+E.g. on `List<Integer> | List<String>`, `u[0]` is an `Integer | String` and `u.size()` an `Integer`; on `Integer | Real`, `u + 1` is an `Integer | Real`.
+An argument of a method called on a union must fit the parameter of every alternative, and a lambda's parameter has the join of the alternatives' element types.
+A value cast to a union keeps its own type at run time, e.g. a `Circle` cast to `Circle | Square` is still a `Circle`.
 
 The type of an expression whose value may come from several expressions (a `when` or `?:` with options of different types,
 the elements of `List(a, b)`, `Set(..)`, collection `+`, `foldRight`) is the join of their types, their normalised union:
-`when { c -> circle else -> square }` is a `Circle | Square`. The join is taken of all the types at once, so it does not depend on their order:
-the collections of one kind are merged first, then the union is made, e.g. options `List(1)`, `List('a')` and `'x'`, in any order, give
-`List<Integer | String> | String`. A property read on a union is a property of every alternative,
-and its type is the join of its types in the alternatives.
+`when { c -> circle else -> square }` is a `Circle | Square`. The join is taken of all the types at once, so it does not depend on their order.
+Collections are not merged, e.g. options `List(1)`, `List('a')` and `'x'`, in any order, give
+`List<Integer> | List<String> | String`, which can still be indexed, iterated and called as above.
 
 In the references DSL, `identify T by e1 | e2` separates identifying expressions with `|`. A `|` after `as` or `is` is read as part of a union type,
 as everywhere else, so write `(e as A) | b` for two expressions.
@@ -271,15 +273,40 @@ e.g. `l.contains('a')` with `l: List<Integer>` is a static ERROR.
 
 ### Equality
 
-`==` and `!=` compare values (numbers, `String`s, `Boolean`s, `Timestamp`s, `Pair`s, tuples and collections) by value:
+There is one equality, `==` (and its negation `!=`), used everywhere in agl: in the expressions of every DSL, by `contains`, `indexOf`,
+`intersect`, `union`, `distinct`, `groupBy`, the elements of a `Set` or `OrderedSet` and `toSet`, the keys of a `Map`, and by m2m template matching.
+
+Values are compared by value:
 - an `Integer` and a `Real` are equal when they are the same number, compared exactly (`1 == 1.0`; no rounding of the `Integer`); `0.0 == -0.0`;
+- `String`s, `Boolean`s, `Timestamp`s and enum literals by value; `Binary` values by content;
 - a `Pair` is equal to a `Pair` with equal `first` and `second`, a tuple to a tuple with the same field names and equal fields;
 - a `List` (also a `ListSeparated`) or `OrderedSet` is equal to one of the same kind with equal elements in the same order; a `Set` to a `Set`
   with equal elements in any order; a `Bag` to a `Bag` with the same elements, each as many times; a `Map` to a `Map` with equal keys and values;
   collections of different kinds are not equal (a `List` is never equal to a `Set`);
-- the elements are compared with `==` itself, so `List(1) == List(1.0)` is `true`.
+- the elements are compared with `==` itself, so `List(1) == List(1.0)` is `true`;
+- an object of a `value` type is equal to an object of the same type with equal properties.
 
-The same equality is used by `contains`, `intersect`, the duplicates of `Set`, `OrderedSet` and `toSet`, and the keys of a `Map`: `Set(1, 1.0)` has one element, and a key `1` and a key `1.0` are the same key.
+Objects of a `data` type:
+- if the type has properties marked `idn` (part of the identity, see [the types DSL](types.md)), two objects are equal when they have the same
+  type and equal `idn` values; an object with an `idn` value `$nothing` is equal only to itself;
+- otherwise an object is equal only to itself (the same object). This holds for every object whose type is not known, too.
+  So `Circle() { } == Circle() { }` is `false` for a `data Circle` without `idn` properties (warning EXP-035).
+
+Other values: a singleton object is equal to an object of the same singleton type; a type to the same type; an exception, or a function, only to itself.
+
+The type that decides is the type of the object itself, not the type an expression gives it: `(c as Shape) == c` is `true`.
+
+A reference (`&x`) that is resolved is equal to what its target is equal to; a reference that is not resolved, or whose resolution failed,
+is equal only to itself. So `==` between two references can change once, from `false` to `true`, when they are resolved.
+
+When equal values meet, the first one is kept: `Set(1, 1.0)` has one element, `1`; a key `1` and a key `1.0` are the same key.
+
+A Kotlin `Set` or `Map` read from a Kotlin object uses Kotlin's equality. If two of its elements (or keys) are equal for agl, reading it is an error
+(EXP-127); if storing an agl collection into a Kotlin `Set` or `Map` property makes Kotlin merge elements that agl keeps apart, that is an error (EXP-128).
+
+`==` does not compare the identity that the references DSL gives an object (its qualified name, for example). To compare by that identity, use
+`a.$identity` (a `List<String>?`, `$nothing` when the object has none) or `a.sameIdentityAs(b)`, which is `false` when either has no identity.
+Use `sameIdentityAs` rather than `a.$identity == b.$identity`, which is `true` for two objects that both have no identity.
 
 ## Values
 
@@ -383,6 +410,18 @@ Reading it gives a value of the property's declared type, whether or not the ref
   and check `&target.value != $nothing` first;
 - declared `ref` with a name type (`ref target: String`, or a collection of `String`): the name as written, e.g. `l.target` is `'SYS-6'`.
 
+A collection of references (`ref items: List<Item>`) is read element by element in the same way: before and while references are resolved an
+unresolved element reads as `$nothing` (so the list is typed `List<Item?>` there); after resolution an unresolved element is an ERROR that fails the
+read, unless the element type is nullable (`List<Item?>`), then it reads as `$nothing`. To use only the resolved elements, read the references and
+call `resolved()`: `x.&items.resolved()` is a `List<Item>` of the targets of the resolved references, of the same kind of collection (a Set merges
+targets that are equal); it never fails. On a `Map<K, Reference<T>>` it keeps the entries whose reference is resolved, a `Map<K, T>`.
+A reference records the type it was made for (`&{ 'a' : Item }` records `Item`), and resolution accepts only an element of that type or a
+subtype ([REF-049](../issues/references.md#ref-049)).
+A `ref` property of a union type with collection alternatives (`ref p: Item | List<Item>`) takes names only where exactly one alternative can
+take them: `&p := 'x'` names an `Item`, but `&p := List('x', 'y')` is an ERROR (one qualified name, or a name for each element?), and so is a
+collection of names for `ref p: List<A> | List<B>` (which alternative?); give references (`&{ 'x' : A }`) or objects instead. On reading, an
+unresolved element is `$nothing` if an alternative that the stored value fits has a nullable element type (`ref p: List<A?> | Collection<A>`).
+
 Types derived from a grammar start with plain (`val`, composite) `String` or `List<String>` properties.
 The [references](references.md) definition changes each of them that a `property ... refers-to T` refers to into a `ref` property of type `T`
 (of the union of the referred to types for `refers-to A | B`), before any sentence is transformed; so `l.target` is the referred element and the name
@@ -413,4 +452,15 @@ The [references](references.md) and [format](format.md) processors work on the r
 when it is declared `ref`, and as it is otherwise (a reference is formatted as the text that refers to the element).
 The examples are tested in `agl-processor/src/commonTest/kotlin/expressions/test_ExpressionsInterpreter_asmReference.kt` and `test_ReferenceValueProperties.kt`.
 
+In the asm-transform, references, format and completion DSLs, which evaluate before or while references are resolved, a read of a `ref` property
+is typed nullable at each referred position: `ref target: Item` reads as `Item?`, `ref items: List<Item>` as `List<Item?>`.
+So `if (x.target.flag)` is an error there (write `x.target.flag == true`); `&target` keeps the type of the reference.
+A `globally-identify` expression is the exception: it is evaluated after the references are resolved (an identity used to look up
+references may not read one at all), so its reads keep the declared type.
+
+### Functions
+
 A file can define functions: `fun name(p: Type): Type = expression`.
+A function has no receiver: its body sees only its parameters, so `$self` (or a bare name that would be a property of `$self`) in the body is an error
+([EXP-036](../issues/expressions.md#exp-036)); pass the object as a parameter instead, `fun label(s: Shape): String = s.name`.
+The same holds for a parameter default, which is evaluated before the call with no variables.

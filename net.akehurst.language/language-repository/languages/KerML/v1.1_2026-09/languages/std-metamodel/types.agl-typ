@@ -126,7 +126,7 @@ namespace KerML.Core.Features
     drv ownedFeatureInverting: Set<FeatureInverting>
     drv ownedFeatureChaining: OrderedSet<FeatureChaining>
     var str isPortion: Boolean?
-    var str isVariable: Boolean?
+    val str isVariable: Boolean?
     var str isConstant: Boolean?
     drv ownedReferenceSubsetting: ReferenceSubsetting?
     drv featureTarget: Feature
@@ -162,7 +162,7 @@ namespace KerML.Core.Features
   }
   data Subsetting : Specialization {
     ref var str subsettedFeature: Feature
-    ref var str subsettingFeature: Feature
+    ref val str subsettingFeature: Feature
     drv owningFeature: Feature?
   }
   data TypeFeaturing : Relationship {
@@ -248,7 +248,7 @@ namespace KerML.Core.Types
   data Specialization : Relationship {
     drv owningType: Type?
     ref var str general: Type
-    ref var str specific: Type
+    ref val str specific: Type
   }
   data Type : Namespace {
     drv ownedSpecialization: OrderedSet<Specialization>
@@ -1211,8 +1211,8 @@ namespace KerML.Root.Elements
   }
   interface Relationship : Element {
     drv relatedElement: List<Element>
-    ref var str target: OrderedSet<Element>
-    ref var str source: OrderedSet<Element>
+    ref val str target: OrderedSet<Element>
+    ref val str source: OrderedSet<Element>
     ref var str owningRelatedElement: Element?
     cmp var str ownedRelatedElement: OrderedSet<Element>
     var str isImplied: Boolean?
@@ -1271,9 +1271,9 @@ namespace KerML.Root.Namespaces
   data Membership : Relationship {
     drv memberElementId: String?
     drv membershipOwningNamespace: Namespace
-    var str memberShortName: String?
-    ref var str memberElement: Element
-    var str memberName: String?
+    val str memberShortName: String?
+    ref val str memberElement: Element
+    val str memberName: String?
     var str visibility: VisibilityKind?
     drv source: OrderedSet<Element>
   }

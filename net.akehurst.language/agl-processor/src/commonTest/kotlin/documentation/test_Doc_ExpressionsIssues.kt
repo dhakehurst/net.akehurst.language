@@ -113,6 +113,7 @@ class test_Doc_ExpressionsIssues {
     @Test fun EXP_030() = typing(ExpressionsIssues.EXP_030_FUNCTION_NOT_FOUND, "area(radius)")
     @Test fun EXP_033() = typing(ExpressionsIssues.EXP_033_LIST_INDEX_TYPE, "tags['a']")
     @Test fun EXP_034() = typing(ExpressionsIssues.EXP_034_NOT_INDEXABLE, "tags.toSet()[0]")
+    @Test fun EXP_035() = typing(ExpressionsIssues.EXP_035_COMPARE_WITH_NEW_OBJECT, "\$self == Circle() { }")
 
     @Test fun EXP_101() = evaluation(ExpressionsIssues.EXP_101_CAST_FAILED, "'abc' as Integer")
     @Test fun EXP_102() = evaluation(ExpressionsIssues.EXP_102_DIVISION_BY_ZERO, "7 / 0")

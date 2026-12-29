@@ -194,7 +194,7 @@ class test_SemanticAnalyserSimple_kotlinObjects_derivedReads {
                   }
                   data KdBase {
                     var name: String
-                    ref var target: KdBase?
+                    ref val target: KdBase?
                   }
                   data KdOwning : KdBase {
                     drv target: KdBase?

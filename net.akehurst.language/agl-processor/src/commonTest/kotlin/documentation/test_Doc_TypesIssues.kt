@@ -112,4 +112,43 @@ class test_Doc_TypesIssues {
 
     @Test
     fun TYP_018() = assertRaises(TypesIssues.TYP_018_INHERITED_PROPERTY_CONFLICT, "interface X { var p: String }\ninterface Y { var p: Integer }\ndata Z : X, Y { }")
+
+    @Test
+    fun TYP_019() = assertRaises(TypesIssues.TYP_019_REDEFINED_PROPERTY_TYPE, "data Shape { val name: String }\ndata Circle : Shape { val name: Integer }")
+
+    @Test
+    fun TYP_020() = assertRaises(TypesIssues.TYP_020_VAL_REDEFINES_VAR, "data Shape { var name: String }\ndata Circle : Shape { val name: String }")
+
+    @Test
+    fun TYP_021() = assertRaises(TypesIssues.TYP_021_CMP_REF_CHANGED, "data Item { }\ndata A { ref val p: Item }\ndata B : A { cmp val p: Item }")
+
+    @Test
+    fun TYP_022() = assertRaises(TypesIssues.TYP_022_EXPANSIVE_SUPERTYPE, "data Box<T> { val v: T }\ndata C<T> : Box<C<C<T>>> { }")
+
+    @Test
+    fun TYP_023() = assertRaises(TypesIssues.TYP_023_STD_SUPERTYPE, "data Tree<T> : List<Tree<T>> { }")
+
+    @Test
+    fun TYP_024() = assertRaises(TypesIssues.TYP_024_REDEFINED_METHOD, "interface A { fun f(x: Integer): String }\ndata B : A { fun f(x: Integer): Any }")
+
+    @Test
+    fun TYP_025() = assertRaises(TypesIssues.TYP_025_INHERITED_METHOD_CONFLICT, "interface A { fun f(x: Integer): String }\ninterface B { fun f(x: String): String }\ndata C : A, B { }")
+
+    @Test
+    fun TYP_027() = assertRaises(TypesIssues.TYP_027_REF_ON_PAIR, "data Item { }\ndata A { ref val p: Pair<String, Item> }")
+
+    @Test
+    fun TYP_028() = assertRaises(TypesIssues.TYP_028_REF_ON_LIST_SEPARATED, "data Item { }\ndata A { ref val p: ListSeparated<Item, Item, Item> }")
+
+    @Test
+    fun TYP_030() = assertRaises(TypesIssues.TYP_030_IDN_PROPERTY, "data Item {\n  var idn name: String\n}")
+
+    @Test
+    fun TYP_031() = assertRaises(TypesIssues.TYP_031_REF_ON_VALUE_SUPERTYPE, "interface I { }\nvalue V : I(val s: String)\ndata A { ref val p: I }")
+
+    @Test
+    fun TYP_032() = assertRaises(TypesIssues.TYP_032_DEFAULT_CYCLE, "data A {\n  constructor(x: A = A() { })\n}")
+
+    @Test
+    fun TYP_033() = assertRaises(TypesIssues.TYP_033_TUPLE_MARKS_IN_UNION, "data Item { }\ndata A {\n  t: TupleType<ref a: Item> | TupleType<cmp a: Item>\n}")
 }
