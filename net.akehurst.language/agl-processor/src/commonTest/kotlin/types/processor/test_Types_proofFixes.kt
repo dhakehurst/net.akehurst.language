@@ -587,6 +587,19 @@ class test_Types_proofFixes {
     }
 
     @Test
+    fun DP40a_named_union_tuple_field_unmarked__error() {
+        // the shorthand does not reach a named union, so its tuple fields must be marked in the union declaration (W4)
+        val errs = languageErrors(
+            """
+            data Item { }
+            union U = TupleType<a: Item> | Item
+            data A { cmp val u: U }
+            """
+        )
+        assertEquals(listOf("TYP-005"), codes(errs), errs.toString())
+    }
+
+    @Test
     fun DP40a_cmp_on_property_and_field__error() {
         val errs = languageErrors(
             """
