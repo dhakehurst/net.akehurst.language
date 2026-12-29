@@ -137,12 +137,10 @@ class test_SyntaxAnalyserSimple_datatypes {
         assertTrue(result.allIssues.errors.isEmpty())
 
         val expected = asmSimple(typesDomain = typeModel) {
-            element("Unit") {
-                propertyListOfElement("declaration") {
-                    element("Datatype") {
-                        propertyString("id", "A")
-                        propertyListOfElement("property") {}
-                    }
+            list {
+                element("Datatype") {
+                    propertyString("id", "A")
+                    propertyListOfElement("property") {}
                 }
             }
         }
@@ -162,16 +160,14 @@ class test_SyntaxAnalyserSimple_datatypes {
         assertTrue(result.allIssues.errors.isEmpty())
 
         val expected = asmSimple(typesDomain = typeModel) {
-            element("Unit") {
-                propertyListOfElement("declaration") {
-                    element("Datatype") {
-                        propertyString("id", "A")
-                        propertyListOfElement("property") {}
-                    }
-                    element("Datatype") {
-                        propertyString("id", "B")
-                        propertyListOfElement("property") {}
-                    }
+            list {
+                element("Datatype") {
+                    propertyString("id", "A")
+                    propertyListOfElement("property") {}
+                }
+                element("Datatype") {
+                    propertyString("id", "B")
+                    propertyListOfElement("property") {}
                 }
             }
         }
@@ -199,17 +195,15 @@ class test_SyntaxAnalyserSimple_datatypes {
         assertTrue(result.allIssues.errors.isEmpty())
 
         val expected = asmSimple(typesDomain = typeModel) {
-            element("Unit") {
-                propertyListOfElement("declaration") {
-                    element("Datatype") {
-                        propertyString("id", "A")
-                        propertyListOfElement("property") {
-                            element("Property") {
-                                propertyString("id", "a")
-                                propertyElementExplicitType("typeReference", "TypeReference") {
-                                    propertyString("type", "String") // no scope model - not a reference
-                                    propertyString("typeArguments", null)
-                                }
+            list {
+                element("Datatype") {
+                    propertyString("id", "A")
+                    propertyListOfElement("property") {
+                        element("Property") {
+                            propertyString("id", "a")
+                            propertyElementExplicitType("typeReference", "TypeReference") {
+                                propertyString("type", "String") // no scope model - not a reference
+                                propertyString("typeArguments", null)
                             }
                         }
                     }
@@ -243,20 +237,18 @@ class test_SyntaxAnalyserSimple_datatypes {
         assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
 
         val expected = asmSimple(typesDomain = typeModel,crossReferenceDomain = scopeModel, sentenceContext = contextAsmSimple()) {
-            element("Unit") {
-                propertyListOfElement("declaration") {
-                    element("Primitive") {
-                        propertyString("id", "String")
-                    }
-                    element("Datatype") {
-                        propertyString("id", "A")
-                        propertyListOfElement("property") {
-                            element("Property") {
-                                propertyString("id", "a")
-                                propertyElementExplicitType("typeReference", "TypeReference") {
-                                    propertyString("type", "String") // no scope model - not a reference
-                                    propertyString("typeArguments", null)
-                                }
+            list {
+                element("Primitive") {
+                    propertyString("id", "String")
+                }
+                element("Datatype") {
+                    propertyString("id", "A")
+                    propertyListOfElement("property") {
+                        element("Property") {
+                            propertyString("id", "a")
+                            propertyElementExplicitType("typeReference", "TypeReference") {
+                                propertyString("type", "String") // no scope model - not a reference
+                                propertyString("typeArguments", null)
                             }
                         }
                     }

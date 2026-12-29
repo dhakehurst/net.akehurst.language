@@ -94,7 +94,7 @@ class test_m2mTransform_transformExtends {
             val ogS = objectGraphSimpleAsm(shapes, null, issues, LocationMapDefault())
             val ogD = objectGraphSimpleAsm(drawing, null, issues, LocationMapDefault())
             @Suppress("UNCHECKED_CAST")
-            val items = ((shapesProcessor.process(SENTENCE).asm!!.root.first() as AsmStructure).getProperty(PropertyValueName("item")) as List<Any>)
+            val items = ((shapesProcessor.process(SENTENCE).asm!!.root.first() as AsmStructure).getProperty(PropertyValueName("itemList")) as List<Any>)
                 .map { ogS.toTypedObject(it, StdLibDefault.AnyType) }
             val interpreter = M2mTransformInterpreterCombined(m2m, mapOf(shapes.name to ogS, drawing.name to ogD), issues)
             val tr = m2m.allTransformRuleSet.first { it.name.value == name }
@@ -199,7 +199,7 @@ class test_m2mTransform_transformExtends {
         val ogS = objectGraphSimpleAsm(shapes, null, IssueHolder(LanguageProcessorPhase.INTERPRET), LocationMapDefault())
         val ogD = objectGraphSimpleAsm(drawing, null, IssueHolder(LanguageProcessorPhase.INTERPRET), LocationMapDefault())
         @Suppress("UNCHECKED_CAST")
-        val items = ((shapesProcessor.process(SENTENCE).asm!!.root.first() as AsmStructure).getProperty(PropertyValueName("item")) as List<Any>)
+        val items = ((shapesProcessor.process(SENTENCE).asm!!.root.first() as AsmStructure).getProperty(PropertyValueName("itemList")) as List<Any>)
             .map { ogS.toTypedObject(it, StdLibDefault.AnyType) }
         Agl.transform(
             M2mTransformString("namespace example\n" + text),

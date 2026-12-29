@@ -618,11 +618,12 @@ class ReferencesSemanticAnalyser(
      */
     private fun containerTypeOf(type: TypeDefinition): TypeInstance = _containerTypes.getOrPut(type) {
         val selfTypes = listOf(type) + allSubtypesOf(type)
-        fun expand(t: TypeInstance?): List<TypeDefinition> {
+        // a union may contain itself through a collection (e.g. 'union E = V | List<E>'), so each union is expanded once
+        fun expand(t: TypeInstance?, visited: MutableSet<TypeDefinition> = mutableSetOf()): List<TypeDefinition> {
             val d = t?.resolvedDefinitionOrNull ?: return emptyList()
             return when (d) {
-                is CollectionType -> expand(t.typeArguments.firstOrNull()?.type)
-                is UnionType -> d.alternatives.flatMap { expand(it) }
+                is CollectionType -> expand(t.typeArguments.firstOrNull()?.type, visited)
+                is UnionType -> if (visited.add(d)) d.alternatives.flatMap { expand(it, visited) } else emptyList()
                 else -> listOf(d)
             }
         }

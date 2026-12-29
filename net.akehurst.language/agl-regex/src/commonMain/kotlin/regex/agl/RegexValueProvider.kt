@@ -132,7 +132,7 @@ class RegexValueProvider(
             }
             if (t.kind == TransitionKind.MATCHER) {
                 val c = if (finishing) this.firstCharFor(t.matcher) else this.randomCharFor(t.matcher, random!!)
-                if (null != c) chars.append(c)
+                if (null != c) chars.append(codePointToString(c))
             }
             state = t.to
         }
@@ -150,18 +150,22 @@ class RegexValueProvider(
         }
     }
 
-    private fun firstCharFor(matcher: CharacterMatcher): Char? {
-        if (matcher.name == "." && matchesChar(matcher, anyChar)) return anyChar
+    private val anyCp: Int get() = anyChar.code
+    private val printable: List<Int> = PRINTABLE_ASCII.map { it.code }
+
+    // the functions below work on code points
+    private fun firstCharFor(matcher: CharacterMatcher): Int? {
+        if (matcher.name == "." && matchesChar(matcher, anyCp)) return anyCp
         val c = this.provideFor(matcher)
         return when {
             null == c -> null
             matchesChar(matcher, c) -> c
-            else -> PRINTABLE_ASCII.firstOrNull { matchesChar(matcher, it) } ?: c
+            else -> printable.firstOrNull { matchesChar(matcher, it) } ?: c
         }
     }
 
-    private fun randomCharFor(matcher: CharacterMatcher, random: Random): Char? {
-        val candidates = (PRINTABLE_ASCII + charsIn(matcher)).distinct().filter { matchesChar(matcher, it) }
+    private fun randomCharFor(matcher: CharacterMatcher, random: Random): Int? {
+        val candidates = (printable + charsIn(matcher)).distinct().filter { matchesChar(matcher, it) }
         return when {
             candidates.isEmpty() -> this.firstCharFor(matcher)
             else -> candidates[random.nextInt(candidates.size)]
@@ -169,19 +173,19 @@ class RegexValueProvider(
     }
 
     // chars named in the matcher, so that e.g. [\u00e9] or \n can be chosen
-    private fun charsIn(matcher: CharacterMatcher): List<Char> = when (matcher.kind) {
+    private fun charsIn(matcher: CharacterMatcher): List<Int> = when (matcher.kind) {
         MatcherKind.LITERAL -> listOf(matcher.literal)
         MatcherKind.RANGE -> listOf(matcher.min, matcher.max)
         MatcherKind.ONE_OF, MatcherKind.NEGATED, MatcherKind.ALL_OF -> matcher.options.flatMap { charsIn(it) }
-        MatcherKind.ANY -> listOf(anyChar)
+        MatcherKind.ANY -> listOf(anyCp)
         else -> emptyList()
     }
 
-    internal fun provideFor(matcher: CharacterMatcher): Char? {
+    internal fun provideFor(matcher: CharacterMatcher): Int? {
         return when (matcher.kind) {
             MatcherKind.EMPTY -> null
-            MatcherKind.ANY -> anyChar
-            MatcherKind.END_OF_LINE_OR_INPUT -> '\n'
+            MatcherKind.ANY -> anyCp
+            MatcherKind.END_OF_LINE_OR_INPUT -> '\n'.code
             MatcherKind.NEGATED -> notOneOf(matcher.options)
             MatcherKind.LITERAL -> when {
                 matcher.notEmpty -> matcher.literal
@@ -189,40 +193,40 @@ class RegexValueProvider(
             }
             MatcherKind.ONE_OF -> provideFor(matcher.options[0])
             MatcherKind.RANGE -> matcher.min
-            MatcherKind.PREDICATE, MatcherKind.ALL_OF -> PRINTABLE_ASCII.firstOrNull { matchesChar(matcher, it) } ?: anyChar
+            MatcherKind.PREDICATE, MatcherKind.ALL_OF -> printable.firstOrNull { matchesChar(matcher, it) } ?: anyCp
             else -> null // zero width assertions do not provide a char
         }
     }
 
-    private fun notOneOf(matchers: Array<CharacterMatcher>): Char {
-        val chars = PRINTABLE_ASCII.toMutableList()
+    private fun notOneOf(matchers: Array<CharacterMatcher>): Int {
+        val chars = printable.toMutableList()
         matchers.forEach {
             when (it.kind) {
                 MatcherKind.EMPTY -> error("should not happen")
-                MatcherKind.ANY -> anyChar
-                MatcherKind.END_OF_LINE_OR_INPUT -> '\n'
+                MatcherKind.ANY -> anyCp
+                MatcherKind.END_OF_LINE_OR_INPUT -> '\n'.code
                 MatcherKind.NEGATED -> error("should not happen")
                 MatcherKind.LITERAL -> chars.remove(it.literal)
                 MatcherKind.ONE_OF -> it.options.forEach { chars.removeAll(allOf(it)) }
-                MatcherKind.RANGE -> chars.removeAll(it.min .. it.max)
+                MatcherKind.RANGE -> chars.removeAll((it.min..it.max).toList())
                 else -> chars.removeAll { c -> matchesChar(it, c) }
             }
         }
         return chars.first()
     }
 
-    private fun allOf(cm: CharacterMatcher): List<Char> {
+    private fun allOf(cm: CharacterMatcher): List<Int> {
         return when (cm.kind) {
             MatcherKind.EMPTY -> emptyList()
-            MatcherKind.ANY -> listOf(anyChar)
-            MatcherKind.END_OF_LINE_OR_INPUT -> listOf('\n')
+            MatcherKind.ANY -> listOf(anyCp)
+            MatcherKind.END_OF_LINE_OR_INPUT -> listOf('\n'.code)
             MatcherKind.NEGATED -> error("should not happen")
             MatcherKind.LITERAL -> listOf(cm.literal)
             MatcherKind.ONE_OF -> cm.options.flatMap { allOf(it) }
             MatcherKind.RANGE -> (cm.min .. cm.max).toList()
-            else -> PRINTABLE_ASCII.filter { matchesChar(cm, it) }
+            else -> printable.filter { matchesChar(cm, it) }
         }
     }
 
-    private fun matchesChar(matcher: CharacterMatcher, c: Char): Boolean = _matcher.matches(matcher, c.toString(), 0)
+    private fun matchesChar(matcher: CharacterMatcher, c: Int): Boolean = _matcher.matches(matcher, codePointToString(c), 0)
 }

@@ -68,7 +68,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
         namespace $NAMESPACE_NAME
           grammar $NAME : Base {
             override namespace = 'namespace' possiblyQualifiedName option* import* grammar* ;
-            grammar = 'grammar' IDENTIFIER extends? '{' option* rule+ '}' ;
+            grammar = 'grammar' IDENTIFIER extends? '{' option* rule* '}' ;
             extends = ':' [possiblyQualifiedName / ',']+ ;
             rule = grammarRule | overrideRule | preferenceRule ;
             grammarRule = ruleTypeLabels IDENTIFIER '=' rhs ';' ;
@@ -101,7 +101,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             terminal = LITERAL | PATTERN ;
             leaf LITERAL = "${CommonRegexPatterns.LITERAL.escapedFoAgl.value}" ;
             leaf PATTERN = "${CommonRegexPatterns.PATTERN.escapedFoAgl.value}" ;
-            preferenceRule = 'preference' simpleItem '{' preferenceOption+ '}' ;
+            preferenceRule = 'preference' simpleItem '{' preferenceOption* '}' ;
             preferenceOption = spine choiceNumber? 'on' terminalList associativity ;
             choiceNumber = NATURAL | CHOICE_INDICATOR ;
             terminalList = [simpleItem / ',']+ ;
@@ -186,15 +186,17 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             cmp val str item: RuleItem
           }
           data OverrideRule : GrammarRule {
-            constructor(grammar: Grammar, name: GrammarRuleName, isSkip: Boolean, isLeaf: Boolean, overrideKind: OverrideKind)
+            constructor(grammar: Grammar, name: GrammarRuleName, writtenIsSkip: Boolean, writtenIsLeaf: Boolean, overrideKind: OverrideKind)
             ref val str grammar: Grammar
-            val str isLeaf: Boolean
+            drv isLeaf: Boolean
             drv isOverride: Boolean
-            val str isSkip: Boolean
+            drv isSkip: Boolean
             val str name: GrammarRuleName
             cmp var str overriddenRhs: RuleItem
             val str overrideKind: OverrideKind
             drv rhs: RuleItem
+            val str writtenIsLeaf: Boolean
+            val str writtenIsSkip: Boolean
           }
           data PreferenceOption : Formatable {
             constructor(spine: Spine, choiceIndicator: ChoiceIndicator, choiceNumber: Integer, onTerminals: List<SimpleItem>, associativity: Associativity)
@@ -364,7 +366,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     concatenation("grammar") {
                         lit("grammar"); ref("IDENTIFIER"); opt { ref("extends") }; lit("{")
                         lst(0, -1) { ref("option") }
-                        lst(1, -1) { ref("rule") }
+                        lst(0, -1) { ref("rule") }
                         lit("}")
                     }
                     concatenation("extends") {
@@ -470,7 +472,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
 
                     concatenation("preferenceRule") {
                         lit("preference"); ref("simpleItem"); lit("{")
-                        lst(1, -1) { ref("preferenceOption") }
+                        lst(0, -1) { ref("preferenceOption") }
                         lit("}")
                     }
                     concatenation("preferenceOption") {
@@ -625,18 +627,20 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     constructor_ {
                         parameter(setOf(), "grammar", "Grammar")
                         parameter(setOf(), "name", "GrammarRuleName")
-                        parameter(setOf(), "isSkip", "Boolean")
-                        parameter(setOf(), "isLeaf", "Boolean")
+                        parameter(setOf(), "writtenIsSkip", "Boolean")
+                        parameter(setOf(), "writtenIsLeaf", "Boolean")
                         parameter(setOf(), "overrideKind", "OverrideKind")
                     }
                     propertyOf(setOf(VAL, REF, STR), "grammar", "Grammar", false)
-                    propertyOf(setOf(VAL, STR), "isLeaf", "Boolean", false)
+                    propertyOf(setOf(VAL, DER), "isLeaf", "Boolean", false)
                     propertyOf(setOf(VAL, DER), "isOverride", "Boolean", false)
-                    propertyOf(setOf(VAL, STR), "isSkip", "Boolean", false)
+                    propertyOf(setOf(VAL, DER), "isSkip", "Boolean", false)
                     propertyOf(setOf(VAL, STR), "name", "GrammarRuleName", false)
                     propertyOf(setOf(VAR, CMP, STR), "overriddenRhs", "RuleItem", false)
                     propertyOf(setOf(VAL, STR), "overrideKind", "OverrideKind", false)
                     propertyOf(setOf(VAL, DER), "rhs", "RuleItem", false)
+                    propertyOf(setOf(VAL, STR), "writtenIsLeaf", "Boolean", false)
+                    propertyOf(setOf(VAL, STR), "writtenIsSkip", "Boolean", false)
                 }
                 data("OptionalItem", OptionalItemDefault::class) {
                     supertype("ConcatenationItem")

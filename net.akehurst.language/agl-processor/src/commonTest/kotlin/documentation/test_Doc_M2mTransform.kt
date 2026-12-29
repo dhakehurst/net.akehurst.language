@@ -63,7 +63,7 @@ class test_Doc_M2mTransform {
         val unit by lazy { shapesProcessor.process(SENTENCE).asm!!.root.first() as AsmStructure }
         val items by lazy {
             @Suppress("UNCHECKED_CAST")
-            (unit.getProperty(PropertyValueName("item")) as List<Any>).map { ogS.toTypedObject(it, StdLibDefault.AnyType) }
+            (unit.getProperty(PropertyValueName("itemList")) as List<Any>).map { ogS.toTypedObject(it, StdLibDefault.AnyType) }
         }
 
         fun header(rules: String) =
@@ -107,7 +107,7 @@ class test_Doc_M2mTransform {
         // m2m-transform.md: "A first transform" - no value means no match (D20, as QVT Relations)
         val input = (shapesProcessor.process("circle c r 5  circle e").asm!!.root.first() as AsmStructure).let {
             @Suppress("UNCHECKED_CAST")
-            (it.getProperty(PropertyValueName("item")) as List<Any>).map { ogS.toTypedObject(it, StdLibDefault.AnyType) }
+            (it.getProperty(PropertyValueName("itemList")) as List<Any>).map { ogS.toTypedObject(it, StdLibDefault.AnyType) }
         }
         val actual = transform(
             """
@@ -263,7 +263,7 @@ class test_Doc_M2mTransform {
         val actual = transform(
             """
             top mapping UnitToDrawing {
-              domain s u:Unit { item == items }
+              domain s u:Unit { itemList == items }
               domain d dr:Drawing := Drawing() { discs := ds }
               where { map all CircleToDisc { s := items  d := ds } }
             }
@@ -304,7 +304,7 @@ class test_Doc_M2mTransform {
         val actual = transform(
             """
             top mapping UnitToDrawing {
-              domain s u:Unit { item == items }
+              domain s u:Unit { itemList == items }
               domain d dr:Drawing := Drawing() { discs := ds }
               where { map all CircleToDisc(prefix := 'disc-') { s := items  d := ds } }
             }

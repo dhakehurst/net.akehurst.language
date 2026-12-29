@@ -154,46 +154,44 @@ grammar SQL {
         val result = processor.process(sentence, Agl.options { semanticAnalysis { enabled(false) } })
 
         val expected = asmSimple(typesDomain = typeModel, crossReferenceDomain = crossReferenceModel) {
-            element("StatementList") {
-                propertyListOfElement("terminatedStatement") {
-                    element("TerminatedStatement") {
-                        propertyElementExplicitType("statement", "TableDefinition") {
-                            propertyString("create", "CREATE")
-                            propertyString("table", "TABLE")
-                            propertyString("tableId", "table1")
-                            propertyListOfElement("columnDefinitionList") {
-                                element("ColumnDefinition") {
-                                    propertyString("columnId", "col1")
-                                    propertyString("datatypeRef", "int")
-                                    propertyString("datatypeSize", null)
-                                }
-                                element("ColumnDefinition") {
-                                    propertyString("columnId", "col2")
-                                    propertyString("datatypeRef", "int")
-                                    propertyString("datatypeSize", null)
-                                }
-                                element("ColumnDefinition") {
-                                    propertyString("columnId", "col3")
-                                    propertyString("datatypeRef", "varchar")
-                                    propertyElementExplicitType("datatypeSize", "DatatypeSize") {
-                                        propertyString("integer", "255")
-                                    }
+            list {
+                element("TerminatedStatement") {
+                    propertyElementExplicitType("statement", "TableDefinition") {
+                        propertyString("create", "CREATE")
+                        propertyString("table", "TABLE")
+                        propertyString("tableId", "table1")
+                        propertyListOfElement("columnDefinitionList") {
+                            element("ColumnDefinition") {
+                                propertyString("columnId", "col1")
+                                propertyString("datatypeRef", "int")
+                                propertyString("datatypeSize", null)
+                            }
+                            element("ColumnDefinition") {
+                                propertyString("columnId", "col2")
+                                propertyString("datatypeRef", "int")
+                                propertyString("datatypeSize", null)
+                            }
+                            element("ColumnDefinition") {
+                                propertyString("columnId", "col3")
+                                propertyString("datatypeRef", "varchar")
+                                propertyElementExplicitType("datatypeSize", "DatatypeSize") {
+                                    propertyString("integer", "255")
                                 }
                             }
                         }
                     }
-                    element("TerminatedStatement") {
-                        propertyElementExplicitType("statement", "Select") {
-                            propertyString("select", "SELECT")
-                            propertyListOfElement("columns") {
-                                element("ColumnRef") {
-                                    reference("ref", "col1")
-                                }
+                }
+                element("TerminatedStatement") {
+                    propertyElementExplicitType("statement", "Select") {
+                        propertyString("select", "SELECT")
+                        propertyListOfElement("columns") {
+                            element("ColumnRef") {
+                                reference("ref", "col1")
                             }
-                            propertyString("from", "FROM")
-                            propertyElementExplicitType("tableRef", "TableRef") {
-                                reference("ref", "table1")
-                            }
+                        }
+                        propertyString("from", "FROM")
+                        propertyElementExplicitType("tableRef", "TableRef") {
+                            reference("ref", "table1")
                         }
                     }
                 }
@@ -203,9 +201,10 @@ grammar SQL {
         assertEquals(expected.asString(), result.asm!!.asString())
 
         //check paths
-        val asmRoot = result.asm!!.root[0] as AsmStructure
+        // the goal rule 'statementList = terminatedStatement+' is a List (A33)
+        val asmRoot = result.asm!!.root[0] as List<*>
         // the parse path of the node: child index then rule, from the root node (ParsePath)
-        assertEquals("/0/terminatedStatement", asmRoot["terminatedStatement"].ass<List<*>>()[0]!!.ass<AsmStructure>().parsePath)
+        assertEquals("/0/terminatedStatement", asmRoot[0]!!.ass<AsmStructure>().parsePath)
     }
 
     @Test
@@ -228,30 +227,28 @@ grammar SQL {
         val result = processor.process(sentence)
 
         val expected = asmSimple(typesDomain = typeModel, crossReferenceDomain = crossReferenceModel, sentenceContext = contextAsmSimple()) {
-            element("StatementList") {
-                propertyListOfElement("terminatedStatement") {
-                    element("TerminatedStatement") {
-                        propertyElementExplicitType("statement", "TableDefinition") {
-                            propertyString("create", "CREATE")
-                            propertyString("table", "TABLE")
-                            propertyString("tableId", "table1")
-                            propertyListOfElement("columnDefinitionList") {
-                                element("ColumnDefinition") {
-                                    propertyString("columnId", "col1")
-                                    propertyString("datatypeRef", "int")
-                                    propertyString("datatypeSize", null)
-                                }
-                                element("ColumnDefinition") {
-                                    propertyString("columnId", "col2")
-                                    propertyString("datatypeRef", "int")
-                                    propertyString("datatypeSize", null)
-                                }
-                                element("ColumnDefinition") {
-                                    propertyString("columnId", "col3")
-                                    propertyString("datatypeRef", "varchar")
-                                    propertyElementExplicitType("datatypeSize", "DatatypeSize") {
-                                        propertyString("integer", "255")
-                                    }
+            list {
+                element("TerminatedStatement") {
+                    propertyElementExplicitType("statement", "TableDefinition") {
+                        propertyString("create", "CREATE")
+                        propertyString("table", "TABLE")
+                        propertyString("tableId", "table1")
+                        propertyListOfElement("columnDefinitionList") {
+                            element("ColumnDefinition") {
+                                propertyString("columnId", "col1")
+                                propertyString("datatypeRef", "int")
+                                propertyString("datatypeSize", null)
+                            }
+                            element("ColumnDefinition") {
+                                propertyString("columnId", "col2")
+                                propertyString("datatypeRef", "int")
+                                propertyString("datatypeSize", null)
+                            }
+                            element("ColumnDefinition") {
+                                propertyString("columnId", "col3")
+                                propertyString("datatypeRef", "varchar")
+                                propertyElementExplicitType("datatypeSize", "DatatypeSize") {
+                                    propertyString("integer", "255")
                                 }
                             }
                         }
@@ -281,46 +278,44 @@ grammar SQL {
         val result = processor.process(sentence, Agl.options { semanticAnalysis { sentenceContext(contextAsmSimpleWithAsmPath()) } })
 
         val expected = asmSimple(typesDomain = typeModel, crossReferenceDomain = crossReferenceModel, sentenceContext = contextAsmSimpleWithAsmPath()) {
-            element("StatementList") {
-                propertyListOfElement("terminatedStatement") {
-                    element("TerminatedStatement") {
-                        propertyElementExplicitType("statement", "TableDefinition") {
-                            propertyString("create", "CREATE")
-                            propertyString("table", "TABLE")
-                            propertyString("tableId", "table1")
-                            propertyListOfElement("columnDefinitionList") {
-                                element("ColumnDefinition") {
-                                    propertyString("columnId", "col1")
-                                    propertyString("datatypeRef", "int")
-                                    propertyString("datatypeSize", null)
-                                }
-                                element("ColumnDefinition") {
-                                    propertyString("columnId", "col2")
-                                    propertyString("datatypeRef", "int")
-                                    propertyString("datatypeSize", null)
-                                }
-                                element("ColumnDefinition") {
-                                    propertyString("columnId", "col3")
-                                    propertyString("datatypeRef", "varchar")
-                                    propertyElementExplicitType("datatypeSize", "DatatypeSize") {
-                                        propertyString("integer", "255")
-                                    }
+            list {
+                element("TerminatedStatement") {
+                    propertyElementExplicitType("statement", "TableDefinition") {
+                        propertyString("create", "CREATE")
+                        propertyString("table", "TABLE")
+                        propertyString("tableId", "table1")
+                        propertyListOfElement("columnDefinitionList") {
+                            element("ColumnDefinition") {
+                                propertyString("columnId", "col1")
+                                propertyString("datatypeRef", "int")
+                                propertyString("datatypeSize", null)
+                            }
+                            element("ColumnDefinition") {
+                                propertyString("columnId", "col2")
+                                propertyString("datatypeRef", "int")
+                                propertyString("datatypeSize", null)
+                            }
+                            element("ColumnDefinition") {
+                                propertyString("columnId", "col3")
+                                propertyString("datatypeRef", "varchar")
+                                propertyElementExplicitType("datatypeSize", "DatatypeSize") {
+                                    propertyString("integer", "255")
                                 }
                             }
                         }
                     }
-                    element("TerminatedStatement") {
-                        propertyElementExplicitType("statement", "Select") {
-                            propertyString("select", "SELECT")
-                            propertyListOfElement("columns") {
-                                element("ColumnRef") {
-                                    reference("ref", "col1")
-                                }
+                }
+                element("TerminatedStatement") {
+                    propertyElementExplicitType("statement", "Select") {
+                        propertyString("select", "SELECT")
+                        propertyListOfElement("columns") {
+                            element("ColumnRef") {
+                                reference("ref", "col1")
                             }
-                            propertyString("from", "FROM")
-                            propertyElementExplicitType("tableRef", "TableRef") {
-                                reference("ref", "table1")
-                            }
+                        }
+                        propertyString("from", "FROM")
+                        propertyElementExplicitType("tableRef", "TableRef") {
+                            reference("ref", "table1")
                         }
                     }
                 }
@@ -350,46 +345,44 @@ grammar SQL {
             crossReferenceDomain = crossReferenceModel, sentenceContext = contextAsmSimple(),
             failIfIssues = false //there are failing references expected
         ) {
-            element("StatementList") {
-                propertyListOfElement("terminatedStatement") {
-                    element("TerminatedStatement") {
-                        propertyElementExplicitType("statement", "TableDefinition") {
-                            propertyString("create", "CREATE")
-                            propertyString("table", "TABLE")
-                            propertyString("tableId", "table1")
-                            propertyListOfElement("columnDefinitionList") {
-                                element("ColumnDefinition") {
-                                    propertyString("columnId", "col1")
-                                    propertyString("datatypeRef", "int")
-                                    propertyString("datatypeSize", null)
-                                }
-                                element("ColumnDefinition") {
-                                    propertyString("columnId", "col2")
-                                    propertyString("datatypeRef", "int")
-                                    propertyString("datatypeSize", null)
-                                }
-                                element("ColumnDefinition") {
-                                    propertyString("columnId", "col3")
-                                    propertyString("datatypeRef", "varchar")
-                                    propertyElementExplicitType("datatypeSize", "DatatypeSize") {
-                                        propertyString("integer", "255")
-                                    }
+            list {
+                element("TerminatedStatement") {
+                    propertyElementExplicitType("statement", "TableDefinition") {
+                        propertyString("create", "CREATE")
+                        propertyString("table", "TABLE")
+                        propertyString("tableId", "table1")
+                        propertyListOfElement("columnDefinitionList") {
+                            element("ColumnDefinition") {
+                                propertyString("columnId", "col1")
+                                propertyString("datatypeRef", "int")
+                                propertyString("datatypeSize", null)
+                            }
+                            element("ColumnDefinition") {
+                                propertyString("columnId", "col2")
+                                propertyString("datatypeRef", "int")
+                                propertyString("datatypeSize", null)
+                            }
+                            element("ColumnDefinition") {
+                                propertyString("columnId", "col3")
+                                propertyString("datatypeRef", "varchar")
+                                propertyElementExplicitType("datatypeSize", "DatatypeSize") {
+                                    propertyString("integer", "255")
                                 }
                             }
                         }
                     }
-                    element("TerminatedStatement") {
-                        propertyElementExplicitType("statement", "Select") {
-                            propertyString("select", "SELECT")
-                            propertyListOfElement("columns") {
-                                element("ColumnRef") {
-                                    reference("ref", "col7")
-                                }
+                }
+                element("TerminatedStatement") {
+                    propertyElementExplicitType("statement", "Select") {
+                        propertyString("select", "SELECT")
+                        propertyListOfElement("columns") {
+                            element("ColumnRef") {
+                                reference("ref", "col7")
                             }
-                            propertyString("from", "FROM")
-                            propertyElementExplicitType("tableRef", "TableRef") {
-                                reference("ref", "table1")
-                            }
+                        }
+                        propertyString("from", "FROM")
+                        propertyElementExplicitType("tableRef", "TableRef") {
+                            reference("ref", "table1")
                         }
                     }
                 }
@@ -440,52 +433,50 @@ grammar SQL {
         val result = processor.process(sentence, Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
 
         val expected = asmSimple(typesDomain = typeModel, crossReferenceDomain = crossReferenceModel, sentenceContext = contextAsmSimple()) {
-            element("StatementList") {
-                propertyListOfElement("terminatedStatement") {
-                    element("TerminatedStatement") {
-                        propertyElementExplicitType("statement", "TableDefinition") {
-                            propertyString("create", "CREATE")
-                            propertyString("table", "TABLE")
-                            propertyString("tableId", "table1")
-                            propertyListOfElement("columnDefinitionList") {
-                                element("ColumnDefinition") {
-                                    propertyString("columnId", "col1")
-                                    propertyString("datatypeRef", "int")
-                                    propertyString("datatypeSize", null)
-                                }
-                                element("ColumnDefinition") {
-                                    propertyString("columnId", "col2")
-                                    propertyString("datatypeRef", "int")
-                                    propertyString("datatypeSize", null)
-                                }
-                                element("ColumnDefinition") {
-                                    propertyString("columnId", "col3")
-                                    propertyString("datatypeRef", "varchar")
-                                    propertyElementExplicitType("datatypeSize", "DatatypeSize") {
-                                        propertyString("integer", "255")
-                                    }
+            list {
+                element("TerminatedStatement") {
+                    propertyElementExplicitType("statement", "TableDefinition") {
+                        propertyString("create", "CREATE")
+                        propertyString("table", "TABLE")
+                        propertyString("tableId", "table1")
+                        propertyListOfElement("columnDefinitionList") {
+                            element("ColumnDefinition") {
+                                propertyString("columnId", "col1")
+                                propertyString("datatypeRef", "int")
+                                propertyString("datatypeSize", null)
+                            }
+                            element("ColumnDefinition") {
+                                propertyString("columnId", "col2")
+                                propertyString("datatypeRef", "int")
+                                propertyString("datatypeSize", null)
+                            }
+                            element("ColumnDefinition") {
+                                propertyString("columnId", "col3")
+                                propertyString("datatypeRef", "varchar")
+                                propertyElementExplicitType("datatypeSize", "DatatypeSize") {
+                                    propertyString("integer", "255")
                                 }
                             }
                         }
                     }
-                    element("TerminatedStatement") {
-                        propertyElementExplicitType("statement", "Select") {
-                            propertyString("select", "SELECT")
-                            propertyListOfElement("columns") {
-                                element("ColumnRef") {
-                                    reference("ref", "col1")
-                                }
-                                element("ColumnRef") {
-                                    reference("ref", "col2")
-                                }
-                                element("ColumnRef") {
-                                    reference("ref", "col3")
-                                }
+                }
+                element("TerminatedStatement") {
+                    propertyElementExplicitType("statement", "Select") {
+                        propertyString("select", "SELECT")
+                        propertyListOfElement("columns") {
+                            element("ColumnRef") {
+                                reference("ref", "col1")
                             }
-                            propertyString("from", "FROM")
-                            propertyElementExplicitType("tableRef", "TableRef") {
-                                reference("ref", "table1")
+                            element("ColumnRef") {
+                                reference("ref", "col2")
                             }
+                            element("ColumnRef") {
+                                reference("ref", "col3")
+                            }
+                        }
+                        propertyString("from", "FROM")
+                        propertyElementExplicitType("tableRef", "TableRef") {
+                            reference("ref", "table1")
                         }
                     }
                 }

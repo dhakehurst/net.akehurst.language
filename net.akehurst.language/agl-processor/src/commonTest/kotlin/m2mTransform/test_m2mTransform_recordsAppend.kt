@@ -70,7 +70,7 @@ class test_m2mTransform_recordsAppend {
 
         fun items(sentence: String, ogS: net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator) =
             @Suppress("UNCHECKED_CAST")
-            ((shapesProcessor.process(sentence).asm!!.root.first() as AsmStructure).getProperty(PropertyValueName("item")) as List<Any>)
+            ((shapesProcessor.process(sentence).asm!!.root.first() as AsmStructure).getProperty(PropertyValueName("itemList")) as List<Any>)
                 .map { ogS.toTypedObject(it, StdLibDefault.AnyType) }
 
         fun transform(sentence: String, text: String) = objectGraphs().let { (ogS, ogD) ->
@@ -123,7 +123,7 @@ class test_m2mTransform_recordsAppend {
 
         const val WHERE_RULES = """
             top mapping UnitToDrawing {
-                domain s u:Unit { item == items }
+                domain s u:Unit { itemList == items }
                 domain d dr:Drawing := Drawing() { discs := a + b }
                 where {
                     map all CircleToDisc { s := items  d := a }

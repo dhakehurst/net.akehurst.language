@@ -17,6 +17,7 @@
 
 package net.akehurst.language.automaton.leftcorner
 
+import net.akehurst.language.regex.agl.platformRegex
 import net.akehurst.language.agl.runtime.structure.RuntimeRule
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsLiteral
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsPattern
@@ -139,7 +140,7 @@ class LookaheadSet(
                 (it.rhs as RuntimeRuleRhsLiteral).literalUnescaped.escapedForRegex
             }
         }
-        Regex(str)
+        platformRegex(str)
     }
 
     val part get() = LookaheadSetPart(this.includesRT, this.includesEOT, this.matchANY, this.content)

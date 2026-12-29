@@ -32,7 +32,8 @@ class test_ReferenceResolverSimple_forallWhen {
             namespace test
             grammar Test {
                 skip leaf WS = "\s+" ;
-                unit = member* ;
+                unit = memberList ;
+                memberList = member* ;
                 member = def | use ;
                 def = 'def' ID ;
                 use = 'use' ID ;
@@ -57,7 +58,7 @@ class test_ReferenceResolverSimple_forallWhen {
             namespace test.Test
                 identify Def by id
                 references {
-                    in Unit { forall member of-type Use { property id refers-to Def } }
+                    in Unit { forall memberList of-type Use { property id refers-to Def } }
                 }
         """.trimIndent()
         val errors = errorsFor(refs, "def a use a use skip")
@@ -71,7 +72,7 @@ class test_ReferenceResolverSimple_forallWhen {
             namespace test.Test
                 identify Def by id
                 references {
-                    in Unit { forall member of-type Use when &id.reference.part.last != 'skip' { property id refers-to Def } }
+                    in Unit { forall memberList of-type Use when &id.reference.part.last != 'skip' { property id refers-to Def } }
                 }
         """.trimIndent()
         assertEquals(emptyList(), errorsFor(refs, "def a use a use skip"))
@@ -83,7 +84,7 @@ class test_ReferenceResolverSimple_forallWhen {
             namespace test.Test
                 identify Def by id
                 references {
-                    in Unit { forall member of-type Use when &id.reference.part.last != 'skip' { property id refers-to Def } }
+                    in Unit { forall memberList of-type Use when &id.reference.part.last != 'skip' { property id refers-to Def } }
                 }
         """.trimIndent()
         val errors = errorsFor(refs, "def a use b use skip")
@@ -97,13 +98,13 @@ class test_ReferenceResolverSimple_forallWhen {
             namespace test.Test
                 identify Def by id
                 references {
-                    in Unit { forall member of-type Use when nope != 'skip' { property id refers-to Def } }
+                    in Unit { forall memberList of-type Use when nope != 'skip' { property id refers-to Def } }
                 }
         """.trimIndent()
         val proc = Agl.processorFromStringSimple(grammarStr, referenceStr = CrossReferenceString(refs)).processor!!
         // errors in the references definition are in every process result
         val errors = proc.process("def a", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } }).allIssues.errors.map { it.message }
-        assertTrue(errors.any { it.contains("forall 'member', when") && it.contains("type 'Use' has no property 'nope'") }, errors.toString())
+        assertTrue(errors.any { it.contains("forall 'memberList', when") && it.contains("type 'Use' has no property 'nope'") }, errors.toString())
     }
 
     @Test
@@ -112,11 +113,11 @@ class test_ReferenceResolverSimple_forallWhen {
             namespace test.Test
                 identify Def by id
                 references {
-                    in Unit { forall member of-type Use when &id.reference.part.last != 'skip' { property id refers-to Def } }
+                    in Unit { forall memberList of-type Use when &id.reference.part.last != 'skip' { property id refers-to Def } }
                 }
         """.trimIndent()
         val p = processor(refs)
         val str = p.crossReferenceDomain!!.asString()
-        assertTrue(str.contains("forall member of-type Use when &id.reference.part.last != 'skip' {"), str)
+        assertTrue(str.contains("forall memberList of-type Use when &id.reference.part.last != 'skip' {"), str)
     }
 }

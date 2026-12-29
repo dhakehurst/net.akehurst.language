@@ -132,9 +132,14 @@ class test_AglGrammar_expectedItemsAt {
         val result = Agl.registry.agl.grammar.processor!!.expectedItemsAt(sentence, sentence.length, options = Agl.options { completionProvider { depth(1) } })
 
         val expected = listOf<CompletionItem>(
+            // B32a: a grammar may have no rules of its own ('rule*')
+            CompletionItem(CompletionItemKind.SEGMENT, "grammar", "grammar <IDENTIFIER> <extends> { }"),
             CompletionItem(CompletionItemKind.SEGMENT, "grammar", "grammar <IDENTIFIER> <extends> { <rule> }"),
+            CompletionItem(CompletionItemKind.SEGMENT, "grammar", "grammar <IDENTIFIER> <extends> { <option> }"),
             CompletionItem(CompletionItemKind.SEGMENT, "grammar", "grammar <IDENTIFIER> <extends> { <option> <rule> }"),
+            CompletionItem(CompletionItemKind.SEGMENT, "grammar", "grammar <IDENTIFIER> { }"),
             CompletionItem(CompletionItemKind.SEGMENT, "grammar", "grammar <IDENTIFIER> { <rule> }"),
+            CompletionItem(CompletionItemKind.SEGMENT, "grammar", "grammar <IDENTIFIER> { <option> }"),
             CompletionItem(CompletionItemKind.SEGMENT, "grammar", "grammar <IDENTIFIER> { <option> <rule> }"),
             CompletionItem(CompletionItemKind.SEGMENT, "import", "import <possiblyQualifiedName>"),
             CompletionItem(CompletionItemKind.SEGMENT, "namespace", "namespace <possiblyQualifiedName>"),

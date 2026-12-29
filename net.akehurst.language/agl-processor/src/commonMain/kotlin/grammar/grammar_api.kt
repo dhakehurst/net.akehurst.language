@@ -60,7 +60,11 @@ interface Grammar : Definition<Grammar> {
 
     val extendsResolved: List<Grammar>
 
-    val defaultGoalRule: GrammarRule
+    /**
+     * the goal used when a parse names none: the rule named by the option '#defaultGoalRule', else the first non-skip rule written in this grammar,
+     * else (a grammar with no rules of its own) the default goal of the extended grammars if there is one or they all agree; null if there is none
+     */
+    val defaultGoalRule: GrammarRule?
 
     val grammarRule: List<GrammarRule>
     val preferenceRule: List<PreferenceRule>
@@ -114,9 +118,22 @@ interface Grammar : Definition<Grammar> {
     val allResolvedPreferenceRuleRule: OrderedSet<PreferenceRule>
 
     /**
+     * the preference blocks this grammar inherits, for the rules (and terminals) that have no own block: through two bases the same block once;
+     * for a rule taken with 'override E == B1.E', B1's block for E (or none) instead of the others (DP32.17)
+     */
+    val allInheritedResolvedPreferenceRule: List<PreferenceRule>
+
+    /**
      * the Set of all non-terminal rules in this grammar and those that this grammar extends
      */
     val allResolvedNonTerminalRule: Set<GrammarRule>
+
+    /**
+     * DP30a: the rules of the flat grammar that are used, and used only inside leaves (directly or through other such rules):
+     * they are inlined as text, so they get no parser rule and no generated type (they are still checked).
+     * A rule that is used nowhere, a skip rule and the default goal rule are never in it.
+     */
+    val allResolvedTextOnlyRuleName: Set<GrammarRuleName>
 
     /**
      * the Set of all terminals in this grammar and those that this grammar extends
@@ -147,6 +164,12 @@ interface Grammar : Definition<Grammar> {
      * find rule with given name in all rules that this grammar extends - but not in this grammar
      */
     fun findInheritedGrammarRuleList(ruleName: GrammarRuleName): List<GrammarRule>
+
+    /**
+     * the rules with the given name as resolved in each directly extended grammar (so an override in a base replaces what it overrides),
+     * one entry per different rule: more than one means the bases define the name differently
+     */
+    fun findInheritedResolvedGrammarRuleList(ruleName: GrammarRuleName): List<GrammarRule>
 
     /**
      * find rule with given name in all rules from this grammar and ones that this grammar extends
@@ -234,7 +257,33 @@ enum class OverrideKind {
 interface OverrideRule : GrammarRule {
     val overrideKind: OverrideKind
     val overriddenRhs: RuleItem
+
+    /** true if the written right-hand side is a choice in brackets, '+=| (c || d)': then an append adds it as one alternative (DP32.18) */
+    val writtenInBrackets: Boolean
+
+    /** the 'skip' marker as written; [isSkip] is this for a replacing override, the overridden rule's marker for '+=|' and '==' (C15a) */
+    val writtenIsSkip: Boolean
+
+    /** the 'leaf' marker as written; [isLeaf] is this for a replacing override, the overridden rule's marker for '+=|' and '==' (C15a) */
+    val writtenIsLeaf: Boolean
+
+    /** the rule that this one overrides (for '==' the rule of the named grammar), null if there is none or it is not unique */
+    val overriddenRuleOrNull: GrammarRule?
 }
+
+/**
+ * DP28 (V3): 'override r == B.r' is the rule 'B.r' itself, so two equal substitutions (or a substitution and the rule it takes) reached through
+ * two bases are the same rule, not a conflict. This is the rule a substitution stands for (following substitutions of substitutions), the rule itself otherwise.
+ */
+val GrammarRule.substitutionOrigin: GrammarRule
+    get() {
+        var r: GrammarRule = this
+        val seen = mutableSetOf<GrammarRule>()
+        while (r is OverrideRule && r.overrideKind == OverrideKind.SUBSTITUTION && seen.add(r)) {
+            r = r.overriddenRuleOrNull ?: return r
+        }
+        return r
+    }
 
 interface RuleItem {
     val owningRule: GrammarRule

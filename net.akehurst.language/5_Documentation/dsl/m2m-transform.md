@@ -71,7 +71,7 @@ val ogS = objectGraphSimpleAsm(shapes, null, issues, LocationMapDefault())
 val ogD = objectGraphSimpleAsm(drawing, null, issues, LocationMapDefault())
 
 val unit = processor.process(sentence).asm!!.root.first() as AsmStructure
-val input = (unit.getProperty(PropertyValueName("item")) as List<Any>).map { ogS.toTypedObject(it, StdLibDefault.AnyType) }
+val input = (unit.getProperty(PropertyValueName("itemList")) as List<Any>).map { ogS.toTypedObject(it, StdLibDefault.AnyType) }
 
 val result = Agl.transform(
     M2mTransformString(transform),
@@ -390,7 +390,7 @@ A `table` has no `when` or `where` (that is an error).
 
 ```
 top mapping UnitToDrawing {
-  domain s u:Unit { item == items }
+  domain s u:Unit { itemList == items }
   domain d dr:Drawing := Drawing() { discs := ds }
   where { map all CircleToDisc(prefix := 'disc-') { s := items  d := ds } }
 }

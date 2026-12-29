@@ -83,8 +83,8 @@ class test_asmSimple_valueNotation {
     fun imported_namespace_gives_simple_names() {
         val proc = Agl.processorFromStringSimple(GrammarString(SHAPES_GRAMMAR)).processor!!
         val asm = proc.process("circle c").asm!!
-        assertEquals("example.Shapes.Unit() { item := List(example.Shapes.Circle() {", asm.asString().lines()[0])
-        assertEquals("Unit() { item := List(Circle() {", asm.asString(imports = listOf(Import("example.Shapes"))).lines()[0])
+        assertEquals("example.Shapes.Unit() { itemList := List(example.Shapes.Circle() {", asm.asString().lines()[0])
+        assertEquals("Unit() { itemList := List(Circle() {", asm.asString(imports = listOf(Import("example.Shapes"))).lines()[0])
     }
 
     @Test

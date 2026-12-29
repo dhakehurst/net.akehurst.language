@@ -66,6 +66,7 @@ class test_AsmTransformSemanticAnalyser_unionAlternatives {
             asm-transform Test {
                 statement: S() { e := child[1] as Expression }
                 root: RootExpression() { root := child[0] as Qref }
+                qref: Qref() { name := children.items as List<String> }
                 literal: LiteralExpression() { value := child[0] as String }
                 infix: InfixExpression() { list := children }
                 group: GroupExpression() { expression := child[1] as Expression }
@@ -76,7 +77,8 @@ class test_AsmTransformSemanticAnalyser_unionAlternatives {
             }
         """.trimIndent()
 
-        // RootExpression and ExpressionInState are provided, the other types of the transform are created
+        // RootExpression, ExpressionInState and Qref are provided, the other types of the transform are created
+        // ('qref' is a list rule, a List<String> by default (A33), so its rule makes the provided Qref)
         val TYPES = """
             #override-default-types
             namespace test.Test

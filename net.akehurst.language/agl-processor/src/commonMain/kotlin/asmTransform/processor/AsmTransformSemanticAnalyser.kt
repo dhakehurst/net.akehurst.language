@@ -252,8 +252,9 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
     }
 
     /** the written rules 'r: T' that only give the type */
+    // a default rule copied into the rule set (e.g. 'r: children' for a list rule) is never a written type-only rule
     private fun typeOnlyRules(trs: AsmTransformRuleSet) =
-        trs.rule.filter { it.expression is RootExpression && (it.expression as RootExpression).isSelf.not() && it !in _rulesNotUsed }
+        trs.rule.filter { it.expression is RootExpression && (it.expression as RootExpression).isSelf.not() && it !in _rulesNotUsed && it !in _copiedDefaultRules }
 
     /**
      * every written rule must be for a grammar rule of the grammar the rule set is for (AT-Q1).
@@ -693,6 +694,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         // but an unknown enum literal ('Kind.unknown') is a static ERROR here
         val resIssues = IssueHolder(LanguageProcessorPhase.ALL)
         val res = ExpressionTypeResolver(_typesDomain, gtns, resIssues, checkCreatedObjectProperties = false, typeLookup = typeLookupFor(trs), enumLiteralIssues = _issues, refReadsBeforeResolution = true)
+        val nothing = NothingValueCheck(trs)
         for (trr in trs.rule) {
             if (trr.isResolved.not() || trr in _copiedDefaultRules) continue
             val assigns = when {
@@ -705,6 +707,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
             setChildTypes(res, trs, trr)
             // `{ u: T -> ... }` names the object being modified
             if (trr is ModifyObjectRule) trr.variableName?.let { res.rootTypes = res.rootTypes + (it to trr.resolvedType) }
+            nothing.prepare(trr, res.rootTypes)
             for (ass in assigns) {
                 val pd = typeDecl.findAllPropertyOrNull(PropertyName(ass.variable.name)) ?: continue // unknown property: reported elsewhere
                 resIssues.clear()
@@ -724,7 +727,16 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                 }
                 // a value type that does not resolve (e.g. 'as T' with a type not visible from the grammar's namespace) is not checked here
                 // nor is a property whose type does not resolve (e.g. a types definition without 'import std'), the types DSL reports that
-                val ok = ass.isReference || vt == StdLibDefault.NothingType || null == vt.resolvedDefinitionOrNull || isFullyResolved(pd.typeInstance).not() || ExpressionTypeResolver.fitsStore(vt, pd.typeInstance)
+                // A26: a value typed Nothing is either '$nothing' (checked against the property) or an expression whose type is not known
+                // (its issue is reported where the rule expressions are typed), see [NothingValueCheck]
+                if (vt == StdLibDefault.NothingType) {
+                    if (ass.isReference.not() && isFullyResolved(pd.typeInstance) && nothing.isNothingValue(ass.rhs)) {
+                        nothing.checkProperty(_locationMap?.get(ass) ?: locationOfRuleName(trr), ass.variable.name, pd, typeDecl.name.value,
+                            "in the rule for '${trr.grammarRule.key.asGrammarRuleName.value}'")
+                    }
+                    continue
+                }
+                val ok = ass.isReference || null == vt.resolvedDefinitionOrNull || isFullyResolved(pd.typeInstance).not() || ExpressionTypeResolver.fitsStore(vt, pd.typeInstance)
                         // a property derived from the grammar or created, changed into a 'ref' property later by the references definition (EP36/EP43)
                         || ("true" == pd.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR] && isNameOrReferenceType(vt))
                 if (!ok) {
@@ -733,6 +745,38 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                         "The value of '${ass.variable.name}' in the rule for '${trr.grammarRule.key.asGrammarRuleName.value}' has type '${vt.signature(null, 0)}', which does not conform to the type '${pd.typeInstance.signature(null, 0)}' of property '${typeDecl.name.value}.${pd.name.value}'"
                     )
                 }
+            }
+        }
+    }
+
+    /**
+     * A26 (David 28 Dec 2026): the expression typing gives Nothing both for '$nothing' and for an expression whose type is not known
+     * (e.g. a property the type does not have, reported as an issue). Typed again strictly, an expression that gives Nothing with no issue
+     * is a value Nothing, '$nothing', which a property that is not nullable cannot take (a static ERROR).
+     */
+    private inner class NothingValueCheck(private val trs: AsmTransformRuleSet) {
+        private val issues = IssueHolder(LanguageProcessorPhase.ALL)
+        private val res = ExpressionTypeResolver(
+            _typesDomain, findOrCreateGrammarTypeNamespace(trs.qualifiedName), issues, strict = true, checkCreatedObjectProperties = false, typeLookup = typeLookupFor(trs)
+        )
+
+        fun prepare(trr: AsmTransformationRule, rootTypes: Map<String, TypeInstance>) {
+            setChildTypes(res, trs, trr)
+            res.rootTypes = rootTypes
+        }
+
+        fun isNothingValue(expr: Expression): Boolean {
+            issues.clear()
+            val t = res.typeFor(expr, AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE)
+            return t == StdLibDefault.NothingType && issues.all.isEmpty()
+        }
+
+        fun checkProperty(location: InputLocation?, propertyName: String, pd: PropertyDeclaration, typeName: String, where: String) {
+            if (pd.typeInstance.isNullable.not()) {
+                _issues.error(
+                    location, AsmTransformIssues.ATR_027_NOTHING_TO_NON_NULLABLE,
+                    "The value of '$propertyName' is always \$nothing, but property '$typeName.${pd.name.value}' of type '${pd.typeInstance.signature(null, 0)}' is not nullable ($where)"
+                )
             }
         }
     }
@@ -775,6 +819,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
         val resIssues = IssueHolder(LanguageProcessorPhase.ALL)
         val res = ExpressionTypeResolver(_typesDomain, gtns, resIssues, checkCreatedObjectProperties = false, typeLookup = lookup, enumLiteralIssues = _issues, refReadsBeforeResolution = true)
+        val nothing = NothingValueCheck(trs)
         for (trr in trs.rule) {
             if (trr.modifyClauses.isEmpty() || trr.isResolved.not() || trr in _copiedDefaultRules || trr in _rulesNotUsed) continue
             for (clause in trr.modifyClauses) {
@@ -804,6 +849,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                 }
                 val st = typeDef as? StructuredType
                 clause.variableName?.let { res.rootTypes = res.rootTypes + (it to t) }
+                nothing.prepare(trr, res.rootTypes)
                 for (ass in clause.modifyStatements) {
                     val pd = st?.findAllPropertyOrNull(PropertyName(ass.variable.name))
                     if (null == pd) {
@@ -818,7 +864,14 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                         _issues.error(_locationMap?.get(ass) ?: loc, AsmTransformIssues.ATR_015_REFERENCE_ASSIGNMENT, "$refIssue ($rule)")
                         continue
                     }
-                    val ok = ass.isReference || vt == StdLibDefault.NothingType || null == vt.resolvedDefinitionOrNull || ExpressionTypeResolver.fitsStore(vt, pd.typeInstance)
+                    // A26: '$nothing' is checked against the property, an expression of unknown type is reported where it is typed
+                    if (vt == StdLibDefault.NothingType) {
+                        if (ass.isReference.not() && isFullyResolved(pd.typeInstance) && nothing.isNothingValue(ass.rhs)) {
+                            nothing.checkProperty(_locationMap?.get(ass) ?: loc, ass.variable.name, pd, typeDef.name.value, rule)
+                        }
+                        continue
+                    }
+                    val ok = ass.isReference || null == vt.resolvedDefinitionOrNull || ExpressionTypeResolver.fitsStore(vt, pd.typeInstance)
                             || ("true" == pd.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR] && isNameOrReferenceType(vt))
                     if (!ok) {
                         _issues.error(

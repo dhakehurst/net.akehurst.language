@@ -75,10 +75,43 @@ class GrammarDefault(
         }
     }
 
-    override val defaultGoalRule: GrammarRule
-        get() = options.get<String?>(AglGrammar.OPTION_defaultGoalRule)?.let { findAllGrammarRuleOrNull(GrammarRuleName(it)) }
-            ?: this.allResolvedGrammarRule.firstOrNull { it.isSkip.not() }
-            ?: error("Could not find default grammar rule or first non skip rule")
+    /**
+     * the one default goal (A28, B32a, DP25a, DP32.16): the rule named by the option '#defaultGoalRule', otherwise the first non-skip rule written in this grammar
+     * that is not an override; a grammar with no such rule of its own takes the default goal of its extended grammars when the bases that have one agree
+     * (same rule name; a base with no goal does not count, a base whose own bases disagree is a disagreement)
+     * (the name binds late: after 'override S = ...' the goal 'S' is the overriding rule);
+     * otherwise there is none (a parse then needs a goal)
+     */
+    override val defaultGoalRule: GrammarRule?
+        get() = when (val goal = defaultGoalNameOf(this)) {
+            is DefaultGoalName.Named -> findAllGrammarRuleOrNull(goal.name)
+            else -> null
+        }
+}
+
+internal sealed class DefaultGoalName {
+    object None : DefaultGoalName()
+    object Disagreement : DefaultGoalName()
+    data class Named(val name: GrammarRuleName) : DefaultGoalName()
+}
+
+/** DP32.16: the name of the default goal of [grammar], by the option, its own first rule, or the agreeing bases */
+internal fun defaultGoalNameOf(grammar: Grammar): DefaultGoalName {
+    val optionGoal = grammar.options.get<String?>(AglGrammar.OPTION_defaultGoalRule)
+    val own = grammar.grammarRule.firstOrNull { it.isSkip.not() && it !is OverrideRule }
+    return when {
+        null != optionGoal -> DefaultGoalName.Named(GrammarRuleName(optionGoal))
+        null != own -> DefaultGoalName.Named(own.name)
+        else -> {
+            val fromBases = grammar.extendsResolved.map { defaultGoalNameOf(it) }.filter { it != DefaultGoalName.None }
+            when {
+                fromBases.isEmpty() -> DefaultGoalName.None
+                fromBases.any { it == DefaultGoalName.Disagreement } -> DefaultGoalName.Disagreement
+                1 == fromBases.toSet().size -> fromBases.first()
+                else -> DefaultGoalName.Disagreement
+            }
+        }
+    }
 }
 
 abstract class GrammarAbstract(
@@ -204,7 +237,8 @@ abstract class GrammarAbstract(
 //            resolvedRules.add(r)
 //        }
 //        resolvedRules.toOrderedSet()
-        this.extends.flatMap { it.resolved?.allResolvedGrammarRule ?: emptyList() }.toOrderedSet()
+        // DP32.12: a hidden rule 'R$base' is not inherited by name, it comes with the rule entry R it belongs to
+        this.extends.flatMap { it.resolved?.allResolvedGrammarRule ?: emptyList() }.filterNot { OverrideRuleDefault.isHiddenBaseRule(it) }.toOrderedSet()
     }
 
     override val resolvedGrammarRule: OrderedSet<GrammarRule> by lazy {
@@ -214,12 +248,18 @@ abstract class GrammarAbstract(
             val r = resolve(rule, inheritedRules.toList()) ?: rule
             resolvedRules[r.name] = r
         }
+        addHiddenBaseRules(resolvedRules)
         resolvedRules.values.toOrderedSet()
+    }
+
+    /** DP27, DP32.12: the hidden rules 'R$base' (the inherited body of an append) that belong to the resolved rule entries */
+    private fun addHiddenBaseRules(resolvedRules: MutableMap<GrammarRuleName, GrammarRule>) {
+        resolvedRules.values.toList().flatMap { OverrideRuleDefault.carriedHiddenBaseRulesOf(it) }.forEach { resolvedRules[it.name] = it }
     }
 
     override val allResolvedGrammarRule: OrderedSet<GrammarRule> by lazy {
         val resolvedRules = linkedMapOf<GrammarRuleName, GrammarRule>() //use linkedMap so order stayes the same
-        val inheritedRules = this.extends.flatMap { it.resolved?.allResolvedGrammarRule ?: emptyList() }
+        val inheritedRules = allInheritedResolvedGrammarRule.toList()
 
         inheritedRules.forEach { rule ->
             val r = resolve(rule, inheritedRules) ?: rule
@@ -229,6 +269,7 @@ abstract class GrammarAbstract(
             val r = resolve(rule, inheritedRules) ?: rule
             resolvedRules[r.name] = r
         }
+        addHiddenBaseRules(resolvedRules)
         resolvedRules.values.toOrderedSet()
     }
 
@@ -260,9 +301,45 @@ abstract class GrammarAbstract(
         this.allResolvedGrammarRule.filter { it.isLeaf.not() }.toSet()
     }
 
+    override val allResolvedTextOnlyRuleName: Set<GrammarRuleName> by lazy {
+        val rules = this.allResolvedGrammarRule.associateBy { it.name }
+        fun closure(seeds: Collection<GrammarRuleName>, follow: (GrammarRule) -> Boolean): Set<GrammarRuleName> {
+            val result = mutableSetOf<GrammarRuleName>()
+            val todo = ArrayDeque(seeds)
+            while (todo.isNotEmpty()) {
+                val n = todo.removeFirst()
+                if (result.add(n)) rules[n]?.let { r -> if (follow(r)) r.rhs.allNonTerminal.forEach { todo.addLast(it.ruleReference) } }
+            }
+            return result
+        }
+        // used inside a leaf: the rules a leaf refers to, and the rules they refer to
+        val inLeaf = closure(rules.values.filter { it.isLeaf }.flatMap { r -> r.rhs.allNonTerminal.map { it.ruleReference } }) { true }
+        // used as a rule: every rule not used inside a leaf, a skip rule, the default goal, and the rules a non-leaf rule used as a rule refers to
+        val asRule = closure(rules.values.filter { it.name !in inLeaf || it.isSkip }.map { it.name } + listOfNotNull(this.defaultGoalRule?.name)) { it.isLeaf.not() }
+        inLeaf.filter { it in rules && it !in asRule }.toSet()
+    }
+
+    /**
+     * the preference blocks of the flat grammar (DP24a), keyed by the rule (or terminal) each block is for:
+     * an own block replaces the inherited ones for its rule; the same block reached through two bases counts once.
+     * Two different inherited blocks for a rule with no own block, and two own blocks for a rule, are errors (AglGrammarSemanticAnalyser), all are kept here.
+     */
+    override val allInheritedResolvedPreferenceRule: List<PreferenceRule> by lazy {
+        val ownKeys = this.preferenceRule.map { preferenceRuleKey(it.forItem) }.toSet()
+        // DP32.17: 'override E == B1.E' takes B1's block for E (or none) with it
+        val substituted = this.grammarRule.filterIsInstance<OverrideRule>()
+            .filter { it.overrideKind == OverrideKind.SUBSTITUTION && "rule:${it.name.value}" !in ownKeys }
+            .associate { r ->
+                val from = (r.overriddenRhs as? NonTerminal)?.targetGrammar?.resolved
+                Pair("rule:${r.name.value}", from?.allResolvedPreferenceRuleRule?.firstOrNull { preferenceRuleKey(it.forItem) == "rule:${r.name.value}" })
+            }
+        val inherited = this.extends.flatMap { it.resolved?.allResolvedPreferenceRuleRule ?: emptyList() }.distinct()
+            .filter { preferenceRuleKey(it.forItem).let { k -> k !in ownKeys && k !in substituted.keys } }
+        inherited + substituted.values.filterNotNull()
+    }
+
     override val allResolvedPreferenceRuleRule: OrderedSet<PreferenceRule> by lazy {
-        val rules = this.extends.flatMap { it.resolved?.allResolvedPreferenceRuleRule ?: emptyList() }.toMutableOrderedSet()
-        rules.plus( this.preferenceRule)
+        (allInheritedResolvedPreferenceRule + this.preferenceRule).toMutableOrderedSet()
     }
 
     override val allResolvedEmbeddedRules: Set<Embedded> by lazy {
@@ -280,6 +357,12 @@ abstract class GrammarAbstract(
         return rules.filter { it.grammar != this && it.name == ruleName }
     }
 
+    override fun findInheritedResolvedGrammarRuleList(ruleName: GrammarRuleName): List<GrammarRule> =
+        this.extends
+            .mapNotNull { it.resolved?.allResolvedGrammarRule?.firstOrNull { r -> r.name == ruleName } }
+            // DP28 (V3): a substitution is the rule it takes
+            .distinctBy { it.substitutionOrigin.let { o -> Pair(o.grammar.qualifiedName, o.name) } }
+
     override fun findAllGrammarRuleList(ruleName: GrammarRuleName): List<GrammarRule> =
         this.allGrammarRule.filter { it.name == ruleName }
 
@@ -287,7 +370,7 @@ abstract class GrammarAbstract(
         val all = this.allResolvedGrammarRule.filter { it.name == ruleName }
         return when {
             all.isEmpty() -> null
-            all.toSet().size > 1 -> error("More than one rule named '${ruleName}' in grammar '${this.name}', have you remembered the 'override' modifier")
+            all.map { it.substitutionOrigin }.toSet().size > 1 -> error("More than one rule named '${ruleName}' in grammar '${this.name}', have you remembered the 'override' modifier")
             else -> all.first()
         }
     }
@@ -353,4 +436,11 @@ class TerminalSymbolDefault(
     override fun equals(other: Any?): Boolean = other is TerminalSymbol && other.grammar == grammar && other.id == id
     override fun hashCode(): Int = id.hashCode()
     override fun toString(): String = id
+}
+
+/** the key of a preference block: the rule (or terminal) it is for (DP24a) */
+internal fun preferenceRuleKey(forItem: SimpleItem): String = when (forItem) {
+    is NonTerminal -> "rule:${forItem.ruleReference.value}"
+    is Terminal -> "terminal:${forItem.id}"
+    else -> "item:$forItem"
 }

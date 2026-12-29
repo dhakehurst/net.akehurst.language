@@ -42,196 +42,129 @@ class test_Dot_SyntaxAnalyser {
     @Test
     fun dotTypeModel() {
         val actual = processor.typesDomain
-        val expected = typesDomain("FromGrammarParsedGrammarUnit", true) {
-            // the non-leaf rules WS, CHARDATA, NAME, DOUBLE_QUOTE_STRING, SINGLE_QUOTE_STRING (no 'leaf') give data types without properties
-            grammarTypeNamespace("net.akehurst.language.example.dot.Xml") {
-                // attribute = NAME WS? '=' WS? string WS? ;
-                dataFor("attribute", "Attribute") {
-                    propertyDataTypeOf("name", "NAME", false)
-                    propertyDataTypeOf("ws", "WS", true)
-                    propertyDataTypeOf("ws2", "WS", true)
-                    propertyDataTypeOf("string", "String", false)
-                    propertyDataTypeOf("ws3", "WS", true)
-                }
-                // CHARDATA = "[^<]+" ;
-                dataFor("CHARDATA", "CHARDATA")
-                // content = (CHARDATA | element)* ;
-                dataFor("content", "Content") {
-                    propertyListTypeOf("\$choiceList", "Content\$1", false)
-                }
-                // DOUBLE_QUOTE_STRING = "\"(\.|[^\"\\])*\"" ;
-                dataFor("DOUBLE_QUOTE_STRING", "DOUBLE_QUOTE_STRING") {
-                    supertypes("String")
-                }
-                // element = elementEmpty | elementContent ;
-                dataFor("element", "Element") {
-                    subtypes("ElementContent", "ElementEmpty")
-                }
-                // elementContent = startTag content endTag ;
-                dataFor("elementContent", "ElementContent") {
-                    supertypes("Element")
-                    propertyDataTypeOf("startTag", "StartTag", false)
-                    propertyListTypeOf("content", "Content\$1", false)
-                    propertyDataTypeOf("endTag", "EndTag", false)
-                }
-                // elementEmpty = '<' WS? NAME WS? attribute* '/>' ;
-                dataFor("elementEmpty", "ElementEmpty") {
-                    supertypes("Element")
-                    propertyDataTypeOf("ws", "WS", true)
-                    propertyDataTypeOf("name", "NAME", false)
-                    propertyDataTypeOf("ws2", "WS", true)
-                    propertyListTypeOf("attribute", "Attribute", false)
-                }
-                // endTag = '</' WS? NAME WS? '>' ;
-                dataFor("endTag", "EndTag") {
-                    propertyDataTypeOf("ws", "WS", true)
-                    propertyDataTypeOf("name", "NAME", false)
-                    propertyDataTypeOf("ws2", "WS", true)
-                }
-                // file = element? ;
-                dataFor("file", "File") {
-                    propertyDataTypeOf("element", "Element", true)
-                }
-                // NAME = "[a-zA-Z][a-zA-Z0-9]*" ;
-                dataFor("NAME", "NAME")
-                // SINGLE_QUOTE_STRING = "'[^']*'" ;
-                dataFor("SINGLE_QUOTE_STRING", "SINGLE_QUOTE_STRING") {
-                    supertypes("String")
-                }
-                // startTag = '<' WS? NAME WS? attribute* '>' ;
-                dataFor("startTag", "StartTag") {
-                    propertyDataTypeOf("ws", "WS", true)
-                    propertyDataTypeOf("name", "NAME", false)
-                    propertyDataTypeOf("ws2", "WS", true)
-                    propertyListTypeOf("attribute", "Attribute", false)
-                }
-                // string = DOUBLE_QUOTE_STRING | SINGLE_QUOTE_STRING ;
-                dataFor("string", "String") {
-                    subtypes("DOUBLE_QUOTE_STRING", "SINGLE_QUOTE_STRING")
-                }
-                // WS = "\s+" ;
-                dataFor("WS", "WS")
-                // (CHARDATA | element)
-                unionFor("", "Content\$1") {
-                    typeRef("CHARDATA")
-                    typeRef("Element")
-                }
-            }
-            grammarTypeNamespace("net.akehurst.language.example.dot.Dot", listOf("std", "net.akehurst.language.example.dot.Xml")) {
-                // a_list_sep = (';' | ',')? ;
-                dataFor("a_list_sep", "A_list_sep")
-                // assign = ID '=' ID ;
-                dataFor("assign", "Assign") {
-                    supertypes("Stmt")
-                    propertyUnionTypeOf("id", "ID", false)
-                    propertyUnionTypeOf("id2", "ID", false)
-                }
-                // attr = ID '=' ID ;
-                dataFor("attr", "Attr") {
-                    propertyUnionTypeOf("id", "ID", false)
-                    propertyUnionTypeOf("id2", "ID", false)
-                }
-                // attr_list = '[' attr_list_content ']' ;
-                dataFor("attr_list", "Attr_list") {
-                    propertyListSeparatedTypeOf("attr_list_content", "Attr", "A_list_sep", false)
-                }
-                // attr_list_content = [ attr / a_list_sep ]* ;
-                dataFor("attr_list_content", "Attr_list_content") {
-                    propertyListSeparatedTypeOf("attr", "Attr", "A_list_sep", false)
-                }
-                // attr_lists = attr_list+ ;
-                dataFor("attr_lists", "Attr_lists") {
-                    propertyListTypeOf("attr_list", "Attr_list", false)
-                }
-                // attr_stmt = attr_type attr_lists ;
-                dataFor("attr_stmt", "Attr_stmt") {
-                    supertypes("Stmt")
-                    propertyPrimitiveType("attr_type", "std.String", false)
-                    propertyListTypeOf("attr_lists", "Attr_list", false)
-                }
-                // edge_end = node_id | subgraph ;
-                dataFor("edge_end", "Edge_end") {
-                    subtypes("Node_id", "Subgraph")
-                }
-                // edge_list = [edge_end / EDGEOP ]2+ ;
-                dataFor("edge_list", "Edge_list") {
-                    propertyListSeparatedType("edge_end", false) { union("Edge_end", "std.String"); ref("Edge_end"); ref("std.String") }
-                }
-                // edge_stmt =	edge_list attr_lists? ;
-                dataFor("edge_stmt", "Edge_stmt") {
-                    supertypes("Stmt")
-                    propertyListSeparatedType("edge_list", false) { union("Edge_end", "std.String"); ref("Edge_end"); ref("std.String") }
-                    propertyDataTypeOf("attr_lists", "Attr_lists", true)
-                }
-                // graph = STRICT? type ID? '{' stmt_list '}' ;
-                dataFor("graph", "Graph") {
-                    propertyPrimitiveType("strict", "std.String", true)
-                    propertyPrimitiveType("type", "std.String", false)
-                    propertyUnionTypeOf("id", "ID", true)
-                    propertyListTypeOf("stmt_list", "Stmt1", false)
-                }
-                // HTML = '<' Xml::elementContent '>' ;
-                dataFor("HTML", "HTML") {
-                    // a type of the imported Xml namespace, referred to by name
-                    propertyOf(setOf(PropertyCharacteristic.COMPOSITE, PropertyCharacteristic.READ_WRITE), "elementContent", "ElementContent", false)
-                }
-                // node_id = ID port? ;
-                dataFor("node_id", "Node_id") {
-                    supertypes("Edge_end")
-                    propertyUnionTypeOf("id", "ID", false)
-                    propertyUnionTypeOf("port", "Port", true)
-                }
-                // node_stmt = node_id attr_lists? ;
-                dataFor("node_stmt", "Node_stmt") {
-                    supertypes("Stmt")
-                    propertyDataTypeOf("node_id", "Node_id", false)
-                    propertyDataTypeOf("attr_lists", "Attr_lists", true)
-                }
-                // stmt = node_stmt | edge_stmt | attr_stmt | assign | subgraph ;
-                dataFor("stmt", "Stmt") {
-                    subtypes("Node_stmt", "Edge_stmt", "Attr_stmt", "Assign", "Subgraph")
-                }
-                // stmt1 = stmt  ';'? ;
-                dataFor("stmt1", "Stmt1") {
-                    propertyDataTypeOf("stmt", "Stmt", false)
-                }
-                // stmt_list = stmt1 * ;
-                dataFor("stmt_list", "Stmt_list") {
-                    propertyListTypeOf("stmt1", "Stmt1", false)
-                }
-                // subgraph = subgraph_id? '{' stmt_list '}' ;
-                dataFor("subgraph", "Subgraph") {
-                    supertypes("Edge_end", "Stmt")
-                    propertyDataTypeOf("subgraph_id", "Subgraph_id", true)
-                    propertyListTypeOf("stmt_list", "Stmt1", false)
-                }
-                // subgraph_id = SUBGRAPH ID? ;
-                dataFor("subgraph_id", "Subgraph_id") {
-                    propertyPrimitiveType("subgraph", "std.String", false)
-                    propertyUnionTypeOf("id", "ID", true)
-                }
-                // ID = ALPHABETIC_ID | NUMERAL | DOUBLE_QUOTE_STRING | HTML ;
-                // the three leaves are all String, the members of the union are distinct
-                unionFor("ID", "ID") {
-                    typeRef("std.String") // std, not Xml.String
-                    typeRef("HTML")
-                }
-                // port = ':' ID (':' compass_pt)? | ':' compass_pt ;
-                unionFor("port", "Port") {
-                    tupleType {
-                        typeRef("id", "ID", false, setOf(PropertyCharacteristic.COMPOSITE))
-                        tupleType("\$group", true) {
-                            typeRef("compass_pt", "std.String", false)
-                        }
-                    }
-                    tupleType {
-                        typeRef("compass_pt", "std.String", false)
-                    }
-                }
-            }
-        }
-        assertEquals(expected.asString(), actual.asString())
-        TypesDomainTest.tmAssertEquals(expected, actual)
+        // A33: list rules are Lists (no data type of their own), inline choices of literals give a String, choices that mix data types and lists are unions
+        val expected = """
+            namespace net.akehurst.language.example.dot.Dot
+              import std
+              import net.akehurst.language.example.dot.Xml
+              data A_list_sep {
+                var str ${'$'}choice: std.String?
+              }
+              data Assign : Stmt {
+                cmp var str id: ID
+                cmp var str id2: ID
+              }
+              data Attr {
+                cmp var str id: ID
+                cmp var str id2: ID
+              }
+              data Attr_list {
+                cmp var str attr_list_content: ListSeparated<A_list_sep | Attr, Attr, A_list_sep>
+              }
+              data Attr_stmt : Stmt {
+                var str attr_type: std.String
+                cmp var str attr_lists: List<Attr_list>
+              }
+              data Edge_end {
+                
+              }
+              data Edge_stmt : Stmt {
+                cmp var str edge_list: ListSeparated<Edge_end | std.String, Edge_end, std.String>
+                cmp var str attr_lists: List<Attr_list>?
+              }
+              data Graph {
+                var str strict: std.String?
+                var str type: std.String
+                cmp var str id: ID?
+                cmp var str stmt_list: List<Stmt1>
+              }
+              data HTML {
+                cmp var str elementContent: ElementContent
+              }
+              data Node_id : Edge_end {
+                cmp var str id: ID
+                var str port: Port?
+              }
+              data Node_stmt : Stmt {
+                cmp var str node_id: Node_id
+                cmp var str attr_lists: List<Attr_list>?
+              }
+              data Stmt {
+                
+              }
+              data Stmt1 {
+                cmp var str stmt: Stmt
+              }
+              data Subgraph : Edge_end, Stmt {
+                cmp var str subgraph_id: Subgraph_id?
+                cmp var str stmt_list: List<Stmt1>
+              }
+              data Subgraph_id {
+                var str subgraph: std.String
+                cmp var str id: ID?
+              }
+              union ID = std.String | HTML
+              union Port =
+                TupleType<cmp id:ID, ${'$'}group:TupleType<compass_pt:std.String>?>
+                | TupleType<compass_pt:std.String>
+            namespace net.akehurst.language.example.dot.Xml
+              import std
+              data Attribute {
+                cmp var str name: NAME
+                cmp var str ws: WS?
+                cmp var str ws2: WS?
+                cmp var str string: String
+                cmp var str ws3: WS?
+              }
+              data CHARDATA {
+                
+              }
+              data DOUBLE_QUOTE_STRING : String {
+                
+              }
+              data Element {
+                
+              }
+              data ElementContent : Element {
+                cmp var str startTag: StartTag
+                cmp var str content: List<Content${'$'}1>
+                cmp var str endTag: EndTag
+              }
+              data ElementEmpty : Element {
+                cmp var str ws: WS?
+                cmp var str name: NAME
+                cmp var str ws2: WS?
+                cmp var str attribute: List<Attribute>
+              }
+              data EndTag {
+                cmp var str ws: WS?
+                cmp var str name: NAME
+                cmp var str ws2: WS?
+              }
+              data File {
+                cmp var str element: Element?
+              }
+              data NAME {
+                
+              }
+              data SINGLE_QUOTE_STRING : String {
+                
+              }
+              data StartTag {
+                cmp var str ws: WS?
+                cmp var str name: NAME
+                cmp var str ws2: WS?
+                cmp var str attribute: List<Attribute>
+              }
+              data String {
+                
+              }
+              data WS {
+                
+              }
+              union Content${'$'}1 = CHARDATA | Element
+        """.trimIndent()
+        assertEquals(expected, actual.asString())
     }
 
     @Test
