@@ -36,6 +36,7 @@ import net.akehurst.language.expressions.asm.groupedByPrecedence
 import net.akehurst.language.expressions.asm.RootExpressionDefault
 import net.akehurst.language.expressions.asm.PrefixExpressionDefault
 import net.akehurst.language.expressions.asm.InfixExpressionDefault
+import net.akehurst.language.expressions.asm.CreateTupleExpressionDefault
 import net.akehurst.language.objectgraph.api.*
 import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.api.LanguageProcessorPhase
@@ -44,6 +45,7 @@ import net.akehurst.language.types.api.*
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.asm.api.AsmStructure
 import net.akehurst.language.asm.api.PropertyValueName
+import net.akehurst.language.asm.simple.AsmStructureSimple
 import net.akehurst.language.asm.simple.AsmReferenceSimple
 
 /**
@@ -1262,6 +1264,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 val value = getProperty(obj, propertyName.value, asReference)
                 if (asReference.not() && objectGraph.isNothing(value)) failIfNonNullablePropertyGaveNothing(obj, propertyName, errorsBefore)
                 if (asReference.not() && unresolvedReferenceReadFails) failIfUnresolvedElement(obj, propertyName, value)
+                if (asReference.not() && unresolvedReferenceReadFails) failIfUnresolvedTupleField(obj, propertyName, value)
                 value.also { onPropertyRead(obj, propertyName.value, it) }
             }
         }
@@ -1335,6 +1338,34 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 null, ExpressionsIssues.EXP_105_UNRESOLVED_REFERENCE,
                 "An element of property '${propertyName.value}' of '$typeName' is a reference that is not resolved, and the element type '${elementType.signature(null, 0)}' is not nullable",
                 "Read '&${propertyName.value}' for the references themselves, or '&${propertyName.value}.resolved()' for the resolved elements only (see 'References' in the expressions documentation)."
+            )
+        }
+    }
+
+    /**
+     * DP33a, as DP7a and Q4: after resolution, reading a field marked 'ref' of a tuple fails if its reference (or an element's) is not resolved,
+     * unless the field type (or element type) is nullable.
+     */
+    private fun failIfUnresolvedTupleField(obj: TypedObject, propertyName: PropertyName, value: TypedObject) {
+        val t = obj.self as? AsmStructureSimple ?: return
+        if (PropertyValueName(propertyName.value) !in t.markedFields) return
+        val field = obj.type.typeArguments.firstOrNull { it is TypeArgumentNamed && it.name.value == propertyName.value }?.type ?: return
+        val unresolvedIn: String? = when {
+            objectGraph.isNothing(value) -> if (field.isNullable) null else field.signature(null, 0)
+            field.resolvedDefinitionOrNull is CollectionType -> {
+                val el = field.typeArguments.lastOrNull()?.type
+                var unresolved = false
+                if (null != el && el.isNullable.not()) objectGraph.forEachIndexed(value) { _, e -> if (objectGraph.isNothing(e)) unresolved = true }
+                if (unresolved) "element type '${el?.signature(null, 0)}'" else null
+            }
+
+            else -> null
+        }
+        if (null != unresolvedIn) {
+            failEvaluation(
+                null, ExpressionsIssues.EXP_105_UNRESOLVED_REFERENCE,
+                "Field '${propertyName.value}' of the tuple is marked 'ref' and its reference is not resolved, and its type ($unresolvedIn) is not nullable",
+                "Read '&${propertyName.value}' for the reference itself (see 'Tuples' in the expressions documentation)."
             )
         }
     }
@@ -1721,8 +1752,10 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         expression: CreateTupleExpression,
         eval: (evc: EvaluationContext, expression: Expression) -> TypedObject
     ): TypedObject {
-        // C8b/C8c (David 28 Dec 2026): a field is a catch point when its type, declared ('tuple { x: T? := e }') or given by the expected tuple type, is nullable
-        val expected = _expectedTupleType.lastOrNull()?.takeIf { it.first === expression }?.second
+        // C8b/C8c (David 28 Dec 2026): a field is a catch point when its type, declared ('tuple { x: T? := e }') or given by the expected tuple type, is nullable;
+        // DP33a: the type resolver records the tuple type the literal is built against (of a union, the alternative that accepts it)
+        val expected = (expression as? CreateTupleExpressionDefault)?.expectedTupleTypeOrNull
+            ?: _expectedTupleType.lastOrNull()?.takeIf { it.first === expression }?.second
         // DP15 B4 (David 28 Dec 2026): a tuple literal checked against a nullable tuple type is itself a catch point
         return catchFailureIf({ true == expected?.isNullable }) { evaluateCreateTupleFields(evc, expression, expected, eval) }
     }
@@ -1733,21 +1766,82 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         expected: TupleTypeInstance?,
         eval: (evc: EvaluationContext, expression: Expression) -> TypedObject
     ): TypedObject {
+        val marked = mutableSetOf<String>()
+        val types = mutableMapOf<String, TypeInstance>()
         val props = expression.propertyAssignments.associate {
             val declaredRef = it.variable.typeRef
+            val expectedField = expected?.typeArguments?.firstOrNull { f -> f.name.value == it.variable.name }
             val fieldType by lazy {
                 when {
                     null != declaredRef -> evaluateTypeReferenceOrNull(declaredRef, null)
-                    else -> expected?.typeArguments?.firstOrNull { f -> f.name.value == it.variable.name }?.type
+                    else -> expectedField?.type
                 }
             }
+            val isMarked = true == expectedField?.characteristics?.contains(PropertyCharacteristic.REFERENCE)
             val value = catchFailureIf({ declaredRef?.isNullable ?: (true == fieldType?.isNullable) }) {
-                withExpectedTupleType(it.rhs, { fieldType }) { eval(evc, it.rhs) }
+                when {
+                    it.isReference -> eval(evc, it.rhs)
+                    else -> withExpectedTupleType(it.rhs, { fieldType }) { eval(evc, it.rhs) }
+                }
             }
-            Pair(it.variable.name, value)
+            val name = it.variable.name
+            val stored = when {
+                // E-TupleM (DP33a): a field marked 'ref' holds the stored form, a reference (as a 'ref' property, Part I's store)
+                isMarked -> {
+                    marked.add(name)
+                    val tau = fieldType ?: StdLibDefault.AnyType
+                    types[name] = tau
+                    markedFieldValue(value, tau)
+                }
+                // '&a := r' with a reference and no expected type: a marked field, the reference's recorded type is the referred type
+                it.isReference && null == expectedField && value.self is net.akehurst.kotlinx.utils.Reference<*, *> -> {
+                    marked.add(name)
+                    types[name] = value.type.typeArguments.firstOrNull()?.type ?: StdLibDefault.AnyType
+                    value
+                }
+
+                else -> {
+                    types[name] = value.type
+                    value
+                }
+            }
+            Pair(name, stored)
         }
-        val tuple = objectGraph.createTupleValue(props)
+        val tuple = objectGraph.createTupleValueWithTypes(types, props, markedFields = marked)
         return tuple
+    }
+
+    /**
+     * E-TupleM (DP33a): [value] given to a tuple field marked 'ref' of referred type [tau], as stored: an object becomes a reference resolved to it
+     * (recording the object's runtime type, DP32.2a), a name (String or List<String>) or ReferenceKey an unresolved reference recording [tau] (C5),
+     * a reference is kept; for a collection type each element; \$nothing stays \$nothing
+     */
+    private fun markedFieldValue(value: TypedObject, tau: TypeInstance): TypedObject {
+        if (objectGraph.isNothing(value)) return value
+        val td = tau.resolvedDefinitionOrNull
+        if (td is CollectionType && value.self !is String) {
+            val et = (if (td == StdLibDefault.Map) tau.typeArguments.getOrNull(1) else tau.typeArguments.firstOrNull())?.type ?: StdLibDefault.AnyType
+            val refs = mutableListOf<TypedObject>()
+            objectGraph.forEachIndexed(value) { _, el -> refs.add(markedFieldValue(el, et)) }
+            return objectGraph.createCollection(StdLibDefault.List.type(listOf(StdLibDefault.Reference.type(listOf(et.notNullable().asTypeArgument)).asTypeArgument)), refs)
+        }
+        val refType = StdLibDefault.Reference.type(listOf(tau.notNullable().asTypeArgument))
+        val referred = (td as? net.akehurst.language.types.api.StructuredType)?.qualifiedName
+        val v = objectGraph.untyped(value)
+        val ref: Any = when (v) {
+            is net.akehurst.kotlinx.utils.Reference<*, *> -> v
+            is AsmStructure -> AsmReferenceSimple.toStructure(v)
+            is String -> AsmReferenceSimple(v, null).also { it.targetTypeName = referred }
+            is ReferenceKey -> AsmReferenceSimple(v, null).also { it.targetTypeName = referred }
+            is List<*> -> if (v.isNotEmpty() && v.all { it is String }) {
+                @Suppress("UNCHECKED_CAST") // all elements are Strings
+                val parts = v as List<String>
+                AsmReferenceSimple(ReferenceKey(parts), null, parts).also { it.targetTypeName = referred }
+            } else v
+            // an object of a Kotlin class: a kotlinx reference resolved to it (D9a)
+            else -> net.akehurst.kotlinx.utils.ResolvableReferenceDefault<ReferenceKey, Any>(ReferenceKey(emptyList()), v)
+        }
+        return objectGraph.typedAs(ref, refType)
     }
 
     private inline fun constructObjectInternal(

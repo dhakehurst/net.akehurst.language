@@ -58,6 +58,10 @@ class test_Doc_ExpressionsIssues {
                 visible: Boolean?
                 cmp var either: DefaultA | DefaultB
               }
+              data Holder {
+                p: TupleType<ref e: Circle>
+                q: TupleType<ref e: Circle> | TupleType<e: Circle>
+              }
               interface DefaultA { fun f(x: Integer = 1): Integer }
               interface DefaultB { fun f(x: Integer = 2): Integer }
         """.trimIndent()
@@ -119,6 +123,9 @@ class test_Doc_ExpressionsIssues {
     @Test fun EXP_037() = typing(ExpressionsIssues.EXP_037_UNION_CALL_DEFAULT, "either.f()")
     @Test fun EXP_035() = typing(ExpressionsIssues.EXP_035_COMPARE_WITH_NEW_OBJECT, "\$self == Circle() { }")
 
+    @Test fun EXP_038() = typing(ExpressionsIssues.EXP_038_TUPLE_UNMARKED, "{ t := tuple { e := \$self } in Holder() { p := t } }")
+    @Test fun EXP_039() = typing(ExpressionsIssues.EXP_039_TUPLE_FIELD_REFERENCE, "Holder() { p := tuple { e := 'c1' } }")
+    @Test fun EXP_040() = typing(ExpressionsIssues.EXP_040_TUPLE_FITS_SEVERAL, "Holder() { q := tuple { e := \$self } }")
     @Test fun EXP_101() = evaluation(ExpressionsIssues.EXP_101_CAST_FAILED, "'abc' as Integer")
     @Test fun EXP_102() = evaluation(ExpressionsIssues.EXP_102_DIVISION_BY_ZERO, "7 / 0")
     @Test fun EXP_103() = evaluation(ExpressionsIssues.EXP_103_INDEX_OUT_OF_RANGE, "List(1, 2)[2]")

@@ -24,6 +24,8 @@ import net.akehurst.language.asm.api.AsmNothing
 import net.akehurst.language.asm.api.AsmPrimitive
 import net.akehurst.language.asm.api.AsmSet
 import net.akehurst.language.asm.api.AsmStructure
+import net.akehurst.language.asm.api.PropertyValueName
+import net.akehurst.language.asm.simple.AsmStructureSimple
 import net.akehurst.kotlinx.utils.Reference
 import net.akehurst.kotlinx.utils.ResolutionState
 import net.akehurst.language.agl.simple.identityHashCodeOf
@@ -156,7 +158,7 @@ internal object AglValueEquality {
             }
 
             else -> when {
-                isTuple(x) -> (x as AsmStructure).property.values.sumOf { it.name.value.hashCode() xor hs(ctx, it.value) }
+                isTuple(x) -> (x as AsmStructure).property.values.sumOf { it.name.value.hashCode() xor hs(ctx, fieldAsRead(x, it.name, it.value)) }
                 isPlainValue(x) -> x.hashCode()
                 else -> objectHash(ctx, x)
             }
@@ -259,7 +261,25 @@ internal object AglValueEquality {
     private fun isTuple(x: Any): Boolean = x is AsmStructure && x.qualifiedTypeName == StdLibDefault.TupleType.qualifiedName
 
     private fun tupleEqual(ctx: ObjectGraphAccessorMutatorCommon?, x: AsmStructure, y: AsmStructure): Boolean =
-        x.property.size == y.property.size && x.property.all { (n, p) -> y.property[n]?.let { q -> eq(ctx, p.value, q.value) } ?: false }
+        x.property.size == y.property.size && x.property.all { (n, p) -> y.property[n]?.let { q -> eq(ctx, fieldAsRead(x, n, p.value), fieldAsRead(y, n, q.value)) } ?: false }
+
+    /**
+     * DP34a: a field marked 'ref' compares as it reads: a resolved reference as its target, an unresolved one as the reference itself,
+     * a collection element by element. So a marked field can equal an unmarked one holding the same object.
+     */
+    private fun fieldAsRead(t: AsmStructure, n: PropertyValueName, v: Any?): Any? = when {
+        n in ((t as? AsmStructureSimple)?.markedFields ?: emptySet()) -> asRead(v)
+        else -> v
+    }
+
+    private fun asRead(v: Any?): Any? = when (v) {
+        is Reference<*, *> -> resolvedTarget(v) ?: v
+        is AsmList -> v.elements.map { asRead(it) }
+        is AsmSet -> v.elements.mapTo(LinkedHashSet()) { asRead(it) }
+        is Set<*> -> v.mapTo(LinkedHashSet()) { asRead(it) }
+        is List<*> -> v.map { asRead(it) }
+        else -> v
+    }
 
     private fun inOrder(ctx: ObjectGraphAccessorMutatorCommon?, x: Iterable<*>, y: Iterable<*>): Boolean {
         val i1 = x.iterator()

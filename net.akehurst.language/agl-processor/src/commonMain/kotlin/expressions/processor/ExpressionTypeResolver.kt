@@ -180,35 +180,31 @@ class ExpressionTypeResolver(
         }
 
         /**
-         * DP22a: a value of type [vt] may be stored in a property of declared type [declared]: it is checked against the erased type,
-         * and at a field marked 'ref' a name or a reference is also accepted
+         * a value of type [vt] may be stored in a property (or given to a parameter, field or variable) of declared type [declared]:
+         * it conforms to it (DP33a, David 29 Dec 2026: a tuple value keeps its marks, so the marks count; names at a field marked 'ref'
+         * are taken only by a tuple literal built against the marked type, see [typeOfCreateTupleExpressionFor])
          */
-        fun fitsStore(vt: TypeInstance, declared: TypeInstance): Boolean {
-            if (vt.conformsTo(net.akehurst.language.types.asm.TupleMarks.erase(declared))) return true
-            if (net.akehurst.language.types.asm.TupleMarks.hasMarks(declared).not()) return false
-            val dd = declared.resolvedDefinitionOrNull
-            return when {
-                vt == StdLibDefault.NothingType -> declared.isNullable
-                vt.isNullable && declared.isNullable.not() -> false
-                declared is TupleTypeInstance && vt is TupleTypeInstance -> {
-                    val vf = vt.typeArguments.associateBy { it.name }
-                    vf.keys == declared.typeArguments.map { it.name }.toSet() && declared.typeArguments.all { f ->
-                        val v = vf[f.name]!!.type
-                        when {
-                            net.akehurst.language.types.asm.TupleMarks.isReferenceField(f) -> isNameOrReferenceType(v) || fitsStore(v, f.type)
-                            else -> fitsStore(v, f.type)
-                        }
-                    }
-                }
+        fun fitsStore(vt: TypeInstance, declared: TypeInstance): Boolean = vt.conformsTo(declared)
 
-                dd is UnionType -> UnionTypes.normalise(listOf(declared)).first.any { fitsStore(UnionTypes.withNullability(vt, false), it) }
-                dd is CollectionType && vt.resolvedDefinitionOrNull is CollectionType -> {
-                    val vd = vt.resolvedDefinitionOrNull!!
-                    (vd == dd || vd.conformsTo(dd)) && vt.typeArguments.size == declared.typeArguments.size &&
-                            vt.typeArguments.zip(declared.typeArguments).all { (a, b) -> fitsStore(a.type, b.type) }
-                }
+        /**
+         * D8a (David 29 Dec 2026): true if [vt] does not fit [declared] only because a tuple in it lacks the 'ref' marks of [declared]
+         * (an unmarked tuple where a marked one is expected: there is no conversion)
+         */
+        fun isUnmarkedTupleOnly(vt: TypeInstance, declared: TypeInstance): Boolean =
+            vt.conformsTo(declared).not() && net.akehurst.language.types.asm.TupleMarks.hasMarks(declared) && vt.conformsTo(net.akehurst.language.types.asm.TupleMarks.erase(declared))
 
-                else -> false
+        /** the message of the ERROR for an unmarked tuple of type [vt] given where [declared] is expected ([what], e.g. "Property 'p' of 'A'"), see [isUnmarkedTupleOnly] */
+        fun unmarkedTupleMessage(what: String, declared: TypeInstance, vt: TypeInstance): String =
+            "$what has type '${declared.signature(null, 0)}', whose tuple fields are marked 'ref', but the value has type '${vt.signature(null, 0)}', a tuple without those marks"
+
+        /** DP41a: true if every referred position of [t] (itself, collection elements, Map values, union alternatives) is a singleton type */
+        fun holdsOnlySingletons(t: TypeInstance, visited: MutableSet<TypeDefinition> = mutableSetOf()): Boolean {
+            val def = t.resolvedDefinitionOrNull ?: return false
+            return when (def) {
+                StdLibDefault.Map -> t.typeArguments.getOrNull(1)?.let { holdsOnlySingletons(it.type, visited) } ?: false
+                is CollectionType -> t.typeArguments.firstOrNull()?.let { holdsOnlySingletons(it.type, visited) } ?: false
+                is UnionType -> visited.add(def).not() || UnionTypes.normalise(listOf(t)).first.let { alts -> alts.isNotEmpty() && alts.all { holdsOnlySingletons(it, visited) } }
+                else -> def is net.akehurst.language.types.api.SingletonType
             }
         }
 
@@ -238,6 +234,9 @@ class ExpressionTypeResolver(
                     val (rt, target) = referenceNotOfStoredTypeOrNull(vt, pd)!!
                     "'&$name $op ...': the reference is to '${rt.signature(null, 0)}', property '$name' of '$ownerName' refers to '${target.signature(null, 0)}', the reference must be to that type or a subtype (DP15 B5)"
                 }
+                // DP41a (David 29 Dec 2026): a name never resolves to a singleton, which is given as its value
+                isReference && isWrittenNameType(vt) && holdsOnlySingletons(pd.typeInstance) ->
+                    "'&$name $op ...': property '$name' of '$ownerName' refers only to singletons, and a name never resolves to a singleton: assign the singleton itself, '$name $op S'"
                 isReference && (vt == StdLibDefault.NothingType || null == vt.resolvedDefinitionOrNull || isNameOrRef) -> null
                 // DP32.7 (RQ3): an object is given with 'p := o', which makes a reference resolved to it
                 isReference && vt.conformsTo(pd.typeInstance) ->
@@ -361,8 +360,8 @@ class ExpressionTypeResolver(
                 val body = fn.body ?: return
                 _variables.add(fn.parameters.associate { it.name to it.typeRef.typeOfTypeReference() })
                 val errorsBefore = issues.errors.size
-                val bt = withNoSelf("the body of function '${fn.name.value}'") { body.typeOfExpressionFor(StdLibDefault.NothingType) }
                 val rt = fn.returnTypeReference?.typeOfTypeReference()
+                val bt = withNoSelf("the body of function '${fn.name.value}'") { body.typeOfExpressionAgainst(StdLibDefault.NothingType, rt) }
                 if (issues.errors.size == errorsBefore && null != rt && null != rt.resolvedDefinitionOrNull && null != bt.resolvedDefinitionOrNull && bt.conformsTo(rt).not()) {
                     issues.error(_location, ExpressionsIssues.EXP_026_VALUE_TYPE, "The body of function '${fn.name.value}' has type '${bt.signature(contextNamespace, 0)}', its declared result type is '${rt.signature(contextNamespace, 0)}'")
                 }
@@ -379,11 +378,11 @@ class ExpressionTypeResolver(
      * The type of [expression] evaluated on [self].
      * Issues found get [location], the location (in the definition) of the item the expression is part of, if given.
      */
-    fun typeFor(expression: Expression, self: TypeInstance, location: InputLocation? = null): TypeInstance {
+    fun typeFor(expression: Expression, self: TypeInstance, location: InputLocation? = null, expected: TypeInstance? = null): TypeInstance {
         val prev = _location
         _location = location
         try {
-            return expression.typeOfExpressionFor(self)
+            return expression.typeOfExpressionAgainst(self, expected)
         } finally {
             _location = prev
         }
@@ -702,6 +701,18 @@ class ExpressionTypeResolver(
      * Otherwise (no such property, already reported) the type of the value of p.
      */
     private fun asReferenceType(self: TypeInstance, name: String, valueType: TypeInstance): TypeInstance {
+        // T-RefT (DP33a): 't.&a' on a tuple is the reference held by field 'a', which must be marked 'ref' (in every alternative of a union)
+        val tuples = tupleAlternativesWith(self, name)
+        if (null != tuples && tuples.isNotEmpty()) {
+            val fields = tuples.map { tt -> tt.typeArguments.first { it.name.value == name } }
+            return when {
+                fields.all { it.characteristics.contains(PropertyCharacteristic.REFERENCE) } -> joinOf(fields.map { storedReferenceType(it.type) })
+                else -> {
+                    issues.error(_location, ExpressionsIssues.EXP_005_REF_OF_NOT_REF, "'&$name': field '$name' of the tuple type '${self.signature(contextNamespace, 0)}' is not marked 'ref', '&' gives the reference held by a field marked 'ref'")
+                    StdLibDefault.NothingType
+                }
+            }
+        }
         val pd = self.findAllResolvedPropertyOrNull(PropertyName(name))
         return when {
             null == pd -> valueType
@@ -753,9 +764,33 @@ class ExpressionTypeResolver(
         }
     }
 
-    /** the type of the named type argument [name] of a tuple type, null if [type] is not a tuple type or has no such argument */
+    /**
+     * the type of the named type argument [name] of a tuple type, null if [type] is not a tuple type or has no such argument;
+     * T-Field (DP33a): a field marked 'ref' gives the referred object, of its referred type, nullable at each referred position
+     * before or during resolution (DP28 U1)
+     */
     private fun tuplePropertyTypeOrNull(type: TypeInstance, name: String): TypeInstance? = when (type) {
-        is TupleTypeInstance -> type.typeArguments.firstOrNull { it.name.value == name }?.type
+        is TupleTypeInstance -> type.typeArguments.firstOrNull { it.name.value == name }?.let { f ->
+            if (refReadsBeforeResolution && f.characteristics.contains(PropertyCharacteristic.REFERENCE)) nullableAtReferredPositions(f.type) else f.type
+        }
+        else -> null
+    }
+
+    /** T-RefT (DP33a): the stored type of a field marked 'ref' of referred type [t]: Reference<T>, or a List of them for a collection */
+    private fun storedReferenceType(t: TypeInstance): TypeInstance = when {
+        t.resolvedDefinitionOrNull is CollectionType -> {
+            val el = (if (t.resolvedDefinitionOrNull == StdLibDefault.Map) t.typeArguments.getOrNull(1) else t.typeArguments.firstOrNull())?.type ?: StdLibDefault.AnyType
+            StdLibDefault.List.type(listOf(StdLibDefault.Reference.type(listOf(el.asTypeArgument)).asTypeArgument))
+        }
+
+        else -> StdLibDefault.Reference.type(listOf(t.notNullable().asTypeArgument), t.isNullable)
+    }
+
+    /** the tuple alternatives of [t] (a tuple type, or a union of them) that have a field [name], null if [t] holds no tuple type */
+    private fun tupleAlternativesWith(t: TypeInstance, name: String): List<TupleTypeInstance>? = when {
+        t is TupleTypeInstance -> listOf(t).filter { tt -> tt.typeArguments.any { it.name.value == name } }
+        t.resolvedDefinitionOrNull is UnionType -> UnionTypes.normalise(listOf(t)).first.filterIsInstance<TupleTypeInstance>()
+            .takeIf { it.isNotEmpty() }?.filter { tt -> tt.typeArguments.any { it.name.value == name } }
         else -> null
     }
 
@@ -782,7 +817,7 @@ class ExpressionTypeResolver(
                 issues.error(_location, ExpressionsIssues.EXP_009_NO_METHOD, "Type '${self?.typeName?.value}' has no method '${this.methodName}'")
             }
             meth?.let { checkArgumentCount(it) }
-            meth?.returnType?.let { net.akehurst.language.types.asm.TupleMarks.erase(it) } ?: StdLibDefault.NothingType
+            meth?.returnType ?: StdLibDefault.NothingType
         }
     }
 
@@ -814,6 +849,7 @@ class ExpressionTypeResolver(
             when {
                 arg is LambdaExpression || pt.resolvedDefinitionOrNull == StdLibDefault.Lambda -> Unit
                 StdLibDefault.NothingType == at || null == at.resolvedDefinitionOrNull || null == pt.resolvedDefinitionOrNull -> Unit
+                isUnmarkedTupleOnly(at, pt) -> issues.error(_location, ExpressionsIssues.EXP_038_TUPLE_UNMARKED, unmarkedTupleMessage("Argument '${p.name.value}' of method '${this.methodName}'", pt, at))
                 fitsStore(at, pt).not() -> issues.error(
                     _location, ExpressionsIssues.EXP_026_VALUE_TYPE,
                     "Argument '${p.name.value}' of method '${this.methodName}' has type '${pt.signature(contextNamespace, 0)}' but the value has type '${at.signature(contextNamespace, 0)}'"
@@ -854,7 +890,7 @@ class ExpressionTypeResolver(
         val argSelf = _navigationSelf ?: self
         if (METHOD_FOLD_RIGHT == this.methodName) typeOfFoldRightOrNull(elementType, argSelf)?.let { return it }
         val errorsBefore = issues.raisedCount(LanguageIssueKind.ERROR)
-        val argTypes = this.arguments.map { arg ->
+        val argTypes = this.arguments.mapIndexed { argIndex, arg ->
             when (arg) {
                 is LambdaExpression -> {
                     // EP50: a lambda with no parameter has the implicit parameter 'it'
@@ -866,7 +902,7 @@ class ExpressionTypeResolver(
                     }
                 }
 
-                else -> arg.typeOfExpressionFor(argSelf)
+                else -> arg.typeOfExpressionAgainst(argSelf, meth.parameters.getOrNull(argIndex)?.typeInstance)
             }
         }
         checkArgumentTypes(meth, argTypes)
@@ -966,8 +1002,7 @@ class ExpressionTypeResolver(
             METHOD_PLUS == this.methodName && 1 == argTypes.size && self.resolvedDefinitionOrNull is CollectionType -> typeOfInfixOperator(self, "+", argTypes[0])
             this.methodName in AGGREGATE_METHODS && self.resolvedDefinitionOrNull is CollectionType -> typeOfAggregate(meth.returnType, elementType, lambdaType, errorsBefore)
             METHOD_RESOLVED == this.methodName && self.resolvedDefinitionOrNull is CollectionType -> typeOfResolved(self) ?: meth.returnType
-            // DP22a: method result types are erased (a stored marked tuple is returned dereferenced)
-            else -> net.akehurst.language.types.asm.TupleMarks.erase(meth.returnType)
+            else -> meth.returnType
         }
     }
 
@@ -1550,8 +1585,6 @@ class ExpressionTypeResolver(
         for (arg in this.constructorArguments) {
             val name = arg.variable.name
             val before = issues.mark()
-            val argType = arg.rhs.typeOfExpressionFor(self)
-            if (checkCreatedObjectProperties.not() || created == StdLibDefault.NothingType || issues.hasIssuesRaisedSince(LanguageIssueKind.ERROR, before)) continue
             val param = constructorParameters.firstOrNull { it.name.value == name }
             // RQ2 (David 23 Dec 2026): a parameter with val/var/cmp/ref defines its property; a plain parameter is only an argument,
             // it is not linked to a property of the same name
@@ -1560,6 +1593,8 @@ class ExpressionTypeResolver(
                 else -> param.property
             }
             val expected = param?.typeInstance ?: pd?.typeInstance
+            val argType = arg.rhs.typeOfExpressionAgainst(self, if (arg.isReference) null else expected)
+            if (checkCreatedObjectProperties.not() || created == StdLibDefault.NothingType || issues.hasIssuesRaisedSince(LanguageIssueKind.ERROR, before)) continue
             val owner = created.signature(contextNamespace, 0)
             when {
                 null == expected -> issues.error(_location, ExpressionsIssues.EXP_023_NO_CONSTRUCTOR_PARAMETER, "Type '$owner' has no constructor parameter or property '$name'")
@@ -1569,6 +1604,7 @@ class ExpressionTypeResolver(
                 null != pd && null != referenceAssignmentIssueOrNull(arg.isReference, argType, pd, owner) ->
                     issues.error(_location, ExpressionsIssues.EXP_025_REFERENCE_ASSIGNMENT, referenceAssignmentIssueOrNull(arg.isReference, argType, pd, owner)!!)
                 arg.isReference -> Unit
+                isUnmarkedTupleOnly(argType, expected) -> issues.error(_location, ExpressionsIssues.EXP_038_TUPLE_UNMARKED, unmarkedTupleMessage("Constructor argument '$name' of '$owner'", expected, argType))
                 fitsStore(argType, expected).not() -> issues.error(
                     _location, ExpressionsIssues.EXP_026_VALUE_TYPE,
                     "Constructor argument '$name' of '$owner' has type '${expected.signature(contextNamespace, 0)}' but the value has type '${argType.signature(contextNamespace, 0)}'"
@@ -1581,8 +1617,8 @@ class ExpressionTypeResolver(
             for (ass in this.propertyAssignments) {
                 val name = ass.variable.name
                 val before = issues.mark()
-                val rhsType = ass.rhs.typeOfExpressionFor(self)
                 val pd = created.findAllResolvedPropertyOrNull(PropertyName(name))
+                val rhsType = ass.rhs.typeOfExpressionAgainst(self, if (ass.isReference) null else pd?.typeInstance)
                 when {
                     null == pd -> issues.error(_location, ExpressionsIssues.EXP_001_NO_PROPERTY, "Type '${created.signature(contextNamespace, 0)}' has no property '$name'")
                     // the value could not be typed, already reported
@@ -1593,6 +1629,9 @@ class ExpressionTypeResolver(
                         issues.error(_location, ExpressionsIssues.EXP_025_REFERENCE_ASSIGNMENT, referenceAssignmentIssueOrNull(ass.isReference, rhsType, pd, created.signature(contextNamespace, 0))!!)
                     // '&p := e', its value checked above
                     ass.isReference -> Unit
+                    isUnmarkedTupleOnly(rhsType, pd.typeInstance) -> issues.error(
+                        _location, ExpressionsIssues.EXP_038_TUPLE_UNMARKED, unmarkedTupleMessage("Property '$name' of '${created.signature(contextNamespace, 0)}'", pd.typeInstance, rhsType)
+                    )
                     conformsToPropertyType(rhsType, pd).not() -> issues.error(
                         _location, ExpressionsIssues.EXP_026_VALUE_TYPE,
                         "Property '$name' of '${created.signature(contextNamespace, 0)}' has type '${pd.typeInstance.signature(contextNamespace, 0)}' but the value has type '${rhsType.signature(contextNamespace, 0)}'"
@@ -1612,17 +1651,164 @@ class ExpressionTypeResolver(
      * and the value must conform to it, as for a block variable (no implied cast); a field of nullable type is a catch point
      */
     fun CreateTupleExpression.typeOfCreateTupleExpressionFor(self: TypeInstance): TypeInstance {
+        // T-TupleChk, T-TupleM (DP33a): built where a tuple type is expected, the literal takes the 'ref' marks of that type
+        val expected = _expectedTuple.lastOrNull()?.takeIf { it.first === this }?.second
         val args = this.propertyAssignments.map {
-            val t = typeFor(it.rhs, self)
             val n = PropertyName(it.variable.name)
             val declared = it.variable.typeRef?.typeOfTypeReference()
-            if (null != declared && t.conformsTo(declared).not()) {
+            val ef = expected?.typeArguments?.firstOrNull { f -> f.name == n }
+            val marked = true == ef?.characteristics?.contains(PropertyCharacteristic.REFERENCE)
+            val t = when {
+                it.isReference -> it.rhs.typeOfExpressionFor(self)
+                else -> it.rhs.typeOfExpressionAgainst(self, declared ?: ef?.type)
+            }
+            if (null != declared && it.isReference.not() && t.conformsTo(declared).not()) {
                 issues.error(_location, ExpressionsIssues.EXP_026_VALUE_TYPE, "Tuple field '${n.value}' is declared '${declared.signature(contextNamespace, 0)}' but its value has type '${t.signature(contextNamespace, 0)}'")
             }
-            TypeArgumentNamedSimple(n, declared ?: t)
+            when {
+                marked -> {
+                    val tau = declared ?: ef!!.type
+                    markedTupleFieldIssueOrNull(n.value, it.isReference, t, tau)?.let { m -> issues.error(_location, ExpressionsIssues.EXP_039_TUPLE_FIELD_REFERENCE, m) }
+                    TypeArgumentNamedSimple(n, tau, setOf(PropertyCharacteristic.REFERENCE))
+                }
+
+                it.isReference -> {
+                    val unknown = t == StdLibDefault.NothingType || null == t.resolvedDefinitionOrNull
+                    when {
+                        unknown -> Unit
+                        null != ef -> issues.error(
+                            _location, ExpressionsIssues.EXP_039_TUPLE_FIELD_REFERENCE,
+                            "'&${n.value} := ...': field '${n.value}' of the tuple type '${expected.signature(contextNamespace, 0)}' it is built against is not marked 'ref', use '${n.value} := ...'"
+                        )
+                        t.resolvedDefinitionOrNull == StdLibDefault.Reference -> Unit
+                        isNameOrReferenceType(t) -> issues.error(
+                            _location, ExpressionsIssues.EXP_039_TUPLE_FIELD_REFERENCE,
+                            "'&${n.value} := ...' with a name: the tuple is not built where a tuple type with field '${n.value}' marked 'ref' is expected, so the referred type is not known; give a reference such as '&{ 'x' : T }'"
+                        )
+                        else -> issues.error(
+                            _location, ExpressionsIssues.EXP_039_TUPLE_FIELD_REFERENCE,
+                            "'&${n.value} := ...' takes a name, a ReferenceKey or a reference, but the value has type '${t.signature(contextNamespace, 0)}'; to refer to an object build the tuple where a marked tuple type is expected and use '${n.value} := ...'"
+                        )
+                    }
+                    // a reference gives a marked field, its recorded type is the referred type (T-TupleM with no expected type)
+                    when {
+                        t.resolvedDefinitionOrNull == StdLibDefault.Reference && null == ef ->
+                            TypeArgumentNamedSimple(n, t.typeArguments.firstOrNull()?.type ?: StdLibDefault.AnyType, setOf(PropertyCharacteristic.REFERENCE))
+                        else -> TypeArgumentNamedSimple(n, declared ?: t)
+                    }
+                }
+
+                else -> TypeArgumentNamedSimple(n, declared ?: t)
+            }
         }
         return StdLibDefault.TupleType.typeTuple(args)
     }
+
+    /** DP33a, RQ3: the ERROR message for the value of type [t] given to field [name] marked 'ref' of referred type [tau] ('&name := e' if [isReference]), or null */
+    private fun markedTupleFieldIssueOrNull(name: String, isReference: Boolean, t: TypeInstance, tau: TypeInstance): String? {
+        if (t == StdLibDefault.NothingType || null == t.resolvedDefinitionOrNull) return null
+        val tauSig = tau.signature(contextNamespace, 0)
+        val tSig = t.signature(contextNamespace, 0)
+        val isColl = isCollectionType(tau)
+        val elementOfTau = if (isColl) tau.typeArguments.lastOrNull()?.type else tau
+        fun refFits(r: TypeInstance): Boolean {
+            val rt = r.typeArguments.firstOrNull()?.type ?: return true
+            val target = elementOfTau ?: return true
+            return rt.resolvedDefinitionOrNull == StdLibDefault.AnyType.resolvedDefinitionOrNull || rt.notNullable().conformsTo(target.notNullable())
+        }
+        val namesOrRefs = isColl && isCollectionType(t) && t.typeArguments.singleOrNull()?.type?.let { isNameOrReferenceType(it) } == true
+        return when {
+            isReference -> when {
+                // DP41a: a name never resolves to a singleton
+                isWrittenNameType(t) && holdsOnlySingletons(tau) ->
+                    "'&$name := ...': field '$name' refers only to singletons, and a name never resolves to a singleton: give the singleton itself, '$name := S'"
+                t.resolvedDefinitionOrNull == StdLibDefault.Reference && refFits(t).not() ->
+                    "'&$name := ...': the reference is to '${t.typeArguments.first().type.signature(contextNamespace, 0)}', field '$name' refers to '$tauSig'"
+                isNameOrReferenceType(t) || namesOrRefs -> null
+                t.conformsTo(tau) -> "'&$name := ...' sets the reference of field '$name' from a name or a reference, but the value is an object of type '$tSig': use '$name := ...' to refer to the object"
+                else -> "'&$name := ...' sets the reference of field '$name', so the value must be a name (String or List<String>), a ReferenceKey or a reference, but it has type '$tSig'"
+            }
+
+            isWrittenNameType(t) && t.conformsTo(tau).not() ->
+                "Field '$name' is marked 'ref' and refers to '$tauSig', '$name := ...' needs an object of that type, use '&$name := ...' to give a name (the value has type '$tSig')"
+            t.conformsTo(tau).not() -> "Tuple field '$name' refers to '$tauSig' but the value has type '$tSig'"
+            else -> null
+        }
+    }
+
+    /** DP33a: the tuple literals being typed against an expected tuple type, and that type (T-TupleChk, T-TupleM), see [typeOfExpressionAgainst] */
+    private val _expectedTuple = ArrayDeque<Pair<CreateTupleExpression, TupleTypeInstance>>()
+
+    /** a tuple literal, possibly in parentheses, or null */
+    private fun tupleLiteralOrNull(e: Expression): CreateTupleExpression? = when (e) {
+        is CreateTupleExpression -> e
+        is GroupExpression -> tupleLiteralOrNull(e.expression)
+        else -> null
+    }
+
+    /**
+     * the type of [this] on [self], where a value of type [expected] is given (a checking position: an argument, a property, a declared variable
+     * or tuple field, a function body): a tuple literal is built against the tuple type of [expected] and takes its 'ref' marks (T-TupleChk, T-TupleM)
+     */
+    fun Expression.typeOfExpressionAgainst(self: TypeInstance, expected: TypeInstance?): TypeInstance {
+        val lit = tupleLiteralOrNull(this) ?: return this.typeOfExpressionFor(self)
+        val tt = expected?.let { expectedTupleTypeFor(lit, it, self) }
+        (lit as? net.akehurst.language.expressions.asm.CreateTupleExpressionDefault)?.recordExpectedTupleType(tt)
+        if (null == tt) return this.typeOfExpressionFor(self)
+        _expectedTuple.addLast(Pair(lit, tt))
+        try {
+            return this.typeOfExpressionFor(self)
+        } finally {
+            _expectedTuple.removeLast()
+        }
+    }
+
+    /**
+     * the tuple type of [expected] that the tuple literal [lit] is built against, null if none: [expected] itself if it is a tuple type with the
+     * same field names; of a union, the one alternative with those field names that accepts the tuple (DP33a: exactly one, otherwise an ERROR,
+     * since the marks would not be known)
+     */
+    private fun expectedTupleTypeFor(lit: CreateTupleExpression, expected: TypeInstance, self: TypeInstance): TupleTypeInstance? {
+        val labels = lit.propertyAssignments.map { it.variable.name }.toSet()
+        fun sameLabels(t: TupleTypeInstance) = t.typeArguments.map { it.name.value }.toSet() == labels
+        return when {
+            expected is TupleTypeInstance -> expected.takeIf { sameLabels(it) }
+            expected.resolvedDefinitionOrNull is UnionType -> {
+                val (alts, nullable) = UnionTypes.normalise(listOf(expected))
+                val candidates = alts.filterIsInstance<TupleTypeInstance>().filter { sameLabels(it) }
+                val accepting = if (candidates.size <= 1) candidates else candidates.filter { acceptsTuple(lit, it, self) }
+                when (accepting.size) {
+                    0 -> null
+                    1 -> accepting[0].let { tt -> if (nullable && tt.isNullable.not()) StdLibDefault.TupleType.typeTuple(tt.typeArguments, true) else tt }
+                    else -> {
+                        issues.error(
+                            _location, ExpressionsIssues.EXP_040_TUPLE_FITS_SEVERAL,
+                            "The tuple fits more than one alternative of '${expected.signature(contextNamespace, 0)}' (${accepting.joinToString { "'${it.signature(contextNamespace, 0)}'" }}), so its 'ref' marks are not known"
+                        )
+                        null
+                    }
+                }
+            }
+
+            else -> null
+        }
+    }
+
+    /** true if the tuple literal [lit] can be built against the tuple type [tt] (with the same field names), its fields typed with no issues kept */
+    private fun acceptsTuple(lit: CreateTupleExpression, tt: TupleTypeInstance, self: TypeInstance): Boolean =
+        issues.dropIssuesRaisedIf(LanguageIssueKind.ERROR, {
+            lit.propertyAssignments.all { a ->
+                val f = tt.typeArguments.first { it.name.value == a.variable.name }
+                val marked = f.characteristics.contains(PropertyCharacteristic.REFERENCE)
+                val declared = a.variable.typeRef?.typeOfTypeReference()
+                val t = declared ?: if (a.isReference) a.rhs.typeOfExpressionFor(self) else a.rhs.typeOfExpressionAgainst(self, f.type)
+                when {
+                    marked -> markedTupleFieldIssueOrNull(a.variable.name, a.isReference, t, f.type) == null
+                    a.isReference -> false
+                    else -> t == StdLibDefault.NothingType && f.type.isNullable || t.conformsTo(f.type)
+                }
+            }
+        }) { true }
 
     // the result of an OnExpression is the object its expression gives, with the properties set
     fun OnExpression.typeOfOnExpressionFor(self: TypeInstance): TypeInstance =
@@ -1688,16 +1874,18 @@ class ExpressionTypeResolver(
         _variables.add(vars)
         try {
             for (ass in this.assignment) {
-                val rhsType = ass.rhs.typeOfExpressionFor(self)
+                val declared = ass.variable.typeRef?.typeOfTypeReference()
+                val rhsType = ass.rhs.typeOfExpressionAgainst(self, declared)
                 val name = ass.variable.name
                 // EP42 (David 2026-12-06): expressions do not modify anything, each assignment defines a variable of the block;
                 // one with the name of a property of self shadows it in the block (WARNING), '\$self.p' is the property
                 if (null != self.findAllResolvedPropertyOrNull(PropertyName(name))) {
                     issues.warn(_location, ExpressionsIssues.EXP_027_SHADOWS_PROPERTY, "Variable '$name' shadows property '$name' of '${self.signature(contextNamespace, 0)}' in the block")
                 }
-                val declared = ass.variable.typeRef?.typeOfTypeReference()
                 // EP41 (David 2026-12-06): no implied cast, the value must conform to the declared type ('e as T' narrows)
-                if (null != declared && rhsType.conformsTo(declared).not()) {
+                if (null != declared && isUnmarkedTupleOnly(rhsType, declared)) {
+                    issues.error(_location, ExpressionsIssues.EXP_038_TUPLE_UNMARKED, unmarkedTupleMessage("Variable '$name'", declared, rhsType))
+                } else if (null != declared && rhsType.conformsTo(declared).not()) {
                     issues.error(_location, ExpressionsIssues.EXP_026_VALUE_TYPE, "Variable '$name' is declared '${declared.signature(contextNamespace, 0)}' but its value has type '${rhsType.signature(contextNamespace, 0)}'")
                 }
                 vars[name] = declared ?: rhsType
@@ -1720,7 +1908,11 @@ class ExpressionTypeResolver(
      * A function that is not in the std function library is given by the user of the interpreter, so its type is Any.
      */
     fun FunctionCall.typeOfFunctionCallFor(self: TypeInstance): TypeInstance {
-        val argTypes = this.arguments.map { it.typeOfExpressionFor(self) }
+        // a function given in [functionLib]: its parameter types are the expected types of the arguments
+        val customParams = this.possiblyQualifiedName.value.let { fnName ->
+            if (null == StdFunctionLib.findOwnedDeclarationOrNull(fnName)) functionLib?.findOwnedDeclarationOrNull(fnName)?.parameters else null
+        }
+        val argTypes = this.arguments.mapIndexed { i, a -> a.typeOfExpressionAgainst(self, customParams?.getOrNull(i)?.typeRef?.typeOfTypeReference()) }
         // A21 (David 28 Dec 2026): the element type is the join of the argument types, so a '\$nothing' argument makes it nullable
         // (List(1, \$nothing) : List<Integer?>); no arguments: Bottom (C7e)
         fun elementType(): TypeInstance = joinOf(argTypes)
@@ -1791,6 +1983,7 @@ class ExpressionTypeResolver(
                 when {
                     // an absent value, or a parameter type that is not found (a problem of the function's declaration)
                     StdLibDefault.NothingType == at || null == pt.resolvedDefinitionOrNull -> Unit
+                    isUnmarkedTupleOnly(at, pt) -> issues.error(_location, ExpressionsIssues.EXP_038_TUPLE_UNMARKED, unmarkedTupleMessage("Argument '${p.name}' of function '${fn.name.value}'", pt, at))
                     at.conformsTo(pt).not() -> issues.error(
                         _location, ExpressionsIssues.EXP_026_VALUE_TYPE,
                         "Argument '${p.name}' of function '${fn.name.value}' has type '${pt.signature(contextNamespace, 0)}' but the value has type '${at.signature(contextNamespace, 0)}'"
@@ -1864,14 +2057,13 @@ class ExpressionTypeResolver(
         else -> net.akehurst.language.types.asm.UnionTypes.joinOf(types.first().namespace, types)
     }
 
-    /** the type a read of property [pd] gives: its declared type, made nullable at each referred position before resolution (DP16a) */
-    private fun readTypeOf(pd: PropertyDeclaration): TypeInstance {
-        val t = when {
-            refReadsBeforeResolution && pd.isReference -> nullableAtReferredPositions(pd.typeInstance)
-            else -> pd.typeInstance
-        }
-        // DP22a: the marks of tuple fields are used up when read; before resolution a field marked 'ref' reads as nullable at its referred positions (DP28 U1)
-        return net.akehurst.language.types.asm.TupleMarks.erase(t) { ft -> if (refReadsBeforeResolution) nullableAtReferredPositions(ft) else ft }
+    /**
+     * the type a read of property [pd] gives: its declared type, made nullable at each referred position before resolution (DP16a);
+     * a tuple read from a property keeps its marks (DP33a), a field marked 'ref' is followed where it is accessed (see [tuplePropertyTypeOrNull])
+     */
+    private fun readTypeOf(pd: PropertyDeclaration): TypeInstance = when {
+        refReadsBeforeResolution && pd.isReference -> nullableAtReferredPositions(pd.typeInstance)
+        else -> pd.typeInstance
     }
 
     /** DP16a: [t] (the type of a 'ref' property) with each referred (object) position nullable: A -> A?, C<E> -> C<E'>, Map<K,V> -> Map<K,V'>, unions alternative by alternative */

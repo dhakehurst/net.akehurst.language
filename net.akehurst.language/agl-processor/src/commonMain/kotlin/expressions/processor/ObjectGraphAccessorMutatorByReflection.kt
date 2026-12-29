@@ -374,6 +374,22 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
 
     override fun getPropertyAsReference(tobj: TypedObject, propertyName: String): TypedObject {
         val obj = untyped(tobj)
+        // E-RefT (DP33a): 't.&a' is the reference held by the marked field 'a' of a tuple (a List of them for a collection field)
+        if (obj is AsmStructureSimple && StdLibDefault.TupleType == resolvedDefinitionOf(tobj.type)) {
+            val pv = obj.getPropertyOrNull(PropertyValueName(propertyName))
+            val field = tobj.type.typeArguments.firstOrNull { ta -> ta is TypeArgumentNamed && ta.name.value == propertyName }?.type ?: StdLibDefault.AnyType
+            return when {
+                PropertyValueName(propertyName) !in obj.markedFields || null == pv || Unit == pv -> nothing() // the type resolver reports '&' on a field that is not marked
+                pv is AsmList || pv is List<*> -> {
+                    val el = field.typeArguments.lastOrNull()?.type ?: StdLibDefault.AnyType
+                    val elRefType = referenceTypeFor(el)
+                    val els = if (pv is AsmList) pv.elements else (pv as List<*>).filterNotNull()
+                    createCollection(StdLibDefault.List.type(listOf(elRefType.asTypeArgument)), els.map { toTypedObject(it, elRefType) })
+                }
+
+                else -> toTypedObject(pv, referenceTypeFor(field))
+            }
+        }
         val declared = findAllResolvedPropertyOrNull(tobj.type, PropertyName(propertyName))
         // a Kotlin object whose property holds a kotlinx reference: the reference itself
         if (obj !is AsmStructure && obj !is AsmReference && obj !is Reference<*, *> && true == declared?.isReference) {
@@ -448,6 +464,17 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
 
             else -> getProperty(tobj, propertyName)
         }
+    }
+
+    /** DP33a: the value of a tuple field marked 'ref' as read: a reference is its referred object (\$nothing, Unit, while unresolved), a collection element by element */
+    private fun followMarked(v: Any?): Any = when (v) {
+        is AsmReference -> v.value ?: Unit
+        is Reference<*, *> -> v.resolved ?: Unit
+        is AsmList -> v.elements.map { followMarked(it) }
+        is Set<*> -> v.mapTo(LinkedHashSet()) { followMarked(it) }
+        is List<*> -> v.map { followMarked(it) }
+        null -> Unit
+        else -> v
     }
 
     /** a String or List<String> value (raw or as Asm values), that is a name not (yet) converted to a reference, otherwise null */
@@ -611,6 +638,12 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             StdLibDefault.TupleType == resolvedDefinitionOf(tobj.type) -> {
                 val obj = untyped(tobj)
                 when (obj) {
+                    // D9a (David 29 Dec 2026): a Kotlin Map has no marks, so it can't be a tuple whose type has fields marked 'ref'
+                    is Map<*, *> if tobj.type.typeArguments.any { ta -> ta is TypeArgumentNamed && ta.characteristics.contains(PropertyCharacteristic.REFERENCE) } -> issueErrorReturnNothing(
+                        null, ExpressionsIssues.EXP_148_TUPLE_WITHOUT_MARKS,
+                        "The tuple type '${tobj.type.signature(null, 0)}' has fields marked 'ref', but the tuple value is a Kotlin Map, which has no marks"
+                    )
+
                     is Map<*, *> -> {
                         val value = (obj as Map<String, Any>)[propertyName]
                         value?.let { toTypedObject(it, StdLibDefault.AnyType) } ?: issueWarningReturnNothing(
@@ -620,10 +653,21 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                     }
 
                     is AsmStructure -> {
-                        val propType = tobj.type.typeArguments.firstOrNull { ta -> ta is TypeArgumentNamed && ta.name.value == propertyName }?.type ?: StdLibDefault.AnyType
+                        val field = tobj.type.typeArguments.firstOrNull { ta -> ta is TypeArgumentNamed && ta.name.value == propertyName } as TypeArgumentNamed?
+                        val propType = field?.type ?: StdLibDefault.AnyType
                         val pv = obj.getPropertyOrNull(PropertyValueName(propertyName))
-                        pv?.let { toTypedObject(it.resolvedOrSelf(), propType) }
-                            ?: issueErrorReturnNothing(null, ExpressionsIssues.EXP_133_PROPERTY_NOT_FOUND, "Property '$propertyName' on Tuple not found.")
+                        val valueMarked = PropertyValueName(propertyName) in ((obj as? AsmStructureSimple)?.markedFields ?: emptySet())
+                        when {
+                            null == pv -> issueErrorReturnNothing(null, ExpressionsIssues.EXP_133_PROPERTY_NOT_FOUND, "Property '$propertyName' on Tuple not found.")
+                            // D9a (David 29 Dec 2026): a tuple whose type marks the field but whose value does not (e.g. built by Kotlin code without the marks)
+                            true == field?.characteristics?.contains(PropertyCharacteristic.REFERENCE) && valueMarked.not() && Unit != pv -> issueErrorReturnNothing(
+                                null, ExpressionsIssues.EXP_148_TUPLE_WITHOUT_MARKS,
+                                "Field '$propertyName' of the tuple is marked 'ref' in its type '${tobj.type.signature(null, 0)}', but the tuple value does not hold it as a marked field"
+                            )
+                            // E-PropTM (DP33a): a field marked 'ref' in the value is followed: the referred object, \$nothing while unresolved (also per element)
+                            valueMarked -> toTypedObject(followMarked(pv), propType)
+                            else -> toTypedObject(pv, propType)
+                        }
                     }
 
                     else -> issueErrorReturnNothing(null, ExpressionsIssues.EXP_134_TUPLE_NOT_A_MAP, "Executing property '$propertyName' on Tuple, expected a Map, got '${obj::class.simpleName}'.")

@@ -134,6 +134,26 @@ data class CreateTupleExpressionDefault(
     override val propertyAssignments: List<VariableAssignmentStatement>
 ) : ExpressionAbstract(), CreateTupleExpression {
 
+    /**
+     * DP33a: the tuple type this literal is built against, as the type resolver chose it (of a union, the one alternative that accepts it),
+     * so that the interpreter gives the tuple the same 'ref' marks; null if not known or if typed against different types (not data, so not in equals)
+     */
+    private var _expectedTupleType: Any? = null
+
+    internal fun recordExpectedTupleType(type: net.akehurst.language.types.api.TupleTypeInstance?) {
+        _expectedTupleType = when (_expectedTupleType) {
+            null -> type ?: ExpectedTupleTypeNone
+            type ?: ExpectedTupleTypeNone -> _expectedTupleType
+            else -> ExpectedTupleTypeConflict
+        }
+    }
+
+    internal val expectedTupleTypeOrNull: net.akehurst.language.types.api.TupleTypeInstance?
+        get() = _expectedTupleType as? net.akehurst.language.types.api.TupleTypeInstance
+
+    internal object ExpectedTupleTypeNone
+    internal object ExpectedTupleTypeConflict
+
     override fun asString(indent: Indent, imports: List<Import>): String {
         val sb = StringBuilder()
         sb.append("tuple {\n")

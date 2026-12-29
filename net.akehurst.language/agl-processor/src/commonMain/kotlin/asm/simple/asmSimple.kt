@@ -608,6 +608,12 @@ class AsmStructureSimple(
     override var semanticScopePath: List<String>? = null
 
     override val property: Map<PropertyValueName, AsmStructureProperty> = _properties
+
+    /**
+     * DP33a, D9a (David 29 Dec 2026): for a tuple, the fields marked 'ref', which hold a reference (or a collection of them) and are followed
+     * when read; a tuple value keeps its marks. Empty for other structures.
+     */
+    var markedFields: Set<PropertyValueName> = emptySet()
     // the order the properties were first set ('_properties' is a LinkedHashMap)
     override val propertyOrdered: List<AsmStructureProperty>
         get() = property.values.toList()

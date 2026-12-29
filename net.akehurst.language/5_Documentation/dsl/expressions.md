@@ -181,9 +181,38 @@ Navigation on a nullable value gives a nullable result: if `o: C?` then `o.name`
 To give such a value to a `T`, first make it a `T`, e.g. with `as` (below), or keep the receiving side nullable.
 A `when` with a `$nothing` option is nullable: `when { c -> x else -> $nothing }` is a `T?` for `x: T`.
 
-Other conformance rules: a tuple type conforms to another with the same field names (in any order) whose field types conform;
+Other conformance rules: a tuple type conforms to another with the same field names (in any order) and the same `ref` marks, whose field types conform (see [Tuples](#tuples));
 a type conforms to a union if it conforms to one of its alternatives (e.g. `List<String>` to `List<String> | Integer`),
 and a union conforms to a type if all its alternatives do; collections are compared by their element types (`List<A>` conforms to `List<C>` when `A` conforms to `C`).
+
+### Tuples
+
+A field of a tuple type may be marked `ref` (written in the types DSL, e.g. `TupleType<ref dest: Item, n: Integer>`, or given by a `ref`
+property of a tuple type, see [types](types.md)). A marked field holds a reference, as a `ref` property does. The mark is part of the tuple's type
+and of its value: it is kept when the tuple is read, stored or passed on.
+- `t.dest` follows the reference: it is the referred `Item` (before and while references are resolved, `$nothing` for an unresolved one, so it is
+  typed `Item?` there; after resolution an unresolved one is an ERROR, [EXP-105](../issues/expressions.md#exp-105), unless the field type is nullable);
+- `t.&dest` is the reference itself, a `Reference<Item>` (a `List<Reference<Item>>` for a field `ref dest: List<Item>`); `&` on a field that is
+  not marked is an error.
+
+A tuple literal takes its marks from the tuple type it is given to (a property, a constructor or call argument, a declared block variable, a
+function result). At a marked field, `dest := o` gives an object (stored as a reference resolved to it), and `&dest := e` gives a name (`String`
+or `List<String>`), a `ReferenceKey` or a reference; `dest := 'x'` and `&dest := o` are errors ([EXP-039](../issues/expressions.md#exp-039)).
+`&` at a field that is not marked is also an error. A name never refers to a singleton: give the singleton itself.
+With no tuple type to take marks from, `&dest := r` with a reference `r: Reference<Item>` gives a marked field.
+
+Against a union, the tuple takes the marks of the one alternative that accepts it (the same field names, each field given in a form its mark
+allows); if several accept it, it is an error ([EXP-040](../issues/expressions.md#exp-040)): give the alternatives different field names, or
+use a named data type.
+
+A tuple without marks is never turned into a marked one: an unmarked tuple given where a marked tuple type is expected is an error
+([EXP-038](../issues/expressions.md#exp-038)). The tuple types of expressions can't be written, so build the tuple where it is used,
+e.g. `p := tuple { dest := o n := 1 }`. A tuple that Kotlin code gives must hold a kotlinx `Reference` at each marked field and record its
+marks; otherwise reading it is an error ([EXP-148](../issues/expressions.md#exp-148)).
+
+Two tuples are equal when they have the same field names and equal fields; a marked field compares as it reads: a resolved reference as the
+referred object, an unresolved one as the reference itself (equal only to the same reference), a collection element by element
+(see [Equality](#equality)).
 
 ### Union types
 
@@ -283,7 +312,8 @@ There is one equality, `==` (and its negation `!=`), used everywhere in agl: in 
 Values are compared by value:
 - an `Integer` and a `Real` are equal when they are the same number, compared exactly (`1 == 1.0`; no rounding of the `Integer`); `0.0 == -0.0`;
 - `String`s, `Boolean`s, `Timestamp`s and enum literals by value; `Binary` values by content;
-- a `Pair` is equal to a `Pair` with equal `first` and `second`, a tuple to a tuple with the same field names and equal fields;
+- a `Pair` is equal to a `Pair` with equal `first` and `second`, a tuple to a tuple with the same field names and equal fields (a field
+  marked `ref` compares as it reads, see [Tuples](#tuples));
 - a `List` (also a `ListSeparated`) or `OrderedSet` is equal to one of the same kind with equal elements in the same order; a `Set` to a `Set`
   with equal elements in any order; a `Bag` to a `Bag` with the same elements, each as many times; a `Map` to a `Map` with equal keys and values;
   collections of different kinds are not equal (a `List` is never equal to a `Set`);

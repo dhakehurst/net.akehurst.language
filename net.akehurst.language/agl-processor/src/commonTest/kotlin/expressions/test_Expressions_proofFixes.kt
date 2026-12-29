@@ -252,40 +252,129 @@ class test_Expressions_proofFixes {
     fun DP18a_object_alternatives_in_one_reference__ok() =
         assertEquals(emptyList(), unionRefErrors(union(t("Item"), t("A")), "U() { &p := &{ 'x' : A } }"))
 
-    // --- DP22a: the marks of tuple fields are used up when read ---
-    private fun markedTupleRead(expression: String, refReadsBeforeResolution: Boolean): Pair<TypeInstance, List<String>> {
-        val tt = StdLibDefault.TupleType.typeTuple(
-            listOf(
-                net.akehurst.language.types.asm.TypeArgumentNamedSimple(net.akehurst.language.types.api.PropertyName("a"), t("Item"), setOf(PC.REFERENCE)),
-                net.akehurst.language.types.asm.TypeArgumentNamedSimple(net.akehurst.language.types.api.PropertyName("n"), StdLibDefault.Integer)
-            )
-        )
+    // --- DP33a (David 29 Dec 2026): tuple values keep their marks; t.a follows the reference, t.&a is the reference ---
+    private fun field(name: String, type: TypeInstance, ref: Boolean = false) =
+        net.akehurst.language.types.asm.TypeArgumentNamedSimple(net.akehurst.language.types.api.PropertyName(name), type, if (ref) setOf(PC.REFERENCE) else emptySet())
+
+    private fun tuple(vararg fields: net.akehurst.language.types.api.TypeArgumentNamed) = StdLibDefault.TupleType.typeTuple(fields.toList())
+
+    /** the marked tuple type '(ref a: Item, n: Integer)' */
+    private fun markedTuple() = tuple(field("a", t("Item"), true), field("n", StdLibDefault.Integer))
+
+    /** a new data type 'M<n>' with property 't' of type [propType]; [expression] is typed with self 'M<n>' if [onM], else 'A'; 'M()' in it is the new type */
+    private fun tupleProperty(propType: TypeInstance, expression: String, refReadsBeforeResolution: Boolean = false, onM: Boolean = false): Pair<TypeInstance, List<String>> {
         val b = ns.createOwnedDataTypeNamed(SimpleName("M${++unionRefCount}"))
-        b.appendPropertyStored(net.akehurst.language.types.api.PropertyName("t"), tt, setOf(PC.READ_WRITE, PC.STORED), null, null)
+        b.appendPropertyStored(net.akehurst.language.types.api.PropertyName("t"), propType, setOf(PC.READ_WRITE, PC.STORED), null, null)
         val issues = IssueHolder(LanguageProcessorPhase.ALL)
-        val r = ExpressionTypeResolver(tm, ns, issues, strict = true, refReadsBeforeResolution = refReadsBeforeResolution).typeOfExpressionStr(expression, b)
-        return Pair(r, issues.errors.map { it.message })
+        val r = ExpressionTypeResolver(tm, ns, issues, strict = true, refReadsBeforeResolution = refReadsBeforeResolution)
+            .typeOfExpressionStr(expression.replace("M()", "${b.name.value}()"), if (onM) b else dt)
+        return Pair(r, issues.errors.map { "${it.code?.value}: ${it.message}" })
     }
 
     @Test
-    fun DP22a_read_erases_marks() {
-        val (r, errs) = markedTupleRead("t", false)
+    fun DP33a_read_keeps_marks() {
+        val (r, errs) = tupleProperty(markedTuple(), "t", onM = true)
         assertEquals(emptyList(), errs)
         assertTrue(r is net.akehurst.language.types.api.TupleTypeInstance, "$r")
-        assertTrue(r.typeArguments.all { it.characteristics.isEmpty() }, r.signature(null, 0))
+        assertEquals(setOf(PC.REFERENCE), r.typeArguments.first { it.name.value == "a" }.characteristics, r.signature(null, 0))
         assertEquals(t("Item"), r.typeArguments.first { it.name.value == "a" }.type)
     }
 
     @Test
+    fun DP33a_marked_field_reads_the_referred_object() {
+        val (r, errs) = tupleProperty(markedTuple(), "t.a", onM = true)
+        assertEquals(emptyList(), errs)
+        assertEquals(t("Item"), r)
+    }
+
+    @Test
     fun DP28U1_marked_field_read_before_resolution_is_nullable() {
-        val (r, errs) = markedTupleRead("t.a", true)
+        val (r, errs) = tupleProperty(markedTuple(), "t.a", refReadsBeforeResolution = true, onM = true)
         assertEquals(emptyList(), errs)
         assertEquals(t("Item").nullable(), r)
     }
 
     @Test
-    fun DP22a_name_accepted_at_marked_field() {
-        val (_, errs) = markedTupleRead("M${unionRefCount + 1}() { t := tuple { &a := 'x' n := 1 } }".let { it }, false)
+    fun DP33a_amp_on_marked_field_is_the_reference() {
+        val (r, errs) = tupleProperty(markedTuple(), "t.&a", onM = true)
         assertEquals(emptyList(), errs)
+        assertEquals(StdLibDefault.Reference, r.resolvedDefinitionOrNull, r.signature(null, 0))
+        assertEquals(t("Item"), r.typeArguments.first().type)
+    }
+
+    @Test
+    fun DP33a_amp_on_unmarked_field__error() {
+        val (_, errs) = tupleProperty(markedTuple(), "t.&n", onM = true)
+        assertEquals(1, errs.size, errs.toString())
+        assertTrue(errs[0].startsWith("EXP-005"), errs[0])
+    }
+
+    @Test
+    fun DP33a_name_at_marked_field__ok() =
+        assertEquals(emptyList(), tupleProperty(markedTuple(), "M() { t := tuple { &a := 'x' n := 1 } }").second)
+
+    @Test
+    fun DP33a_object_at_marked_field__ok() =
+        assertEquals(emptyList(), tupleProperty(markedTuple(), "M() { t := tuple { a := target n := 1 } }").second)
+
+    @Test
+    fun DP33a_plain_name_at_marked_field__error() {
+        val (_, errs) = tupleProperty(markedTuple(), "M() { t := tuple { a := 'x' n := 1 } }")
+        assertEquals(1, errs.size, errs.toString())
+        assertTrue(errs[0].startsWith("EXP-039"), errs[0])
+    }
+
+    @Test
+    fun DP33a_amp_with_object_at_marked_field__error() {
+        val (_, errs) = tupleProperty(markedTuple(), "M() { t := tuple { &a := target n := 1 } }")
+        assertEquals(1, errs.size, errs.toString())
+        assertTrue(errs[0].startsWith("EXP-039") && errs[0].contains("use 'a := ...'"), errs[0])
+    }
+
+    @Test
+    fun DP33a_amp_at_unmarked_field__error() {
+        val (_, errs) = tupleProperty(markedTuple(), "M() { t := tuple { a := target &n := 'x' } }")
+        assertEquals(1, errs.size, errs.toString())
+        assertTrue(errs[0].startsWith("EXP-039") && errs[0].contains("not marked 'ref'"), errs[0])
+    }
+
+    @Test
+    fun D8a_unmarked_tuple_where_marked_expected__error() {
+        val (_, errs) = tupleProperty(markedTuple(), "{ x := tuple { a := target n := 1 } in M() { t := x } }")
+        assertEquals(1, errs.size, errs.toString())
+        assertTrue(errs[0].startsWith("EXP-038"), errs[0])
+    }
+
+    @Test
+    fun DP33a_union_with_one_accepting_alternative__ok() {
+        val u = union(markedTuple(), tuple(field("a", t("Item")), field("n", StdLibDefault.Integer)))
+        // only the marked alternative takes a name at 'a'
+        assertEquals(emptyList(), tupleProperty(u, "M() { t := tuple { &a := 'x' n := 1 } }").second)
+    }
+
+    @Test
+    fun DP33a_union_with_two_accepting_alternatives__error() {
+        val u = union(markedTuple(), tuple(field("a", t("Item")), field("n", StdLibDefault.Integer)))
+        // an object fits the marked and the unmarked field
+        val (_, errs) = tupleProperty(u, "M() { t := tuple { a := target n := 1 } }")
+        assertEquals(1, errs.size, errs.toString())
+        assertTrue(errs[0].startsWith("EXP-040"), errs[0])
+    }
+
+    // --- DP41a (David 29 Dec 2026): a name never resolves to a singleton ---
+    @Test
+    fun DP41a_name_at_singleton_ref_property__error() {
+        val s = ns.findOwnedSingletonTypeOrCreate(SimpleName("S${++unionRefCount}"))
+        val e = unionRefErrors(s.type(), "U() { &p := 'x' }")
+        assertEquals(1, e.size, e.toString())
+        assertTrue(e[0].contains("assign the singleton itself"), e[0])
+    }
+
+    @Test
+    fun DP41a_name_at_singleton_tuple_field__error() {
+        val s = ns.findOwnedSingletonTypeOrCreate(SimpleName("S${++unionRefCount}"))
+        val (_, errs) = tupleProperty(tuple(field("s", s.type(), true)), "M() { t := tuple { &s := 'x' } }")
+        assertEquals(1, errs.size, errs.toString())
+        assertTrue(errs[0].startsWith("EXP-039") && errs[0].contains("singleton"), errs[0])
     }
 }

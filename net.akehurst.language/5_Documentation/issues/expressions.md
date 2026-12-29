@@ -381,6 +381,42 @@ interface B { fun f(x: Integer = 2): Integer }
 
 With `u: A | B`, `u.f()` would use a different default depending on the object; write `u.f(1)`. See [Method defaults](../dsl/types.md#method-defaults).
 
+### EXP-038
+
+**An unmarked tuple given where a tuple type with fields marked `ref` is expected (error).**
+Hint: Build the tuple where it is used, e.g. 'p := tuple { a := o }', so that it takes the marks of the type it is given to (see 'Tuples' in the expressions documentation).
+
+```
+{ t := tuple { e := $self } in Holder() { p := t } }
+```
+
+With `Holder` having `p: TupleType<ref e: Circle>`, the variable `t` holds a tuple without marks, and there is no conversion: build it where it is
+given, `Holder() { p := tuple { e := $self } }` (see [Tuples](../dsl/expressions.md#tuples)).
+
+### EXP-039
+
+**A field of a tuple literal given in the wrong form for its mark (error).**
+Hint: At a field marked 'ref', 'a := o' gives the object and '&a := e' a name, ReferenceKey or reference; a field that is not marked takes only 'a := e' (see 'Tuples' in the expressions documentation).
+
+```
+Holder() { p := tuple { e := 'c1' } }
+```
+
+Field `e` is marked `ref`, so a name is given with `&e := 'c1'`. The error is also given for `&e := o` with an object, for `&` at a field that
+is not marked, and for a name at a field that refers only to singletons (give the singleton itself). See [Tuples](../dsl/expressions.md#tuples).
+
+### EXP-040
+
+**A tuple literal given to a union type that more than one tuple alternative accepts (error).**
+Hint: Give the tuple types of the union different field names, or use a named data type for one of them (see 'Tuples' in the expressions documentation).
+
+```
+Holder() { q := tuple { e := $self } }
+```
+
+With `q: TupleType<ref e: Circle> | TupleType<e: Circle>`, both alternatives accept the tuple, so its marks are not known
+(see [Tuples](../dsl/expressions.md#tuples)).
+
 ### EXP-101
 
 **`as` on a value that is not of the target type (error).**
@@ -708,3 +744,11 @@ Hint: none.
 Hint: none.
 
 The value is `$nothing`.
+
+### EXP-148
+
+**A tuple whose type marks a field `ref` but whose value does not hold it as a marked field (error).**
+Hint: Give the tuple its marks: a tuple from Kotlin holds a kotlinx Reference at each field marked 'ref' and records the marks (see 'Tuples' in the expressions documentation).
+
+The read gives `$nothing`. A Kotlin `Map` used as a tuple has no marks, so it can't be a tuple whose type has marked fields
+(see [Tuples](../dsl/expressions.md#tuples)).
