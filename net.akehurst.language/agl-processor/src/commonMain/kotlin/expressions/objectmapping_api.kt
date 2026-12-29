@@ -45,6 +45,24 @@ sealed interface Mapped<out T> {
     data class Failed(val message: String, val cause: Throwable? = null) : Mapped<Nothing>
 }
 
+/**
+ * The identity an object has, or would have at a place, from the references definition (#93, Part III "Finding the partner by a references identity"):
+ * - [Known]: [anchor] is the nearest enclosing unnamed scope owner (compared by sameness), or null for the root scope, and [names] the names from there
+ *   (scope names, the 'in-scope' path, the local id); [declared] for a 'globally-identify' identity, which has no anchor;
+ * - [None]: the object has no such identity (its type has no 'identify' for the scope it is in);
+ * - [NotKnown]: it has one, but its value cannot be computed (yet), e.g. it reads the container, or the owner of the object cannot be found.
+ */
+sealed interface TargetIdentity {
+    data class Known(val declared: Boolean, val anchor: Any?, val names: List<String>) : TargetIdentity {
+        /** the same identity: same kind, the same anchor object, equal names */
+        fun sameAs(other: Known): Boolean = declared == other.declared && anchor === other.anchor && names == other.names
+        override fun toString(): String = (if (declared) "" else (anchor?.let { "<anonymous>::" } ?: "")) + names.joinToString(prefix = "[", postfix = "]")
+    }
+
+    data object None : TargetIdentity
+    data class NotKnown(val reason: String) : TargetIdentity
+}
+
 /** an issue found by an [ObjectMapping] while it handled a request, see [Mapped.Handled.issues] */
 data class MappedIssue(
     val kind: LanguageIssueKind,
@@ -115,6 +133,21 @@ interface ObjectMapping {
      * a mapping may finish what it keeps about them (e.g. their identities). Every mapping is told, the answer is not used.
      */
     fun objectGraphComplete(roots: List<Any>): Mapped<Unit> = Mapped.NotMine
+
+    /**
+     * #93: the objects reached from [roots] are an existing graph given to a transform: a mapping may record their containment, so that
+     * [identityOf] can find their owners. Nothing is reported or changed. Every mapping is told.
+     */
+    fun existingGraph(roots: List<Any>): Mapped<Unit> = Mapped.NotMine
+
+    /** #93: the identity of the existing object [obj] (see [TargetIdentity]) */
+    fun identityOf(obj: Any): Mapped<TargetIdentity> = Mapped.NotMine
+
+    /**
+     * #93: the identity an object of type [typeDef], made with [constructorArgs], would have if it were contained in [container] (null: the root scope),
+     * computed without making the object or changing anything
+     */
+    fun identityAsIfAt(typeDef: TypeDefinition, constructorArgs: Map<String, Any>, container: Any?): Mapped<TargetIdentity> = Mapped.NotMine
 }
 
 /**

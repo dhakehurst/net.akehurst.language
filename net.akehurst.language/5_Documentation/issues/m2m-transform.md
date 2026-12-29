@@ -612,6 +612,22 @@ mapping CircleToMark {
 on the order of the `where` calls. When the transform runs, such a call is an error (M2M-111).
 See [Waiting](../dsl/m2m-transform.md#waiting).
 
+### M2M-057
+
+**A relation without pivots does not set the `idn` properties of its target type (warning).**
+Hint: Set the 'idn' properties in the template, or give the relation pivots (see 'Updating existing targets' in the m2m documentation).
+
+```agl
+top relation CircleToKey {
+  domain s c:Circle { name == n }
+  domain d k:Key { text == n }
+}
+```
+
+with `data Key { constructor(val idn code: String) var text: String? }`. Enforcing the relation again on its own result looks for the existing partner
+by the `code` the template would give, which it does not give, so the partner may not be found and a second object may be built.
+See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets).
+
 ### M2M-101
 
 **The type of a domain of a rule is not resolved; the rule is not run (error).**
@@ -711,3 +727,69 @@ Hint: A later step changed what the 'when' asked about; make the rules that buil
 
 A binding that asks waits while its answer can still change, so this is a last safety check: it names the `when` whose answer
 the result no longer supports. See [Waiting](../dsl/m2m-transform.md#waiting).
+
+### M2M-113
+
+**More than one existing object corresponds to the object to enforce (error).**
+Hint: Remove the duplicates from the target model, or make the identity of the type more specific (see 'Updating existing targets' in the m2m documentation).
+
+Two objects of the target model have the identity, the `idn` values or the pivot values of the binding's target, so enforce cannot choose which to update;
+nothing is applied for the binding. See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets).
+
+### M2M-114
+
+**The object with the identity of the object to enforce exists, but in another place (error).**
+Hint: Move the object in the target model to the place the rule gives it, or change the rule (see 'Updating existing targets' in the m2m documentation).
+
+E.g. with `scope Schema { identify Table by name }`, a rule sets a Table `T` in the `table` property of Schema `S`, but the target model has the Table `T`
+of `S` in its `archived` property. Enforce neither moves it nor adds a second Table with the same identity.
+See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets).
+
+### M2M-115
+
+**The identity of the object to enforce, or of an existing object it could correspond to, cannot be computed (error).**
+Hint: Give the template the values the identity reads, as constructor arguments, and its place (see 'Updating existing targets' in the m2m documentation).
+
+An identity that is not known is not the same as no identity: enforce does not fall back to the `idn` values or pivots, and does not add an object,
+because the object may exist. E.g. the identity reads a property the template sets only after construction, or the owner of an existing Kotlin object
+cannot be found. See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets).
+
+### M2M-116
+
+**An existing object with the identity or `idn` values of the object to enforce does not fit the template (error).**
+Hint: Change the type of the object in the target model, or the rule (see 'Updating existing targets' in the m2m documentation).
+
+E.g. the template builds a `Part` named `x`, and the target model has a `Port` named `x` with the same identity, where `Port` is a supertype of `Part`.
+It is also given when an object has the `idn` values of the object to enforce but another identity.
+See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets).
+
+### M2M-117
+
+**The existing partner differs in a `val` property (error).**
+Hint: Declare the property 'var', or remove the object from the target model so that it is built again (see 'Updating existing targets' in the m2m documentation).
+
+A `val` property of an existing object is not changed: the object is left unchanged and nothing more is applied for the binding.
+See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets).
+
+### M2M-118
+
+**Two bindings want different values for the same property of the same object (error).**
+Hint: Make the rules give the same value, or give the objects different identities (see 'Updating existing targets' in the m2m documentation).
+
+E.g. `circle c r 5 circle c r 6` with the example of [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets): both circles give
+the Disc `c`, one with size `5`, the other with size `6`. The later binding is not applied.
+
+### M2M-119
+
+**An object of the given target model corresponds to no binding of the transform (warning).**
+Hint: Remove the object from the target model if it is not wanted (see 'Updating existing targets' in the m2m documentation).
+
+The object is kept. See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets).
+
+### M2M-120
+
+**Two different data objects equal by their `idn` properties are built into one `Set` (error).**
+Hint: Build one object for the two, or use a List (see 'Updating existing targets' in the m2m documentation).
+
+One of them would be lost, and checking the relation afterwards would fail. Equal Strings, numbers and values are merged as usual.
+See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets).

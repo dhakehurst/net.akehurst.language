@@ -22,6 +22,7 @@ import net.akehurst.language.agl.m2mTransform.processor.interpreter.ExecutionSte
 import net.akehurst.language.agl.m2mTransform.processor.interpreter.M2mPatternExecutor2
 import net.akehurst.language.asm.api.AsmReference
 import net.akehurst.language.asm.simple.AnyExt.asString
+import net.akehurst.language.agl.simple.identityHashCodeOf
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.expressions.api.CreateObjectExpression
 import net.akehurst.language.expressions.api.Expression
@@ -51,10 +52,13 @@ import net.akehurst.language.types.asm.StdLibDefault
 data class M2MTransformResult(
     val issues: IssueHolder,
     val record: Map<M2mTransformRule, MappingRecord>,
-    val targetDomainRef: DomainReference
+    val targetDomainRef: DomainReference,
+    /** #93: the objects given in the target domain (the existing target model), in their order */
+    val existingTargets: List<TypedObject> = emptyList()
 ) {
     /**
-     * the targets of the top rules; a record that is also kept for an extended rule (rule extends as override) is counted once.
+     * the target model after the transform: the objects given in the target domain ([existingTargets]), then the targets of the top rules that are not among them;
+     * a record that is also kept for an extended rule (rule extends as override) is counted once.
      * A target that could not be made (\$nothing, e.g. no constructor fitted) is left out (FR3, David 24 Dec 2026):
      * its match, with \$nothing as target, is kept in [record], and the cause is an issue
      */
@@ -77,7 +81,22 @@ data class M2MTransformResult(
                     }
                 }
             }
-            return alts.mapNotNull { it[targetDomainRef] }.filterNot { it.isNothing }
+            val built = alts.mapNotNull { it[targetDomainRef] }.filterNot { it.isNothing }
+            // #93 (David 29 Dec 2026): the whole updated model: the given objects in their order (updated in place, unmatched ones kept), then the new top-level objects
+            // two bindings that correspond to the same object (Part III: they give it the same identity) record it twice: it is listed once
+            val res = existingTargets.toMutableList()
+            val seen = existingTargets.groupBy { identityHashCodeOf(it.untyped) }.mapValues { it.value.toMutableList() }.toMutableMap()
+            built.forEach { b ->
+                // values (e.g. Strings) have no identity: each binding's value is listed
+                if (b.untyped is String || b.untyped is Number || b.untyped is Boolean || b.untyped is Char) {
+                    res.add(b); return@forEach
+                }
+                val sameHash = seen.getOrPut(identityHashCodeOf(b.untyped)) { mutableListOf() }
+                if (sameHash.none { it.untyped === b.untyped }) {
+                    sameHash.add(b); res.add(b)
+                }
+            }
+            return res
         }
 
     fun asString(indent: Indent = Indent()): String {
@@ -327,6 +346,15 @@ class M2mTransformExecution(
 
     /** enforce: the source objects given to the transform, the models a 'related'/'mapped' call asks */
     var enforceDomainGraphs: Map<DomainReference, List<TypedObject>> = emptyMap()
+
+    /** #93 enforce: the target model (the objects given in the target domain and those built), to find and update existing partners */
+    internal var targetPartners: M2mTargetPartners? = null
+
+    /**
+     * #93 (repaired step 1): while a 'where' call runs, the place its caller gives the call's target (the caller's object and the property set to it),
+     * null if the caller does not place it; the called relation's root object is looked for there
+     */
+    internal val placeStack = mutableListOf<Pair<TypedObject, String>?>()
 
     /** enforce: set by the evaluation of a 'when' that could not be answered yet (it gave false and must wait) */
     var whenWaited = false
