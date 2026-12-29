@@ -157,7 +157,10 @@ internal class ConverterToRuntimeRules(
     private fun convertPreferenceRule(target: PreferenceRule, arg: String): RuntimePreferenceRule {
         val forItem = target.forItem
         val contextRule = when (forItem) {
-            is NonTerminal -> findNamedRule(forItem.ruleReference.value)!!
+            // DP32.13: an inherited block for a non-choice rule that was appended to is for its hidden rule R$base
+            is NonTerminal -> OverrideRuleDefault.hiddenBaseRuleForInheritedOptionOrNull(target, forItem.referencedRule(grammar))
+                ?.let { findNamedRule(it.name.value)!! }
+                ?: findNamedRule(forItem.ruleReference.value)!!
             is Embedded -> TODO()
             is Terminal -> findTerminal(forItem)!!
             else -> error("Internal Error: subtype '${forItem::class.simpleName}' of SimpleItem not handled")

@@ -281,12 +281,27 @@ class test_AppendAlternative {
         assertEquals(baseTree("a + b * c"), withoutHiddenRule(ext2))
     }
 
+    @Test
+    fun inherited_ITEM_option_applies_to_the_hidden_list_rule() {
+        // DP32.13: the option keeps its indicator: 'A ITEM' applies to A$base, the inherited separated list
+        val base = "grammar Base { $WS S = v | A | D ; leaf v = \"[a-z]+\" ; A = [S / '+']2+ ; D = [S / '*']2+ ; preference S { A ITEM on '+' left  D ITEM on '*' left } }"
+        val proc = processor("$base\ngrammar Ext : Base { #defaultGoalRule: S override A +=| S 'plus' S ; }")
+        val baseProc = Agl.processorFromStringSimple(GrammarString("namespace t\n$base")).processor!!
+        for (s in listOf("a+b+c", "a+b*c", "a*b+c")) {
+            val res = proc.parse(s)
+            assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+            val ext = res.sppt!!.toStringAll.replace(Regex("\\s+"), " ").trim()
+            val expected = baseProc.parse(s).sppt!!.toStringAll.replace(Regex("\\s+"), " ").trim()
+            assertEquals(expected, withoutHiddenRule(ext, "A"), s)
+        }
+    }
+
     /** the tree [original] without the 'add$base { ... }' wrappers (their content stays) */
-    private fun withoutHiddenRule(original: String): String {
+    private fun withoutHiddenRule(original: String, rule: String = "add"): String {
         val sb = StringBuilder()
         val stack = ArrayDeque<Boolean>()
         var i = 0
-        val marker = " add\$base {"
+        val marker = " $rule\$base {"
         while (i < original.length) {
             when {
                 original.startsWith(marker, i) -> { stack.addLast(true); i += marker.length }
