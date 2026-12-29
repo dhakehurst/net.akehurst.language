@@ -947,10 +947,8 @@ internal class Grammar2TransformRuleSet(
                         // a tuple whose fields are still being made (a recursive rule) can't be compared yet: a union of the alternatives
                         subtypeTypes.none { it.isTupleInProgress() } && subtypeTypes.allTupleTypesMatch() -> {
                             val t = subtypeTypes.first()
-                            when {
-                                (t as TupleTypeInstance).typeArguments.isEmpty() -> StdLibDefault.NothingType
-                                else -> t
-                            }
+                            // DP48d: a choice of equal tuples, also of empty tuples (literal-only alternatives), is that tuple
+                            t
                         }
 
                         else -> {
@@ -1081,9 +1079,33 @@ internal class Grammar2TransformRuleSet(
         _tuplesInProgress.removeAll { it === ti }
         typeArgs.addAll(props.map { TypeArgumentNamedSimple(it.name, it.typeInstance, compositeIfCanHoldObject(it.typeInstance)) })
 
+        // DP48d: no item gives a property: the empty tuple TupleType<> (whether it gives a property is decided by givesProperty)
+        return ti
+    }
+
+    /**
+     * Part IV table, property column: whether [item], an item of a concatenation, gives a property (DP48d, B28):
+     * literals and empty give none; a concatenation (or group of two or more items) gives none if none of its items gives one
+     * (its value is the empty tuple); an optional or list gives none if its item gives none; a choice gives its value
+     */
+    private fun givesProperty(item: RuleItem): Boolean {
+        val one = groupOfOneContent(item)
         return when {
-            props.isEmpty() ->  StdLibDefault.NothingType
-            else -> ti
+            null != one -> givesProperty(one)
+            else -> when (item) {
+                is EmptyRule, is Terminal -> false
+                is NonTerminal -> null != item.referencedRuleOrNull(this.grammar)
+                is Embedded -> true
+                is OptionalItem -> givesProperty(item.item)
+                is ListOfItems -> givesProperty(item.item)
+                is Group -> when (val c = item.groupedContent) {
+                    is Choice -> givesProperty(c)
+                    else -> typeForRuleItem(item, true).let { it !is TupleTypeInstance || it.typeArguments.isNotEmpty() }
+                }
+                is Concatenation -> typeForRuleItem(item, true).let { it !is TupleTypeInstance || it.typeArguments.isNotEmpty() }
+                is Choice -> typeForRuleItem(item, true).resolvedDefinitionOrNull != StdLibDefault.NothingType.resolvedDefinition
+                else -> true
+            }
         }
     }
 
@@ -1109,10 +1131,8 @@ internal class Grammar2TransformRuleSet(
 
             subtypeTypes.all { it.resolvedDefinition is TupleType } && subtypeTypes.none { it.isTupleInProgress() } && subtypeTypes.allTupleTypesMatch() -> {
                 val t = subtypeTypes.first()
-                when {
-                    (t as TupleTypeInstance).typeArguments.isEmpty() -> StdLibDefault.NothingType
-                    else -> t
-                }
+                // DP48d: also for empty tuples (literal-only alternatives)
+                t
             }
 
             else -> {
@@ -1154,7 +1174,7 @@ internal class Grammar2TransformRuleSet(
         // whether the separator gives a value is a question about properties (a literal gives none), also when the list is a whole rule
         val typeForSep = typeForRuleItem(ruleItem.separator, true)
         val typeArgs = mutableListOf<TypeArgument>()
-        val sepGivesNoValue = typeForSep == StdLibDefault.NothingType
+        val sepGivesNoValue = typeForSep == StdLibDefault.NothingType || !givesProperty(ruleItem.separator)
         val type = when {
             sepGivesNoValue -> StdLibDefault.List.type(typeArgs)
             else -> StdLibDefault.ListSeparated.type(typeArgs)
@@ -1251,8 +1271,9 @@ internal class Grammar2TransformRuleSet(
                     is ListOfItems -> propertyNameFor(ruleItem.item, ti.resolvedDefinition)
                     else -> propertyNameFor(ruleItem, ti.resolvedDefinition)
                 }
-                val ass = when (ti.resolvedDefinition) {
-                    StdLibDefault.NothingType.resolvedDefinition -> null
+                val ass = when {
+                    ti.resolvedDefinition == StdLibDefault.NothingType.resolvedDefinition -> null
+                    !givesProperty(ruleItem) -> null // DP48d
                     else -> createUniquePropertyDeclaration(et, n, ti, childIndex)
                 }
                 ass
@@ -1537,10 +1558,7 @@ internal class Grammar2TransformRuleSet(
                     valueTypes.all { it.resolvedDefinition is TupleType } -> when {
                         valueTypes.allTupleTypesMatch() -> {
                             val t = valueTypes.first()
-                            when {
-                                (t as TupleTypeInstance).typeArguments.isEmpty() -> StdLibDefault.NothingType.toNoActionTrRule()
-                                else -> ca.withNullability(t).toWhenAlternativeTrRule(allSubtypeTransforms)
-                            }
+                            ca.withNullability(t).toWhenAlternativeTrRule(allSubtypeTransforms)
                         }
 
                         else -> {
@@ -1594,6 +1612,7 @@ internal class Grammar2TransformRuleSet(
                     val ass = when {
                         // no property if list of non-leaf literals
                         t.resolvedType.resolvedDefinition == StdLibDefault.NothingType.resolvedDefinition -> null
+                        !givesProperty(optItem) -> null // DP48d
                         else -> {
                             val childIndex = 0 //always first and only child
                             val pName = propertyNameFor(optItem.item, t.resolvedType.resolvedDefinition)
@@ -1622,6 +1641,7 @@ internal class Grammar2TransformRuleSet(
                     val ass = when {
                         // no property if list of non-leaf literals
                         t.resolvedType.resolvedDefinition == StdLibDefault.NothingType.resolvedDefinition -> null
+                        !givesProperty(listItem) -> null // DP48d
                         else -> {
                             val childIndex = 0 //always first and only child
                             val pName = propertyNameFor(listItem.item, t.resolvedType.resolvedDefinition)
@@ -1650,6 +1670,7 @@ internal class Grammar2TransformRuleSet(
                     val ass = when {
                         // no property if list of non-leaf literals
                         t.resolvedType.resolvedDefinition == StdLibDefault.NothingType.resolvedDefinition -> null
+                        !givesProperty(listItem) -> null // DP48d
                         else -> {
                             val childIndex = 0 //always first and only child
                             val pName = propertyNameFor(listItem.item, t.resolvedType.resolvedDefinition)
@@ -1761,10 +1782,7 @@ internal class Grammar2TransformRuleSet(
 
             valueTypes.all { it.resolvedDefinition is TupleType } && valueTypes.allTupleTypesMatch() -> {
                 val t = valueTypes.first()
-                when {
-                    (t as TupleTypeInstance).typeArguments.isEmpty() -> StdLibDefault.NothingType.toNoActionTrRule()
-                    else -> ca.withNullability(t).toWhenAlternativeTrRule(subtypeTransforms)
-                }
+                ca.withNullability(t).toWhenAlternativeTrRule(subtypeTransforms)
             }
 
             else -> {
@@ -1810,15 +1828,8 @@ internal class Grammar2TransformRuleSet(
         assignments.addAll(asses)
         typeArgs.addAll(props.map { TypeArgumentNamedSimple(it.name, it.typeInstance, compositeIfCanHoldObject(it.typeInstance)) })
 
-        return when {
-            props.isEmpty() -> {
-                val trn = StdLibDefault.NothingType.toNoActionTrRule()
-                this._grRuleItemToTrRule[ruleItem] = tr
-                trn
-            }
-
-            else -> tr
-        }
+        // DP48d: no item gives a property: 'tuple { }', the empty tuple
+        return tr
     }
 
     private fun trRuleForRuleItemOptional(ruleItem: OptionalItem, forProperty: Boolean): AsmTransformationRule {
@@ -1908,6 +1919,7 @@ internal class Grammar2TransformRuleSet(
         val trRuleForItem = trRuleForRuleItem(ruleItem.item, forProperty)
         // as for the type (typeForRuleItemListSeparated): whether the separator gives a value is a question about properties
         val trRuleForSep = trRuleForRuleItem(ruleItem.separator, true)
+        val sepGivesNoValue = trRuleForSep.resolvedType.resolvedDefinition == StdLibDefault.NothingType.resolvedDefinition || !givesProperty(ruleItem.separator)
         return when {
             trRuleForItem.resolvedType.resolvedDefinition == StdLibDefault.NothingType.resolvedDefinition -> {
                 _grRuleItemToTrRule.remove(ruleItem)
@@ -1915,7 +1927,7 @@ internal class Grammar2TransformRuleSet(
             }
 
             // a group item is a pseudo node, its value comes from its own transform (TF5)
-            trRuleForSep.resolvedType.resolvedDefinition == StdLibDefault.NothingType.resolvedDefinition && ruleItem.item is Group -> {
+            sepGivesNoValue && ruleItem.item is Group -> {
                 val exp = NavigationExpressionDefault(
                     RootExpressionDefault("children"),
                     listOf(
@@ -1928,7 +1940,7 @@ internal class Grammar2TransformRuleSet(
                 lt
             }
 
-            trRuleForSep.resolvedType.resolvedDefinition == StdLibDefault.NothingType.resolvedDefinition -> {
+            sepGivesNoValue -> {
                 val lt = StdLibDefault.List.type(listOf(trRuleForItem.resolvedType.asTypeArgument)).toSListItemsTrRule()
                 _grRuleItemToTrRule[ruleItem] = lt
                 lt
@@ -2032,8 +2044,9 @@ internal class Grammar2TransformRuleSet(
                         is ListOfItems -> propertyNameFor(transparentItem(ruleItem.item), tr.resolvedType.resolvedDefinition)
                         else -> propertyNameFor(ruleItem, tr.resolvedType.resolvedDefinition)
                     }
-                    val ass = when (tr.resolvedType.resolvedDefinition) {
-                        StdLibDefault.NothingType.resolvedDefinition -> null
+                    val ass = when {
+                        tr.resolvedType.resolvedDefinition == StdLibDefault.NothingType.resolvedDefinition -> null
+                        !givesProperty(ruleItem) -> null // DP48d
                         else -> createUniquePropertyDeclarationAndAssignment(et, n, tr.resolvedType, childIndex, rhs)
                     }
                     ass
