@@ -175,6 +175,9 @@ grammar Doc {
 }
 ```
 
+An embedded rule, or a skip rule of the embedded grammar, must not lead back to the rule that embeds it without reading any
+text: that is an error ([GRM-027](../issues/grammar.md#grm-027)). Left recursion and other rule cycles are fine.
+
 ## Extending a grammar
 
 `grammar Ext : Base` inherits all rules of `Base` (several bases are allowed: `: A, B`).

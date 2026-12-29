@@ -135,36 +135,55 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
             }
         }
         // after every grammar's references are resolved, because a cycle can go through several grammars
+        val checkedHere = grammarList.namespace.flatMap { it.definition }.toSet()
         grammarList.namespace.forEach { ns ->
             ns.definition.forEach { grammar ->
-                if (allRhsResolvable(grammar)) this.checkEmbeddingCycles(grammar)
+                if (allRhsResolvable(grammar)) this.checkEmbeddingCycles(grammar, checkedHere)
             }
         }
     }
 
     /**
-     * W17c: an embedded rule that leads back to the rule embedding it at the same position (without reading any text),
-     * e.g. grammar G { S = G::S 'x' | 'b' ; }, is a cycle through an embedding.
-     * The formal definition does not cover it (future work) and the parser cannot build it, so it is an error.
-     * A cycle without an embedding (left recursion) is fine.
+     * GRM-027 (W17c, formal definition DP32.14): an embedding cycle at one position, where an embedded rule leads back to the rule
+     * that embeds it without reading any text, e.g. grammar G { S = G::S 'x' | 'b' ; }. The parser cannot build it, so it is an error.
+     * A cycle without an embedding (left recursion, unit cycles) is fine.
+     * An embedded rule starts a parse of its grammar with that grammar's own skip rules, so a skip rule of the embedded grammar can close
+     * the cycle too. The condition holds for this grammar and for every grammar it reaches by embedding: a cycle in a reached grammar that
+     * is not defined with this grammar is reported at the embedding of this grammar that reaches it.
      */
-    private fun checkEmbeddingCycles(grammar: Grammar) {
+    private fun checkEmbeddingCycles(grammar: Grammar, checkedHere: Set<Grammar>) {
         fun embeddedRule(e: Embedded): GrammarRule? = runCatching { e.embeddedGrammarReference.resolved?.let { e.referencedRule(it) } }.getOrNull()
         fun ruleOf(item: RuleItem): GrammarRule? = when (item) {
             is NonTerminal -> referencedRuleOrNull(item)?.takeIf { it.isLeaf.not() }
             is Embedded -> embeddedRule(item)?.takeIf { it.isLeaf.not() }
             else -> null
         }
+        // the skip rules an embedded parse can start with: the non-leaf skip rules of the embedded grammar
+        val skipRules = mutableMapOf<Grammar, List<GrammarRule>>()
+        fun skipRulesOf(e: Embedded): List<GrammarRule> {
+            val g = runCatching { e.embeddedGrammarReference.resolved }.getOrNull() ?: return emptyList()
+            return skipRules.getOrPut(g) { runCatching { g.allResolvedGrammarRule.filter { it.isSkip && it.isLeaf.not() } }.getOrDefault(emptyList()) }
+        }
+        // what an item leads to at the position it starts: its rule, and for an embedding also the skip rules of the embedded grammar
+        fun targetsOf(item: RuleItem): List<GrammarRule> = when (item) {
+            is Embedded -> listOfNotNull(ruleOf(item)) + skipRulesOf(item)
+            else -> listOfNotNull(ruleOf(item))
+        }
         // the non-leaf rules reachable from this grammar's rules, through references and embeddings
         val rules = mutableSetOf<GrammarRule>()
-        val todo = ArrayDeque(grammar.grammarRule.filter { it.isLeaf.not() })
-        while (todo.isNotEmpty()) {
-            val r = todo.removeFirst()
-            if (rules.add(r)) {
-                val rhs = rhsOrNull(r) ?: continue
-                (rhs.allNonTerminal + rhs.allEmbedded).forEach { ruleOf(it)?.let { n -> if (rules.contains(n).not()) todo.addLast(n) } }
+        fun reach(from: Collection<GrammarRule>): Set<GrammarRule> {
+            val seen = mutableSetOf<GrammarRule>()
+            val todo = ArrayDeque(from)
+            while (todo.isNotEmpty()) {
+                val r = todo.removeFirst()
+                if (seen.add(r)) {
+                    val rhs = rhsOrNull(r) ?: continue
+                    (rhs.allNonTerminal + rhs.allEmbedded).forEach { item -> targetsOf(item).forEach { n -> if (seen.contains(n).not()) todo.addLast(n) } }
+                }
             }
+            return seen
         }
+        rules.addAll(reach(grammar.grammarRule.filter { it.isLeaf.not() }))
         // the rules that can match nothing; an embedded rule as its own rule
         val nullable = mutableSetOf<GrammarRule>()
         fun isNullableItem(item: RuleItem): Boolean = when (item) {
@@ -197,31 +216,52 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
         }
         val starts = mutableMapOf<GrammarRule, List<RuleItem>>()
         fun startsOf(r: GrammarRule) = starts.getOrPut(r) { mutableListOf<RuleItem>().also { acc -> rhsOrNull(r)?.let { atStart(it, acc) } } }
+        // the first embedding cycle through an embedding e at the start of rule, as the rules on it; null if there is none
+        fun cycleThrough(rule: GrammarRule, e: Embedded): List<GrammarRule>? {
+            val parent = mutableMapOf<GrammarRule, GrammarRule>()
+            val queue = ArrayDeque<GrammarRule>()
+            for (t in targetsOf(e)) {
+                if (t == rule) return listOf(rule, rule)
+                if (parent.containsKey(t).not()) { parent[t] = rule; queue.addLast(t) }
+            }
+            while (queue.isNotEmpty()) {
+                val r = queue.removeFirst()
+                for (n in startsOf(r).flatMap { targetsOf(it) }) {
+                    if (n == rule) {
+                        val path = mutableListOf(rule)
+                        var c = r
+                        while (c != rule) { path.add(0, c); c = parent[c]!! }
+                        return listOf(rule) + path
+                    }
+                    if (parent.containsKey(n).not()) { parent[n] = r; queue.addLast(n) }
+                }
+            }
+            return null
+        }
+        fun names(path: List<GrammarRule>) = path.joinToString(" -> ") { "${it.grammar.name}::${it.name}" }
+        fun firstCycleAtStartOf(rule: GrammarRule): List<GrammarRule>? =
+            startsOf(rule).filterIsInstance<Embedded>().firstNotNullOfOrNull { cycleThrough(rule, it) }
         grammar.grammarRule.filter { it.isLeaf.not() }.forEach { rule ->
             startsOf(rule).filterIsInstance<Embedded>().forEach { e ->
-                val target = ruleOf(e) ?: return@forEach
-                // breadth first from the embedded rule back to rule
-                val parent = mutableMapOf<GrammarRule, GrammarRule>()
-                val queue = ArrayDeque(listOf(target))
-                parent[target] = rule
-                var found = target == rule
-                while (queue.isNotEmpty() && found.not()) {
-                    val r = queue.removeFirst()
-                    for (n in startsOf(r).mapNotNull { ruleOf(it) }) {
-                        if (n == rule) { found = true; parent[rule] = r; break }
-                        if (parent.containsKey(n).not()) { parent[n] = r; queue.addLast(n) }
-                    }
-                }
-                if (found) {
-                    val path = mutableListOf<GrammarRule>()
-                    var c = if (target == rule) rule else parent[rule]!!
-                    while (c != rule) { path.add(0, c); c = parent[c]!! }
-                    val names = (listOf(rule) + path + listOf(rule)).joinToString(" -> ") { "${it.grammar.name}::${it.name}" }
+                cycleThrough(rule, e)?.let { path ->
                     issueError(
                         e, AglGrammarIssues.GRM_027_EMBEDDING_CYCLE,
-                        "In rule '${rule.name}', the embedded rule '$e' leads back to '${rule.name}' without reading any text ($names)"
+                        "In rule '${rule.name}', the embedded rule '$e' leads back to '${rule.name}' without reading any text (${names(path)})"
                     )
                 }
+            }
+        }
+        // grammars reached by embedding that are not checked with this grammar
+        val reported = mutableSetOf<GrammarRule>()
+        grammar.grammarRule.filter { it.isLeaf.not() }.forEach { rule ->
+            rhsOrNull(rule)?.allEmbedded?.forEach { e ->
+                val foreign = reach(targetsOf(e)).filter { r -> checkedHere.contains(r.grammar).not() && reported.contains(r).not() }
+                val path = foreign.firstNotNullOfOrNull { r -> firstCycleAtStartOf(r) } ?: return@forEach
+                reported.addAll(path)
+                issueError(
+                    e, AglGrammarIssues.GRM_027_EMBEDDING_CYCLE,
+                    "In rule '${rule.name}', the embedded rule '$e' reaches a grammar with an embedded rule that leads back without reading any text (${names(path)})"
+                )
             }
         }
     }

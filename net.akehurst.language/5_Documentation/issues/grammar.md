@@ -261,5 +261,16 @@ grammar I { S = O::S | 'i' ; }   // GRM-027: I::S -> O::S -> I::S
 grammar O { S = I::S 'o' | 'p' ; }
 ```
 
-Left recursion without an embedding (`S = S 'x' | 'b' ;`) is fine. See [Embedded grammars](../dsl/grammar.md#embedded-grammars).
+The embedded grammar's skip rules are part of its parse, so a skip rule of the embedded grammar can close the cycle too:
+
+```agl
+namespace example
+grammar H { skip C = G::S ; X = 'x' ; }
+grammar G { S = H::X | 'b' ; }   // GRM-027: G::S -> H::C -> G::S
+```
+
+The check covers every grammar reached by embedding. A cycle in an embedded grammar that is not in the same text is reported
+at the embedding that reaches it.
+Left recursion and other rule cycles without an embedding (`S = S 'x' | 'b' ;`) are fine.
+See [Embedded grammars](../dsl/grammar.md#embedded-grammars).
 
