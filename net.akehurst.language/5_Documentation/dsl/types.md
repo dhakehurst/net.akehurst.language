@@ -72,6 +72,7 @@ e.g. `constructor(val name: String, val options: Options = Options() { }, val ta
 A constructor parameter with characteristics (`val`, `var`, `cmp`, `ref`, ...) defines the property of that name, which takes the value of the parameter, and so must say `val` or `var`;
 a parameter without characteristics is only an argument of the constructor and is not linked to a property of the same name
 (2_architecture/references-and-keys.md RQ2), e.g. `constructor(ref val str typeDefinition: TypeDefinition, ...)`.
+Only the constructor of a Kotlin class can use such a parameter; for a type without one it is a warning ([TYP-034](../issues/types.md#typ-034)).
 When an object is created without an argument for a parameter that has a default value (by an expression such as `Thing(name := 'a') { }`, or by an m2m object template),
 the default value is used. It is evaluated with no variables and no `$self`, each time it is used.
 A default must not create, directly or through the defaults of other types, an object of its own type: `data A { constructor(x: A = A() { }) }`

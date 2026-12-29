@@ -65,6 +65,15 @@ class test_Types_proofFixes {
             return (pr.issues.errors + proc.allIssues.errors).map { "${it.code?.value}: ${it.message}" }
         }
 
+        /** the warnings of [types] as the types definition of a language, each as 'code: message' */
+        fun languageWarnings(types: String): List<String> {
+            val typesStr = "namespace test.Test\n  import std\n" + types.trimIndent().prependIndent("  ")
+            val pr = Agl.processorFromStringSimple(GrammarString(grammarStr), typeStr = TypesString(typesStr))
+            val proc = pr.processor ?: return emptyList()
+            proc.typesDomain
+            return (pr.issues.warnings + proc.allIssues.warnings).map { "${it.code?.value}: ${it.message}" }
+        }
+
         fun codes(errors: List<String>) = errors.map { it.substringBefore(':') }
 
         fun TypesDomain.t(name: String, vararg args: TypeInstance, nullable: Boolean = false): TypeInstance =
@@ -391,5 +400,26 @@ class test_Types_proofFixes {
         assertFalse(net.akehurst.language.types.asm.TupleMarks.hasMarks(j))
         assertEquals(j, net.akehurst.language.types.asm.TupleMarks.erase(j))
         assertEquals(emptyList(), languageErrors("union J = String | List<TupleType<x: J>>"))
+    }
+
+    @Test
+    fun DP12_plain_constructor_parameter_of_agl_implemented_type__warning() {
+        val ws = languageWarnings(
+            """
+            data A { constructor(val name: String, extra: String) }
+            """
+        )
+        assertEquals(listOf("TYP-034"), codes(ws).filter { it == "TYP-034" }, ws.toString())
+        assertTrue(ws.first { it.startsWith("TYP-034") }.contains("'extra'"), ws.toString())
+    }
+
+    @Test
+    fun DP12_marked_constructor_parameters__no_warning() {
+        val ws = languageWarnings(
+            """
+            data A { constructor(val name: String, var extra: String) }
+            """
+        )
+        assertEquals(emptyList(), codes(ws).filter { it == "TYP-034" }, ws.toString())
     }
 }

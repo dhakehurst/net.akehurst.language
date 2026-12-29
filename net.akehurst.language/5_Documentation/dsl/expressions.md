@@ -53,6 +53,10 @@ A type is found for a Kotlin object by its declared `implementation` class, then
 Write your own `ObjectMapping` (implement only the operations it handles, the others default to `NotMine`) and put it before the defaults, e.g. `ObjectMappingPolicy(listOf(MyMapping) + ObjectMappingPolicy.reflection(types, issues).mappings)`.
 The analysers, formatters and `Agl.formatByReflection` take an optional `mappingPolicy`; a datastore gives its own mappings with `mappingPolicy()`.
 An `ExternalGetter` can still be given instead of a policy; it is used as a mapping.
+Code that builds a policy for its own types calls `policy.checkImplementations(types)` once, and reports the issues it gives with its definition
+issues: a method whose Kotlin class has no function with exactly the declared parameters ([TYP-035](../issues/types.md#typ-035)), and a plain
+constructor parameter of a type that has no Kotlin class ([TYP-034](../issues/types.md#typ-034)). A language processor does this for its written
+types definition with its default policy.
 
 #### `$nothing` and Kotlin null
 

@@ -151,4 +151,9 @@ class test_Doc_TypesIssues {
 
     @Test
     fun TYP_033() = assertRaises(TypesIssues.TYP_033_TUPLE_MARKS_IN_UNION, "data Item { }\ndata A {\n  t: TupleType<ref a: Item> | TupleType<cmp a: Item>\n}")
+
+    @Test
+    fun TYP_034() = assertRaises(TypesIssues.TYP_034_UNUSED_CONSTRUCTOR_PARAMETER, "data Person {\n  constructor(val name: String, nickname: String)\n}")
+
+    // TYP-035 needs a Kotlin class: see jvmTest test_MethodBindingCheck
 }

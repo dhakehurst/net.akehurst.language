@@ -29,6 +29,7 @@ import net.akehurst.language.base.api.OptionHolder
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.types.api.TypesDomain
+import net.akehurst.language.objectgraph.api.checkImplementations
 import net.akehurst.language.types.api.TypeInstance
 import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.sentence.api.InputLocation
@@ -759,6 +760,21 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                 return flat.firstNotNullOfOrNull { a -> (a as? TupleTypeInstance)?.typeArguments?.firstNotNullOfOrNull { tupleMarkClashOrNull(it.type, visited) } ?: a.typeArguments.firstNotNullOfOrNull { tupleMarkClashOrNull(it.type, visited) } }
             }
             return ti.typeArguments.firstNotNullOfOrNull { tupleMarkClashOrNull(it.type, visited) }
+        }
+
+        /**
+         * DP12, W12 (David 29 Dec 2026): the problems of the types of [definition] as [policy] implements them (see [checkImplementations]),
+         * at the location of each type; a language processor checks its written types definition with its default mapping (AsmStructures)
+         */
+        fun checkImplementations(definition: TypesDomain, locationMap: LocationMap?, complete: TypesDomain, policy: net.akehurst.language.objectgraph.api.ObjectMappingPolicy): IssueHolder {
+            val issues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
+            val pairs = definition.namespace.filter { it !is StdLibDefault }.flatMap { ns -> ns.ownedTypes.map { dtd -> Pair(dtd, complete.findTypeByQualifiedNameOrNull(dtd.qualifiedName) ?: dtd) } }
+            val found = policy.checkImplementations(pairs.map { it.second })
+            found.forEach { (td, mi) ->
+                val dtd = pairs.firstOrNull { it.second === td }?.first ?: td
+                issues.raise(mi.kind, locationMap?.get(dtd), mi.definition?.code, mi.message, mi.definition?.hint, mi.data)
+            }
+            return issues
         }
 
         fun checkStdSupertypes(definition: TypesDomain, locationMap: LocationMap?, complete: TypesDomain? = null): IssueHolder {

@@ -119,4 +119,10 @@ object TypesIssues {
 
     /** A union of tuple types with the same field names and different marks, or a marked tuple type beside Any (DP22a). */
     val TYP_033_TUPLE_MARKS_IN_UNION = LanguageIssueDefinition("TYP-033", "Give the tuple types different field names, or the same marks; or use a named data type instead of the tuple type.")
+
+    /** A constructor parameter without characteristics of a type with no Kotlin class: it is not used, as agl has no initialisers yet (DP12). */
+    val TYP_034_UNUSED_CONSTRUCTOR_PARAMETER = LanguageIssueDefinition("TYP-034", "Mark it 'val' or 'var' to set the property of that name, or remove it: a plain parameter is used only by a Kotlin constructor.")
+
+    /** The Kotlin class of a type has no function for a declared method, with the declared parameters (W12). */
+    val TYP_035_METHOD_NOT_IMPLEMENTED = LanguageIssueDefinition("TYP-035", "Give the Kotlin class a function of that name whose parameters are exactly the declared ones (Integer is Long, Real is Double), or change the declaration.")
 }

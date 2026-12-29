@@ -405,3 +405,34 @@ data A {
 A tuple value has no marks, so it would fit both alternatives, and whether its field `a` is stored as a reference could not be told.
 See [Syntax](../dsl/types.md#syntax).
 
+### TYP-034
+
+**A constructor parameter that is not used (warning).**
+Hint: Mark it 'val' or 'var' to set the property of that name, or remove it: a plain parameter is used only by a Kotlin constructor.
+
+```
+data Person {
+  constructor(val name: String, nickname: String)
+}
+```
+
+A parameter without `val` or `var` sets no property (see [Syntax](../dsl/types.md#syntax)). Only the constructor of a Kotlin class could use it,
+and `Person` has none here (its objects are AsmStructures), so `nickname` is given and then dropped. Reported for a language's written types
+definition; code that builds its own object mapping reports it with `ObjectMappingPolicy.checkImplementations`.
+
+### TYP-035
+
+**A declared method that the type's Kotlin class does not implement (error).**
+Hint: Give the Kotlin class a function of that name whose parameters are exactly the declared ones (Integer is Long, Real is Double), or change the declaration.
+
+```
+data Greeter {
+  fun shout(n: Integer): String
+}
+```
+
+with the Kotlin class `class Greeter { fun shout(n: Int): String = ... }`: agl's `Integer` is a Kotlin `Long`, so no function fits.
+A method is called on a Kotlin object by name, so its declaration must match a function exactly. Found by
+`ObjectMappingPolicy.checkImplementations` (see [How objects are mapped to types](../dsl/expressions.md#how-objects-are-mapped-to-types)), which the code that builds a mapping for Kotlin
+objects calls once. On the JVM every class is checked; on other platforms only classes registered with kotlinx-reflect.
+

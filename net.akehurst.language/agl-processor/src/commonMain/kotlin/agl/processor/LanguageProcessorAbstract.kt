@@ -16,6 +16,8 @@
 
 package net.akehurst.language.agl.processor
 
+import net.akehurst.language.expressions.processor.asmSimple
+
 import net.akehurst.language.format.processor.AglFormatIssues
 import net.akehurst.language.completion.api.AglCompletionDomain
 import net.akehurst.language.agl.completionProvider.CompletionProviderAbstract
@@ -196,6 +198,14 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
                 if (null != locMap) addDefinitionIssues("types definition", TypesSemanticAnalyser.checkPropertiesFromSeveralSupertypes(definition, locMap, complete))
                 if (null != locMap) addDefinitionIssues("types definition", TypesSemanticAnalyser.checkRedefinedMethods(definition, locMap, complete))
                 if (null != locMap) addDefinitionIssues("types definition", TypesSemanticAnalyser.checkParameterDefaults(definition, locMap, complete))
+                // DP12 (David 29 Dec 2026): the written types as the default mapping (AsmStructures) implements them
+                if (null != locMap) addDefinitionIssues(
+                    "types definition",
+                    TypesSemanticAnalyser.checkImplementations(
+                        definition, locMap, complete,
+                        net.akehurst.language.objectgraph.api.ObjectMappingPolicy.asmSimple(complete, null, net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault())
+                    )
+                )
             }
         }
         td

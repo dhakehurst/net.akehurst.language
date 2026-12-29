@@ -742,6 +742,28 @@ class AsmSimpleMapping(
         return ref
     }
 
+    /**
+     * DP12 (David 28 Dec 2026): this mapping implements every data and value type (as AsmStructures); a constructor parameter
+     * without characteristics sets no property, and agl has no initialisers yet (issue #84), so it is not used: a WARNING
+     */
+    override fun checkImplementation(typeDef: TypeDefinition): Mapped<Unit> {
+        val constructors = when (typeDef) {
+            is DataType -> typeDef.constructors
+            is ValueType -> typeDef.constructors
+            else -> return Mapped.NotMine
+        }
+        val issues = constructors.filter { null == it.execution && null == it.executionSuspend }.flatMap { c ->
+            c.parameters.filter { null == it.property }.map { p ->
+                MappedIssue(
+                    LanguageIssueKind.WARNING,
+                    "Constructor parameter '${p.name.value}' of '${typeDef.name.value}' is not marked 'val' or 'var', so it sets no property, and the type has no Kotlin class to use it",
+                    definition = net.akehurst.language.types.processor.TypesIssues.TYP_034_UNUSED_CONSTRUCTOR_PARAMETER
+                )
+            }
+        }
+        return Mapped.Handled(Unit, issues.distinctBy { it.message })
+    }
+
     override fun objectGraphComplete(roots: List<Any>): Mapped<Unit> {
         val issues = mutableListOf<MappedIssue>()
         _identities?.complete(roots, issues)
@@ -1080,6 +1102,49 @@ class ReflectionMapping(
 
     private fun classOrNull(typeDef: TypeDefinition): KClass<*>? =
         typeDef.implementation ?: runCatching { KotlinxReflect.classForName(className(typeDef.qualifiedName)) }.getOrNull()
+
+    /**
+     * W12 (DP6b, David 28 Dec 2026): a type with a Kotlin class is implemented by it; each method it declares (without an execution
+     * given with the types builder) must have a function of that name in the class whose parameters are exactly the declared ones.
+     * Where the platform cannot tell the functions of a class (a class not registered with kotlinx-reflect outside the JVM), nothing is checked.
+     */
+    override fun checkImplementation(typeDef: TypeDefinition): Mapped<Unit> {
+        if (typeDef !is StructuredType) return Mapped.NotMine
+        val cls = classOrNull(typeDef) ?: return Mapped.NotMine
+        val issues = typeDef.method.filter { null == it.execution && null == it.executionSuspend }.mapNotNull { m ->
+            val candidates = kotlinFunctionParameterClasses(cls, m.name.value) ?: return@mapNotNull null
+            val declared = m.parameters.map { kotlinClassOf(it.typeInstance) }
+            val sig = m.parameters.joinToString { "${it.name.value}: ${it.typeInstance.signature(typeDef.namespace, 0)}" }
+            val fits = candidates.any { c -> c.size == declared.size && c.zip(declared).all { (k, d) -> null == k || null == d || k == d } }
+            when {
+                fits -> null
+                candidates.isEmpty() -> MappedIssue.error(
+                    "Method '${m.name.value}($sig)' of '${typeDef.name.value}' has no function '${m.name.value}' in its Kotlin class '${cls.simpleName}'"
+                ).copy(definition = net.akehurst.language.types.processor.TypesIssues.TYP_035_METHOD_NOT_IMPLEMENTED)
+                else -> MappedIssue.error(
+                    "Method '${m.name.value}($sig)' of '${typeDef.name.value}': no function '${m.name.value}' of its Kotlin class '${cls.simpleName}' has exactly these parameters"
+                ).copy(definition = net.akehurst.language.types.processor.TypesIssues.TYP_035_METHOD_NOT_IMPLEMENTED)
+            }
+        }
+        return Mapped.Handled(Unit, issues)
+    }
+
+    /** the Kotlin class a value of declared type [t] has, null if it is not one known class (then it is not compared) */
+    private fun kotlinClassOf(t: TypeInstance): KClass<*>? {
+        val d = t.resolvedDefinitionOrNull ?: return null
+        return when (d) {
+            StdLibDefault.String.resolvedDefinition -> String::class
+            StdLibDefault.Integer.resolvedDefinition -> Long::class
+            StdLibDefault.Real.resolvedDefinition -> Double::class
+            StdLibDefault.Boolean.resolvedDefinition -> Boolean::class
+            StdLibDefault.List -> List::class
+            StdLibDefault.Set -> Set::class
+            StdLibDefault.Map -> Map::class
+            StdLibDefault.Collection -> Collection::class
+            is StructuredType -> classOrNull(d)
+            else -> null
+        }
+    }
 
     /** a failure to construct (e.g. arguments that do not fit the constructor) is a failed answer, reported by the accessor-mutator (EH, A1) */
     private fun construct(typeDef: TypeDefinition, cls: () -> KClass<*>, vararg constructorArgs: Any?): Mapped<Any?> = try {
