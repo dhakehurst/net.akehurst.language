@@ -200,12 +200,27 @@ grammar Doc {
 | `override item == Y.item ;` | the rule is inherited via two bases (a diamond): use the one from base `Y` |
 
 `+=|` appends to the rule as the extended grammars have it, so in `C : B : A` an append in `C` adds to `B`'s replacement of
-the rule, not to `A`'s original. A rule that is not a choice counts as a choice of one alternative:
+the rule, not to `A`'s original. The alternatives are added to the inherited choice, which keeps its kind
+(`R = X || Y` with `+=| Z` gives `R = X || Y || Z`). A rule that is not a choice becomes one alternative, which still is the
+inherited rule: it keeps the inherited rule's type and value, and the names in it refer to the rules of the extending grammar.
+In parse trees it is the node `R$base` (a name users cannot write). For a leaf the inherited text is added as it is, and the
+rule stays one leaf.
 
 ```agl
-grammar A { S = R ; R = 'a' 'b' ; }
-grammar B : A { override R +=| 'c' ; }      // R = 'a' 'b' | 'c'
+grammar A { S = R ; R = 'a' ID ; leaf ID = "[a-z]+" ; }
+grammar B : A { override R +=| C ; C = 'c' ; }   // R = R$base | C, with R$base = 'a' ID
 ```
+
+`R$base` belongs to this `R`: it goes when a later grammar replaces `R` (an append after that wraps the replacing body),
+it comes with `R` in `override R == B.R ;`, and it never conflicts with the `R$base` of another grammar. A preference option
+written for `R` before the append (in a block the appending grammar inherits) applies to `R$base`, so the inherited
+precedence still holds; in a block of the appending grammar (or below) `R` is a choice, with `R$base` as alternative 0,
+and the appended alternatives need options of their own.
+
+The type of an append: the new alternatives whose types are data types of the extending grammar and have every property of the
+inherited rule's data type (with the same types) become its subtypes, and when every alternative is then of the inherited type, the
+rule keeps that type, and the rules that use it keep theirs. Otherwise the rule's type is the union of its alternatives (above:
+`A.R | B.C`, because `C` has no `id`), and the rules that use it get types of their own in the extending grammar, as for a replaced rule.
 
 When two extended grammars define the rule differently, `+=|` cannot know which one to add to (GRM-028): first choose one with
 `override R == A.R ;`, or write the whole rule with `override R = ... ;`.
@@ -228,7 +243,7 @@ single target (TP19). It is the one by-name reference in agl's models that is no
 `NonTerminal.referencedRule(grammar)` gives the rule for a given grammar being built.
 
 For the generated types, a rule inherited from `Base` that uses (directly or through other rules) a rule overridden in `Ext`
-gets its own type in `Ext`'s namespace. The type of a replacing override (`override item = ...`) is a subtype of the
+gets its own type in `Ext`'s namespace, unless that override is an append that keeps the inherited type (see above). The type of a replacing override (`override item = ...`) is a subtype of the
 type of `Base`'s `item` only if it is compatible with it: it has every property of that type, with a conforming type
 (the same type for a `var`, see [Redefined properties](types.md#redefined-properties)). Otherwise it is not a subtype,
 so it never inherits a property that its objects never get.

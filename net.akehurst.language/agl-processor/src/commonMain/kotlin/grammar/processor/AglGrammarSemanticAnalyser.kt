@@ -16,6 +16,7 @@
 
 package net.akehurst.language.grammar.processor
 
+import net.akehurst.language.grammar.asm.OverrideRuleDefault
 import net.akehurst.language.base.api.ReferenceKeyExt.asPossiblyQualifiedName
 import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.base.api.DefinitionReference
@@ -963,7 +964,10 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                         issueError(po, AglGrammarIssues.GRM_021_PREFERENCE_RULE_NOT_FOUND, "Preference option refers to rule '${part.ruleReference.value}', which is not found in grammar '${grammar.name}'")
                         continue
                     }
-                    val refRuleRhs = part.referencedRule(grammar).rhs
+                    val refRule = part.referencedRule(grammar)
+                    // DP32.13: an option written before its rule was appended to applies to the hidden rule R$base
+                    val hidden = if (part === po.spine.parts.last()) OverrideRuleDefault.hiddenBaseRuleForInheritedOptionOrNull(pr, refRule) else null
+                    val refRuleRhs = (hidden ?: refRule).rhs
                     when (refRuleRhs) {
                         is Choice -> {
                             when {

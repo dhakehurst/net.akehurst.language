@@ -34,6 +34,7 @@ import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.api.NavigationPart
 import net.akehurst.language.expressions.asm.*
 import net.akehurst.language.grammar.api.*
+import net.akehurst.language.grammar.asm.OverrideRuleDefault
 import net.akehurst.language.grammarTypemodel.api.GrammarTypesNamespace
 import net.akehurst.language.grammarTypemodel.api.META_INFO_DERIVED_FROM_GRAMMAR
 import net.akehurst.language.types.asm.PropertyDeclarationAbstract
@@ -42,6 +43,7 @@ import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.types.api.*
 import net.akehurst.language.types.asm.StdLibDefault
+import net.akehurst.language.types.asm.TypesDomainSimple
 import net.akehurst.language.types.asm.UnionTypes
 import net.akehurst.language.types.asm.UnionTypeInstance
 import net.akehurst.language.types.asm.StructuredTypeSimpleAbstract
@@ -95,8 +97,46 @@ internal class GrammarDomain2TransformDomain(
     /** base type model, could be empty if can create types, else must hold all types needed **/
     val typesDomain: TypesDomain,
     val grammarDomain: GrammarDomain,
-    val configuration: Grammar2TypesDomainMapping? = Grammar2TransformRuleSet.defaultConfiguration
+    val configuration: Grammar2TypesDomainMapping? = Grammar2TransformRuleSet.defaultConfiguration,
+    /** DP29a: the appends (grammar, rule) that keep the inherited rule's data type, see [Grammar2TransformRuleSet.keepsInheritedType] */
+    val keepInheritedType: Set<Pair<QualifiedName, GrammarRuleName>> = emptySet()
 ) {
+    companion object {
+        /**
+         * DP29a: an append 'override R +=| β' keeps the inherited rule's data type T when every alternative is then below T (each new alternative
+         * owned by the extending grammar and compatible with T gets T as supertype); the rules that use R then keep their types (no EP30/EP31 cascade).
+         * Compatibility needs the types of the new alternatives, which depend on which rules keep their types, so the types are built on
+         * fresh domains until the set of appends that keep their type is consistent then built once on [typesDomain].
+         */
+        fun build(
+            typesDomain: TypesDomain,
+            grammarDomain: GrammarDomain,
+            configuration: Grammar2TypesDomainMapping?
+        ): GrammarDomain2TransformDomain {
+            val appends = grammarDomain.allDefinitions.flatMap { it.allExtendsResolved + it }.distinct()
+                .flatMap { g -> g.grammarRule.filter { it is OverrideRule && it.overrideKind == OverrideKind.APPEND_ALTERNATIVE } }
+            var keep = emptySet<Pair<QualifiedName, GrammarRuleName>>()
+            if (appends.isNotEmpty()) {
+                fun dryRun(k: Set<Pair<QualifiedName, GrammarRuleName>>) =
+                    GrammarDomain2TransformDomain(TypesDomainSimple(typesDomain.name), grammarDomain, configuration, k).also { it.build() }.appendsKeepingType()
+                // an append on top of an append that keeps its type sees the kept type only in the next step, so repeat until nothing changes;
+                // should it not settle, drop the appends whose alternatives are not all below the inherited type, until it does (it only shrinks)
+                var steps = 0
+                var next = dryRun(keep)
+                while (next != keep && steps < 10) {
+                    keep = next
+                    next = dryRun(keep)
+                    steps++
+                }
+                while (next.containsAll(keep).not()) {
+                    keep = keep.intersect(next)
+                    next = dryRun(keep)
+                }
+            }
+            return GrammarDomain2TransformDomain(typesDomain, grammarDomain, configuration, keep).also { it.build() }
+        }
+    }
+
     val issues = IssueHolder(LanguageProcessorPhase.SYNTAX_ANALYSIS)
 
     val transDomain = AsmTransformDomainDefault(
@@ -109,7 +149,7 @@ internal class GrammarDomain2TransformDomain(
     private val _map = mutableMapOf<QualifiedName, Grammar2Namespaces>()
 
     private fun createGrammar2Namespaces(grammar: Grammar): Grammar2Namespaces {
-        return Grammar2Namespaces(issues, typesDomain, transDomain, grammar, _map, configuration).also {
+        return Grammar2Namespaces(issues, typesDomain, transDomain, grammar, _map, configuration, keepInheritedType).also {
             _map[grammar.qualifiedName] = it
         }
     }
@@ -165,8 +205,21 @@ internal class GrammarDomain2TransformDomain(
         finaliseBuilderComposite(typesDomain)
         pullUpCommonProperties(g2ts.flatMap { it.choiceSupertypes })
         addCompatibleOverrideSupertypes(g2ts.flatMap { it.overrideSupertypeCandidates })
+        _g2ts = g2ts
         return transDomain
     }
+
+    private var _g2ts: List<Grammar2TransformRuleSet> = emptyList()
+
+    /** DP29a: after [build], the appends whose alternatives are all below the inherited data type (none nullable) */
+    fun appendsKeepingType(): Set<Pair<QualifiedName, GrammarRuleName>> = _g2ts.flatMap { it.appendTypings }
+        .filter { at ->
+            val t = at.inheritedType
+            null != t && at.nullable.not() && at.valueTypes.isNotEmpty() && at.valueTypes.all { vt ->
+                val dt = vt.resolvedDefinitionOrNull as? DataType
+                null != dt && (dt == t || dt.allSuperTypes.any { it.resolvedDefinitionOrNull == t })
+            }
+        }.map { it.rule }.toSet()
 
 }
 
@@ -254,7 +307,8 @@ internal class Grammar2Namespaces(
     val transDomain: AsmTransformDomain,
     val grammar: Grammar,
     val grm2Ns: Map<QualifiedName, Grammar2Namespaces>,
-    val configuration: Grammar2TypesDomainMapping?
+    val configuration: Grammar2TypesDomainMapping?,
+    val keepInheritedType: Set<Pair<QualifiedName, GrammarRuleName>> = emptySet()
 ) {
     var tpNs: GrammarTypesNamespace? = null
     var trNs: AsmTransformNamespace? = null
@@ -286,7 +340,7 @@ internal class Grammar2Namespaces(
         trNs = transDomain.findNamespaceOrNull(gnsqn) as AsmTransformNamespace?
             ?: error("Trans namespace '${gnsqn}' is not created.")
 
-        g2rs = Grammar2TransformRuleSet(issues, typesDomain, transDomain, tpNs!!, trNs!!, grammar, grm2Ns, configuration)
+        g2rs = Grammar2TransformRuleSet(issues, typesDomain, transDomain, tpNs!!, trNs!!, grammar, grm2Ns, configuration, keepInheritedType)
         return g2rs!!
     }
 
@@ -303,8 +357,32 @@ internal class Grammar2TransformRuleSet(
     val transformNamespace: AsmTransformNamespace,
     val grammar: Grammar,
     val grm2Ns: Map<QualifiedName, Grammar2Namespaces>,
-    val configuration: Grammar2TypesDomainMapping?
+    val configuration: Grammar2TypesDomainMapping?,
+    /** DP29a: the appends (grammar, rule) that keep the inherited rule's data type */
+    val keepInheritedType: Set<Pair<QualifiedName, GrammarRuleName>> = emptySet()
 ) {
+
+    /** DP29a: how an append was typed: the inherited data type (null if not a data type), the value types of the alternatives */
+    class AppendTyping(val rule: Pair<QualifiedName, GrammarRuleName>, val inheritedType: DataType?, val valueTypes: List<TypeInstance>, val nullable: Boolean)
+
+    val appendTypings = mutableListOf<AppendTyping>()
+
+    /**
+     * DP29a: the inherited rule of an append that keeps the inherited rule's type (in [keepInheritedType]), null otherwise;
+     * the rules that use the append then resolve as if they used the inherited rule (no EP30/EP31 cascade)
+     */
+    private fun keptAppendBaseOrNull(rule: GrammarRule): GrammarRule? = when {
+        rule is OverrideRule && rule.overrideKind == OverrideKind.APPEND_ALTERNATIVE && Pair(rule.grammar.qualifiedName, rule.name) in keepInheritedType ->
+            rule.grammar.findInheritedResolvedGrammarRuleList(rule.name).singleOrNull()
+
+        else -> null
+    }
+
+    /** DP29a: the rule an append that keeps its type stands for, following appends on appends (the rule itself if not such an append) */
+    private fun keptAppendOriginOrSelf(rule: GrammarRule): GrammarRule {
+        var r = rule
+        while (true) r = keptAppendBaseOrNull(r) ?: return r
+    }
 
     companion object {
         val defaultConfiguration = TypesDomainFromGrammarConfigurationDefault()
@@ -487,7 +565,7 @@ internal class Grammar2TransformRuleSet(
         while (todo.isNotEmpty()) {
             val r = todo.removeFirst()
             for (nt in r.rhs.allNonTerminal) {
-                val ref = nt.referencedRuleOrNull(context) ?: continue
+                val ref = nt.referencedRuleOrNull(context)?.let { keptAppendOriginOrSelf(it) } ?: continue
                 if (result.containsKey(ref.name).not()) {
                     result[ref.name] = ref
                     todo.addLast(ref)
@@ -586,9 +664,35 @@ internal class Grammar2TransformRuleSet(
     fun findTypeForRuleName(ruleName: GrammarRuleName) =
         this._grRuleNameToType[ruleName]
 
+    /**
+     * DP27: the inherited rule whose body the hidden rule 'R$base' holds, when 'gr' is such a hidden rule and the inherited rule keeps
+     * the type of the grammar that owns it (it uses no rule retyped here); null otherwise
+     */
+    private fun inheritedRuleOfHiddenBaseOrNull(gr: GrammarRule): GrammarRule? {
+        val appender = gr.grammar.grammarRule.filterIsInstance<OverrideRuleDefault>()
+            .firstOrNull { it.hiddenBaseRuleOrNull === gr } ?: return null
+        val base = gr.grammar.findInheritedResolvedGrammarRuleList(appender.name).singleOrNull() ?: return null
+        return base.takeIf { ownerFor(it) !== this }
+    }
+
     fun typeForRhs(gr: GrammarRule, rhs: RuleItem): TypeInstance {
         if (gr is OverrideRule && gr.overrideKind == OverrideKind.SUBSTITUTION) {
             substitutedRuleTypeOrNull(gr)?.let { _grRuleNameToType[gr.name] = it; return it }
+        }
+        // DP29a: an append that keeps the inherited rule's type
+        keptAppendBaseOrNull(gr)?.let { base ->
+            val owner = ownerFor(base)
+            if (owner !== this) {
+                val t = owner.typeForRhs(base, base.rhs)
+                _grRuleNameToType[gr.name] = t
+                return t
+            }
+        }
+        // DP27: 'R$base' has the type of the inherited rule R
+        inheritedRuleOfHiddenBaseOrNull(gr)?.let { base ->
+            val t = ownerFor(base).typeForRhs(base, base.rhs)
+            _grRuleNameToType[gr.name] = t
+            return t
         }
         val type = when (rhs) {
             is EmptyRule -> createOrFindDefaultTypeForRule(gr)
@@ -1198,6 +1302,16 @@ internal class Grammar2TransformRuleSet(
         val tr = findTrRuleForGrammarRuleOrNull(gr)
         return when {
             null != tr -> tr
+            null != inheritedRuleOfHiddenBaseOrNull(gr) -> {
+                // DP27: 'R$base' has the value of the inherited rule R, its node has the children of R's body
+                val base = inheritedRuleOfHiddenBaseOrNull(gr)!!
+                val baseTr = findTrRuleForGrammarRuleOrNull(base) ?: error("TransformationRule not found for '${base.grammar.qualifiedName}.${base.name}'")
+                val trRule = asmTransformationRule(baseTr.resolvedType, baseTr.expression)
+                trRule.grammarRule = ResolvableReferenceDefault(gr.name.asReferenceKey, gr)
+                _grRuleNameToTrRule[gr.name] = trRule
+                trRule
+            }
+
             gr.isLeaf -> {
                 val t = StdLibDefault.String
                 val trRule = t.toLeafAsStringTrRule()
@@ -1290,7 +1404,23 @@ internal class Grammar2TransformRuleSet(
                 // non-terminal, terminal or embedded item is that the choice node's child[0]; a list, optional or group alternative is a pseudo node
                 val valueExpr = choiceValueExpression(choice, allSubtypeTransforms)
                 val single = ca.singleOrNull()
+                if (choiceRule is OverrideRule && choiceRule.overrideKind == OverrideKind.APPEND_ALTERNATIVE) {
+                    appendTypings.add(AppendTyping(Pair(choiceRule.grammar.qualifiedName, choiceRule.name), overriddenDataTypeOrNull(choiceRule), valueTypes, ca.nullable))
+                }
+                val keptType = _grRuleNameToType[choiceRule.name]?.takeIf { null != keptAppendBaseOrNull(choiceRule) && it.resolvedDefinition.namespace != grammarTypeNamespace }
                 when {
+                    // DP29a: the append keeps the inherited data type, each alternative owned by this grammar gets it as supertype if compatible
+                    null != keptType -> {
+                        val overridden = keptType.resolvedDefinition as DataType
+                        valueTypes.forEach {
+                            val subType = it.resolvedDefinition as? DataType
+                            if (null != subType && subType.namespace == grammarTypeNamespace && subType != overridden && subType.supertypes.none { it.resolvedDefinition == overridden }) {
+                                overrideSupertypeCandidates.add(Pair(subType, overridden))
+                            }
+                        }
+                        asmTransformationRule(keptType, valueExpr)
+                    }
+
                     valueTypes.isEmpty() -> {
                         StdLibDefault.NothingType.toNoActionTrRule()
                     }

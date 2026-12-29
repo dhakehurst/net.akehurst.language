@@ -228,7 +228,8 @@ abstract class GrammarAbstract(
 //            resolvedRules.add(r)
 //        }
 //        resolvedRules.toOrderedSet()
-        this.extends.flatMap { it.resolved?.allResolvedGrammarRule ?: emptyList() }.toOrderedSet()
+        // DP32.12: a hidden rule 'R$base' is not inherited by name, it comes with the rule entry R it belongs to
+        this.extends.flatMap { it.resolved?.allResolvedGrammarRule ?: emptyList() }.filterNot { OverrideRuleDefault.isHiddenBaseRule(it) }.toOrderedSet()
     }
 
     override val resolvedGrammarRule: OrderedSet<GrammarRule> by lazy {
@@ -238,12 +239,18 @@ abstract class GrammarAbstract(
             val r = resolve(rule, inheritedRules.toList()) ?: rule
             resolvedRules[r.name] = r
         }
+        addHiddenBaseRules(resolvedRules)
         resolvedRules.values.toOrderedSet()
+    }
+
+    /** DP27, DP32.12: the hidden rules 'R$base' (the inherited body of an append) that belong to the resolved rule entries */
+    private fun addHiddenBaseRules(resolvedRules: MutableMap<GrammarRuleName, GrammarRule>) {
+        resolvedRules.values.toList().flatMap { OverrideRuleDefault.carriedHiddenBaseRulesOf(it) }.forEach { resolvedRules[it.name] = it }
     }
 
     override val allResolvedGrammarRule: OrderedSet<GrammarRule> by lazy {
         val resolvedRules = linkedMapOf<GrammarRuleName, GrammarRule>() //use linkedMap so order stayes the same
-        val inheritedRules = this.extends.flatMap { it.resolved?.allResolvedGrammarRule ?: emptyList() }
+        val inheritedRules = allInheritedResolvedGrammarRule.toList()
 
         inheritedRules.forEach { rule ->
             val r = resolve(rule, inheritedRules) ?: rule
@@ -253,6 +260,7 @@ abstract class GrammarAbstract(
             val r = resolve(rule, inheritedRules) ?: rule
             resolvedRules[r.name] = r
         }
+        addHiddenBaseRules(resolvedRules)
         resolvedRules.values.toOrderedSet()
     }
 

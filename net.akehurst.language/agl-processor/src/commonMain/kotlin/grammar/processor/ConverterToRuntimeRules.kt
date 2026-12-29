@@ -20,6 +20,7 @@ import net.akehurst.language.agl.runtime.structure.*
 import net.akehurst.language.agl.util.Debug
 import net.akehurst.language.base.api.Namespace
 import net.akehurst.language.grammar.api.*
+import net.akehurst.language.grammar.asm.OverrideRuleDefault
 import net.akehurst.language.grammar.asm.TerminalDefault
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
@@ -163,8 +164,14 @@ internal class ConverterToRuntimeRules(
         }
         val options = target.optionList.mapIndexed { idx, it ->
             val prec = idx
-            val tgtSpine = it.spine.parts.map { findNamedRule(it.ruleReference.value)!! }
-            val refRhs = it.spine.parts.last().referencedRule(grammar).rhs
+            val lastRule = it.spine.parts.last().referencedRule(grammar)
+            // DP32.13: an option written before its rule R was appended to (R = R$base | ...) applies to the hidden rule R$base,
+            // with its original indicator; in a block of the appending grammar or below, R's alternative 0 is R$base
+            val hidden = OverrideRuleDefault.hiddenBaseRuleForInheritedOptionOrNull(target, lastRule)
+            val tgtSpine = it.spine.parts.map { findNamedRule(it.ruleReference.value)!! }.let { sp ->
+                if (null == hidden) sp else sp.dropLast(1) + findNamedRule(hidden.name.value)!!
+            }
+            val refRhs = (hidden ?: lastRule).rhs
 
             val optionNum = when (it.choiceIndicator) {
                 ChoiceIndicator.NONE -> RulePosition.OPTION_NONE

@@ -20,6 +20,8 @@ package net.akehurst.language.documentation
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.grammar.processor.AglGrammarIssues
 import net.akehurst.language.api.processor.GrammarString
+import net.akehurst.language.base.api.QualifiedName
+import net.akehurst.language.types.api.UnionType
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -315,6 +317,22 @@ class test_Doc_Grammar {
         assertTrue(p1.parse("1", Agl.parseOptions { goalRuleName("D") }).issues.errors.isNotEmpty())
         val p2 = processor("namespace example\ngrammar G { S = L D ; leaf L = D '.' D ; D = \"[0-9]+\" ; }")
         assertEquals(emptySet(), p2.targetGrammar!!.allResolvedTextOnlyRuleName)
+    }
+
+    @Test
+    fun append_to_a_rule_that_is_not_a_choice() {
+        // grammar.md: "Extending a grammar" - the inherited rule is one alternative, R$base, with the inherited type (DP27);
+        // C has no 'id', so R is the union A.R | B.C (DP29a)
+        val grammar = """
+            namespace example
+            grammar A { skip leaf WS = "\s+" ; S = R ; R = 'a' ID ; leaf ID = "[a-z]+" ; }
+            grammar B : A { #defaultGoalRule: S override R +=| C ; C = 'c' ; }
+        """
+        val p = processor(grammar)
+        assertEquals("R\$base | C", p.targetGrammar!!.allResolvedGrammarRule.first { it.name.value == "R" }.rhs.toString())
+        assertEquals("S { R { R\$base { 'a' WS : ' ' ID : 'x' } } }", p.parse("a x").sppt!!.toStringAll.replace(Regex("\\s+"), " ").trim())
+        val type = p.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("example.B.R")) as UnionType
+        assertEquals(listOf("example.A.R", "example.B.C"), type.alternatives.map { it.resolvedDefinition.qualifiedName.value })
     }
 
     @Test

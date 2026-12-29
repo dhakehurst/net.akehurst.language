@@ -103,12 +103,43 @@ data class OverrideRuleDefault(
         }
 
     /**
-     * 'override R +=| β': the alternatives of R as resolved in the extended grammars (A14), followed by β.
-     * A rule that is not a choice counts as a choice of one alternative (C13a). The items are copies,
-     * so the items of the inherited rule keep their own rule (and grammar).
+     * 'override R +=| β': the alternatives of R as resolved in the extended grammars (A14), followed by β; the new choice keeps the
+     * inherited choice kind ('a || b' +=| c gives 'a || b || c', DP26a).
+     * A rule that is not a choice becomes one alternative that refers to the inherited rule itself, the hidden rule 'R$base'
+     * whose body is the inherited right-hand side ('R = a b' +=| c gives 'R = R$base | c', DP27); for a leaf the body is inlined (as a group).
+     * The items are copies, so the items of the inherited rule keep their own rule (and grammar).
      * Fails when no extended grammar has R, or two of them define it differently (C14, reported by the semantic analyser).
      */
     private val appendedRhs: RuleItem
+        get() = appended.second
+
+    /** DP27: the hidden rule 'R$base' made by an append to a rule that is not a choice (and not a leaf), null otherwise */
+    val hiddenBaseRuleOrNull: GrammarRule?
+        get() = when (overrideKind) {
+            OverrideKind.APPEND_ALTERNATIVE -> when {
+                this.grammar.findInheritedResolvedGrammarRuleList(this.name).size != 1 -> null
+                else -> appended.third
+            }
+
+            else -> null
+        }
+
+    /**
+     * DP32.12: the hidden rules 'R$base' that belong to this rule entry: the one made by this append, else (an append to a choice)
+     * those of the inherited rule; for '==' those of the rule it takes. They are not names of the rule map: they go when R is replaced,
+     * come along with '==', and never conflict.
+     */
+    val carriedHiddenBaseRules: List<GrammarRule>
+        get() = when (overrideKind) {
+            OverrideKind.APPEND_ALTERNATIVE -> runCatching { appended }.getOrNull()?.let { (base, _, hidden) ->
+                if (null != hidden) listOf(hidden) else carriedHiddenBaseRulesOf(base)
+            } ?: emptyList()
+
+            OverrideKind.SUBSTITUTION -> substitutedRuleOrNull?.let { carriedHiddenBaseRulesOf(it) } ?: emptyList()
+            else -> emptyList()
+        }
+
+    private val appended: Triple<GrammarRule, RuleItem, GrammarRule?>
         get() {
             val inherited = this.grammar.findInheritedResolvedGrammarRuleList(this.name)
             return when {
@@ -119,24 +150,67 @@ data class OverrideRuleDefault(
                     val base = inherited.first()
                     val cached = _appended
                     if (null != cached && cached.first === base) {
-                        cached.second
+                        cached
                     } else {
-                        fun alternativesOf(item: RuleItem): List<RuleItem> = when (item) {
-                            is ChoiceLongest -> item.alternative
-                            // an alternative of a choice is a single item: an ambiguous choice is one alternative, as if in brackets
-                            is Choice -> listOf(GroupDefault(item))
-                            else -> listOf(item)
+                        val baseRhs = base.rhs
+                        var hidden: GrammarRule? = null
+                        val inheritedAlternatives: List<RuleItem> = when {
+                            baseRhs is Choice -> baseRhs.alternative.map { it.deepCopy() }
+                            base.isLeaf -> listOf(GroupDefault(baseRhs.deepCopy()))
+                            else -> {
+                                val hr = NormalRuleDefault(this.grammar, hiddenBaseRuleName(this.name), false, false)
+                                hr.rhs = baseRhs.deepCopy()
+                                hidden = hr
+                                listOf(NonTerminalDefault(null, hr.name))
+                            }
                         }
-                        val alternatives = (alternativesOf(base.rhs) + alternativesOf(overriddenRhs)).map { it.deepCopy() }
-                        val ac = ChoiceLongestDefault(alternatives)
+                        val ambiguous = baseRhs is ChoiceAmbiguous
+                        val newAlternatives: List<RuleItem> = when (val o = overriddenRhs) {
+                            is ChoiceAmbiguous -> if (ambiguous) o.alternative else listOf(GroupDefault(o))
+                            is ChoiceLongest -> if (ambiguous) listOf(GroupDefault(o)) else o.alternative
+                            else -> listOf(o)
+                        }.map { it.deepCopy() }
+                        val alternatives = inheritedAlternatives + newAlternatives
+                        val ac = when {
+                            ambiguous -> ChoiceAmbiguousDefault(alternatives)
+                            else -> ChoiceLongestDefault(alternatives)
+                        }
                         ac.setOwningRule(this, listOf(0))
-                        _appended = Pair(base, ac)
-                        ac
+                        val r = Triple(base, ac as RuleItem, hidden)
+                        _appended = r
+                        r
                     }
                 }
             }
         }
-    private var _appended: Pair<GrammarRule, RuleItem>? = null
+
+    private var _appended: Triple<GrammarRule, RuleItem, GrammarRule?>? = null
+
+    companion object {
+        /** the name of the hidden rule holding the inherited body of an appended rule that is not a choice (DP27); users cannot write '$' names */
+        fun hiddenBaseRuleName(name: GrammarRuleName) = GrammarRuleName("${name.value}\$base")
+
+        /** true if [rule] is a hidden rule 'R$base' made by an append (DP27) */
+        fun isHiddenBaseRule(rule: GrammarRule) = rule !is OverrideRule && rule.name.value.endsWith("\$base")
+
+        /** the hidden rules 'R$base' that belong to the rule entry [rule] (DP32.12) */
+        fun carriedHiddenBaseRulesOf(rule: GrammarRule): List<GrammarRule> = (rule as? OverrideRuleDefault)?.carriedHiddenBaseRules ?: emptyList()
+
+        /**
+         * DP32.13: the hidden rule 'R$base' that an option of preference block [pref] naming [rule] (the resolved R) applies to:
+         * when R is an append that holds the inherited body as R$base (DP27) and the block is from a grammar that R$base's grammar extends,
+         * i.e. it was written before R was appended to; null otherwise (in a block of the appending grammar or below, R's alternative 0 is R$base)
+         */
+        fun hiddenBaseRuleForInheritedOptionOrNull(pref: PreferenceRule, rule: GrammarRule): GrammarRule? {
+            val hidden = carriedHiddenBaseRulesOf(rule).singleOrNull() ?: return null
+            return when {
+                pref.grammar == hidden.grammar -> null
+                hidden.grammar.allExtendsResolved.any { it == pref.grammar } -> hidden
+                else -> null
+            }
+        }
+    }
+
 
     override fun asString(indent: Indent, imports: List<Import>): String {
         var f = ""
