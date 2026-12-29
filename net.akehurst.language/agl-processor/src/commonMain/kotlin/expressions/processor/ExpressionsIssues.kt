@@ -156,6 +156,9 @@ object ExpressionsIssues {
     /** DP43a, D5a: a field marked 'ref' of a tuple type written in an expression whose type cannot be referred to. */
     val EXP_042_TUPLE_FIELD_REF_TYPE = LanguageIssueDefinition("EXP-042", "Mark 'ref' only a field whose type holds only objects to refer to: data, interface, value or singleton types, or collections or unions of them (see 'Tuples' in the expressions documentation).")
 
+    /** B25-E check A1, F6: an 'idn' property, or a property of a value type, set in a creation block 'T() { p := e }': only the constructor sets it. */
+    val EXP_043_CONSTRUCTOR_ONLY_PROPERTY = LanguageIssueDefinition("EXP-043", "Give it as a constructor argument, 'T(p := e)': only the constructor sets an 'idn' property or a property of a value type (see 'Setting properties' in the expressions documentation).")
+
     // ---- evaluation ----
 
     /** 'as' on a value that is not of the target type. */
@@ -312,4 +315,10 @@ object ExpressionsIssues {
 
     /** Issue #84 (TE5, W15 iv): a 'val' that has an initialiser is assigned in a creation block, an asm-transform or an m2m rule. */
     val EXP_154_INITIALISED_VAL_SET = LanguageIssueDefinition("EXP-154", "Remove the assignment: the initialiser sets the property. To set it from outside, make it a 'var', or a constructor parameter without an initialiser (see 'Defining expressions' in the types documentation).")
+
+    /** L2, F7: a modify clause or rule sets a property that the run-time type of the object declares derived, 'idn', or as a property of a value type. */
+    val EXP_149_PROPERTY_NOT_SETTABLE = LanguageIssueDefinition("EXP-149", "Modify only objects whose type lets the property be set, e.g. name a narrower type in the clause ('u: T -> ...') (see 'Setting properties' in the expressions documentation).")
+
+    /** Q5, F7: the store check, a value that does not fit the property's type in the run-time type of the object (a subtype may narrow a 'val'). */
+    val EXP_150_STORE_CHECK = LanguageIssueDefinition("EXP-150", "Give a value of the property's type in the object's own type: a subtype may redefine a 'val' with a narrower type (see 'Setting properties' in the expressions documentation).")
 }

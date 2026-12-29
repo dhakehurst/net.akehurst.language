@@ -442,6 +442,20 @@ $self as TupleType<ref n: String>
 The same rules as for a `ref` property apply to every field marked `ref` (see [Tuples](../dsl/expressions.md#tuples) and
 [TYP-002](types.md#typ-002)).
 
+### EXP-043
+
+**An `idn` property, or a property of a `value` type, is set in the block of a created object (error).**
+Hint: Give it as a constructor argument, 'T(p := e)': only the constructor sets an 'idn' property or a property of a value type (see 'Setting properties' in the expressions documentation).
+
+With `data Tagged { constructor(val idn id: String) }`
+
+```
+Tagged(id := 'a') { id := 'b' }
+```
+
+The key of an object (its `idn` values) and every value object are fixed when the constructor ends
+(see [Setting properties](../dsl/expressions.md#setting-properties)).
+
 ### EXP-101
 
 **`as` on a value that is not of the target type (error).**
@@ -828,3 +842,31 @@ data A { constructor(n: Integer)  val a: Integer = n }
 
 `A(n := 1) { a := 2 }` is an error: `a` is set only by its initialiser. An initialised `var` may be assigned afterwards.
 See [Defining expressions](../dsl/types.md#defining-expressions).
+
+### EXP-149
+
+**A modify rule or modify clause sets a property that the object's own type declares derived or `idn`, or that belongs to a `value` type (error).**
+Hint: Modify only objects whose type lets the property be set, e.g. name a narrower type in the clause ('u: T -> ...') (see 'Setting properties' in the expressions documentation).
+
+With `data A { val q: String? }` and `data C : A { drv q: String? }`, the asm-transform clause
+
+```agl
+modify ($result.item) { u: A -> q := 'set' }
+```
+
+sets `q` of each `A`, but not of a `C`, where `q` is derived. The property is not set; the other assignments are still made
+(see [Setting properties](../dsl/expressions.md#setting-properties)).
+
+### EXP-150
+
+**A value does not fit the type of the property in the object's own type (error, the store check).**
+Hint: Give a value of the property's type in the object's own type: a subtype may redefine a 'val' with a narrower type (see 'Setting properties' in the expressions documentation).
+
+With `data A { val p: Any }` and `data B : A { val p: String }`, the asm-transform clause
+
+```agl
+modify ($result.item) { u: A -> p := 1 }
+```
+
+sets `p` of each `A` to `1`, but `1` is not a `String`, so `p` of a `B` is not set
+(see [Setting properties](../dsl/expressions.md#setting-properties)).

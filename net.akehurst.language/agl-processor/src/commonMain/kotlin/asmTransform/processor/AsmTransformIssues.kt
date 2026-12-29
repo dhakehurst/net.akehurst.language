@@ -142,4 +142,7 @@ object AsmTransformIssues {
 
     fun generatedRuleCannotCreateHint(grammarRuleName: String, typeName: String) =
         "Write a transform rule for '$grammarRuleName', or make '$typeName' a data type."
+
+    /** B25-E check A1, F6: a creation block, modify rule or modify clause sets an 'idn' property or a property of a value type, which only the constructor sets. */
+    val ATR_031_CONSTRUCTOR_ONLY_PROPERTY = LanguageIssueDefinition("ATR-031", "Give it as a constructor argument when the object is created, 'T(p := e)'; a modify rule or clause cannot set it (see 'Setting properties' in the expressions documentation).")
 }

@@ -43,6 +43,7 @@ import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.types.api.*
+import net.akehurst.language.grammarTypemodel.api.META_INFO_DERIVED_FROM_GRAMMAR
 import net.akehurst.language.types.asm.TypeArgumentNamedSimple
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.asm.api.AsmStructure
@@ -397,7 +398,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                     is CreateObjectExpression -> this.evaluateCreateObject(evc, expression)
                     is FunctionCall -> this.evaluateFunctionCall(evc, expression)
                     is CreateTupleExpression -> this.evaluateCreateTuple(evc, expression)
-                    is OnExpression -> evaluateExpression(evc, expression.expression).also { self -> propertyAssignmentBlock(evc, self, expression.propertyAssignments) }
+                    is OnExpression -> evaluateExpression(evc, expression.expression).also { self -> propertyAssignmentBlock(evc, self, expression.propertyAssignments, modifiesExisting = true) }
                     is NavigationExpression -> this.evaluateNavigation(evc, expression)
                     is LambdaExpression -> this.evaluateLambda(evc, expression)
                     is WithExpression -> this.evaluateWith(evc, expression)
@@ -425,10 +426,11 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
 
     /**
      * Execute a property assignment block for self.
-     * Separation of construct and setProperties needed for M2m interpreter
+     * Separation of construct and setProperties needed for M2m interpreter.
+     * [modifiesExisting]: self was made before, by another rule of the run (an asm-transform modify rule or modify clause), see [propertyAssignmentBlockInternal]
      */
-    fun propertyAssignmentBlock(evc: EvaluationContext, self: TypedObject, propertyAssignments: List<VariableAssignmentStatement>) =
-        propertyAssignmentBlockInternal(evc, self, propertyAssignments, { c, x -> evaluateExpression(c, x) }) { o, n, v -> o.setProperty(n, v) }
+    fun propertyAssignmentBlock(evc: EvaluationContext, self: TypedObject, propertyAssignments: List<VariableAssignmentStatement>, modifiesExisting: Boolean = false) =
+        propertyAssignmentBlockInternal(evc, self, propertyAssignments, modifiesExisting, { c, x -> evaluateExpression(c, x) }) { o, n, v -> o.setProperty(n, v) }
 
     protected open fun evaluateFunctionCall(evc: EvaluationContext, expression: FunctionCall): TypedObject =
         evaluateFunctionCallInternal(evc, expression, { c, x -> evaluateExpression(c, x) }) { f, a, r -> objectGraph.callFunction(f, a, r) }
@@ -506,7 +508,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                     is CreateObjectExpression -> this.evaluateCreateObjectSuspend(evc, expression)
                     is FunctionCall -> this.evaluateFunctionCallSuspend(evc, expression)
                     is CreateTupleExpression -> this.evaluateCreateTupleSuspend(evc, expression)
-                    is OnExpression -> evaluateExpressionSuspend(evc, expression.expression).also { self -> propertyAssignmentBlockSuspend(evc, self, expression.propertyAssignments) }
+                    is OnExpression -> evaluateExpressionSuspend(evc, expression.expression).also { self -> propertyAssignmentBlockSuspend(evc, self, expression.propertyAssignments, modifiesExisting = true) }
                     is NavigationExpression -> this.evaluateNavigationSuspend(evc, expression)
                     is LambdaExpression -> this.evaluateLambdaSuspend(evc, expression)
                     is WithExpression -> this.evaluateWithSuspend(evc, expression)
@@ -534,10 +536,10 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
 
     /**
      * Execute a property assignment block for self.
-     * Separation of construct and setProperties needed for M2m interpreter
+     * Separation of construct and setProperties needed for M2m interpreter, see [propertyAssignmentBlock]
      */
-    suspend fun propertyAssignmentBlockSuspend(evc: EvaluationContext, self: TypedObject, propertyAssignments: List<VariableAssignmentStatement>) =
-        propertyAssignmentBlockInternal(evc, self, propertyAssignments, { c, x -> evaluateExpressionSuspend(c, x) }) { o, n, v -> o.setPropertySuspend(n, v) }
+    suspend fun propertyAssignmentBlockSuspend(evc: EvaluationContext, self: TypedObject, propertyAssignments: List<VariableAssignmentStatement>, modifiesExisting: Boolean = false) =
+        propertyAssignmentBlockInternal(evc, self, propertyAssignments, modifiesExisting, { c, x -> evaluateExpressionSuspend(c, x) }) { o, n, v -> o.setPropertySuspend(n, v) }
 
     protected open suspend fun evaluateFunctionCallSuspend(evc: EvaluationContext, expression: FunctionCall): TypedObject =
         evaluateFunctionCallInternal(evc, expression, { c, x -> evaluateExpressionSuspend(c, x) }) { f, a, r -> objectGraph.callFunctionSuspend(f, a, r) }
@@ -2170,25 +2172,91 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         else -> false
     }
 
+    /**
+     * Sets the properties of [self] by [propertyAssignments], each value evaluated by [eval] and stored by [setProperty].
+     * Before it is stored, the assignment is checked against the declaration of the property in the run-time type of [self]
+     * (Part I Q5, Part IV L2 and P4; findings F6, F7), see [storeIssueOrNull]: if it fails, an ERROR, and the property is not set
+     * (the object is unchanged by that assignment); the other assignments are still made.
+     * [modifiesExisting]: self was made before, by another rule of the same run (an asm-transform modify rule or modify clause),
+     * so its type may be a subtype of the one the assignments were checked against statically.
+     */
     private inline fun propertyAssignmentBlockInternal(
         evc: EvaluationContext,
         self: TypedObject,
         propertyAssignments: List<VariableAssignmentStatement>,
+        modifiesExisting: Boolean,
         eval: (evc: EvaluationContext, expression: Expression) -> TypedObject,
         setProperty: (obj: TypedObject, name: String, value: TypedObject) -> Unit
     ) {
         when {
             objectGraph.isNothing(self) -> Unit // no object was created (an error issue is given), so no properties to set
-            else -> propertyAssignments.forEach {
-                // Q4: setting a nullable property is a catch point
-                val value = catchFailureIf({ propertyIsNullable(self.type, it.variable.name) }) {
-                    withExpectedTupleType(it.rhs, { self.type.allResolvedProperty.firstOrNull { p -> p.name.value == it.variable.name }?.typeInstance }) { eval(evc, it.rhs) }
+            else -> {
+                val runtimeType = runtimeTypeOf(self)
+                propertyAssignments.forEach {
+                    // Q4: setting a nullable property is a catch point
+                    val value = catchFailureIf({ propertyIsNullable(self.type, it.variable.name) }) {
+                        withExpectedTupleType(it.rhs, { self.type.allResolvedProperty.firstOrNull { p -> p.name.value == it.variable.name }?.typeInstance }) { eval(evc, it.rhs) }
+                    }
+                    val issue = storeIssueOrNull(runtimeType, it, value, modifiesExisting)
+                    if (null == issue) {
+                        valueForCreatedObject(it.rhs, value, self, it.variable.name)
+                        setProperty(self, it.variable.name, value)
+                    } else {
+                        issueError(it, issue.first, issue.second)
+                    }
                 }
-                valueForCreatedObject(it.rhs, value, self, it.variable.name)
-                setProperty(self, it.variable.name, value)
             }
         }
     }
+
+    /**
+     * the run-time type of [obj]: the type its value has in the object graph, or the type [obj] carries when that is
+     * of the same definition (it may give the type arguments the object was created with)
+     */
+    private fun runtimeTypeOf(obj: TypedObject): TypeInstance {
+        val rt = objectGraph.typeFor(objectGraph.untyped(obj), obj.type)
+        return when {
+            rt.resolvedDefinitionOrNull == obj.type.resolvedDefinitionOrNull -> obj.type
+            else -> rt
+        }
+    }
+
+    /**
+     * The check of the assignment [ass] of [value] to an object whose run-time type is [runtimeType] (findings F6, F7), the ERROR and its message, or null if it may be stored.
+     * - [modifiesExisting] (Part IV L2): the run-time declaration of the property must not be derived or 'idn', nor a property of a value type
+     *   (a subtype may redefine a stored 'val' as derived; static checks see only the type named in the modify rule or clause).
+     * - the store check (Part I Q5, Part IV P4): the value must fit the type of the property in [runtimeType], with its type arguments
+     *   (a subtype may redefine a 'val' with a narrower type, W6: 'data A { val p: Any }', 'data B : A { val p: String }', 'modify (x) { u: A -> p := 1 }' on a B).
+     *   Not checked: '&p := e' (the reference of a 'ref' property, stored as given), a property derived from a grammar (it may be given a name,
+     *   EP36/EP43), and a property type with type parameters the run-time type does not give.
+     */
+    private fun storeIssueOrNull(runtimeType: TypeInstance, ass: VariableAssignmentStatement, value: TypedObject, modifiesExisting: Boolean): Pair<LanguageIssueDefinition, String>? {
+        val name = ass.variable.name
+        val pd = runtimeType.allResolvedProperty.firstOrNull { it.name.value == name } ?: return null // not a property: reported statically
+        val owner = qualifiedSignature(runtimeType)
+        if (modifiesExisting) {
+            val why = when {
+                pd.isDerived -> "derived"
+                pd.isIdentity -> "'idn'"
+                runtimeType.resolvedDefinitionOrNull is ValueType -> "a property of a value type"
+                else -> null
+            }
+            if (null != why) return Pair(ExpressionsIssues.EXP_149_PROPERTY_NOT_SETTABLE, "Property '$name' of the object being modified, a '$owner', is $why, it cannot be set; the object is unchanged")
+        }
+        return when {
+            ass.isReference -> null
+            "true" == pd.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR] -> null
+            isFullyResolved(pd.typeInstance).not() -> null
+            valueConformsTo(value, pd.typeInstance) -> null
+            else -> Pair(
+                ExpressionsIssues.EXP_150_STORE_CHECK,
+                "The value of type '${qualifiedSignature(value.type)}' does not fit property '$name' of type '${qualifiedSignature(pd.typeInstance)}' of the object, a '$owner'; the property is not set"
+            )
+        }
+    }
+
+    /** true if [t] and its type arguments are resolved, at any depth (no type parameter left) */
+    private fun isFullyResolved(t: TypeInstance): Boolean = null != t.resolvedDefinitionOrNull && t.typeArguments.all { isFullyResolved(it.type) }
 }
 
 /**
