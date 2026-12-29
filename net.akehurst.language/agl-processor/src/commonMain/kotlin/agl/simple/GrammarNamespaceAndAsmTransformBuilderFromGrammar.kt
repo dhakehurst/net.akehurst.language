@@ -727,13 +727,33 @@ internal class Grammar2TransformRuleSet(
     }
 
     /**
+     * the name of the type of rule [gr]: from the configuration, else [default]; for the hidden rule 'r$base' of an append (DP39)
+     * 'RBase' (UpperCamelCase of 'r' followed by 'Base'), numbered 'RBase2', ... when a rule of the grammar or a type of the namespace has that name
+     */
+    private fun typeNameForRule(gr: GrammarRule, default: () -> SimpleName): SimpleName = when {
+        OverrideRuleDefault.isHiddenBaseRule(gr) -> _hiddenBaseTypeNames.getOrPut(gr) {
+            val stem = gr.name.value.removeSuffix("\$base").capitalise + "Base"
+            val taken = grammar.allResolvedGrammarRule.filterNot { OverrideRuleDefault.isHiddenBaseRule(it) }
+                .map { (this.configuration?.typeNameFor(it) ?: SimpleName(it.name.value.capitalise)).value }.toSet() +
+                    _hiddenBaseTypeNames.values.map { it.value }
+            val name = generateSequence(1) { it + 1 }.map { n -> if (1 == n) stem else "$stem$n" }
+                .first { it !in taken && null == grammarTypeNamespace.findOwnedTypeOrNull(SimpleName(it)) }
+            SimpleName(name)
+        }
+
+        else -> this.configuration?.typeNameFor(gr) ?: default()
+    }
+
+    private val _hiddenBaseTypeNames = mutableMapOf<GrammarRule, SimpleName>()
+
+    /**
      * create/find a DataType for non-leaf rule
      * uses String for leaf rules
      */
     private fun createOrFindDefaultTypeForRule(gr: GrammarRule): TypeInstance {
         val existing = findTypeForRuleName(gr.name)
         return if(null==existing) {
-            val tn = this.configuration?.typeNameFor(gr) ?: SimpleName(gr.name.value)
+            val tn = typeNameForRule(gr) { SimpleName(gr.name.value) }
             when {
                 gr.isLeaf -> StdLibDefault.String
                 gr is NormalRule -> grammarTypeNamespace.findOwnedDataTypeOrCreate(tn).type()
@@ -876,7 +896,7 @@ internal class Grammar2TransformRuleSet(
                             // use a union so that those types are not given a supertype from this grammar
                             val existing = findTypeForRuleName(choiceRule.name)
                             existing?.let { UnionTypes.withNullability(it, false) } ?: run {
-                                val name = this.configuration?.typeNameFor(choiceRule) ?: SimpleName(choiceRule.name.value)
+                                val name = typeNameForRule(choiceRule) { SimpleName(choiceRule.name.value) }
                                 val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
                                     subtypeTypes.distinct().forEach { ut.addAlternative(it) }
                                 }
@@ -900,7 +920,7 @@ internal class Grammar2TransformRuleSet(
                         }
 
                         else -> {
-                            val name = this.configuration?.typeNameFor(choiceRule) ?: SimpleName(choiceRule.name.value.capitalise)
+                            val name = typeNameForRule(choiceRule) { SimpleName(choiceRule.name.value.capitalise) }
                             val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
                                 subtypeTypes.distinct().forEach { ut.addAlternative(it) }
                             }
@@ -909,7 +929,7 @@ internal class Grammar2TransformRuleSet(
                     }
 
                     else -> {
-                        val name = this.configuration?.typeNameFor(choiceRule) ?: SimpleName(choiceRule.name.value.capitalise)
+                        val name = typeNameForRule(choiceRule) { SimpleName(choiceRule.name.value.capitalise) }
                         val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
                             subtypeTypes.distinct().forEach { ut.addAlternative(it) }
                         }
@@ -1490,7 +1510,7 @@ internal class Grammar2TransformRuleSet(
                         }
 
                         else -> {
-                            val name = this.configuration?.typeNameFor(choiceRule) ?: SimpleName(choiceRule.name.value.capitalise)
+                            val name = typeNameForRule(choiceRule) { SimpleName(choiceRule.name.value.capitalise) }
                             val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
                                 valueTypes.distinct().forEach { ut.addAlternative(it) }
                             }
@@ -1502,7 +1522,7 @@ internal class Grammar2TransformRuleSet(
                     }
 
                     else -> {
-                        val name = this.configuration?.typeNameFor(choiceRule) ?: SimpleName(choiceRule.name.value.capitalise)
+                        val name = typeNameForRule(choiceRule) { SimpleName(choiceRule.name.value.capitalise) }
                         val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
                             valueTypes.distinct().forEach { ut.addAlternative(it) }
                         }

@@ -213,6 +213,36 @@ class test_AppendAlternative {
     }
 
     @Test
+    fun hidden_rule_gets_its_own_type_when_a_late_bound_name_is_retyped() {
+        // DP38a: the cascade applies to the hidden rule: X is retyped in Ext, so R$base gets its own type, named RBase (DP39)
+        val proc = processor(
+            """
+            grammar Base { $WS S = R ; R = 'a' X ; X = 'x' ; }
+            grammar Ext : Base { #defaultGoalRule: S override X = 'y' Z ; Z = 'z' ; override R +=| C ; C = 'c' ; }
+            """
+        )
+        // RBase and C are data types of Ext, so the choice R is their supertype 't.Ext.R'
+        assertEquals("t.Ext.R", type(proc, "Ext", "R"))
+        assertEquals("t.Ext.RBase", type(proc, "Ext", "R\$base"))
+        assertEquals(listOf("t.Ext.R"), supertypes(proc, "Ext", "R\$base"))
+        assertEquals(listOf("t.Ext.R"), supertypes(proc, "Ext", "C"))
+        assertTrue(proc.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("t.Ext.R\$base")) == null)
+    }
+
+    @Test
+    fun hidden_rule_type_name_is_numbered_on_a_clash() {
+        // DP39: 'RBase' is the name of a rule of the grammar, so the hidden rule's type is 'RBase2'
+        val proc = processor(
+            """
+            grammar Base { $WS S = R ; R = 'a' X ; X = 'x' ; }
+            grammar Ext : Base { #defaultGoalRule: S override X = 'y' Z ; Z = 'z' ; override R +=| RBase ; RBase = 'c' ; }
+            """
+        )
+        assertEquals("t.Ext.RBase2", type(proc, "Ext", "R\$base"))
+        assertEquals("t.Ext.RBase", type(proc, "Ext", "RBase"))
+    }
+
+    @Test
     fun hidden_rule_in_a_diamond_comes_with_the_substituted_rule() {
         // DP32.12: R$base belongs to the R entry of the append, so two appends in a diamond give no conflict when G takes B1's R with '=='
         val proc = processor(
