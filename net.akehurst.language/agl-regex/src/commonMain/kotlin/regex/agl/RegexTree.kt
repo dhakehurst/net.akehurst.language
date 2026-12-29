@@ -59,12 +59,8 @@ object RegexTree {
     /** a group of any kind (capturing, named, non-capturing, with flags), printed non-capturing */
     data class Group(val content: Node) : Node()
 
-    /**
-     * kind is one of "=", "!", "<=", "<!".
-     * A lookbehind steps back by code point if [lookbehindByCodePoint], else by char: as Kotlin/JVM, by code point when the
-     * pattern, from the start of the lookbehind to its end, has a code point above U+FFFF or a surrogate written as such
-     */
-    data class Lookaround(val kind: String, val content: Node, val lookbehindByCodePoint: Boolean = false) : Node()
+    /** a lookahead: kind is "=" or "!" (lookbehind is not in the agl regex language) */
+    data class Lookaround(val kind: String, val content: Node) : Node()
 
     /** [max] -1 for no maximum */
     data class Quantified(val item: Node, val min: Int, val max: Int, val lazy: Boolean) : Node()
@@ -371,11 +367,6 @@ private class RegexTreeParser(val pattern: String) {
         caseInsensitive = f[0]; multiline = f[1]; dotAll = f[2]; comments = f[3]
     }
 
-    private fun lookbehind(kind: String): RegexTree.Lookaround {
-        val byCodePoint = (pp until patternX.length).any { patternX[it].isSurrogate() }
-        return RegexTree.Lookaround(kind, parseGroupContent(), byCodePoint)
-    }
-
     // null for '(?flags)', which changes the flags until the end of the enclosing group
     private fun parseGroup(): RegexTree.Node? {
         pp++ // (
@@ -388,8 +379,7 @@ private class RegexTreeParser(val pattern: String) {
                 '!' -> RegexTree.Lookaround("!", parseGroupContent())
                 '>' -> fail("Atomic groups (?>X) are not supported")
                 '<' -> when (peek()) {
-                    '=' -> { pp++; lookbehind("<=") }
-                    '!' -> { pp++; lookbehind("<!") }
+                    '=', '!' -> fail("Lookbehind (?<=X) and (?<!X) is not supported (the parser handles what comes before a leaf)")
                     else -> {
                         if (peek().isAsciiLetterT().not()) fail("Capturing group name does not start with a Latin letter")
                         while (peek().isAsciiLetterT() || peek() in '0'..'9') pp++

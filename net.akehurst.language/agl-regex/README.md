@@ -34,7 +34,7 @@ p.provideRandom(Random(1), maxLength = 10)     // a random value, e.g. "qbm7"
 ```
 
 `matchAt(text, at)` is as Kotlin's `Regex.matchAt`: the match must start at `at`, and the text before `at` is still seen
-by lookbehind, `\b` and `\G` (transparent bounds), but `^` and `\A` match only at the start of the text.
+by `\b` and `\G` (transparent bounds), but `^` and `\A` match only at the start of the text.
 A matcher can be used by several threads at once.
 
 ## Syntax
@@ -49,7 +49,7 @@ The syntax and meaning are those of `java.util.regex.Pattern`.
 | Character classes | `[abc]`, `[^abc]`, ranges `[a-z]`, escapes inside (`[\]\-\^]`, `[\d\s\w]`, `[\p{Lu}]`), union `[a-d[m-p]]`, intersection `[a-z&&[^aeiou]]`, `[]a]` |
 | Anchors | `^ $` (with `(?m)`: at line terminators), `\A \z \Z \G`, `\b \B` |
 | Groups | `(X)`, `(?:X)`, `(?<name>X)` (groups are not captured, the name is not used) |
-| Lookaround | `(?=X)`, `(?!X)`, `(?<=X)`, `(?<!X)` |
+| Lookahead | `(?=X)`, `(?!X)` |
 | Quantifiers | `? * + {n} {n,} {n,m}` and the lazy forms `?? *? +? {n,m}?` |
 | Choice | `X\|Y`, empty alternatives |
 | Flags | `(?imsx-imsx)` and `(?imsx-imsx:X)`: `i` case-insensitive (US-ASCII), `m` multiline, `s` dot-all, `x` comments |
@@ -62,12 +62,10 @@ The text is read by code point, as in Kotlin/JVM: a surrogate pair is one charac
 `(?i)` folds US-ASCII letters only, as an inline `(?i)` in Kotlin/JVM. With `(?i)`, `\p{Lu}`, `\p{Ll}` and `\p{Lt}` match any
 cased letter (`\p{LC}`), and `\p{Lower}` and `\p{Upper}` match any US-ASCII letter, as in Kotlin/JVM.
 
-A lookbehind steps back from the current position by char, or by code point when the pattern, from the start of the lookbehind
-to its end, holds a code point above U+FFFF or a surrogate written as such (not as an escape). Its length is counted as one for
-each character it matches. This is how Kotlin/JVM does it, and it matters only when the text holds surrogate pairs.
-
 Not supported. These give an error when the pattern is parsed (`UnsupportedOperationException`):
 - back references (`\1`, `\k<name>`) and atomic groups (`(?>X)`), as they need backtracking
+- lookbehind (`(?<=X)`, `(?<!X)`): what comes before a leaf is for the parser. (Lookahead is kept, e.g. for text up to a
+  closing delimiter, `(.|\n)*?(?=-->)`.)
 - possessive quantifiers (`*+`, `++`, `?+`, `{n,m}+`)
 - the flags `d u U c`
 - Unicode scripts, blocks and binary properties (`\p{IsLatin}`, `\p{InGreek}`, `\p{IsAlphabetic}`, `\p{javaLowerCase}`):
@@ -96,7 +94,6 @@ for them:
 - a quantified item that can match nothing before it can match something (e.g. `(a?)*`, `(|a)+`), or that can match both
   nothing and something and is repeated at least twice (e.g. `(a?){2}`): the JVM ends the loop on an empty iteration, where
   JavaScript tries the item's next way to match
-- a lookbehind that steps back by char and can match a surrogate or a code point above U+FFFF
 - `\G` other than at the start of each alternative
 
 Kotlin's own engine on wasmJs differs from the JVM in places, e.g. `\x{..}`, `(?x)`, `(?i)` folds non-ASCII letters, `\p{LC}`,
@@ -124,7 +121,7 @@ the value of `provide()` is given.
   When a state reaches the end of the pattern, the lower-priority states are dropped. This gives the match a backtracking matcher
   would find first (first alternative, greedy or lazy repetition), in time linear in the text.
 - As in Kotlin/JVM, a loop iteration that matches nothing ends the loop, e.g. `(|b)+` matches "" in "bb".
-- Lookahead and lookbehind run the NFA of the looked-at pattern from the current position.
+- Lookahead runs the NFA of the looked-at pattern from the current position.
 - The text is read by code point: each state that matches reads one code point (one or two chars).
 - `RegexTree` is a second parser, which builds a tree of the pattern instead of an NFA. It refuses the same syntax as
   `RegexParser`, but does not check the names in `\p{..}`. `RegexTreeJsPrinter` prints the tree in JavaScript syntax.
@@ -140,6 +137,7 @@ Status: **done** = implemented on `4.2.4.10-inwork`; **todo** = agreed, not yet 
 | R3 | A pattern it does not support, or that Kotlin/JVM rejects, gives an error when it is parsed. The error says what and where. | done |
 | R4 | It does not backtrack. The time to match is linear in the length of the text, for a given pattern. | done |
 | R5 | Features that need backtracking (back references, atomic groups, possessive quantifiers) are not supported. | done (they give an error) |
+| R13 | Lookbehind is not supported (decided 29 December 2026): the parser handles what comes before a leaf. Lookahead is supported. | done (it gives an error) |
 | R6 | One matcher can be used by several threads at once. | done |
 | R7 | The syntax in the table above is supported. | done |
 | R8 | `RegexValueProvider.provide()` gives a string that matches the whole pattern, and the same string every time. | done |

@@ -340,15 +340,7 @@ class RegexParser {
                 '!' -> this.parseLookaround(MatcherKind.ASSERT_NEGATIVE_LOOKAHEAD)
                 '>' -> unsupported("Atomic groups (?>X) are not supported")
                 '<' -> when (peek()) {
-                    '=' -> {
-                        pp++
-                        this.parseLookaround(MatcherKind.ASSERT_LOOKBEHIND)
-                    }
-
-                    '!' -> {
-                        pp++
-                        this.parseLookaround(MatcherKind.ASSERT_NEGATIVE_LOOKBEHIND)
-                    }
+                    '=', '!' -> unsupported("Lookbehind (?<=X) and (?<!X) is not supported (the parser handles what comes before a leaf)")
 
                     else -> { // named group, the name is not used as groups are not captured
                         if (peek().isAsciiLetter().not()) fail("Capturing group name does not start with a Latin letter")
@@ -386,11 +378,8 @@ class RegexParser {
     }
 
     private fun parseLookaround(kind: MatcherKind) {
-        // As Kotlin/JVM: a lookbehind steps back by code point when the pattern, from the start of the lookbehind to its end,
-        // has a code point above U+FFFF or a surrogate written as such (not as an escape); else it steps back by char
-        val byCodePoint = (pp until this.patternX.length).any { this.patternX[it].isSurrogate() }
         this.parseGroupContent()
-        this.matcherBuilder.lookaround(kind, byCodePoint)
+        this.matcherBuilder.lookaround(kind)
     }
 
     private fun parseFlags() {

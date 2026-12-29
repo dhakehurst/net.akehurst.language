@@ -314,8 +314,6 @@ internal class RegexMatcherImpl(
                 MatcherKind.ASSERT_NOT_WORD_BOUNDARY -> isWordBoundary(pos).not()
                 MatcherKind.ASSERT_LOOKAHEAD -> lookahead(assertion, pos)
                 MatcherKind.ASSERT_NEGATIVE_LOOKAHEAD -> lookahead(assertion, pos).not()
-                MatcherKind.ASSERT_LOOKBEHIND -> lookbehind(assertion, pos)
-                MatcherKind.ASSERT_NEGATIVE_LOOKBEHIND -> lookbehind(assertion, pos).not()
                 else -> error("'${assertion.kind}' is not an assertion")
             }
         }
@@ -337,27 +335,6 @@ internal class RegexMatcherImpl(
 
         private fun lookahead(assertion: CharacterMatcher, pos: Int): Boolean =
             -1 != Simulation(text, matchStart).longestFirst(assertion.subStart!!, pos)
-
-        // tries the looked-at pattern from pos back to at most maxLength steps back, as Kotlin/JVM does
-        private fun lookbehind(assertion: CharacterMatcher, pos: Int): Boolean {
-            val sim = Simulation(text, matchStart)
-            if (assertion.lookbehindByCodePoint) {
-                var from = pos
-                var steps = 0
-                while (true) {
-                    if (sim.matchesExactly(assertion.subStart!!, from, pos)) return true
-                    if (0 == from || (-1 != assertion.maxLength && steps == assertion.maxLength)) return false
-                    from -= if (from >= 2 && text[from - 1].isLowSurrogate() && text[from - 2].isHighSurrogate()) 2 else 1
-                    steps++
-                }
-            } else {
-                val earliest = if (-1 == assertion.maxLength) 0 else maxOf(0, pos - assertion.maxLength)
-                for (from in pos downTo earliest) {
-                    if (sim.matchesExactly(assertion.subStart!!, from, pos)) return true
-                }
-                return false
-            }
-        }
     }
 
     override fun toString(): String = "Regex{$pattern}"

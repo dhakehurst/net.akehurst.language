@@ -263,11 +263,6 @@ class test_RegexMatcher_sameAsKotlin {
         test("(?<name>a)b", "ab")
         test("a(?=b)", "ab", "ac")
         test("a(?!b)", "ab", "ac")
-        test("(?<=a)b", "ab", "cb")
-        test("(?<!a)b", "ab", "cb")
-        test("(?<=a{1,3})b", "aab")
-        test("(?<=a+)b", "aab")
-        test("(?<=^|,)x", "x", ",x", "ax")
         test("(?=a|ab)\\w+", "ab")
         test("((?=x)y){2}", "yy")
     }
@@ -322,7 +317,7 @@ class test_RegexMatcher_sameAsKotlin {
         for (p in listOf(
             ".", "..", "[^a]", "[^a]{2}", "\\uD835\\uDC00", "\uD835\uDC00+", "\\x{1D400}", "[\\x{1D400}-\\x{1D4FF}]+", "[\uD835\uDC00b]+",
             "[^\uD835\uDC00]", "\\uD835", "\\uDC00", "[\\uD835]", "[\\uDC00]", "\\W", "\\S+", "\\P{L}", "\\p{L}+", "\\p{Lu}", "(?i)\\p{Ll}", "\\p{LC}", "[\\p{Nd}\\p{Lu}]+", "[^\\p{L}]", "\\p{Cs}", "\\p{Cs}{2}",
-            "(?<=.)b", "(?<=..)b", "(?<=\\uDC00)b", "(?<!.)\\uDC00", "(?<=\uD835\uDC00)b", "(?<=[^a])b", "\\b.", "\\Qa\uD835\uDC00\\E+", "(?i)\uD835\uDC00",
+            "\\b.", "\\Qa\uD835\uDC00\\E+", "(?i)\uD835\uDC00",
             ".\\uDC00", "[\\x{10000}-\\x{10FFFF}]", "[\\x{0}-\\x{FFFF}]", "[a-\\x{1D400}]+",
         )) {
             test(p, *texts)
@@ -342,7 +337,7 @@ class test_RegexMatcher_sameAsKotlin {
 
     @Test
     fun not_supported_gives_an_error() {
-        for (p in listOf("x*+", "(?>a|ab)c", "(a)\\1", "(?<n>a)\\k<n>", "\\X", "(?u)a", "\\p{IsLatin}", "\\p{InGreek}")) {
+        for (p in listOf("x*+", "(?>a|ab)c", "(?<=a)b", "(?<!a)b", "a(?=(?<=a))", "(a)\\1", "(?<n>a)\\k<n>", "\\X", "(?u)a", "\\p{IsLatin}", "\\p{InGreek}")) {
             val r = aglResult(p, "a", 0)
             assertEquals("ERROR", r, "pattern '$p'")
             // DP32.15: reported as a construct the agl regex language does not have, not as a wrong pattern
@@ -406,7 +401,7 @@ class test_RegexMatcher_sameAsKotlin {
         texts.add("")
         val atoms = listOf(
             "a", "b", ".", "\uD835\uDC00", "\\x{1D401}", "\\uD835", "\\uDC00", "[^a]", "[\uD835\uDC00b]", "[^\uD835\uDC00]",
-            "[\\x{1D400}-\\x{1D4FF}]", "\\W", "\\b", "\\p{Cs}", "\\p{L}", "\\P{Lu}", "[\\p{Ll}a]", "(?<=.)", "(?<!.)", "(?<=\uD835\uDC00)", "(?<=\\uDC00)", "(?=.)"
+            "[\\x{1D400}-\\x{1D4FF}]", "\\W", "\\b", "\\p{Cs}", "\\p{L}", "\\P{Lu}", "[\\p{Ll}a]", "(?=.)", "(?!\uD835\uDC00)"
         )
         val failures = mutableListOf<String>()
         var count = 0
@@ -463,12 +458,12 @@ class test_RegexMatcher_sameAsKotlin {
             12 -> "(?:${pattern(depth - 1)})"
             13 -> "(?=${pattern(depth - 1)})"
             14 -> "(?!${pattern(depth - 1)})"
-            15 -> "(?<=${bounded()})"
-            16 -> "(?<!${bounded()})"
+            15 -> "(?=${bounded()})"
+            16 -> "(?!${bounded()})"
             else -> "(?m:${pattern(depth - 1)})"
         }
 
-        // lookbehind needs a bounded length
+        // short patterns for lookahead
         fun bounded(): String = listOf("a", "b", "a|b", "ab", "a?", "[ab]{1,2}", "\\n", "^", "$")[rnd.nextInt(9)]
     }
 }

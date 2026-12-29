@@ -71,8 +71,6 @@ internal enum class MatcherKind {
     ASSERT_START_OF_MATCH, // \G
     ASSERT_LOOKAHEAD, // (?=X), X starts at 'subStart'
     ASSERT_NEGATIVE_LOOKAHEAD, // (?!X)
-    ASSERT_LOOKBEHIND, // (?<=X), X has at most 'maxLength' characters
-    ASSERT_NEGATIVE_LOOKBEHIND // (?<!X)
 }
 
 /** matches one code point (a char, or a surrogate pair), or is a zero width assertion */
@@ -84,8 +82,6 @@ internal class CharacterMatcher(
     val name: String = "",
     val predicate: ((Int) -> Boolean)? = null, // of a code point
     val subStart: State? = null, // for lookaround: start of the NFA of the looked-at pattern, which ends at MATCH_STATE
-    val maxLength: Int = 0, // for lookbehind: the most steps back (see nfaMaxLength) from where the looked-at pattern is tried
-    val lookbehindByCodePoint: Boolean = false, // for lookbehind: steps back by code point, else by char (as Kotlin/JVM, see RegexParser.parseLookaround)
 ) {
     constructor(kind: MatcherKind, literal: Char, max: Char = '\u0000') : this(kind, literal.code, max.code)
 
@@ -222,12 +218,8 @@ internal class Transition(val kind: TransitionKind, val matcher: CharacterMatche
     override fun toString(): String = "-$matcher->(${to?.number})"
 }
 
-/**
- * the maximum number of characters (chars) matched from 'start' to the goal, -1 if there is no maximum (a loop);
- * with 'lookbehind', counted as Kotlin/JVM counts the length of a lookbehind: 1 for each character matched,
- * whatever its number of chars (the steps back are then chars or code points, see RegexParser.parseLookaround)
- */
-internal fun nfaMaxLength(start: State, lookbehind: Boolean = false): Int {
+/** the maximum number of characters (chars) matched from 'start' to the goal, -1 if there is no maximum (a loop) */
+internal fun nfaMaxLength(start: State): Int {
     val done = mutableMapOf<State, Int>()
     val onPath = mutableSetOf<State>()
     fun longest(s: State?): Int {
@@ -242,11 +234,7 @@ internal fun nfaMaxLength(start: State, lookbehind: Boolean = false): Int {
                 max = -1
                 break
             }
-            val step = when {
-                t.kind != TransitionKind.MATCHER -> 0
-                lookbehind -> 1
-                else -> t.matcher.maxChars
-            }
+            val step = if (t.kind == TransitionKind.MATCHER) t.matcher.maxChars else 0
             max = maxOf(max, l + step)
         }
         onPath.remove(s)

@@ -62,13 +62,7 @@ internal object RegexTreeJsPrinter {
         }
 
         is RegexTree.Group -> Piece("(?:${piece(node.content).text})", true)
-        is RegexTree.Lookaround -> {
-            // JavaScript (flag 'u') steps back by code point; the JVM may step back by char, into a surrogate pair
-            if (node.kind.startsWith("<") && node.lookbehindByCodePoint.not() && canMatchSurrogateOrSupplementary(node.content)) {
-                throw UnsupportedOperationException("A lookbehind that steps back by char and can match a surrogate or a code point above U+FFFF has no JavaScript form")
-            }
-            Piece("(?${node.kind}${piece(node.content).text})", false) // a lookaround can't take a quantifier in JavaScript (flag 'u')
-        }
+        is RegexTree.Lookaround -> Piece("(?${node.kind}${piece(node.content).text})", false) // a lookahead can't take a quantifier in JavaScript (flag 'u')
         is RegexTree.Quantified -> {
             val item = node.item
             // the JVM ends a loop when an iteration matches nothing; JavaScript instead refuses an iteration that matches nothing
@@ -126,27 +120,6 @@ internal object RegexTreeJsPrinter {
         is RegexTree.Anchor -> true
         is RegexTree.Escape -> atom.text in setOf("\\b", "\\B", "\\A", "\\z", "\\Z", "\\G")
         else -> false
-    }
-
-    /** true if [node] can match a surrogate or a code point above U+FFFF (may say true when it can not) */
-    private fun canMatchSurrogateOrSupplementary(node: RegexTree.Node): Boolean = when (node) {
-        is RegexTree.Alternation -> node.alternative.any { canMatchSurrogateOrSupplementary(it) }
-        is RegexTree.Sequence -> node.item.any { canMatchSurrogateOrSupplementary(it) }
-        is RegexTree.Group -> canMatchSurrogateOrSupplementary(node.content)
-        is RegexTree.Lookaround -> false // matches nothing, and a lookbehind inside is checked by itself
-        is RegexTree.Quantified -> canMatchSurrogateOrSupplementary(node.item)
-        is RegexTree.Literal -> node.text.any { it.isSurrogate() }
-        is RegexTree.AnyChar -> true
-        is RegexTree.Escape -> node.text.length >= 2 && node.text[1] in "DWSHVpPRX"
-        is RegexTree.CharacterClass -> node.negated || node.operand.any { items -> items.any { canMatchSurrogateOrSupplementary(it) } }
-        is RegexTree.Atom -> false // anchors
-    }
-
-    private fun canMatchSurrogateOrSupplementary(item: RegexTree.ClassItem): Boolean = when (item) {
-        is RegexTree.ClassChar -> item.codePoint in 0xD800..0xDFFF || item.codePoint >= 0x10000
-        is RegexTree.ClassRange -> (item.from <= 0xDFFF && item.to >= 0xD800) || item.to >= 0x10000
-        is RegexTree.ClassEscape -> item.text.length >= 2 && item.text[1] in "DWSHVpP"
-        is RegexTree.ClassNested -> canMatchSurrogateOrSupplementary(item.characterClass)
     }
 
     private fun canBeEmpty(node: RegexTree.Node): Boolean = when (node) {
