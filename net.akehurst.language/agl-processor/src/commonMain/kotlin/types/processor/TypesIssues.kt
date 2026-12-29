@@ -111,9 +111,6 @@ object TypesIssues {
     /** Parameter defaults create objects in a cycle, e.g. 'data A(x: A = A())' (DP23a). */
     val TYP_032_DEFAULT_CYCLE = LanguageIssueDefinition("TYP-032", "Remove the creation from one default in the cycle, give the argument in it, e.g. make the parameter nullable and give '\$nothing', or require the argument.")
 
-    /** A union of tuple types with the same field names and different marks, or a marked tuple type beside Any (DP22a). */
-    val TYP_033_TUPLE_MARKS_IN_UNION = LanguageIssueDefinition("TYP-033", "Give the tuple types different field names, or the same marks; or use a named data type instead of the tuple type.")
-
     /** A constructor parameter without characteristics of a type with no Kotlin class: it is not used, as agl has no initialisers yet (DP12). */
     val TYP_034_UNUSED_CONSTRUCTOR_PARAMETER = LanguageIssueDefinition("TYP-034", "Mark it 'val' or 'var' to set the property of that name, or remove it: a plain parameter is used only by a Kotlin constructor.")
 
@@ -137,4 +134,10 @@ object TypesIssues {
 
     /** A property marked 'cmp' as a whole whose tuple type also marks fields (DP40a). */
     val TYP_041_PROPERTY_AND_FIELD_MARKED = LanguageIssueDefinition("TYP-041", "Mark either the property or the fields of its tuple type, not both.")
+
+    /** A Map key type holds a tuple field marked 'ref' (D6b): a key would change when the reference is resolved. */
+    val TYP_042_REFERENCE_IN_MAP_KEY = LanguageIssueDefinition("TYP-042", "A Map key cannot hold a reference; key by the object.")
+
+    /** The type of an 'idn' property holds a tuple field marked 'ref' (D7d): a key holds no reference. */
+    val TYP_043_REFERENCE_IN_KEY = LanguageIssueDefinition("TYP-043", "A key cannot hold a reference; read the referred object's identifying values through the 'ref' property instead.")
 }

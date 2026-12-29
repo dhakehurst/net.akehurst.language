@@ -22,6 +22,8 @@ import net.akehurst.language.api.processor.GrammarString
 import net.akehurst.language.api.processor.TypesString
 import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.types.api.TypeInstance
+import net.akehurst.language.types.api.PropertyName
+import net.akehurst.language.types.api.PropertyCharacteristic as PC
 import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.asm.TypeParameterReference
@@ -597,6 +599,91 @@ class test_Types_proofFixes {
             """
         )
         assertEquals(listOf("TYP-005"), codes(errs), errs.toString())
+    }
+
+    @Test
+    fun DP40a_ref_on_tuple_property__shorthand_gives_the_marked_type() {
+        val typesStr = "namespace test.Test\n  import std\n  data Item { }\n  data A { ref val t: TupleType<a: Item, n: Integer> }"
+        val pr = Agl.processorFromStringSimple(GrammarString(grammarStr), typeStr = TypesString(typesStr))
+        val td = pr.processor!!.typesDomain
+        assertEquals(emptyList(), (pr.issues.errors + pr.processor!!.allIssues.errors).map { it.message })
+        val p = td.findFirstDefinitionByPossiblyQualifiedNameOrNull("A".asPossiblyQualifiedName)!!.findOwnedPropertyOrNull(PropertyName("t"))!!
+        assertFalse(p.isReference)
+        val tt = p.typeInstance as net.akehurst.language.types.api.TupleTypeInstance
+        assertEquals(setOf(PC.REFERENCE), tt.typeArguments.first { it.name.value == "a" }.characteristics)
+        assertEquals(emptySet(), tt.typeArguments.first { it.name.value == "n" }.characteristics)
+    }
+
+    @Test
+    fun DP40a_ref_on_property_and_field__error() {
+        val errs = languageErrors(
+            """
+            data Item { }
+            data A { ref val t: TupleType<ref a: Item, n: Integer> }
+            """
+        )
+        assertEquals(listOf("TYP-041"), codes(errs), errs.toString())
+    }
+
+    @Test
+    fun DP40a_ref_shorthand_on_mixed_field__error() {
+        val errs = languageErrors(
+            """
+            data Item { }
+            data A { ref val t: TupleType<a: Item | String> }
+            """
+        )
+        assertEquals(listOf("TYP-004"), codes(errs), errs.toString())
+    }
+
+    @Test
+    fun D5a_ref_field_on_primitive_or_mixed_union__error() {
+        val errs = languageErrors(
+            """
+            data Item { }
+            data A {
+              val t: TupleType<ref n: Integer>
+              val u: TupleType<ref a: Item | String>
+            }
+            """
+        )
+        assertEquals(listOf("TYP-002", "TYP-004"), codes(errs), errs.toString())
+    }
+
+    @Test
+    fun D5a_ref_field_in_plain_constructor_parameter__error() {
+        val errs = languageErrors(
+            """
+            data A { constructor(val x: String, t: TupleType<ref n: Integer>) }
+            """
+        )
+        assertEquals(listOf("TYP-002"), codes(errs), errs.toString())
+    }
+
+    @Test
+    fun D6b_ref_field_in_map_key__error() {
+        val errs = languageErrors(
+            """
+            data Item { }
+            data A {
+              val m: Map<TupleType<ref a: Item>, Integer>
+              ref val n: Map<TupleType<a: Item>, Integer>
+              val s: Set<TupleType<ref a: Item>>
+            }
+            """
+        )
+        assertEquals(listOf("TYP-042", "TYP-042"), codes(errs), errs.toString())
+    }
+
+    @Test
+    fun D7d_ref_field_in_idn_property__error() {
+        val errs = languageErrors(
+            """
+            data Item { }
+            data A { constructor(val idn t: TupleType<ref a: Item>) }
+            """
+        )
+        assertEquals(listOf("TYP-043"), codes(errs), errs.toString())
     }
 
     @Test

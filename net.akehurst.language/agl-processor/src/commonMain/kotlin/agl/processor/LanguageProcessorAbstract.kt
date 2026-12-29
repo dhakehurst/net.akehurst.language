@@ -189,10 +189,11 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
             if (null != complete) {
                 addDefinitionIssues("types definition", TypesSemanticAnalyser.checkImportsFound(definition, locMap, complete))
                 addDefinitionIssues("types definition", TypesSemanticAnalyser.checkTypeReferencesFound(refs, locMap, complete))
-                addDefinitionIssues("types definition", TypesSemanticAnalyser.checkCompositeReference(_typesDefinitionCompositeReference, locMap))
+                addDefinitionIssues("types definition", TypesSemanticAnalyser.checkCompositeReference(_typesDefinitionCompositeReference, locMap, complete))
                 // std types (e.g. List) resolve only now, unless the definition includes std itself
                 addDefinitionIssues("types definition", TypesSemanticAnalyser.checkStdSupertypes(definition, locMap, complete))
-                addDefinitionIssues("types definition", TypesSemanticAnalyser.checkTupleMarksInUnions(definition, locMap, complete))
+                // after checkCompositeReference, which gives a property marked 'ref' as a shorthand its marked tuple type (DP40a)
+                addDefinitionIssues("types definition", TypesSemanticAnalyser.checkReferencesInKeys(definition, locMap, complete))
                 addDefinitionIssues("types definition", TypesSemanticAnalyser.checkValueTypeProperties(definition, locMap))
                 // only a written types definition (with locations): types generated from the grammar are not checked here
                 if (null != locMap) addDefinitionIssues("types definition", TypesSemanticAnalyser.checkRedefinedProperties(definition, locMap, complete))

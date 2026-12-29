@@ -120,21 +120,25 @@ so whether it owns or refers to them can't be checked: writing `cmp` or `ref` on
 the same type and equal `idn` values (see [Equality](expressions.md#equality)). So an `idn` value must be known when the object has been
 constructed and must not change: an `idn` property is a stored `val` set by a constructor parameter, or a derived property implemented
 in Kotlin (it is then the Kotlin code's responsibility to compute the value only from such properties, the same way each time).
-An `idn` property that is a `var`, a `ref`, a stored property not set by a constructor, or a derived property of a type with no Kotlin implementation, is an error (TYP-030).
+An `idn` property that is a `var`, a `ref`, a stored property not set by a constructor, or a derived property of a type with no Kotlin implementation, is an error (TYP-030),
+and so is one whose type holds a tuple field marked `ref` ([TYP-043](../issues/types.md#typ-043)).
 Objects of a type without `idn` properties are equal only to themselves.
 
 A tuple is a value too, so each field of the tuple that holds objects says whether it owns or refers to them,
-e.g. `t: TupleType<cmp item: Item, ref link: Item, name: String>`. As a shorthand, `cmp` on a property marks every field, of every tuple type in the property's type at any depth
-(also in collections, unions written in the type and nested tuples, but not inside a named `union` type), that can hold an object with identity: `cmp val t: TupleType<item: Item, name: String>` is `val t: TupleType<cmp item: Item, name: String>`.
+e.g. `t: TupleType<cmp item: Item, ref link: Item, name: String>`. As a shorthand, `cmp` or `ref` on a property marks every field, of every tuple type in the property's type at any depth
+(also in collections, unions written in the type and nested tuples, but not inside a named `union` type), that can hold an object with identity:
+`cmp val t: TupleType<item: Item, name: String>` is `val t: TupleType<cmp item: Item, name: String>`, and `ref val t: TupleType<link: Item, name: String>`
+is `val t: TupleType<ref link: Item, name: String>` (the property is then not itself a `ref` property).
 Marking the property and also fields of its tuple type is an error ([TYP-041](../issues/types.md#typ-041)). A `cmp` mark is about ownership only:
 it is not part of the tuple's type, so `TupleType<cmp item: Item>` and `TupleType<item: Item>` are the same type.
 A `Pair` can't mark its parts, so a `Pair` whose type can hold an object with identity (e.g. `Pair<String, Item>`) is an error
 ([TYP-040](../issues/types.md#typ-040)); use a tuple type with marked fields or a data type.
-The marks belong to the declared type of the property and are used up when it is read: reading `t` gives a tuple without marks,
-`TupleType<item: Item, link: Item, name: String>`, in which `link` is the referred element (`$nothing` while the reference is not resolved,
-and typed `Item?` before and while references are resolved). Storing a tuple in `t` turns the object or name at `link` into a reference
-(`tuple { &link := 'x' ... }` gives the name). Two tuple types with the same field names and different `ref` marks are different types, and a union
-of such tuple types, or of a marked tuple type and `Any`, is an error ([TYP-033](../issues/types.md#typ-033)).
+A field marked `ref` works like a `ref` property, wherever the tuple type is written: it may refer to the same types (`TupleType<ref n: Integer>`
+is an error, [TYP-002](../issues/types.md#typ-002)), the tuple value holds a reference there, and reading the field gives the referred object
+(see [Tuples](expressions.md#tuples)). The `ref` marks are part of the tuple's type and of its values: `TupleType<ref link: Item>` and
+`TupleType<link: Item>` are different types. A `Map` key type must not hold a field marked `ref`, at any depth
+([TYP-042](../issues/types.md#typ-042)), as a key must not change when references are resolved; the elements of a `Set`, `OrderedSet` or `Bag` may,
+and elements that become equal at resolution are merged.
 
 The standard types (`String`, `Integer`, `Real`, `Boolean`, `Any`, `List`, `Set`, `Map`, ...) are in the namespace `std`.
 A type found by its simple name is searched for in the namespace's own types, then its imports, and in the other namespaces of the domain, with `std` always searched last,

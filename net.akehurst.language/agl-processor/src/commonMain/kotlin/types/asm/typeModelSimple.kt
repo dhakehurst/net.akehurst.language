@@ -2562,6 +2562,12 @@ class PropertyDeclarationStored(
         this.typeInstance = value
     }
 
+    /** DP40a: 'ref' on a property of tuple type is a shorthand: the property gets [markedType] (its type with 'ref' on the fields) and is not itself 'ref' */
+    fun expandReferenceShorthand(markedType: TypeInstance) {
+        this.typeInstance = markedType
+        this.characteristics = this.characteristics - PropertyCharacteristic.REFERENCE
+    }
+
     /** for a property changed into a 'ref' property by [changeToReference], its type before (the type of the name as written, String or List<String>), else null */
     var writtenNameType: TypeInstance? = null
         private set

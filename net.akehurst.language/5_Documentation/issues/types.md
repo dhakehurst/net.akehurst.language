@@ -380,17 +380,9 @@ also one inside a lambda or a branch that is not taken. See [Syntax](../dsl/type
 
 ### TYP-033
 
-**A union of tuple types that differ only in their marks, or of a marked tuple type and Any (error).**
-Hint: Give the tuple types different field names, or the same marks; or use a named data type instead of the tuple type.
-
-```
-data A {
-  t: TupleType<ref a: Item> | TupleType<cmp a: Item>
-}
-```
-
-A tuple value has no marks, so it would fit both alternatives, and whether its field `a` is stored as a reference could not be told.
-See [Syntax](../dsl/types.md#syntax).
+No longer reported. It was given for a union of tuple types that differ only in their marks, or of a marked tuple type and `Any`.
+A tuple value now keeps its marks, so it is clear which alternative it belongs to; building a tuple against such a union needs
+the tuple's type to be clear (see [Tuples](../dsl/expressions.md#tuples)). The number is not reused.
 
 ### TYP-034
 
@@ -491,7 +483,7 @@ See [Syntax](../dsl/types.md#syntax).
 
 ### TYP-041
 
-**A property marked `cmp` as a whole whose tuple type also marks fields (error).**
+**A property marked `cmp` or `ref` as a whole whose tuple type also marks fields (error).**
 Hint: Mark either the property or the fields of its tuple type, not both.
 
 ```
@@ -499,5 +491,32 @@ data Item { }
 data A { cmp val t: TupleType<cmp a: Item, n: Integer> }
 ```
 
-`cmp` on the property marks every field that can hold an object with identity. Write `cmp val t: TupleType<a: Item, n: Integer>`
+`cmp` (or `ref`) on the property marks every field that can hold an object with identity. Write `cmp val t: TupleType<a: Item, n: Integer>`
 or `val t: TupleType<cmp a: Item, n: Integer>`. See [Syntax](../dsl/types.md#syntax).
+
+### TYP-042
+
+**A Map key type holds a tuple field marked `ref` (error).**
+Hint: A Map key cannot hold a reference; key by the object.
+
+```
+data Item { }
+data A { val m: Map<TupleType<ref a: Item>, Integer> }
+```
+
+A reference is resolved later, so a key holding one would change when it is resolved. Elements of a `Set`, `OrderedSet` or `Bag`
+may hold references: elements that become equal at resolution are merged. See [Syntax](../dsl/types.md#syntax).
+
+### TYP-043
+
+**The type of an `idn` property holds a tuple field marked `ref` (error).**
+Hint: A key cannot hold a reference; read the referred object's identifying values through the 'ref' property instead.
+
+```
+data Item { }
+data A {
+  constructor(val idn t: TupleType<ref a: Item>)
+}
+```
+
+The identity of an object must not hold a reference. See [Syntax](../dsl/types.md#syntax).

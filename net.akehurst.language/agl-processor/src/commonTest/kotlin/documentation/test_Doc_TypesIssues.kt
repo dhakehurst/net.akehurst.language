@@ -144,9 +144,6 @@ class test_Doc_TypesIssues {
     fun TYP_032() = assertRaises(TypesIssues.TYP_032_DEFAULT_CYCLE, "data A {\n  constructor(x: A = A() { })\n}")
 
     @Test
-    fun TYP_033() = assertRaises(TypesIssues.TYP_033_TUPLE_MARKS_IN_UNION, "data Item { }\ndata A {\n  t: TupleType<ref a: Item> | TupleType<cmp a: Item>\n}")
-
-    @Test
     fun TYP_034() = assertRaises(TypesIssues.TYP_034_UNUSED_CONSTRUCTOR_PARAMETER, "data Person {\n  constructor(val name: String, nickname: String)\n}")
 
     // TYP-035 needs a Kotlin class: see jvmTest test_MethodBindingCheck
@@ -165,6 +162,12 @@ class test_Doc_TypesIssues {
 
     @Test
     fun TYP_041() = assertRaises(TypesIssues.TYP_041_PROPERTY_AND_FIELD_MARKED, "data Item { }\ndata A { cmp val t: TupleType<cmp a: Item, n: Integer> }")
+
+    @Test
+    fun TYP_042() = assertRaises(TypesIssues.TYP_042_REFERENCE_IN_MAP_KEY, "data Item { }\ndata A { val m: Map<TupleType<ref a: Item>, Integer> }")
+
+    @Test
+    fun TYP_043() = assertRaises(TypesIssues.TYP_043_REFERENCE_IN_KEY, "data Item { }\ndata A {\n  constructor(val idn t: TupleType<ref a: Item>)\n}")
 
     @Test
     fun TYP_037() = assertRaises(TypesIssues.TYP_037_VALUE_TYPE_HOLDS_OBJECT, "data Person { }\nvalue Owner(val p: Person)")
