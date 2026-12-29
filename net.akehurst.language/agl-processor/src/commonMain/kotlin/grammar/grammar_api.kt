@@ -118,6 +118,12 @@ interface Grammar : Definition<Grammar> {
     val allResolvedPreferenceRuleRule: OrderedSet<PreferenceRule>
 
     /**
+     * the preference blocks this grammar inherits, for the rules (and terminals) that have no own block: through two bases the same block once;
+     * for a rule taken with 'override E == B1.E', B1's block for E (or none) instead of the others (DP32.17)
+     */
+    val allInheritedResolvedPreferenceRule: List<PreferenceRule>
+
+    /**
      * the Set of all non-terminal rules in this grammar and those that this grammar extends
      */
     val allResolvedNonTerminalRule: Set<GrammarRule>
@@ -251,6 +257,9 @@ enum class OverrideKind {
 interface OverrideRule : GrammarRule {
     val overrideKind: OverrideKind
     val overriddenRhs: RuleItem
+
+    /** true if the written right-hand side is a choice in brackets, '+=| (c || d)': then an append adds it as one alternative (DP32.18) */
+    val writtenInBrackets: Boolean
 
     /** the 'skip' marker as written; [isSkip] is this for a replacing override, the overridden rule's marker for '+=|' and '==' (C15a) */
     val writtenIsSkip: Boolean

@@ -120,7 +120,7 @@ class RegexParser {
 
     /**
      * Parses a regular expression with the syntax and meaning of Kotlin's Regex on the JVM (java.util.regex.Pattern).
-     * Not supported (an error is reported): back references, atomic groups, possessive quantifiers,
+     * Not supported (an UnsupportedOperationException): back references, atomic groups, possessive quantifiers,
      * the flags d, u, U, c, and Unicode scripts, blocks and binary properties in \p{..}.
      */
     fun parse(pattern: String): RegexMatcher {
@@ -147,6 +147,9 @@ class RegexParser {
     }
 
     private fun fail(message: String): Nothing = error("Failed to parse regex \"$pattern\" at position $pp: $message")
+
+    /** a construct of Kotlin/Java regex that the agl regex language does not have (DP32.15): the caller reports it differently from a wrong pattern */
+    private fun unsupported(message: String): Nothing = throw UnsupportedOperationException("Failed to parse regex \"$pattern\" at position $pp: $message")
 
     // alternation = sequence ('|' sequence)*
     private fun parseAlternation() {
@@ -236,7 +239,7 @@ class RegexParser {
             true
         }
 
-        '+' -> fail("Possessive quantifiers are not supported")
+        '+' -> unsupported("Possessive quantifiers are not supported")
         else -> false
     }
 
@@ -323,7 +326,7 @@ class RegexParser {
                 ':' -> this.parseGroupContent()
                 '=' -> this.parseLookaround(MatcherKind.ASSERT_LOOKAHEAD)
                 '!' -> this.parseLookaround(MatcherKind.ASSERT_NEGATIVE_LOOKAHEAD)
-                '>' -> fail("Atomic groups (?>X) are not supported")
+                '>' -> unsupported("Atomic groups (?>X) are not supported")
                 '<' -> when (peek()) {
                     '=' -> {
                         pp++
@@ -383,7 +386,7 @@ class RegexParser {
                 'm' -> flags.multiline = on
                 's' -> flags.dotAll = on
                 'x' -> flags.comments = on
-                'd', 'u', 'U', 'c' -> fail("The flag '$f' is not supported")
+                'd', 'u', 'U', 'c' -> unsupported("The flag '$f' is not supported")
                 else -> return
             }
             pp++
@@ -398,7 +401,7 @@ class RegexParser {
             'p', 'P' -> this.matcherBuilder.characterClass(this.parseProperty(c == 'P'))
             'R' -> this.linebreak()
             'b' -> {
-                if (peek() == '{') fail("\\b{g} is not supported")
+                if (peek() == '{') unsupported("\\b{g} is not supported")
                 this.matcherBuilder.assertion(CharacterMatcher(MatcherKind.ASSERT_WORD_BOUNDARY))
             }
 
@@ -409,8 +412,8 @@ class RegexParser {
             'G' -> this.matcherBuilder.assertion(CharacterMatcher(MatcherKind.ASSERT_START_OF_MATCH))
             'Q' -> this.literals(this.parseQuoted())
             'E' -> this.matcherBuilder.empty() // \E without \Q is ignored
-            'k', in '1'..'9' -> fail("Back references are not supported")
-            'X', 'N' -> fail("\\$c is not supported")
+            'k', in '1'..'9' -> unsupported("Back references are not supported")
+            'X', 'N' -> unsupported("\\$c is not supported")
             else -> this.literals(this.escapedChar(c))
         }
     }
@@ -537,7 +540,7 @@ class RegexParser {
         } else {
             next().toString()
         }
-        val m = propertyMatcher(name) ?: fail("Unknown or unsupported character property name {$name}")
+        val m = propertyMatcher(name) ?: unsupported("Unknown or unsupported character property name {$name}")
         return if (negated) CharacterMatcher(MatcherKind.NEGATED, options = arrayOf(m)) else m
     }
 
@@ -649,7 +652,7 @@ class RegexParser {
     private fun classEscapedChar(c: Char): Char {
         if (c == 'b' || c == 'B') fail("Illegal/unsupported escape sequence '\\$c'")
         val s = this.escapedChar(c)
-        if (s.length != 1) fail("Characters above \\uFFFF are not supported in a character class")
+        if (s.length != 1) unsupported("Characters above \\uFFFF are not supported in a character class")
         return s[0]
     }
 

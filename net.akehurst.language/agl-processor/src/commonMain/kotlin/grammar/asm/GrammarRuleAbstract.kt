@@ -16,6 +16,7 @@
 
 package net.akehurst.language.grammar.asm
 
+import net.akehurst.language.regex.agl.RegexTree
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.grammar.api.*
 import net.akehurst.language.regex.agl.regexMatcher
@@ -165,11 +166,19 @@ abstract class GrammarRuleAbstract() : GrammarItemAbstract(), GrammarRule {
         }
 
         /**
-         * the regexes of [parts] joined by [separator] ("" or "|"), each in a non-capturing group, its capturing groups and back-references
-         * renumbered by the groups before it and clashing group names renamed, so that each part keeps its own meaning (DP14a)
+         * the regexes of [parts] joined by [separator] ("" or "|"), each in its canonical form in a non-capturing group (DP32.15): the canonical
+         * form has no capturing groups, its flags scoped to its own atoms, no '\Q...\E' and no '(?x)' comments, so a part does not change
+         * the meaning of the parts next to it
          */
         private fun combined(parts: List<String>, separator: String): String =
-            LeafRegexParts.renumbered(parts).joinToString(separator = separator) { "(?:$it)" }
+            parts.joinToString(separator = separator) { "(?:${canonical(it)})" }
+
+        /** the canonical form of [pattern] (DP32.15); a pattern that is not valid is kept as it is (it is reported by the semantic analyser, GRM-018/GRM-040) */
+        private fun canonical(pattern: String): String = try {
+            RegexTree.canonical(pattern)
+        } catch (_: Exception) {
+            pattern
+        }
 
         private fun toRegEx(value: String): String {
             return Regex.escape(value)
@@ -213,7 +222,7 @@ abstract class GrammarRuleAbstract() : GrammarItemAbstract(), GrammarRule {
 
                 is OptionalItem -> {
                     val ct = this.compressRuleItem("${compressedName}List", item.item, targetGrammar, visiting)
-                    val pattern = "(?:${ct.unescapedValue.value})?"
+                    val pattern = "(?:${canonical(ct.unescapedValue.value)})?"
                     CompressedLeafRule(compressedName, UnescapedPattern(pattern), true)
                 }
 
@@ -221,23 +230,22 @@ abstract class GrammarRuleAbstract() : GrammarItemAbstract(), GrammarRule {
                     val ct = this.compressRuleItem("${compressedName}List", item.item, targetGrammar, visiting)
                     val min = item.min
                     val max = if (-1 == item.max) "" else item.max
-                    val pattern = "(?:${ct.unescapedValue.value}){${min},${max}}"
+                    val pattern = "(?:${canonical(ct.unescapedValue.value)}){${min},${max}}"
                     CompressedLeafRule(compressedName, UnescapedPattern(pattern), true)
                 }
 
-                // DP20: '[X / s]{n..m}' is 'X(sX){n-1,m-1}', or '(X(sX){0,m-1})?' when n = 0 (each copy of X keeps its own groups, DP14a)
+                // DP20: '[X / s]{n..m}' is 'X(sX){n-1,m-1}', or '(X(sX){0,m-1})?' when n = 0 (parts in canonical form, DP32.15)
                 is SeparatedList -> {
-                    val x = this.compressRuleItem("${compressedName}Item", item.item, targetGrammar, visiting).unescapedValue.value
-                    val sep = this.compressRuleItem("${compressedName}Sep", item.separator, targetGrammar, visiting).unescapedValue.value
-                    val (first, sepItem, second) = LeafRegexParts.renumbered(listOf(x, sep, x))
+                    val x = canonical(this.compressRuleItem("${compressedName}Item", item.item, targetGrammar, visiting).unescapedValue.value)
+                    val sep = canonical(this.compressRuleItem("${compressedName}Sep", item.separator, targetGrammar, visiting).unescapedValue.value)
                     fun rest(min: Int): String {
                         val max = if (-1 == item.max) "" else (item.max - 1).toString()
-                        return "(?:(?:$sepItem)(?:$second)){$min,$max}"
+                        return "(?:(?:$sep)(?:$x)){$min,$max}"
                     }
                     val pattern = when {
                         0 == item.max -> ""
-                        0 == item.min -> "(?:(?:$first)${rest(0)})?"
-                        else -> "(?:$first)${rest(item.min - 1)}"
+                        0 == item.min -> "(?:(?:$x)${rest(0)})?"
+                        else -> "(?:$x)${rest(item.min - 1)}"
                     }
                     CompressedLeafRule(compressedName, UnescapedPattern(pattern), true)
                 }

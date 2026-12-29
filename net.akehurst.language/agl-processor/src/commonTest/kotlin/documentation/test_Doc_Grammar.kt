@@ -351,6 +351,47 @@ class test_Doc_Grammar {
         assertTrue(p.parse("a").issues.errors.isEmpty(), p.parse("a").issues.toString())
     }
 
+    private fun defaultGoalOf(grammars: String): String? =
+        processor("namespace example\n" + grammars.trimIndent()).targetGrammar!!.defaultGoalRule?.name?.value
+
+    @Test
+    fun default_goal_from_bases__a_base_with_no_goal_does_not_count() {
+        // grammar.md: "Extending a grammar" (DP32.16)
+        assertEquals("S", defaultGoalOf("""
+            grammar A { S = 'a' ; }
+            grammar N { skip WS = "[ ]+" ; }
+            grammar C : A, N { }
+        """))
+    }
+
+    @Test
+    fun default_goal_from_bases__the_option_of_a_base_is_inherited() {
+        assertEquals("T", defaultGoalOf("""
+            grammar A { #defaultGoalRule: T S = 'a' ; T = 'b' ; }
+            grammar C : A { }
+        """))
+    }
+
+    @Test
+    fun default_goal_from_bases__same_name_agrees() {
+        assertEquals("S", defaultGoalOf("""
+            grammar A { S = 'a' ; }
+            grammar B { S = 'b' ; }
+            grammar C : A, B { override S == A.S ; }
+        """))
+    }
+
+    @Test
+    fun default_goal_from_bases__a_base_that_disagrees_inside_is_a_disagreement() {
+        assertEquals(null, defaultGoalOf("""
+            grammar A { S = 'a' ; }
+            grammar B { T = 'b' ; }
+            grammar AB : A, B { }
+            grammar D : A { }
+            grammar C : AB, D { }
+        """))
+    }
+
     @Test
     fun default_goal_is_not_an_override() {
         // grammar.md: "Extending a grammar" - the first own rule that is not an override is the default goal (DP25a)

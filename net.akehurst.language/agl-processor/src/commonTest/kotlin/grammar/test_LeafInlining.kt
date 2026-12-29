@@ -22,7 +22,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** a leaf inlines the rules it references into one regex, each part keeping its own meaning (DP14a, DP20) */
+/** a leaf inlines the rules it references into one regex, each part keeping its own meaning (DP32.15, DP20) */
 class test_LeafInlining {
 
     private companion object {
@@ -34,47 +34,53 @@ class test_LeafInlining {
         }
     }
 
-    @Test
-    fun back_reference_of_an_inlined_pattern() {
-        // grammar.md 'References inside a leaf rule'
-        val rules = "S = L ;\nleaf L = Q 'x' ;\nQ = \"(a)\\1\" ;"
-        assertTrue(accepts(rules, "aax"))
-        assertTrue(accepts(rules, "ax").not())
+    private fun issueCodes(rules: String): List<Any?> {
+        val grammar = "namespace test\ngrammar Test {\n${rules.trimIndent()}\n}"
+        return Agl.processorFromStringSimple(GrammarString(grammar)).issues.errors.map { it.code }
     }
 
     @Test
-    fun back_reference_of_a_second_inlined_part() {
-        val rules = "S = L ;\nleaf L = P Q ;\nP = \"(b)\" ;\nQ = \"(a)\\1\" ;"
-        assertTrue(accepts(rules, "baa"))
-        assertTrue(accepts(rules, "bab").not())
+    fun back_reference_is_an_error() {
+        // DP32.15: patterns are in the agl regex language, which has no back references
+        assertTrue(AglGrammarIssues.GRM_040_REGEX_NOT_IN_AGL_LANGUAGE.code in issueCodes("S = L ;\nleaf L = Q 'x' ;\nQ = \"(a)\\1\" ;"))
+        assertTrue(AglGrammarIssues.GRM_040_REGEX_NOT_IN_AGL_LANGUAGE.code in issueCodes("S = L ;\nleaf L = Q Q ;\nQ = \"(?<x>[a-z])\\k<x>\" ;"))
     }
 
     @Test
-    fun renumbered_back_reference_followed_by_a_digit_gets_a_delimiter() {
-        // DP28 (V4 (c)): '\\1' renumbered to '\\2' and followed by '0' is written '\\2(?:)0', so the digit is not part of the number
-        val grammar = "namespace test\ngrammar Test {\nS = L ;\nleaf L = P Q ;\nP = \"(b)\" ;\nQ = \"(a)\\10\" ;\n}"
+    fun quoted_part_ends_with_the_part() {
+        // grammar.md 'References inside a leaf rule' (DP32.15)
+        val rules = "S = A ;\nleaf A = B 'z' ;\nB = \"\\Qa.b\" ;"
+        assertTrue(accepts(rules, "a.bz"))
+        assertTrue(accepts(rules, "axbz").not())
+    }
+
+    @Test
+    fun comment_of_a_part_does_not_swallow_what_follows() {
+        val rules = "S = C ;\nleaf C = D 'z' ;\nD = \"(?x)a # note\" ;"
+        assertTrue(accepts(rules, "az"))
+    }
+
+    @Test
+    fun flag_of_a_part_applies_to_that_part_only() {
+        val rules = "S = L ;\nleaf L = I 'b' ;\nI = \"(?i)a\" ;"
+        assertTrue(accepts(rules, "Ab"))
+        assertTrue(accepts(rules, "AB").not())
+    }
+
+    @Test
+    fun parts_match_together() {
+        assertTrue(accepts("S = L ;\nleaf L = A 'x' ;\nA = \"a|ab\" ;", "abx"))
+    }
+
+    @Test
+    fun groups_of_parts_are_not_capturing() {
+        val grammar = "namespace test\ngrammar Test {\nS = L ;\nleaf L = P Q ;\nP = \"(b)\" ;\nQ = \"(?<n>a)+\" ;\n}"
         val res = Agl.processorFromStringSimple(GrammarString(grammar))
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         val g = res.processor!!.targetGrammar!!
         val leaf = g.findAllGrammarRuleOrNull(net.akehurst.language.grammar.api.GrammarRuleName("L"))!!.compressedLeafFor(g)
-        assertTrue(leaf.escapedValue.value.contains("\\2(?:)0"), leaf.escapedValue.value)
-        assertTrue(res.processor!!.parse("baa0").issues.errors.isEmpty())
-        assertTrue(res.processor!!.parse("bab0").issues.errors.isNotEmpty())
-    }
-
-    @Test
-    fun back_reference_in_reordered_choice() {
-        // fixed-length alternatives are ordered longest first
-        val rules = "S = L ;\nleaf L = Q | R ;\nQ = \"(a)\\1\" ;\nR = \"(c)\\1c\" ;"
-        assertTrue(accepts(rules, "aa"))
-        assertTrue(accepts(rules, "ccc"))
-    }
-
-    @Test
-    fun named_groups_that_clash() {
-        val rules = "S = L ;\nleaf L = Q Q ;\nQ = \"(?<x>[a-z])\\k<x>\" ;"
-        assertTrue(accepts(rules, "aabb"))
-        assertTrue(accepts(rules, "aaba").not())
+        assertEquals("(?:(?:b))(?:(?:a)+)", leaf.unescapedValue.value)
+        assertTrue(res.processor!!.parse("baa").issues.errors.isEmpty())
     }
 
     @Test

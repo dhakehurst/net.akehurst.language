@@ -19,6 +19,7 @@ package net.akehurst.language.regex.agl
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -41,6 +42,8 @@ class test_RegexMatcher_sameAsKotlin {
         fun aglResult(pattern: String, text: String, at: Int): String? = try {
             regexMatcher(pattern).match(text, at)?.matchedText
         } catch (e: IllegalStateException) {
+            "ERROR"
+        } catch (e: UnsupportedOperationException) {
             "ERROR"
         }
 
@@ -301,6 +304,8 @@ class test_RegexMatcher_sameAsKotlin {
         for (p in listOf("x*+", "(?>a|ab)c", "(a)\\1", "(?<n>a)\\k<n>", "\\X", "(?u)a", "\\p{IsLatin}", "\\p{InGreek}")) {
             val r = aglResult(p, "a", 0)
             assertEquals("ERROR", r, "pattern '$p'")
+            // DP32.15: reported as a construct the agl regex language does not have, not as a wrong pattern
+            assertFailsWith<UnsupportedOperationException>("pattern '$p'") { regexMatcher(p) }
         }
     }
 

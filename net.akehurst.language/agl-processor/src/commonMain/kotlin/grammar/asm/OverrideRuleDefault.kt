@@ -60,6 +60,8 @@ data class OverrideRuleDefault(
 
     override val isOverride: Boolean = true
 
+    override var writtenInBrackets: Boolean = false
+
     private var _overridenRhs: RuleItem? = null
     override var overriddenRhs: RuleItem
         get() {
@@ -166,6 +168,9 @@ data class OverrideRuleDefault(
                         }
                         val ambiguous = baseRhs is ChoiceAmbiguous
                         val newAlternatives: List<RuleItem> = when (val o = overriddenRhs) {
+                            // DP32.18: a choice in brackets is one new alternative
+                            is Choice if writtenInBrackets -> listOf(GroupDefault(o))
+                            // the other kind at the top level is an error (GRM-039); it is kept as one alternative
                             is ChoiceAmbiguous -> if (ambiguous) o.alternative else listOf(GroupDefault(o))
                             is ChoiceLongest -> if (ambiguous) listOf(GroupDefault(o)) else o.alternative
                             else -> listOf(o)
@@ -222,7 +227,7 @@ data class OverrideRuleDefault(
             OverrideKind.APPEND_ALTERNATIVE -> "+=|"
         }
         // print what was written (the operator and its rhs), not the resolved rhs, so the text round-trips
-        val rhsStr = overriddenRhs.toString() //TODO: rhs.asString(indent)
+        val rhsStr = overriddenRhs.toString().let { if (writtenInBrackets) "($it)" else it } //TODO: rhs.asString(indent)
         return "override $f$name $op $rhsStr ;"
     }
 

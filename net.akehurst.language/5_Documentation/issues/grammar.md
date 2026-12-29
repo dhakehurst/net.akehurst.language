@@ -361,7 +361,10 @@ grammar B : A { preference E { add on '+' right } }
 grammar C : A, B { }   // GRM-035: E has the block of A and the block of B
 grammar C : A, B { preference E { add on '+' left } }
 grammar C : A, B { preference E { } }   // no preference for E
+grammar C : A, B { override E == B.E ; }   // E with B's block (or none, if B has no block for E)
 ```
+
+A rule taken from one base with `override E == B.E` brings that base's preference block for it, unless the grammar has its own block.
 
 See [Preference rules](../dsl/grammar.md#preference-rules).
 
@@ -418,5 +421,40 @@ grammar Base {
 grammar Ext : Base {
     override add +=| E 'plus' E ;   // GRM-038
 }
+```
+
+### GRM-039
+
+**The appended alternatives are a choice of the other kind (error).**
+Hint: Use the inherited choice kind, or put the other kind in a group: '+=| (c || d)'.
+
+An append keeps the kind of the inherited choice (`|` or `||`; a rule that is not a choice becomes a `|` choice). Appended text whose
+top level is the other kind cannot be added to it. In brackets it is one new alternative.
+
+```agl
+grammar A { S = R ; R = 'a' | 'b' ; }
+grammar B : A {
+    override R +=| 'c' || 'd' ;     // GRM-039
+}
+grammar C : A {
+    override R +=| ('c' || 'd') ;   // one alternative: R = 'a' | 'b' | ('c' || 'd')
+}
+```
+
+### GRM-040
+
+**A pattern uses a construct that agl patterns do not have (error).**
+Hint: Write the pattern without back references, atomic groups, possessive quantifiers or the flags d, u, U, c; use the \p{..} names agl knows.
+
+Patterns are written in the agl regex language: the syntax and meaning of Kotlin regular expressions (on the JVM) without
+back references (`\1`, `\k<name>`), atomic groups (`(?>...)`), possessive quantifiers (`a*+`), the flags `d`, `u`, `U` and `c`,
+`\X`, `\N{...}`, `\b{g}`, characters above `\uFFFF` inside a character class, and `\p{..}` names other than the general categories
+(`\p{L}`, `\p{Lu}`, `\p{IsL}`, `\p{gc=Lu}`, ...) and the POSIX classes (`\p{Lower}`, `\p{Alpha}`, `\p{Digit}`, ...).
+It is an error for both regex engines (`#regexEngine: PLATFORM` and `AGL`), so that a grammar means the same with either.
+
+```agl
+leaf Twice = "(a)\1" ;        // GRM-040: back reference
+leaf Greek = "\p{IsGreek}+" ; // GRM-040: script
+leaf Twice = "aa" ;
 ```
 

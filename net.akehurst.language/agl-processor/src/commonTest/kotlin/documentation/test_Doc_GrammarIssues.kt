@@ -257,6 +257,23 @@ class test_Doc_GrammarIssues {
     }
 
     @Test
+    fun GRM_035_substitution_takes_the_block_of_that_base() {
+        val grammars = """
+            grammar A { E = v | add ; add = E '+' E ; leaf v = "[a-z]+" ; preference E { add on '+' left } }
+            grammar B : A { preference E { add on '+' right } }
+            grammar C : A, B { override E == B.E ; }
+            """
+        val issues = issuesOfGrammars(grammars)
+        assertTrue(issues.none { it.code == AglGrammarIssues.GRM_035_INHERITED_PREFERENCE_CONFLICT.code }, issues.toString())
+        // B's block applies: '+' is right associative, a+(b+c)
+        val result = Agl.processorFromStringSimple(GrammarString("namespace test\n${grammars.trimIndent()}")).processor!!
+            .parse("a+b+c", Agl.parseOptions { goalRuleName("E") })
+        assertTrue(result.issues.errors.isEmpty(), result.issues.toString())
+        val add = result.sppt!!.toStringAll.replace(Regex("\\s+"), " ")
+        assertTrue(add.startsWith("E { add { E { v : 'a' } '+' E { add {"), add)
+    }
+
+    @Test
     fun GRM_005_choice_followed() {
         assertRaises(AglGrammarIssues.GRM_005_LEAF_CHOICE_FIRST_MATCH, """leaf L = ('ab' | 'a') ('bcd' | 'c') ;""")
         assertEquals("S { L : 'abc' 'd' }", tree("S = L 'd' ; leaf L = ('ab' | 'a') ('bcd' | 'c') ;", "abcd").replace(Regex("\\s+"), " "))
@@ -339,6 +356,42 @@ class test_Doc_GrammarIssues {
             """
         )
         assertTrue(issues.none { it.code == AglGrammarIssues.GRM_038_INHERITED_SPINE_TO_APPENDED_RULE.code }, issues.toString())
+    }
+
+    @Test
+    fun GRM_039() = assertRaisesInGrammars(
+        AglGrammarIssues.GRM_039_APPEND_OTHER_CHOICE_KIND,
+        """
+        grammar A { S = R ; R = 'a' | 'b' ; }
+        grammar B : A { override R +=| 'c' || 'd' ; }
+        """
+    )
+
+    @Test
+    fun GRM_039_group_is_no_issue() {
+        val issues = issuesOfGrammars(
+            """
+            grammar A { S = R ; R = 'a' | 'b' ; }
+            grammar C : A { override R +=| ('c' || 'd') ; }
+            """
+        )
+        assertTrue(issues.none { it.code == AglGrammarIssues.GRM_039_APPEND_OTHER_CHOICE_KIND.code }, issues.toString())
+        // one new alternative, also for a bracketed choice of the same kind
+        for (appended in listOf("('c' || 'd')", "('c' | 'd')")) {
+            val p = Agl.processorFromStringSimple(GrammarString("namespace test\ngrammar A { S = R ; R = 'a' | 'b' ; }\ngrammar C : A { override R +=| $appended ; }")).processor!!
+            val r = p.targetGrammar!!.findAllGrammarRuleOrNull(net.akehurst.language.grammar.api.GrammarRuleName("R"))!!
+            assertEquals(3, (r.rhs as net.akehurst.language.grammar.api.Choice).alternative.size, appended)
+            assertTrue(p.parse("d").issues.errors.isEmpty(), appended)
+        }
+    }
+
+    @Test
+    fun GRM_040() {
+        assertRaises(AglGrammarIssues.GRM_040_REGEX_NOT_IN_AGL_LANGUAGE, """leaf Twice = "(a)\1" ;""")
+        assertRaises(AglGrammarIssues.GRM_040_REGEX_NOT_IN_AGL_LANGUAGE, """leaf Greek = "\p{IsGreek}+" ;""")
+        assertRaises(AglGrammarIssues.GRM_040_REGEX_NOT_IN_AGL_LANGUAGE, """leaf A = "a*+" ;""")
+        assertRaises(AglGrammarIssues.GRM_040_REGEX_NOT_IN_AGL_LANGUAGE, """leaf A = "(?>a|ab)c" ;""")
+        assertRaises(AglGrammarIssues.GRM_040_REGEX_NOT_IN_AGL_LANGUAGE, """leaf A = "(?u)a" ;""")
     }
 }
 

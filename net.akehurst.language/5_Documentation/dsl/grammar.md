@@ -30,7 +30,7 @@ A rule is `name = right-hand-side ;`.
 | Syntax | Meaning |
 |---|---|
 | `'if'` | literal text |
-| `"[a-z]+"` | regular expression (Kotlin `Regex` syntax) |
+| `"[a-z]+"` | regular expression (Kotlin `Regex` syntax, without back references and a few other constructs, see [GRM-040](../issues/grammar.md#grm-040)) |
 | `a b c` | concatenation: `a` then `b` then `c` |
 | `a \| b` | choice, see below |
 | `a \|\| b` | ambiguous choice: keep every alternative that matches |
@@ -107,8 +107,12 @@ Because the rules are inlined, the references of a leaf cannot go round a cycle:
 `leaf X = 'a' y ; y = X? 'b' ;`, is an error ([GRM-024](../issues/grammar.md#grm-024)). Write the repetition as a list (e.g. `leaf X = 'a'+ ;`), or make the rule
 a normal rule, if a tree with nested nodes is what is wanted.
 
-Each inlined part keeps its own meaning: the groups and back-references of a pattern are renumbered for their place in the leaf,
-so `leaf L = Q 'x' ; Q = "(a)\1" ;` matches `aax`, as `Q` matches `aa`. A separated list inside a leaf, `[X / ',']*`, matches as the list would;
+The leaf is built from the parts as regular expressions, not as text: each part is read as a regular expression on its own and
+put into the leaf as one group, so it does not change the meaning of the parts next to it. A part's inline flags, e.g. `(?i)`,
+apply to that part only, a quoted `\Q...\E` ends with the part, and a comment of `(?x)` does not swallow what follows:
+`leaf A = B 'z' ; B = "\Qa.b" ;` matches `a.bz`, and `leaf C = D 'z' ; D = "(?x)a # note" ;` matches `az`.
+Inside the leaf the parts match together, as the regular expression of the whole leaf: `leaf L = A 'x' ; A = "a|ab" ;` matches `abx`,
+although `A` alone would take `a`. A separated list inside a leaf, `[X / ',']*`, matches as the list would;
 an empty rule inlined into a leaf matches nothing; an embedded rule `G::r` cannot be inlined ([GRM-033](../issues/grammar.md#grm-033)).
 
 ## Choice
@@ -201,7 +205,8 @@ grammar Doc {
 
 `+=|` appends to the rule as the extended grammars have it, so in `C : B : A` an append in `C` adds to `B`'s replacement of
 the rule, not to `A`'s original. The alternatives are added to the inherited choice, which keeps its kind
-(`R = X || Y` with `+=| Z` gives `R = X || Y || Z`). A rule that is not a choice becomes one alternative, which still is the
+(`R = X || Y` with `+=| Z` gives `R = X || Y || Z`); appended text whose top level is the other kind is an error (GRM-039),
+write it in brackets to make it one alternative, `+=| (Z | W)`. A rule that is not a choice becomes one alternative, which still is the
 inherited rule: it keeps the inherited rule's type and value, and the names in it refer to the rules of the extending grammar.
 In parse trees it is the node `R$base` (a name users cannot write). For a leaf the inherited text is added as it is, and the
 rule stays one leaf.
@@ -251,8 +256,10 @@ so it never inherits a property that its objects never get.
 
 The default goal rule is the rule named by `#defaultGoalRule`, otherwise the first non-skip rule written in the target grammar
 that is not an override (an inherited rule does not count either). A grammar whose own rules are all overrides (or skip rules), or
-that has no rules of its own, has the default goal of the grammar it extends, or of the grammars it extends when they all have the
-same one; otherwise give it with `#defaultGoalRule`, or give a goal to each parse. The goal taken from the extended grammars is a
+that has no rules of its own, has the default goal of the grammars it extends when those that have one agree on the rule name.
+An extended grammar with no default goal does not count; one whose own extended grammars disagree counts as a disagreement; a goal
+an extended grammar has from its own `#defaultGoalRule` is inherited (the option itself is not). When they disagree, give the goal
+with `#defaultGoalRule`, or give a goal to each parse. The goal taken from the extended grammars is a
 rule name, so after `override S = ... ;` the goal `S` is the overriding rule:
 
 ```agl

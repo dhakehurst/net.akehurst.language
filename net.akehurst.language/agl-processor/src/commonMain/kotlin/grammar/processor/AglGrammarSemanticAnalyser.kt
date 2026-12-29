@@ -16,6 +16,7 @@
 
 package net.akehurst.language.grammar.processor
 
+import net.akehurst.language.regex.agl.regexMatcher
 import net.akehurst.language.grammar.asm.OverrideRuleDefault
 import net.akehurst.language.base.api.ReferenceKeyExt.asPossiblyQualifiedName
 import net.akehurst.language.base.api.asPossiblyQualifiedName
@@ -728,6 +729,7 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
 
                         else -> {
                             checkOverrideMarkers(grammar, it)
+                            if (it.overrideKind == OverrideKind.APPEND_ALTERNATIVE) checkAppendChoiceKind(it, inheritedResolved.firstOrNull())
                             when (val rhs = rhsOrNull(it)) {
                                 // e.g. a substitution of an override rule that itself has nothing to override (reported on that rule)
                                 null -> Unit
@@ -737,6 +739,28 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * DP32.18: the appended text must not have the other choice kind at its top level (the new choice keeps the inherited kind, DP26a;
+     * for a rule that is not a choice it is '|', DP27): 'override R +=| c || d' on a '|' choice is an error, '+=| (c || d)' is one new alternative
+     */
+    private fun checkAppendChoiceKind(rule: OverrideRule, inherited: GrammarRule?) {
+        if (null == inherited || inherited.isLeaf || rule.writtenInBrackets) return
+        val inheritedAmbiguous = inherited.rhs is ChoiceAmbiguous
+        val written = rule.overriddenRhs
+        val otherKind = when (written) {
+            is ChoiceAmbiguous -> inheritedAmbiguous.not()
+            is ChoiceLongest -> inheritedAmbiguous
+            else -> false
+        }
+        if (otherKind) {
+            val (inh, oth) = if (inheritedAmbiguous) Pair("||", "|") else Pair("|", "||")
+            issueError(
+                rule, AglGrammarIssues.GRM_039_APPEND_OTHER_CHOICE_KIND,
+                "The alternatives appended to rule '${rule.name}' are a '$oth' choice, but the inherited choice is '$inh'"
+            )
         }
     }
 
@@ -894,6 +918,13 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                 if (t.isPattern) {
                     try {
                         Regex(t.unescapedValue.value)
+                        // DP32.15: every pattern is in the agl regex language, whichever engine is used
+                        regexMatcher(t.unescapedValue.value)
+                    } catch (e: UnsupportedOperationException) {
+                        issueError(
+                            t, AglGrammarIssues.GRM_040_REGEX_NOT_IN_AGL_LANGUAGE,
+                            "Pattern ${t.id} in rule '${rule.name.value}' uses a construct that agl patterns do not have: ${e.message?.substringAfterLast(": ") ?: e::class.simpleName}"
+                        )
                     } catch (e: Throwable) {
                         issueError(t, AglGrammarIssues.GRM_018_INVALID_PATTERN, "Pattern ${t.id} in rule '${rule.name.value}' is not a valid regular expression: ${e.message?.lines()?.firstOrNull() ?: e::class.simpleName}")
                     }
@@ -940,9 +971,7 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                 issueError(pr, AglGrammarIssues.GRM_034_DUPLICATE_PREFERENCE, "Grammar '${grammar.name}' has more than one preference block for '${pr.forItem}'")
             }
         }
-        val ownKeys = grammar.preferenceRule.map { preferenceRuleKey(it.forItem) }.toSet()
-        val inherited = grammar.extends.flatMap { it.resolved?.allResolvedPreferenceRuleRule ?: emptyList() }.distinct()
-            .filter { preferenceRuleKey(it.forItem) !in ownKeys }
+        val inherited = grammar.allInheritedResolvedPreferenceRule
         inherited.groupBy { preferenceRuleKey(it.forItem) }.values.filter { it.size > 1 }.forEach { blocks ->
             val from = blocks.joinToString { "'${it.grammar.name}'" }
             issueError(
