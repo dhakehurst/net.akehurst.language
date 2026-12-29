@@ -64,7 +64,8 @@ grammar Base {
     // the name in an import or alias, a type of its own so that its reference is defined there (where the import needs it)
     ImportedName = ( '$' '::' )? [NAME / '::']+ ;
     QualifiedNameList = [QualifiedName / ',']+ ;
-    FeatureChain = [QualifiedName / '.']2+ ;
+    FeatureChain = FeatureChainList ;
+    FeatureChainList = [QualifiedName / '.']2+ ;
     // a QualifiedName or a FeatureChain
     FeatureReference = [QualifiedName / '.']+ ;
 }
