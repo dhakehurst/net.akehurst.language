@@ -57,6 +57,7 @@ class test_Doc_M2mTransformIssues {
               data Disc { label: String  size: Integer }
               data Label { text: String }
               data Sheet { disc: List<Disc>  mark: Set<Disc> }
+              data Key { constructor(val idn code: String) var text: String? }
             """
         )
 
@@ -367,6 +368,16 @@ class test_Doc_M2mTransformIssues {
           domain s c:Circle { name == n }
           domain d disc:Disc := Disc() { label := n  size := 0 }
           when { mapped CircleToDisc { s := c } }
+        }
+    """
+    )
+
+    @Test
+    fun M2M_057() = assertRaises(
+        M2mTransformIssues.M2M_057_UPDATE_IDENTITY_NOT_SET, """
+        top relation CircleToKey {
+          domain s c:Circle { name == n }
+          domain d k:Key { text == n }
         }
     """
     )

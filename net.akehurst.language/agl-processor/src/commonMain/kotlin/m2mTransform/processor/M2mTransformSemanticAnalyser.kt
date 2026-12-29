@@ -139,7 +139,6 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         checkCallBounds(asm)
         checkTableRowsUsed(asm)
         checkSubRuleTemplates(asm)
-        checkUpdateIdentity(asm)
         checkWhenCycles(asm)
         when {
             null == sentenceContext -> _issues.warn(null, M2mTransformIssues.M2M_001_NO_CONTEXT, "No sentence context provided.")
@@ -232,6 +231,8 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                 // after all rules are resolved, as a segment is given by a call of a rule that may come later
                 combinationChecks.forEach { (def, r) -> checkCollectionCombinations(def, r) }
                 strictlyTyped.forEach { (def, r) -> checkExpressionTypes(def, r) }
+                // needs the template types
+                checkUpdateIdentity(asm)
                 // rules inherited from transforms of the sentence context (MT20)
                 asm.allTransformRuleSet.forEach { def -> checkLibraryRules(asm, def) }
             }
