@@ -973,7 +973,8 @@ internal class RuntimeParserAgl(
     /**
      * When a complete [head] (rule E) can both GRAFT into a previous R and HEIGHT into a new R (all [trgs] and [trhs] target rule R),
      * the HEIGHT only nests R in itself and is not needed, when there are no preference rules for [head] (they choose the nesting) and either:
-     *  - R is a list without maximum, with minimum at most 1, and E derives R by unit steps (see [selfNestingListItem]), or
+     *  - R is a list without maximum, with minimum at most 1, E derives R by unit steps (see [selfNestingListItem]),
+     *    and the GRAFT takes E as an item of R, not as its separator ([graftTakesAsItem]), or
      *  - the GRAFT completes R (E is its last item) and E and R derive each other by unit steps, usually E == R
      *    (e.g. E = E '+' E | ... , or S = S S | 'a').
      * Every sentence the nested R leads to is also accepted without it:
@@ -993,12 +994,21 @@ internal class RuntimeParserAgl(
             else -> {
                 val nestItem = selfNestingListItem(rules)
                 when {
-                    null != nestItem && head.state.runtimeRulesAsSet.contains(nestItem) -> true
+                    null != nestItem && head.state.runtimeRulesAsSet.contains(nestItem) && trgs.any { graftTakesAsItem(it, r) } -> true
                     trgs.all { it.target.isAtEnd } && head.state.runtimeRulesAsSet.any { unitDerives(it, r) && unitDerives(r, it) } -> true
                     else -> false
                 }
             }
         }
+    }
+
+    /**
+     * true when the GRAFT [tr] takes the head as an item of the list [list], not as its separator (formal definition, drop (N1):
+     * only then can the outer list take the items of the nested one, e.g. S = 'a' | L 'b' | L ; L = [S/S]+ on 'aaba' needs the nested L
+     * where S is grafted as a separator). After an item the separated list is at its separator or at its end, after a separator at an item.
+     */
+    private fun graftTakesAsItem(tr: Transition, list: RuntimeRule): Boolean = tr.target.rulePosition.any { rp ->
+        rp.rule == list && (list.rhs !is RuntimeRuleRhsListSeparated || rp.position != RulePosition.POSITION_SLIST_ITEM)
     }
 
     /**
