@@ -959,6 +959,17 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
         run {
             for (po in pr.optionList) {
                 checkPreferenceOnTerminals(grammar, po)
+                // DP37a: an inherited spine of two rules cannot reach the hidden rule of an appended non-choice rule
+                if (po.spine.parts.size > 1) {
+                    val last = grammar.findAllGrammarRuleOrNull(po.spine.parts.last().ruleReference)
+                    if (null != last && null != OverrideRuleDefault.hiddenBaseRuleForInheritedOptionOrNull(pr, last)) {
+                        issueError(
+                            po, AglGrammarIssues.GRM_038_INHERITED_SPINE_TO_APPENDED_RULE,
+                            "Inherited preference option '${po.spine.parts.joinToString(" <- ")}' ends in rule '${last.name.value}', which grammar '${grammar.name}' appends to"
+                        )
+                        continue
+                    }
+                }
                 for (part in po.spine.parts) {
                     if (null == grammar.findAllGrammarRuleOrNull(part.ruleReference)) {
                         issueError(po, AglGrammarIssues.GRM_021_PREFERENCE_RULE_NOT_FOUND, "Preference option refers to rule '${part.ruleReference.value}', which is not found in grammar '${grammar.name}'")

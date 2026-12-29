@@ -215,7 +215,8 @@ grammar B : A { override R +=| C ; C = 'c' ; }   // R = R$base | C, with R$base 
 it comes with `R` in `override R == B.R ;`, and it never conflicts with the `R$base` of another grammar. A preference option
 written for `R` before the append (in a block the appending grammar inherits) applies to `R$base`, so the inherited
 precedence still holds; in a block of the appending grammar (or below) `R` is a choice, with `R$base` as alternative 0,
-and the appended alternatives need options of their own.
+and the appended alternatives need options of their own. An inherited option whose spine has two rules and ends in such an `R`
+(`X <- R`) cannot reach `R$base`: write an own block for the rule instead (GRM-038).
 
 The type of an append: the new alternatives whose types are data types of the extending grammar and have every property of the
 inherited rule's data type (with the same types) become its subtypes, and when every alternative is then of the inherited type, the

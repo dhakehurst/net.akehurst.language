@@ -397,3 +397,26 @@ grammar G {
 
 See [Options](../dsl/grammar.md#options).
 
+### GRM-038
+
+**An inherited preference option with a spine of two rules ends in a rule that this grammar appends to (error).**
+Hint: Write a preference block of this grammar for that rule, with the options you want after the append.
+
+After an append to a rule that is not a choice, `R = R$base | ...`, an inherited option for `R` applies to the hidden rule `R$base`
+(see [Extending a grammar](../dsl/grammar.md#extending-a-grammar)). An option whose spine has two rules, `X <- R`, would then have
+to reach `R$base` inside `R` inside `X`, which a spine cannot say.
+
+```agl
+grammar Base {
+    S = E ;
+    E = v | add | X ;
+    X = '(' add ')' ;
+    add = E '+' E ;
+    leaf v = "[a-z]+" ;
+    preference E { X <- add on '+' left }
+}
+grammar Ext : Base {
+    override add +=| E 'plus' E ;   // GRM-038
+}
+```
+

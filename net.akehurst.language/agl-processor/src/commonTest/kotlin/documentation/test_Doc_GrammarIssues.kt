@@ -311,4 +311,34 @@ class test_Doc_GrammarIssues {
         )
         assertTrue(issues.none { it.code == AglGrammarIssues.GRM_035_INHERITED_PREFERENCE_CONFLICT.code || it.code == AglGrammarIssues.GRM_034_DUPLICATE_PREFERENCE.code }, issues.toString())
     }
+
+    @Test
+    fun GRM_038() = assertRaisesInGrammars(
+        AglGrammarIssues.GRM_038_INHERITED_SPINE_TO_APPENDED_RULE,
+        """
+        grammar Base {
+            S = E ;
+            E = v | add | X ;
+            X = '(' add ')' ;
+            add = E '+' E ;
+            leaf v = "[a-z]+" ;
+            preference E { X <- add on '+' left }
+        }
+        grammar Ext : Base {
+            override add +=| E 'plus' E ;
+        }
+        """
+    )
+
+    @Test
+    fun GRM_038_own_block_is_no_issue() {
+        val issues = issuesOfGrammars(
+            """
+            grammar Base { S = E ; E = v | add | X ; X = '(' add ')' ; add = E '+' E ; leaf v = "[a-z]+" ; preference E { X <- add on '+' left } }
+            grammar Ext : Base { override add +=| E 'plus' E ; preference E { add 0 on '+' left } }
+            """
+        )
+        assertTrue(issues.none { it.code == AglGrammarIssues.GRM_038_INHERITED_SPINE_TO_APPENDED_RULE.code }, issues.toString())
+    }
 }
+

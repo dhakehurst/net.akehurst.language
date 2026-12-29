@@ -128,4 +128,10 @@ object AglGrammarIssues {
 
     /** The default goal rule is a skip rule (DP28, V5), e.g. '#defaultGoalRule: WS', or an override that made the inherited goal a skip rule. */
     val GRM_037_DEFAULT_GOAL_IS_SKIP = LanguageIssueDefinition("GRM-037", "Name a rule that is not a skip rule in '#defaultGoalRule'.")
+
+    /**
+     * An inherited preference option with a spine of two rules ends in a rule that this grammar appends to and that is not a choice (DP37a),
+     * e.g. 'X <- add' after 'override add +=| ...': the option would have to reach the hidden rule 'add$base' inside 'add', which a spine cannot.
+     */
+    val GRM_038_INHERITED_SPINE_TO_APPENDED_RULE = LanguageIssueDefinition("GRM-038", "Write a preference block of this grammar for that rule, with the options you want after the append.")
 }
