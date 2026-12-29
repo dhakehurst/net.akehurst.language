@@ -297,9 +297,10 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
           import std
           import net.akehurst.language.base.asm
           data PropertyDeclarationDerived : PropertyDeclaration {
-            constructor(owner: TypeDefinition, name: PropertyName, typeInstance: TypeInstance, description: String, expression: String)
+            constructor(owner: TypeDefinition, name: PropertyName, typeInstance: TypeInstance, description: String, expression: String, isIdentityProperty: Boolean)
             val str description: String
             val str expression: String
+            val str isIdentityProperty: Boolean
             val str name: PropertyName
             ref val str owner: TypeDefinition
             cmp val str typeInstance: TypeInstance
@@ -937,9 +938,11 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         parameter(setOf(), "typeInstance", "TypeInstance")
                         parameter(setOf(), "description", "String")
                         parameter(setOf(), "expression", "String")
+                        parameter(setOf(), "isIdentityProperty", "Boolean")
                     }
                     propertyOf(setOf(VAL, STR), "description", "String", false)
                     propertyOf(setOf(VAL, STR), "expression", "String", false)
+                    propertyOf(setOf(VAL, STR), "isIdentityProperty", "Boolean", false)
                     propertyOf(setOf(VAL, STR), "name", "PropertyName", false)
                     propertyOf(setOf(VAL, REF, STR), "owner", "TypeDefinition", false)
                     propertyOf(setOf(VAL, CMP, STR), "typeInstance", "TypeInstance", false)
