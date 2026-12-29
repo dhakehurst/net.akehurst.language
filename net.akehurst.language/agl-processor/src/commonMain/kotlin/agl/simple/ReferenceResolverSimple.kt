@@ -114,6 +114,66 @@ class ReferenceResolverSimple(
     /** walks the elements reached from [roots] (the roots of a sentence): AsmStructures and other objects with a structured type (see [SemanticElements]) */
     fun walk(roots: List<Any>) = _elements.traverseDepthFirst(roots, this)
 
+    /**
+     * DP44a: after the walk, an ERROR for each unresolved reference in a field marked 'ref' of a tuple (held in a property of an element,
+     * directly, in a collection or in a nested tuple) that no references rule covers, so that it is never left unresolved silently
+     */
+    fun reportUncoveredTupleFieldReferences(roots: List<Any>) {
+        val paths = mutableMapOf<TypeDefinition, List<Pair<String, List<String>>>>()
+        val covered = mutableMapOf<TypeDefinition, Set<String>>()
+        _elements.traverseDepthFirst(roots, object : ElementWalker {
+            override fun beforeRoot(root: Any) {}
+            override fun afterRoot(root: Any) {}
+            override fun afterElement(element: Any) {}
+            override fun beforeElement(element: Any) {
+                if (element is AsmStructure && element.qualifiedTypeName == StdLibDefault.TupleType.qualifiedName) return
+                val type = _elements.typeOf(element)
+                val td = type.resolvedDefinitionOrNull ?: return
+                val own = paths.getOrPut(td) {
+                    _accessor.allResolvedPropertyOf(type).filter { it.isReference.not() && it.isDerived.not() }
+                        .flatMap { p -> TupleFieldCoverage.markedFieldPaths(p.typeInstance).map { fp -> Pair(p.name.value, fp) } }
+                }
+                if (own.isEmpty()) return
+                val cov = covered.getOrPut(td) { TupleFieldCoverage.coveredPaths(crossReferenceDomain, td) }
+                for ((pn, fp) in own) {
+                    val path = TupleFieldCoverage.pathString(pn, fp)
+                    if (path in cov) continue
+                    val value = when (element) {
+                        is AsmStructure -> element.property[PropertyValueName(pn)]?.value
+                        else -> _accessor.getPropertyAsReference(_accessor.typedAs(element, type), pn).self
+                    }
+                    unresolvedAt(value, fp).forEach { r ->
+                        raiseError(
+                            element, ReferencesIssues.REF_052_TUPLE_FIELD_REFERENCE_NO_RULE,
+                            "Reference '${referenceNameOf(r)}' at '$path' of '${td.name.value}' is not resolved: no refers-to rule for '$path'"
+                        )
+                    }
+                }
+            }
+        })
+    }
+
+    /** the unresolved references at the end of [path] (field names of tuples) in [value], through collections */
+    private fun unresolvedAt(value: Any?, path: List<String>): List<Any> = when {
+        value is TypedObject -> unresolvedAt(value.self, path)
+        value is AsmCollection -> value.elements.flatMap { unresolvedAt(it, path) }
+        value is Collection<*> -> value.flatMap { unresolvedAt(it, path) }
+        path.isEmpty() -> when (value) {
+            is AsmReference -> if (null == value.value) listOf(value) else emptyList()
+            is Reference<*, *> -> if (null == value.resolved) listOf(value) else emptyList()
+            else -> emptyList()
+        }
+
+        value is AsmStructure -> unresolvedAt(value.property[PropertyValueName(path.first())]?.value, path.drop(1))
+        value is Map<*, *> -> unresolvedAt(value[path.first()], path.drop(1))
+        else -> emptyList()
+    }
+
+    private fun referenceNameOf(r: Any): String = when (r) {
+        is AsmReference -> r.referenceString
+        else -> r.toString()
+    }
+
     private val scopeStack = mutableStackOf(sentenceContext.getScopeForSentenceOrNull(sentenceIdentity) ?: sentenceContext.newScopeForSentence(sentenceIdentity))
     private val scopeForElement = IdentityMap<Any, Scope>()
     private val _issues = _accessor.issues

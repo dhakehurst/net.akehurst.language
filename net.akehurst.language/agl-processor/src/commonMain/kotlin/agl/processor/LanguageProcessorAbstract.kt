@@ -56,6 +56,7 @@ import net.akehurst.language.issues.api.IssueCollection
 import net.akehurst.language.issues.api.LanguageIssue
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
+import net.akehurst.language.reference.processor.ReferencesIssues
 import net.akehurst.language.issues.ram.plus
 import net.akehurst.language.parser.api.ParseOptions
 import net.akehurst.language.parser.api.ParseResult
@@ -233,7 +234,19 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
         _crossReferenceDomainStarted = true
         val res = configuration.crossReferenceResolver?.invoke(this)
         res?.let { addDefinitionIssues("references definition", res.allIssues) }
-        res?.asm ?: CrossReferenceDomainDefault(this.targetGrammar?.name ?: grammarDomain.name)
+        val crd = res?.asm ?: CrossReferenceDomainDefault(this.targetGrammar?.name ?: grammarDomain.name)
+        // DP44a: a name the transform gives to a marked tuple field that no references rule covers
+        (this.transformDomain as? net.akehurst.language.asmTransform.asm.AsmTransformDomainDefault)?.namedMarkedTupleFields?.let { named ->
+            val issues = IssueHolder(LanguageProcessorPhase.ALL)
+            named.forEach { nf ->
+                if (nf.path !in net.akehurst.language.agl.simple.TupleFieldCoverage.coveredPaths(crd, nf.ownerType)) issues.warn(
+                    nf.location, ReferencesIssues.REF_051_TUPLE_FIELD_NO_RULE,
+                    "No refers-to rule for '${nf.path}' of '${nf.ownerType.name.value}', so the name given to it in ${nf.where} is not resolved"
+                )
+            }
+            if (issues.isNotEmpty()) addDefinitionIssues("transform definition", issues)
+        }
+        crd
     }
 
     override val syntaxAnalyser: SyntaxAnalyser<AsmType>? by lazy {

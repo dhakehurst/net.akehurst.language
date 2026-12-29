@@ -44,6 +44,8 @@ import net.akehurst.language.asmTransform.api.AsmTransformRuleSet
 import net.akehurst.language.asmTransform.api.AsmTransformationRule
 import net.akehurst.language.asmTransform.api.ModifyObjectRule
 import net.akehurst.language.asmTransform.asm.AsmTransformDomainDefault
+import net.akehurst.language.agl.simple.TupleFieldCoverage
+import net.akehurst.language.expressions.asm.CreateTupleExpressionDefault
 import net.akehurst.language.asmTransform.asm.AsmTransformationRuleDefault
 import net.akehurst.language.asmTransform.asm.asmTransformationRule
 import net.akehurst.language.asmTransform.asm.unionMemberIndexByOption
@@ -687,6 +689,31 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
      * '&p := e' sets the reference of a 'ref' property (a name or a reference), 'p := e' its value (David 2026-12-18, TP14 a).
      * Not checked: a value typed '\$nothing', copied default rules.
      */
+    /**
+     * DP44a: records each field marked 'ref' of a tuple literal built directly in a property assignment (also in a field of such a tuple)
+     * that the rule gives a name ('link := tuple { &dest := n }', n a String, List<String> or ReferenceKey), see [AsmTransformDomainDefault.namedMarkedTupleFields]
+     */
+    private fun recordNamedMarkedTupleFields(res: ExpressionTypeResolver, rhs: Expression, owner: TypeDefinition, path: List<String>, location: InputLocation?, where: String) {
+        var e = rhs
+        while (e is GroupExpression) e = e.expression
+        val lit = e as? CreateTupleExpressionDefault ?: return
+        val tt = lit.expectedTupleTypeOrNull ?: return
+        for (f in lit.propertyAssignments) {
+            val field = tt.typeArguments.firstOrNull { it.name.value == f.variable.name } ?: continue
+            val fieldPath = path + f.variable.name
+            when {
+                field.isReference && f.isReference -> {
+                    val t = res.typeFor(f.rhs, AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE)
+                    if (isNameOrReferenceType(t) && t.resolvedDefinitionOrNull != StdLibDefault.Reference) {
+                        (_asm as? AsmTransformDomainDefault)?.namedMarkedTupleFields?.add(TupleFieldCoverage.NamedField(owner, fieldPath.joinToString("."), location, where))
+                    }
+                }
+
+                f.isReference.not() -> recordNamedMarkedTupleFields(res, f.rhs, owner, fieldPath, location, where)
+            }
+        }
+    }
+
     private fun checkAssignedValueTypes(trs: AsmTransformRuleSet) {
         // no grammar for the rule set (an ERROR reported elsewhere): 'child[i]' cannot be typed, so nothing to check
         if (null == _grammarDomain.findDefinitionByQualifiedNameOrNull(trs.qualifiedName)) return
@@ -719,6 +746,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                 }.forEach {
                     _issues.error(_locationMap?.get(ass) ?: locationOfRuleName(trr), it.code, "${it.message} (in the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}')", it.hint)
                 }
+                recordNamedMarkedTupleFields(res, ass.rhs, typeDecl, listOf(ass.variable.name), _locationMap?.get(ass) ?: locationOfRuleName(trr), "the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}'")
                 // '&p := e' sets the reference of a 'ref' property, 'p := e' its value (David 2026-12-18, TP14 a)
                 val refIssue = ExpressionTypeResolver.referenceAssignmentIssueOrNull(ass.isReference, vt, pd, typeDecl.name.value)
                 if (null != refIssue) {
@@ -815,6 +843,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                     }
                     resIssues.clear()
                     val vt = res.typeFor(ass.rhs, AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE, expected = if (ass.isReference) null else pd.typeInstance)
+                    if (null != st) recordNamedMarkedTupleFields(res, ass.rhs, st, listOf(ass.variable.name), _locationMap?.get(ass) ?: loc, rule)
                     // '&p := e' sets the reference of a 'ref' property, 'p := e' its value (David 2026-12-18, TP14 a)
                     val refIssue = ExpressionTypeResolver.referenceAssignmentIssueOrNull(ass.isReference, vt, pd, typeDef.name.value)
                     if (null != refIssue) {

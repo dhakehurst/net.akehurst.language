@@ -178,4 +178,10 @@ object ReferencesIssues {
 
     /** DP44a: a 'property' navigation ends at a field of a tuple that is not marked 'ref', e.g. 'property link.n refers-to Item' with 'link: TupleType<ref dest: Item, n: Integer>'. */
     val REF_050_TUPLE_FIELD_NOT_REF = LanguageIssueDefinition("REF-050", "Mark the field 'ref' in the tuple type, e.g. 'TupleType<ref dest: Item>' (see 'Tuple fields' in the references documentation).")
+
+    /** DP44a: an asm-transform gives a name to a field marked 'ref' of a tuple ('link := tuple { &dest := n }') but no references rule covers the field (warning). */
+    val REF_051_TUPLE_FIELD_NO_RULE = LanguageIssueDefinition("REF-051", "Add a 'property' line whose navigation ends at the field, e.g. 'in Rule { property link.dest refers-to Item }' (see 'Tuple fields' in the references documentation).")
+
+    /** DP44a: a reference in a field marked 'ref' of a tuple is not resolved, because no references rule covers the field. */
+    val REF_052_TUPLE_FIELD_REFERENCE_NO_RULE = LanguageIssueDefinition("REF-052", "Add a 'property' line whose navigation ends at the field, e.g. 'in Rule { property link.dest refers-to Item }' (see 'Tuple fields' in the references documentation).")
 }

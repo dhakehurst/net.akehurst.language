@@ -132,6 +132,9 @@ in Rule {
 ```
 
 A navigation that ends at a field that is not marked `ref` is an error ([REF-050](../issues/references.md#ref-050)).
+Where the asm-transform gives a name to a marked field of a tuple built directly in a property assignment and no rule covers that field,
+the language definition has a warning ([REF-051](../issues/references.md#ref-051)); in every case, a reference in a marked field that no rule covers
+and that is not resolved is an error when the sentence is processed ([REF-052](../issues/references.md#ref-052)).
 See `test_ReferenceResolverSimple_tupleField`.
 
 ### Type names

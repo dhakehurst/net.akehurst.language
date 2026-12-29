@@ -62,6 +62,12 @@ class AsmTransformDomainDefault(
     namespace: List<AsmTransformNamespace> = emptyList()
 ) : AsmTransformDomain, DomainAbstract<AsmTransformNamespace, AsmTransformRuleSet>(namespace,options) {
 
+    /**
+     * DP44a: where a rule gives a name to a field marked 'ref' of a tuple built directly in a property assignment ('link := tuple { &dest := n }'),
+     * recorded by the semantic analysis of a written transform; the processor warns where no references rule covers one
+     */
+    internal val namedMarkedTupleFields = mutableListOf<net.akehurst.language.agl.simple.TupleFieldCoverage.NamedField>()
+
     companion object Companion {
         fun fromString(context: SentenceContext, transformStr: AsmTransformString): ProcessResult<AsmTransformDomain> {
             val proc = Agl.registry.agl.asmTransform.processor ?: error("Asm-Transform language not found!")

@@ -370,3 +370,22 @@ in Rule { property link.n refers-to Item }      // link: TupleType<ref dest: Ite
 ```
 
 Only a field marked `ref` holds a reference. See [Tuple fields](../dsl/references.md#tuple-fields).
+
+### REF-051
+
+**The asm-transform gives a name to a field marked `ref` of a tuple, but no references rule covers that field (warning).**
+Hint: Add a 'property' line whose navigation ends at the field, e.g. 'in Rule { property link.dest refers-to Item }' (see 'Tuple fields' in the references documentation).
+
+```
+link := tuple { &dest := child[2]  n := 1 }      // in the transform, no 'property link.dest refers-to ...' for the type
+```
+
+Given where the tuple is built directly in a property assignment. A tuple built elsewhere (in a lambda, through a variable) is checked when the sentence is processed ([REF-052](#ref-052)).
+See [Tuple fields](../dsl/references.md#tuple-fields).
+
+### REF-052
+
+**A reference in a field marked `ref` of a tuple is not resolved, because no references rule covers the field (error).**
+Hint: Add a 'property' line whose navigation ends at the field, e.g. 'in Rule { property link.dest refers-to Item }' (see 'Tuple fields' in the references documentation).
+
+Reported after the references of a sentence are resolved, for each reference that is still unresolved. See [Tuple fields](../dsl/references.md#tuple-fields).

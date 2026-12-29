@@ -27,6 +27,7 @@ import net.akehurst.language.asm.api.AsmReference
 import net.akehurst.language.asm.api.AsmStructure
 import net.akehurst.language.asm.api.PropertyValueName
 import net.akehurst.language.reference.processor.ReferencesIssues
+import net.akehurst.language.issues.api.LanguageIssueKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -161,5 +162,38 @@ class test_ReferenceResolverSimple_tupleField {
         pr.processor?.crossReferenceDomain
         val all = pr.issues.all + (pr.processor?.allIssues?.all ?: emptySet())
         assertTrue(all.any { it.code == ReferencesIssues.REF_020_REFERRING_PROPERTY_NOT_FOUND.code }, all.toString())
+    }
+
+    @Test
+    fun name_given_to_uncovered_field__warning_and_unresolved_reference__error() {
+        // only 'leg.dest' is covered: the transform gives 'link.dest' a name directly (static WARNING), and its reference is reported at resolution
+        val pr = Agl.processorFromStringSimple(
+            GrammarString(GRAMMAR), typeStr = TypesString(TYPES), transformStr = AsmTransformString(TRANSFORM),
+            referenceStr = CrossReferenceString("namespace test.model\n  identify Decl by name\n  references {\n    in Rule { forall leg { property dest refers-to Decl } }\n  }")
+        )
+        val proc = pr.processor!!
+        proc.crossReferenceDomain
+        val definitionIssues = pr.issues.all + proc.allIssues.all
+        val warnings = definitionIssues.filter { it.code == ReferencesIssues.REF_051_TUPLE_FIELD_NO_RULE.code }
+        assertEquals(1, warnings.size, definitionIssues.toString())
+        assertEquals(LanguageIssueKind.WARNING, warnings.first().kind)
+        assertEquals(ReferencesIssues.REF_051_TUPLE_FIELD_NO_RULE.hint, warnings.first().hint)
+        assertTrue(warnings.first().message.contains("'link.dest'"), warnings.first().message)
+
+        val res = proc.process("r { a : x ; b : y ; } use b", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+        val errors = res.allIssues.errors.filter { it.code == ReferencesIssues.REF_052_TUPLE_FIELD_REFERENCE_NO_RULE.code }
+        assertEquals(1, errors.size, res.allIssues.toString())
+        assertEquals(ReferencesIssues.REF_052_TUPLE_FIELD_REFERENCE_NO_RULE.hint, errors.first().hint)
+    }
+
+    @Test
+    fun covered_fields__no_warning() {
+        val pr = Agl.processorFromStringSimple(
+            GrammarString(GRAMMAR), typeStr = TypesString(TYPES), transformStr = AsmTransformString(TRANSFORM),
+            referenceStr = CrossReferenceString("namespace test.model\n  identify Decl by name\n  references {\n    in Rule { property link.dest refers-to Decl  forall leg { property dest refers-to Decl } }\n  }")
+        )
+        pr.processor!!.crossReferenceDomain
+        val all = pr.issues.all + pr.processor!!.allIssues.all
+        assertTrue(all.none { it.code == ReferencesIssues.REF_051_TUPLE_FIELD_NO_RULE.code }, all.toString())
     }
 }
