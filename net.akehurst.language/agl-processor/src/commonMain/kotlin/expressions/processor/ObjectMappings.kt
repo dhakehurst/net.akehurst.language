@@ -168,6 +168,8 @@ internal fun nothingAsNullForKotlin(value: Any?): Any? = when {
 internal fun nothingNotAllowed(declaredType: TypeInstance, value: Any?, what: () -> String): Mapped.Failed? = when {
     null == value || Unit == value -> when {
         declaredType.isNullable -> null
+        // DP32.8: a type parameter's type argument is not known here; the interpreter's catch point for the argument has decided it (a nullable type argument)
+        declaredType is net.akehurst.language.types.asm.TypeParameterReference -> null
         else -> Mapped.Failed("${what()} is not nullable, it cannot be set to \$nothing. Declare it nullable if it may be absent (see '\$nothing and Kotlin null' in the expressions documentation).")
     }
 

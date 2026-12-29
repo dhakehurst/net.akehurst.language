@@ -57,6 +57,13 @@ class test_ExpressionsInterpreter_failedCast {
                     propertyTupleType("t", true) { typeRef("x", "Item", true) }
                     propertyTupleType("u", true) { typeRef("x", "Item", false) }
                 }
+                // DP32.8: a parameter whose type is a type parameter
+                data("BoxT") {
+                    typeParameters("T")
+                    constructor_ {
+                        parameter(setOf(VAL), "x", "T", false)
+                    }
+                }
                 data("Pack") {
                     constructor_ {
                         parameter(setOf(VAL), "item", "Item", false)
@@ -121,6 +128,10 @@ class test_ExpressionsInterpreter_failedCast {
             // a constructor argument for a nullable parameter is a catch point, one for a non-nullable parameter is not
             Triple("Pack(item := \$self, maybe := \$self as Other) {}", false, true),
             Triple("Pack(item := \$self as Other, maybe := \$self) {}", true, true),
+            // DP32.8 (David 28 Dec 2026): the parameter type after the creation's type arguments are put in decides
+            Triple("BoxT<Item?>(x := \$self as Other) {}", false, true),
+            Triple("BoxT<Item>(x := \$self as Other) {}", true, true),
+            Triple("BoxT(x := \$self as Other) {}", true, true),
             // C8b (David 28 Dec 2026): a tuple field declared with a nullable type is a catch point, one of a non-nullable or no declared type is not
             Triple("{ t := tuple { x: Other? := \$self as Other } in 'caught' }", false, true),
             Triple("{ t := tuple { x: Other := \$self as Other } in 'not caught' }", true, true),
@@ -133,7 +144,7 @@ class test_ExpressionsInterpreter_failedCast {
         )
 
         fun check(expression: String, isNothing: Boolean, castError: Boolean, r: Result) {
-            assertEquals(isNothing, Unit == r.untyped, "for '$expression': ${r.value}")
+            assertEquals(isNothing, Unit == r.untyped, "for '$expression': ${r.value} ${r.issues}")
             when {
                 castError -> assertOneCastError(r, expression)
                 else -> assertTrue(r.errors.isEmpty(), "for '$expression': ${r.issues}")

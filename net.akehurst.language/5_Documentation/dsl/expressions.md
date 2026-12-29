@@ -214,7 +214,7 @@ as everywhere else, so write `(e as A) | b` for two expressions.
 a place whose declared type is nullable, where the value becomes `$nothing`:
 - a block variable declared nullable: `{ x: T? := e as T in ... }`;
 - a property of a nullable type, set in a property block: `C() { p := e as T }` with `p: T?`;
-- a constructor argument for a nullable parameter: `C(p := e as T)`;
+- a constructor argument for a nullable parameter: `C(p := e as T)`; the parameter type is taken after the type arguments of the creation are put in, so with `data Box<T>(val x: T)` the argument of `Box<Integer?>(x := e)` is one;
 - an argument for a nullable parameter of a function or method;
 - a tuple field declared nullable, `tuple { x: T? := e as T }`, or whose type is nullable in the tuple type the tuple is given to
   (e.g. a property of type `TupleType<x: T?>`);

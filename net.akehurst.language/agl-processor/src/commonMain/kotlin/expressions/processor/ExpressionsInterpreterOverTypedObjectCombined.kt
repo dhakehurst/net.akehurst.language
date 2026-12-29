@@ -243,29 +243,46 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     private fun propertyIsNullable(type: TypeInstance, name: String): Boolean =
         type.allResolvedProperty.firstOrNull { it.name.value == name }?.typeInstance?.isNullable ?: false
 
-    /** true if the constructor argument [name] of a [typeDef] has a nullable type in each constructor that has a parameter of that name, else that of its property [name] */
-    private fun constructorArgumentIsNullable(typeDef: TypeDefinition, name: String): Boolean {
+    /**
+     * true if the constructor argument [name] of a [typeDef] has a nullable type in each constructor that has a parameter of that name, else that of its property [name];
+     * DP32.8 (David 28 Dec 2026): the type after the creation's type arguments [typeArgs] are put in ('Box<Integer?>(x := e)' with 'data Box<T>(val x: T)')
+     */
+    private fun constructorArgumentIsNullable(typeDef: TypeDefinition, name: String, typeArgs: List<TypeInstance> = emptyList()): Boolean {
         val constructors = when (typeDef) {
             is DataType -> typeDef.constructors
             is ValueType -> typeDef.constructors
             else -> emptyList()
         }
+        val subst = typeArgumentMapOf(typeDef, typeArgs)
         val params = constructors.mapNotNull { c -> c.parameters.firstOrNull { it.name.value == name } }
         return when {
-            params.isNotEmpty() -> params.all { it.typeInstance.isNullable }
-            else -> propertyIsNullable(typeDef.type(), name)
+            params.isNotEmpty() -> params.all { it.typeInstance.withTypeArguments(subst).isNullable }
+            else -> propertyIsNullable(typeDef.type(if (subst.isEmpty()) emptyList() else typeArgs.map { it.asTypeArgument }), name)
         }
     }
 
-    /** the type of the constructor argument [name] of [typeDef] (in the first constructor that has a parameter of that name, else that of its property [name]), or null */
-    private fun constructorArgumentType(typeDef: TypeDefinition, name: String): TypeInstance? {
+    /** DP32.8: this type with the type arguments [subst] put in for type parameters; itself if there are none */
+    private fun TypeInstance.withTypeArguments(subst: Map<TypeParameter, TypeInstance>): TypeInstance = if (subst.isEmpty()) this else this.resolved(subst)
+
+    /** DP32.8: the type parameters of [typeDef] given the type arguments [typeArgs] (empty if none are written or the numbers differ) */
+    private fun typeArgumentMapOf(typeDef: TypeDefinition, typeArgs: List<TypeInstance>): Map<TypeParameter, TypeInstance> = when {
+        typeArgs.isEmpty() || typeArgs.size != typeDef.typeParameters.size -> emptyMap()
+        else -> typeDef.typeParameters.zip(typeArgs).toMap()
+    }
+
+    /**
+     * the type of the constructor argument [name] of [typeDef] (in the first constructor that has a parameter of that name, else that of its property [name]), or null;
+     * with the creation's type arguments [typeArgs] put in (DP32.8)
+     */
+    private fun constructorArgumentType(typeDef: TypeDefinition, name: String, typeArgs: List<TypeInstance> = emptyList()): TypeInstance? {
         val constructors = when (typeDef) {
             is DataType -> typeDef.constructors
             is ValueType -> typeDef.constructors
             else -> emptyList()
         }
-        return constructors.firstNotNullOfOrNull { c -> c.parameters.firstOrNull { it.name.value == name } }?.typeInstance
-            ?: typeDef.type().allResolvedProperty.firstOrNull { it.name.value == name }?.typeInstance
+        val subst = typeArgumentMapOf(typeDef, typeArgs)
+        return constructors.firstNotNullOfOrNull { c -> c.parameters.firstOrNull { it.name.value == name } }?.typeInstance?.withTypeArguments(subst)
+            ?: typeDef.type(if (subst.isEmpty()) emptyList() else typeArgs.map { it.asTypeArgument }).allResolvedProperty.firstOrNull { it.name.value == name }?.typeInstance
     }
 
     /** true if parameter [index] of method [methodName] of [obj] has a nullable type; not found counts as not nullable */
@@ -1756,10 +1773,14 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             }
             is DataType, is ValueType -> {
                 val errorsBefore = errorsRaised()
+                // DP32.8: the type arguments written in the creation ('Box<Integer?>(...)'), put into the parameter types
+                val typeArgs by lazy {
+                    expression.typeArguments.map { evaluateTypeReferenceOrNull(it, null) ?: return@lazy emptyList() }
+                }
                 val args = expression.constructorArguments.map { ca ->
                     // Q4: an argument for a nullable parameter is a catch point
-                    catchFailureIf({ constructorArgumentIsNullable(typeDef, ca.variable.name) }) {
-                        withExpectedTupleType(ca.rhs, { constructorArgumentType(typeDef, ca.variable.name) }) { eval(evc, ca.rhs) }
+                    catchFailureIf({ constructorArgumentIsNullable(typeDef, ca.variable.name, typeArgs) }) {
+                        withExpectedTupleType(ca.rhs, { constructorArgumentType(typeDef, ca.variable.name, typeArgs) }) { eval(evc, ca.rhs) }
                     }
                         .also { valueForCreatedObject(ca.rhs, it, expression, ca.variable.name) }
                 }
@@ -1768,7 +1789,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 val argumentFailed = args.any { it.isNothing } && errorsRaised() > errorsBefore
                 val constructorArgs = constructorArgumentsFor(
                     expression, typeDef, expression.constructorArguments.map { it.variable.name }, args, expression.constructorArguments.map { it.isReference },
-                    reportNotFound = argumentFailed.not()
+                    reportNotFound = argumentFailed.not(), typeArgs = typeArgs
                 ) ?: return objectGraph.nothing() // EC3: the issue is already reported
                 // the qualified name of the type found, so the object graph makes an object of that type (EP49)
                 createStructureValue(typeDef.qualifiedName, constructorArgs)
@@ -1791,8 +1812,11 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         argNames: List<String>,
         args: List<TypedObject>,
         argIsReference: List<Boolean> = argNames.map { false },
-        reportNotFound: Boolean = true
+        reportNotFound: Boolean = true,
+        typeArgs: List<TypeInstance> = emptyList()
     ): Map<String, TypedObject>? {
+        // DP32.8: parameter types with the creation's type arguments put in
+        val subst = typeArgumentMapOf(typeDef, typeArgs)
         // RQ3 (David 23 Dec 2026): '&p := e' for a parameter that defines a 'ref' property gives its reference (a name or a reference),
         // so e need not conform to the property type; as the type resolver checks it (referenceAssignmentIssueOrNull)
         val isRefByName = argNames.zip(argIsReference).toMap()
@@ -1801,7 +1825,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             when {
                 true == isRefByName[p.name.value] && null != pd && pd.isReference ->
                     null == ExpressionTypeResolver.referenceAssignmentIssueOrNull(true, a.type, pd, typeDef.qualifiedName.value)
-                else -> constructorArgumentConforms(a.type, p.typeInstance)
+                else -> constructorArgumentConforms(a.type, p.typeInstance.withTypeArguments(subst))
             }
         }
         val constructors = when (typeDef) {
@@ -1855,6 +1879,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
      * the element types are checked statically.
      */
     private fun constructorArgumentConforms(argType: TypeInstance, paramType: TypeInstance): Boolean = when {
+        // a type parameter with no type argument given: any value fits (the argument is checked statically)
+        null == paramType.resolvedDefinitionOrNull -> true
         argType.conformsTo(paramType) -> true
         argType.resolvedDefinition is CollectionType && paramType.resolvedDefinition is CollectionType -> argType.resolvedDefinition.conformsTo(paramType.resolvedDefinition)
         argType.typeArguments.isEmpty() || paramType.typeArguments.isEmpty() -> argType.resolvedDefinition.conformsTo(paramType.resolvedDefinition)
