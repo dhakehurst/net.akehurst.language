@@ -870,7 +870,7 @@ class AsmSimpleMapping(
         }
         val referred = (t.resolvedDefinitionOrNull as? StructuredType)?.qualifiedName
         return when (x) {
-            is AsmStructure -> AsmReferenceSimple.toStructure(x).also { it.targetTypeName = referred }
+            is AsmStructure -> AsmReferenceSimple.toStructure(x) // DP32.2a: records x's runtime type
             is AsmReference -> x
             else -> referenceValueFor(x, t)?.also { if (it is AsmReferenceSimple && null == it.targetTypeName) it.targetTypeName = referred } ?: x
         }

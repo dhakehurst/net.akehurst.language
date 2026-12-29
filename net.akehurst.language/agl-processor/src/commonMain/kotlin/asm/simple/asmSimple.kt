@@ -427,6 +427,8 @@ class AsmReferenceSimple(
         ): AsmReferenceSimple = AsmReferenceSimple(ReferenceKey(emptyList()), target, emptyList<String>()).also {
             it.pathOfTarget = pathOfTarget
             it.locatorOfTarget = locatorOfTarget
+            // DP32.2a (David 29 Dec 2026): a reference made from an object records the object's own runtime type (a union has no order)
+            it.targetTypeName = target.qualifiedTypeName
         }
 
         /** I12: the locator of a generated reference by names, the absolute scope path of the target (without a 'global-prefix', the '/' says it) */

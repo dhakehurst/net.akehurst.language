@@ -45,6 +45,9 @@ class test_Expressions_proofFixesRuntime {
                 data("Item") {
                     propertyOf(setOf(VAL), "name", "String", false)
                 }
+                data("SubItem") {
+                    supertype("Item")
+                }
                 data("Holder") {
                     propertyOf(setOf(REF, VAR), "items", "List", false) { typeArgument("Item") }
                     propertyOf(setOf(REF, VAR), "maybeItems", "List", false) { typeArgument("Item", true) }
@@ -161,5 +164,16 @@ class test_Expressions_proofFixesRuntime {
         val (read, issues2) = eval(created, "t.n")
         assertTrue(issues2.errors.isEmpty(), issues2.toString())
         assertEquals(1L, read.self)
+    }
+
+    @Test
+    fun DP32_2a_object_at_ref_property_records_its_runtime_type() {
+        val h = AsmStructureSimple("test.Holder".asQualifiedName)
+        val (v, issues) = eval(h, "Holder() { one := SubItem() { name := 'a' } }")
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+        val created = v.self as AsmStructureSimple
+        val ref = created.property[PropertyValueName("one")]?.value
+        assertTrue(ref is AsmReferenceSimple, "$ref")
+        assertEquals("test.SubItem", ref.targetTypeName?.value)
     }
 }

@@ -233,6 +233,9 @@ class ExpressionTypeResolver(
                     "'&$name $op ...': the reference is to '${rt.signature(null, 0)}', property '$name' of '$ownerName' refers to '${target.signature(null, 0)}', the reference must be to that type or a subtype (DP15 B5)"
                 }
                 isReference && (vt == StdLibDefault.NothingType || null == vt.resolvedDefinitionOrNull || isNameOrRef) -> null
+                // DP32.7 (RQ3): an object is given with 'p := o', which makes a reference resolved to it
+                isReference && vt.conformsTo(pd.typeInstance) ->
+                    "'&$name $op ...' sets the reference of property '$name' of '$ownerName' from a name or a reference, but the value is an object of type '${vt.signature(null, 0)}': use '$name $op ...' to refer to the object"
                 isReference ->
                     "'&$name $op ...' sets the reference of property '$name' of '$ownerName', so the value must be a name (String or List<String>), a ReferenceKey or a reference, but it has type '${vt.signature(null, 0)}'"
                 pd.isReference && vt != StdLibDefault.NothingType && isNameOrRef && vt.conformsTo(pd.typeInstance).not() ->
