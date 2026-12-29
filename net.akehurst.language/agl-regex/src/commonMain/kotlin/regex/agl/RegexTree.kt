@@ -44,6 +44,14 @@ object RegexTree {
 
     fun printJavaScript(node: Node): String = RegexTreeJsPrinter.print(node)
 
+    /**
+     * [pattern] for Kotlin's own regex engine on wasm, with the same meaning (see [RegexTreeWasmPrinter]);
+     * an error (IllegalStateException) if it is not a valid pattern, an UnsupportedOperationException if it has no form there
+     */
+    fun wasm(pattern: String): String = printWasm(parse(pattern))
+
+    fun printWasm(node: Node): String = RegexTreeWasmPrinter.print(node)
+
     /** the inline flags that change what an atom matches: i (case-insensitive), m (multi-line '^' and '$'), s ('.' also matches line terminators) */
     data class Flags(val caseInsensitive: Boolean, val multiline: Boolean, val dotAll: Boolean) {
         companion object {

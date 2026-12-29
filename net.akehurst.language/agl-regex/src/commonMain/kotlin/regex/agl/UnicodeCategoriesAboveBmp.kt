@@ -177,4 +177,16 @@ internal object UnicodeCategoriesAboveBmp {
         }
         return CATEGORY.substring(2 * lo, 2 * lo + 2)
     }
+
+    /** the ranges of code points above U+FFFF of [category], or for a one-letter [category] of the categories it begins */
+    fun rangesOf(category: String): List<IntRange> {
+        val result = mutableListOf<IntRange>()
+        for (i in START.indices) {
+            if (CATEGORY.startsWith(category, 2 * i)) {
+                val end = if (i + 1 < START.size) START[i + 1] - 1 else 0x10FFFF
+                if (result.isNotEmpty() && result.last().last + 1 == START[i]) result[result.size - 1] = result.last().first..end else result.add(START[i]..end)
+            }
+        }
+        return result
+    }
 }

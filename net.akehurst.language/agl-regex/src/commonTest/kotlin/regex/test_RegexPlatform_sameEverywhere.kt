@@ -201,6 +201,14 @@ class test_RegexPlatform_sameEverywhere {
             Case("(a??)+b", "aab", 1, "ab"),
             Case("\\G", "a", 0, ""),
             Case("a\\G", "a", 0, null),
+            // where Kotlin's own regex on wasm differs from the JVM (it is given a printed pattern there)
+            Case("(?:a?)*b", "aab", 0, "aab"),
+            Case("(?:|)(?!x)(?:(?!a)a)+|-", "-z", 0, "-"),
+            Case("\\w+\\b", "b\u00c9", 0, "b"),
+            Case("\\b\u00e9", "\u00e9", 0, null),
+            Case("\\p{Lu}", "\uD835\uDC00", 0, "\uD835\uDC00"),
+            Case("[\\x{1D400}-\\x{1D4FF}]+", "\uD835\uDC00\uD835\uDC01x", 0, "\uD835\uDC00\uD835\uDC01"),
+            Case("(a|)+b", "aab", 0, "aab"),
         )
 
         fun check(engine: RegexEngine, case: (Case) -> Boolean = { true }) {

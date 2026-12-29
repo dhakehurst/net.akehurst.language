@@ -17,5 +17,5 @@
 
 package net.akehurst.language.regex.agl
 
-// Kotlin/wasm Regex is Kotlin's own engine, which reads the Java syntax (the agl regex language) as it is
-internal actual fun platformPattern(pattern: String): String = pattern
+// Kotlin/wasm Regex is Kotlin's own engine, which reads Java syntax but differs from the JVM in places
+internal actual fun platformPattern(pattern: String): String = RegexTree.wasm(pattern)

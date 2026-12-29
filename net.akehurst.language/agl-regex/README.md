@@ -85,7 +85,7 @@ which otherwise checks it against the JVM it runs on (run it with `AGL_REGENERAT
 |----------|------------------|-------------------------|
 | JVM | `java.util.regex.Pattern` | the pattern as written |
 | JS | the JavaScript `RegExp`, with the flag `u` | the pattern printed in JavaScript syntax, with the meaning it has on the JVM (`RegexTree.javaScript`) |
-| wasmJs | Kotlin's own engine | the pattern as written |
+| wasmJs | Kotlin's own engine (a port of Apache Harmony's `java.util.regex`) | the pattern printed in the same way, in Java syntax (`RegexTree.wasm`) |
 
 On JS, a pattern is printed so that it matches as on the JVM: e.g. `\d`, `\w`, `\s` and the POSIX classes as US-ASCII ranges,
 `.` without `\u0085`, `$` and `\Z` before a final line terminator, `(?i)` as ASCII case pairs, `&&` and nested classes with
@@ -96,8 +96,13 @@ for them:
   JavaScript tries the item's next way to match
 - `\G` other than at the start of each alternative
 
-Kotlin's own engine on wasmJs differs from the JVM in places, e.g. `\x{..}`, `(?x)`, `(?i)` folds non-ASCII letters, `\p{LC}`,
-`\p{gc=..}`, negated nested classes and intersections (`test_RegexPlatform_sameEverywhere`).
+Kotlin's own engine on wasmJs reads Java syntax, but differs from the JVM in places, e.g. `\x{..}`, `(?x)`, `(?i)` folds
+non-ASCII letters, multi-line `$`, `\R{2}`, `\b` counts all letters as word chars, `\p{LC}`, `\p{gc=..}`, negated nested
+classes and intersections. So on wasmJs a pattern is printed as on JS, in Java syntax, with `\b` as lookarounds and without groups
+that match only nothing. Besides the patterns that have no JavaScript form, `RegexEnginePlatform` uses this engine on wasmJs for:
+- a repeated item that can match nothing (e.g. `(?:a?)*b`): Kotlin's wasm engine can overflow the stack on it
+- a general category (`\p{L}`, `\P{Lu}`, ...) or a range of code points above U+FFFF: Kotlin's wasm engine does not match
+  code points above U+FFFF by category or range
 
 ## Generating strings
 

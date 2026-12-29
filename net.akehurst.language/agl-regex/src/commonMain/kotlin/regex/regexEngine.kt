@@ -82,8 +82,9 @@ object RegexEnginePlatform : RegexEngine {
 
 /**
  * A Kotlin [Regex] that has the meaning of [pattern] in the agl regex language (the meaning of Kotlin's Regex on the JVM).
- * On the JVM and on wasm, Kotlin's Regex reads the agl regex language as it is.
+ * On the JVM, Kotlin's Regex reads the agl regex language as it is.
  * On JS, Kotlin's Regex is a JavaScript RegExp, so [pattern] is printed as JavaScript first ([RegexTree.javaScript]).
+ * On wasm, Kotlin's own engine differs from the JVM in places, so [pattern] is printed for it first ([RegexTree.wasm]).
  * Every Kotlin Regex made from a grammar pattern must be made by this function.
  * An UnsupportedOperationException if the platform's Regex cannot express the pattern; [RegexEnginePlatform] then uses the AGL engine.
  */

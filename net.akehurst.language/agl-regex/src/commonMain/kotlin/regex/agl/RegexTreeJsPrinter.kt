@@ -16,6 +16,20 @@
 
 package net.akehurst.language.regex.agl
 
+// line terminators, inside a class (as the JVM without UNIX_LINES)
+private const val LT = "\\n\\r\\u0085\\u2028\\u2029"
+private const val ANY = "[\\s\\S]"
+// \w, as the JVM (US-ASCII)
+private const val WORD = "[a-zA-Z0-9_]"
+// $ (not multi-line) and \Z: at the end of the text, or before a line terminator that ends the text
+private const val END_OR_BEFORE_FINAL_TERMINATOR = "(?:(?!$ANY)|(?=(?:\\r\\n|[$LT])(?!$ANY))(?<!\\r(?=\\n)))"
+private const val SPACE = " \\t\\n\\u000B\\f\\r"
+private const val H_SPACE = " \\t\\u00A0\\u1680\\u180E\\u2000-\\u200A\\u202F\\u205F\\u3000"
+private const val V_SPACE = "\\n\\u000B\\f\\r\\u0085\\u2028\\u2029"
+private const val PUNCT = "!-\\/:-@\\[-`{-~"
+private const val META = "\\^$.*+?()[]{}|/"
+private const val CLASS_META = "\\]^-["
+
 /**
  * Prints a [RegexTree] as a JavaScript regular expression with the same meaning as the agl regex language
  * (the meaning of Kotlin's Regex on the JVM), for a JavaScript RegExp made with the flag 'u' (as Kotlin/JS makes them, see [Regex]).
@@ -33,13 +47,39 @@ package net.akehurst.language.regex.agl
  *
  * The Unicode general categories are those of the JavaScript engine, which may be of a different Unicode version than the JVM's.
  */
-internal object RegexTreeJsPrinter {
+internal object RegexTreeJsPrinter : RegexTreePlatformPrinter(Dialect.JAVASCRIPT)
 
-    // line terminators, inside a class (as the JVM without UNIX_LINES)
-    private const val LT = "\\n\\r\\u0085\\u2028\\u2029"
-    private const val ANY = "[\\s\\S]"
+/**
+ * Prints a [RegexTree] for Kotlin's own regex engine on wasm (a port of Apache Harmony's java.util.regex), with the same meaning
+ * as the agl regex language (the meaning of Kotlin's Regex on the JVM). It reads Java syntax, but differs from the JVM in places
+ * (e.g. '\x{..}', '(?x)', '(?i)' folds non-ASCII letters, multi-line '$', nested negated classes), so the pattern is printed
+ * with the constructs of [RegexTreeJsPrinter], written in Java syntax.
+ */
+internal object RegexTreeWasmPrinter : RegexTreePlatformPrinter(Dialect.WASM)
 
-    fun print(node: RegexTree.Node): String = piece(withoutLeadingG(node)).text
+/** prints a [RegexTree] in the syntax of a platform's regex engine, with the meaning it has on the JVM */
+internal abstract class RegexTreePlatformPrinter(private val dialect: Dialect) {
+
+    enum class Dialect { JAVASCRIPT, WASM }
+
+
+    fun print(node: RegexTree.Node): String = piece(withoutLeadingG(node).let { if (dialect == Dialect.WASM) withoutEmptyGroups(it) else it }).text
+
+    // Kotlin's wasm engine can go wrong after a group that matches only nothing, e.g. (?:|)(?!x)(?:(?!a)a)+|- matches "" in "-z",
+    // so such groups (which mean nothing) are left out
+    private fun withoutEmptyGroups(node: RegexTree.Node): RegexTree.Node = when (node) {
+        is RegexTree.Alternation -> node.alternative.map { withoutEmptyGroups(it) }.let { alts ->
+            if (alts.all { isNothing(it) }) RegexTree.Sequence(emptyList()) else RegexTree.Alternation(alts)
+        }
+
+        is RegexTree.Sequence -> RegexTree.Sequence(node.item.map { withoutEmptyGroups(it) }.filterNot { isNothing(it) })
+        is RegexTree.Group -> withoutEmptyGroups(node.content).let { if (isNothing(it)) it else RegexTree.Group(it) }
+        is RegexTree.Lookaround -> RegexTree.Lookaround(node.kind, withoutEmptyGroups(node.content))
+        is RegexTree.Quantified -> withoutEmptyGroups(node.item).let { if (isNothing(it)) it else RegexTree.Quantified(it, node.min, node.max, node.lazy) }
+        is RegexTree.Atom -> node
+    }
+
+    private fun isNothing(node: RegexTree.Node) = node is RegexTree.Sequence && node.item.isEmpty()
 
     private class Piece(val text: String, val quantifiable: Boolean)
 
@@ -70,6 +110,8 @@ internal object RegexTreeJsPrinter {
             // Likewise, the JVM ends the loop when an iteration before the minimum number matches nothing, where JavaScript goes on.
             if (0 != node.max && emptyBeforeNonEmpty(item)) throw UnsupportedOperationException("A quantified item that can match nothing before matching something has no JavaScript form")
             if (node.min >= 2 && canBeEmpty(item) && canBeNonEmpty(item)) throw UnsupportedOperationException("An item that can match nothing, repeated at least twice, has no JavaScript form")
+            // Kotlin's wasm engine can overflow the stack on a loop whose item can match nothing, e.g. (?:a?)*b
+            if (dialect == Dialect.WASM && node.max != 0 && node.max != 1 && canBeEmpty(item)) throw UnsupportedOperationException("A repeated item that can match nothing has no safe form on wasm")
             val p = when {
                 // as the JVM: with a quantifier, each repetition of \R is \r\n if it can be
                 item is RegexTree.Escape && item.text == "\\R" -> Piece("(?:\\r\\n|(?!\\r\\n)[\\n\\u000B\\f\\r\\u0085\\u2028\\u2029])", true)
@@ -153,11 +195,16 @@ internal object RegexTreeJsPrinter {
         is RegexTree.Atom -> false
     }
 
-    // $ (not multi-line) and \Z: at the end of the text, or before a line terminator that ends the text
-    private const val END_OR_BEFORE_FINAL_TERMINATOR = "(?:(?!$ANY)|(?=(?:\\r\\n|[$LT])(?!$ANY))(?<!\\r(?=\\n)))"
 
     private fun escape(node: RegexTree.Escape): Piece = when (node.text) {
-        "\\b", "\\B" -> Piece(node.text, false) // ASCII \w on both (JVM 19 onwards; JavaScript without flag 'i')
+        "\\b", "\\B" -> when (dialect) {
+            Dialect.JAVASCRIPT -> Piece(node.text, false) // ASCII \w on both (JVM 19 onwards; JavaScript without flag 'i')
+            // Kotlin's wasm engine counts all letters as word chars, the JVM only ASCII \w
+            Dialect.WASM -> when (node.text) {
+                "\\b" -> Piece("(?:(?<=$WORD)(?!$WORD)|(?<!$WORD)(?=$WORD))", false)
+                else -> Piece("(?:(?<=$WORD)(?=$WORD)|(?<!$WORD)(?!$WORD))", false)
+            }
+        }
         "\\A" -> Piece("(?<!$ANY)", false)
         "\\z" -> Piece("(?!$ANY)", false)
         "\\Z" -> Piece(END_OR_BEFORE_FINAL_TERMINATOR, false)
@@ -223,7 +270,9 @@ internal object RegexTreeJsPrinter {
             }
         )
 
-        is RegexTree.ClassRange -> Positive(literal(item.from, true) + "-" + literal(item.to, true) + (if (i) foldedRanges(item.from, item.to) else ""))
+        is RegexTree.ClassRange -> if (dialect == Dialect.WASM && item.to >= 0x10000) {
+            throw UnsupportedOperationException("A range of code points above U+FFFF has no form on wasm (Kotlin's wasm engine does not match them)")
+        } else Positive(literal(item.from, true) + "-" + literal(item.to, true) + (if (i) foldedRanges(item.from, item.to) else ""))
         is RegexTree.ClassEscape -> escapeSet(item.text, i)
         is RegexTree.ClassNested -> classSet(item.characterClass)
     }
@@ -240,10 +289,6 @@ internal object RegexTreeJsPrinter {
         return sb.toString()
     }
 
-    private const val SPACE = " \\t\\n\\u000B\\f\\r"
-    private const val H_SPACE = " \\t\\u00A0\\u1680\\u180E\\u2000-\\u200A\\u202F\\u205F\\u3000"
-    private const val V_SPACE = "\\n\\u000B\\f\\r\\u0085\\u2028\\u2029"
-    private const val PUNCT = "!-\\/:-@\\[-`{-~"
 
     // a predefined class or property, in or out of a character class
     private fun escapeSet(text: String, i: Boolean): CpSet = when (text) {
@@ -287,6 +332,10 @@ internal object RegexTreeJsPrinter {
             name.startsWith("Is") -> name.substring(2)
             else -> name
         }
+        if (dialect == Dialect.WASM) {
+            // Kotlin's wasm engine knows the category of a char only, the JVM also that of a code point above U+FFFF
+            throw UnsupportedOperationException("The general category '$name' has no form on wasm")
+        }
         return when {
             i && category in setOf("Lu", "Ll", "Lt") -> Positive("\\p{Lu}\\p{Ll}\\p{Lt}")
             category == "LC" -> Positive("\\p{Lu}\\p{Ll}\\p{Lt}")
@@ -298,11 +347,12 @@ internal object RegexTreeJsPrinter {
 
     // ---- characters ----
 
-    private const val META = "\\^$.*+?()[]{}|/"
-    private const val CLASS_META = "\\]^-["
 
     private fun literal(cp: Int, inClass: Boolean): String = when {
-        cp < 0x20 || cp in 0x7F..0x9F || cp in 0xD800..0xDFFF -> "\\u{" + cp.toString(16) + "}"
+        cp < 0x20 || cp in 0x7F..0x9F || cp in 0xD800..0xDFFF -> when (dialect) {
+            Dialect.JAVASCRIPT -> "\\u{" + cp.toString(16) + "}"
+            Dialect.WASM -> "\\u" + cp.toString(16).padStart(4, '0')
+        }
         cp >= 0x10000 -> codePointToString(cp)
         (if (inClass) CLASS_META else META).contains(cp.toChar()) -> "\\" + cp.toChar()
         else -> cp.toChar().toString()

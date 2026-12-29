@@ -75,6 +75,18 @@ class test_UnicodeCategoriesAboveBmp {
                 appendLine("        }")
                 appendLine("        return CATEGORY.substring(2 * lo, 2 * lo + 2)")
                 appendLine("    }")
+                appendLine()
+                appendLine("    /** the ranges of code points above U+FFFF of [category], or for a one-letter [category] of the categories it begins */")
+                appendLine("    fun rangesOf(category: String): List<IntRange> {")
+                appendLine("        val result = mutableListOf<IntRange>()")
+                appendLine("        for (i in START.indices) {")
+                appendLine("            if (CATEGORY.startsWith(category, 2 * i)) {")
+                appendLine("                val end = if (i + 1 < START.size) START[i + 1] - 1 else 0x10FFFF")
+                appendLine("                if (result.isNotEmpty() && result.last().last + 1 == START[i]) result[result.size - 1] = result.last().first..end else result.add(START[i]..end)")
+                appendLine("            }")
+                appendLine("        }")
+                appendLine("        return result")
+                appendLine("    }")
                 appendLine("}")
             }
         }
@@ -90,5 +102,14 @@ class test_UnicodeCategoriesAboveBmp {
             t != j && t != "Cn" && j != "Cn"
         }
         assertTrue(differ.isEmpty(), "${differ.size} code points differ, e.g. " + differ.take(10).joinToString { "U+" + it.toString(16).uppercase() })
+    }
+
+    @Test
+    fun rangesOf_gives_the_code_points_of_a_category() {
+        for (cat in listOf("L", "Lu", "Nd", "Cs", "Cn", "S")) {
+            val inRanges = UnicodeCategoriesAboveBmp.rangesOf(cat).flatMap { it.toList() }.toSet()
+            val expected = (FIRST..LAST).filter { UnicodeCategoriesAboveBmp.categoryCodeOf(it).startsWith(cat) }.toSet()
+            assertTrue(inRanges == expected, "category $cat")
+        }
     }
 }
