@@ -202,6 +202,51 @@ class ReferenceResolverSimple(
         })
     }
 
+    /**
+     * L7 (D6b, D7d): after resolution, a Set or OrderedSet held in an AsmStructure (directly, or inside a List, a tuple or another Set)
+     * whose elements have become equal (references resolved to equal targets, keys set) is replaced by a new one: equal elements merge, the first is kept.
+     * Objects other than AsmStructures hold Kotlin collections, which agl checks when it reads them (K3, R1).
+     */
+    fun rebuildCollections(roots: List<Any>) {
+        _elements.traverseDepthFirst(roots, object : ElementWalker {
+            override fun beforeRoot(root: Any) {}
+            override fun afterRoot(root: Any) {}
+            override fun afterElement(element: Any) {}
+            override fun beforeElement(element: Any) {
+                if (element !is AsmStructure) return
+                element.propertyOrdered.forEach { p ->
+                    val v = p.value
+                    val nv = rebuilt(v)
+                    if (nv !== v) element.setProperty(p.name, nv)
+                }
+            }
+        })
+    }
+
+    /** [v] with each Set in it rebuilt where elements merge, or [v] itself if nothing changes */
+    private fun rebuilt(v: Any): Any = when (v) {
+        is Set<*> -> {
+            val inner = v.map { e -> if (null == e) e else rebuilt(e) }
+            val distinct = inner.aglDistinctIn(_accessor)
+            if (distinct.size == v.size && inner.indices.all { inner[it] === v.elementAt(it) }) v else distinct.toCollection(LinkedHashSet())
+        }
+
+        is List<*> -> {
+            val inner = v.map { e -> if (null == e) e else rebuilt(e) }
+            if (inner.indices.all { inner[it] === v[it] }) v else inner
+        }
+
+        // a tuple: its fields (a Set held in a marked field is rebuilt, a single reference is left as it is)
+        is AsmStructure -> v.also {
+            if (v.qualifiedTypeName == StdLibDefault.TupleType.qualifiedName) v.propertyOrdered.forEach { p ->
+                val nv = rebuilt(p.value)
+                if (nv !== p.value) v.setProperty(p.name, nv)
+            }
+        }
+
+        else -> v
+    }
+
     private fun referenceNameOf(r: Any): String = when (r) {
         is AsmReference -> r.referenceString
         is Reference<*, *> -> r.reference.toString()

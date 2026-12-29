@@ -87,6 +87,7 @@ The value of the referring navigation is the name that is looked up.
 A String value is one name: it is never split on '.', so names may contain '.' (issue #63).
 A qualified name is given as a List of Strings, the parts as they are (e.g. a grammar rule `qname = [ID / '::']+ ;`),
 or by ending the navigation with method calls that give a List.
+A `Set` or `OrderedSet` of references whose elements resolve to equal targets is rebuilt after resolution: the equal elements merge into one, the first kept (e.g. two names of the same element, see `test_ReferenceResolverSimple_setMerge`).
 A referring property that is not set (e.g. an optional reference that the sentence does not give) has nothing to resolve and gives no error (see `test_ReferenceResolverSimple_unsetReference`).
 
 Types derived from a grammar have `String` (or `List<String>`) properties for the names in a sentence.

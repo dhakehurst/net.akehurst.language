@@ -348,6 +348,12 @@ internal fun <T> Iterable<T>.aglDistinct(): List<T> {
     return this.filter { seen.add(AglValueKey(it)) }
 }
 
+/** as [aglDistinct], with the runtime types of the objects known to [ctx] */
+internal fun <T> Iterable<T>.aglDistinctIn(ctx: ObjectGraphAccessorMutatorCommon?): List<T> {
+    val seen = HashSet<AglValueKey>()
+    return this.filter { seen.add(AglValueKey(it, ctx)) }
+}
+
 /** true if this contains an element equal (by agl value equality) to [element] */
 internal fun Iterable<*>.aglContains(element: Any?): Boolean = this.any { AglValueEquality.equal(it, element) }
 
