@@ -26,8 +26,11 @@ sealed interface PartnerAnswer {
     /** [partner] is the existing object (or one built earlier in the run) that corresponds to the template */
     data class Found(val partner: TypedObject) : PartnerAnswer
 
-    /** no object corresponds: the template's object is built */
-    data object None : PartnerAnswer
+    /**
+     * no object corresponds by identity, 'idn' key or pivots: the template's object is built; [identified] if its type has such an identity
+     * (then an object already at its place that has another identity is not its partner either)
+     */
+    data class None(val identified: Boolean) : PartnerAnswer
 
     /** an ERROR for the binding: nothing is applied for it */
     data class Failed(val code: LanguageIssueDefinition, val message: String) : PartnerAnswer

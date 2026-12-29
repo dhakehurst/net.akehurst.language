@@ -350,6 +350,12 @@ class M2mTransformExecution(
     /** #93 enforce: the target model (the objects given in the target domain and those built), to find and update existing partners */
     internal var targetPartners: M2mTargetPartners? = null
 
+    /**
+     * #93 (repaired step 1): while a 'where' call runs, the place its caller gives the call's target (the caller's object and the property set to it),
+     * null if the caller does not place it; the called relation's root object is looked for there
+     */
+    internal val placeStack = mutableListOf<Pair<TypedObject, String>?>()
+
     /** enforce: set by the evaluation of a 'when' that could not be answered yet (it gave false and must wait) */
     var whenWaited = false
 

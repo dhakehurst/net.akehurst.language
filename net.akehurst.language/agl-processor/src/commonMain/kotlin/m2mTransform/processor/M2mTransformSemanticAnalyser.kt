@@ -139,6 +139,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         checkCallBounds(asm)
         checkTableRowsUsed(asm)
         checkSubRuleTemplates(asm)
+        checkUpdateIdentity(asm)
         checkWhenCycles(asm)
         when {
             null == sentenceContext -> _issues.warn(null, M2mTransformIssues.M2M_001_NO_CONTEXT, "No sentence context provided.")
@@ -1394,6 +1395,32 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                                     "In table '${t.name.value}', row ${ri + 1} is never used towards domain '${t.domainSignature[towards].domainRef.value}': row ${earlier + 1} has the same values for the other domains."
                                 )
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * B24 (David 28 Dec 2026), #93: enforcing a relation again changes nothing (hippocraticness) only if its existing partner is found again, i.e. the relation
+     * has pivots or its template sets every identifying property of the target type. Detectable here: a target type with 'idn' properties that the template
+     * of a relation without pivots does not set (a references identity is not known here): WARNING.
+     */
+    private fun checkUpdateIdentity(asm: M2mTransformDomain) {
+        asm.allTransformRuleSet.forEach { rs ->
+            rs.rule.filterIsInstance<M2MTransformRelation>().filter { it.pivot.isEmpty() }.forEach { rel ->
+                rel.domainTemplate.forEach { dt ->
+                    val obj = dt.rhs as? ObjectTemplate
+                    val type = obj?.type
+                    if (null != obj && null != type) {
+                        val idn = type.allResolvedProperty.filter { it.isIdentity }.map { it.name }
+                        val notSet = idn.filter { null == obj.findOwnedPropertyTemplateOrNull(SimpleName(it.value)) }
+                        if (idn.isNotEmpty() && notSet.isNotEmpty()) {
+                            _issues.warn(
+                                ruleLocation(rs, rel.name), M2mTransformIssues.M2M_057_UPDATE_IDENTITY_NOT_SET,
+                                "The template of relation '${rel.name.value}' for domain '${dt.domainRef.value}' does not set the 'idn' propert${if (notSet.size == 1) "y" else "ies"} ${notSet.joinToString { "'${it.value}'" }} of '${type.typeName.value}' and the relation has no pivots: enforcing it again may not find the objects it built."
+                            )
                         }
                     }
                 }

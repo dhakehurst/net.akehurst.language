@@ -154,7 +154,8 @@ internal class M2mTargetPartners(
         return when (val id = og.identityAsIfAt(type, constructorArgs, container)) {
             is TargetIdentity.NotKnown -> PartnerAnswer.Failed(M2mTransformIssues.M2M_115_PARTNER_IDENTITY_NOT_KNOWN, "The identity of the '$typeText' to enforce is not known (${id.reason}), so its existing partner cannot be found.")
             is TargetIdentity.Known -> byIdentity(type, typeText, id, constructorArgs, container, property)
-            TargetIdentity.None -> byIdnKey(type, typeText, constructorArgs, container, property) ?: byPivots(type, typeText, pivotValues) ?: PartnerAnswer.None
+            TargetIdentity.None -> byIdnKey(type, typeText, constructorArgs, container, property) ?: byPivots(type, typeText, pivotValues)
+                ?: PartnerAnswer.None(null != idnValues(type, constructorArgs) || pivotValues.isNotEmpty())
         }
     }
 
@@ -188,7 +189,7 @@ internal class M2mTargetPartners(
                 val keyed = idnCandidates(type, constructorArgs, null, null)
                 when {
                     keyed.isNotEmpty() -> PartnerAnswer.Failed(M2mTransformIssues.M2M_116_PARTNER_DOES_NOT_FIT, "An object '${typeOf(keyed[0]).typeName.value}' has the same 'idn' key as the '$typeText' to enforce, but another identity than $id.")
-                    else -> PartnerAnswer.None
+                    else -> PartnerAnswer.None(true)
                 }
             }
         }

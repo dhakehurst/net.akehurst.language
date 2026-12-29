@@ -59,6 +59,7 @@ import net.akehurst.language.m2mTransform.processor.M2mTransformInterpreterHelpe
 import net.akehurst.language.m2mTransform.processor.M2mTransformInterpreterHelpers.hasOverridingRule
 import net.akehurst.language.m2mTransform.processor.TemplateMatchResult.Companion.merge
 import net.akehurst.language.m2mTransform.api.RuleWhereForAll
+import net.akehurst.language.agl.m2mTransform.processor.interpreter.ObjectTemplateObjectTemplateExt.constructorArgumentTemplates
 import net.akehurst.language.objectgraph.api.EvaluationContext
 import net.akehurst.language.objectgraph.api.ExecutionTraceListener
 import net.akehurst.language.objectgraph.api.TraceStepKind
@@ -787,16 +788,54 @@ class M2mTransformInterpreterCombined(
             val whereInputs = call.ruleArgumentNames + call.domainArgumentNames - whereOutputs
             val description = call.asString() // <-- Replace with your AST property
 
-            val step = ExecutionStepCombined(description, whereInputs, whereOutputs, { evc ->
-                executeWhere(m2mExecution, rule, call, evc)
+            // #93: the caller's template sets a property of one of its objects to the call's target: the call's target is placed there,
+            // so the call runs after that object is resolved
+            val place = whereTargetArgName?.let { y -> if (m2mExecution.checkOnly) null else targetPlaceOf(rule, m2mExecution.targetDomainRef, y) }
+            val inputs = if (null != place && place.first !in whereInputs) whereInputs + place.first else whereInputs
+            val step = ExecutionStepCombined(description, inputs, whereOutputs, { evc ->
+                withPlace(m2mExecution, place, evc) { executeWhere(m2mExecution, rule, call, evc) }
             }, { evc ->
-                executeWhereSuspend(m2mExecution, rule, call, evc)
+                withPlace(m2mExecution, place, evc) { executeWhereSuspend(m2mExecution, rule, call, evc) }
             })
 
             steps.add(step)
         }
 
         return steps
+    }
+
+    private inline fun withPlace(m2mExecution: M2mTransformExecution, place: Pair<String, String>?, evc: EvaluationContext, body: () -> Unit) {
+        m2mExecution.placeStack.add(place?.let { (v, p) -> evc.getOrInParent(v)?.let { Pair(it, p) } })
+        try {
+            body()
+        } finally {
+            m2mExecution.placeStack.removeAt(m2mExecution.placeStack.lastIndex)
+        }
+    }
+
+    /**
+     * #93: the variable of the object of [rule]'s target template whose property (not a constructor argument) is set to the variable [y], and that property;
+     * the root object's variable is named as the pattern executor names it
+     */
+    private fun targetPlaceOf(rule: M2MTransformRelation, target: DomainReference, y: String): Pair<String, String>? {
+        val template = rule.findOwnedDomainTemplateOrNull(target)?.rhs as? ObjectTemplate ?: return null
+        val rootVar = template.identifier?.value ?: "$RESULT\$obj"
+        fun search(obj: ObjectTemplate, objVar: String): Pair<String, String>? {
+            val conArgs = obj.constructorArgumentTemplates.map { it.propertyName.value }.toSet()
+            obj.propertyTemplate.forEach { pt ->
+                val name = pt.propertyName.value
+                val rhs = pt.rhs
+                val namesY = when (rhs) {
+                    is PropertyTemplateExpression -> (rhs.expression as? RootExpression)?.name == y || rhs.identifier?.value == y
+                    is CollectionTemplate -> rhs.identifier?.value == y
+                    else -> false
+                }
+                if (namesY && name !in conArgs) return Pair(objVar, name)
+                if (rhs is ObjectTemplate) rhs.identifier?.value?.let { v -> search(rhs, v)?.let { return it } }
+            }
+            return null
+        }
+        return search(template, rootVar)
     }
 
     /**
@@ -838,7 +877,8 @@ class M2mTransformInterpreterCombined(
             typeLookup(m2mExecution, m2mExecution.targetAccessorMutator.typesDomain, otherTypesDomains),
             m2mExecution.targetPartners,
             rule.pivot.map { it.name.value }.toSet(),
-            bindingText
+            bindingText,
+            m2mExecution.placeStack.lastOrNull()
         )
         executor.build(tgtName, template, lhsType)
         return Pair(executor, tgtName)

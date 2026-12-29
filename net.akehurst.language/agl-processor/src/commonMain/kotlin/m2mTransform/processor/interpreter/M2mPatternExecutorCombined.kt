@@ -65,7 +65,9 @@ class M2mPatternExecutorCombined(
     /** #93: the pivot variables of the relation whose target template this is (the root object's partner may be found by them) */
     val pivotNames: Set<String> = emptySet(),
     /** #93 (F13): a description of the binding the steps enforce, named when another binding wants a different value */
-    val bindingText: String = ""
+    val bindingText: String = "",
+    /** #93 (repaired step 1): the place a calling rule gives the root object (its object and property), null: top-level, in the root scope */
+    val rootPlace: Pair<TypedObject, String>? = null
 ) {
 
     companion object {
@@ -124,6 +126,9 @@ class M2mPatternExecutorCombined(
             issues.error(null, code, message)
         }
     }
+
+    /** #93: the full lhs names of collection templates that keep the existing elements (membership, R5d): each binding adds, so they do not conflict (F13) */
+    private val _membershipLhs = mutableSetOf<String>()
 
     /** #93: for a collection template set in a property, the variable of the object that owns the collection and the property */
     private val _collectionOwner = mutableMapOf<String, Pair<String, String>>()
@@ -560,6 +565,11 @@ class M2mPatternExecutorCombined(
         val isColAlreadyBound = _locallyBoundVars.contains(colVarName) || (templateVarName != null && _locallyBoundVars.contains(templateVarName))
         // #93: the elements are placed in property 'lhsName' of the parent (not when the collection is a constructor argument of a parent made from it)
         if (setLhs && null != parentName && parentType.isCollection.not()) _collectionOwner[colVarName] = Pair(parentName, lhsName)
+        val keepsExistingElements = when (template.combination) {
+            null -> template.isSubset
+            else -> template.gaps.any { null != it && null == it.name }
+        }
+        if (keepsExistingElements) _membershipLhs.add(lhsFullName)
 
         // 1. Generate purely local LHS name segments to pass to children (e.g., "el0")
         val elementLhsNames = template.elements.mapIndexed { i, et ->
@@ -733,7 +743,7 @@ class M2mPatternExecutorCombined(
         if (null != partners) {
             val parentType = accessorMutator.typeFor(accessorMutator.untyped(parent), parent.type)
             // F13: another binding of the run gave this property of this object a different value
-            partners.conflictingSet(parent, lhsName, value, bindingText)?.let { other ->
+            if (lhsFullName !in _membershipLhs) partners.conflictingSet(parent, lhsName, value, bindingText)?.let { other ->
                 abort(M2mTransformIssues.M2M_118_CONFLICTING_VALUES, "Property '$lhsName' of '${parentType.typeName.value}' is given a different value by $bindingText than by $other.")
                 return
             }
@@ -774,7 +784,9 @@ class M2mPatternExecutorCombined(
     ) {
         val boundVar = evc.getOrInParent(objVarName)
         // #93: the existing partner, found by identity, 'idn' key or pivots (Part III, Q9 and the repaired steps)
-        val placeContainer = placeOwner?.let { evc.getOrInParent(it.first) }
+        val placeContainer = placeOwner?.let { evc.getOrInParent(it.first) } ?: if (isRootObject) rootPlace?.first else null
+        val placeProperty = placeOwner?.second ?: if (isRootObject) rootPlace?.second else null
+        var identified = false
         val partner: TypedObject? = when {
             null == partners || boundVar != null -> null
             isRootObject.not() && null == placeContainer -> null
@@ -784,12 +796,36 @@ class M2mPatternExecutorCombined(
                     it.propertyName.value to (evc.getOrInParent(argValName) ?: error("$argValName not found"))
                 }
                 val pivotValues = pivotProps.mapNotNull { (p, v) -> evc.getOrInParent(v)?.let { Pair(p, it) } }.toMap()
-                when (val answer = partners.find(tplType, args, placeContainer, placeOwner?.second, pivotValues)) {
+                when (val answer = partners.find(tplType, args, placeContainer, placeProperty, pivotValues)) {
                     is PartnerAnswer.Found -> answer.partner
-                    PartnerAnswer.None -> null
+                    is PartnerAnswer.None -> {
+                        identified = answer.identified
+                        null
+                    }
                     is PartnerAnswer.Failed -> {
                         abort(answer.code, answer.message)
                         accessorMutator.nothing()
+                    }
+                }
+            }
+        }
+        // #93 (David 29 Dec 2026): an element of an existing collection that already matches is used (else one is added, R5d)
+        // in a single-valued property, the object there is the partner of a template whose type has no identity, 'idn' key or pivots
+        val existingElement: TypedObject? = when {
+            null == partners || boundVar != null || partner != null || null != aborted -> null
+            null == placeContainer || null == placeProperty || partners.isExisting(placeContainer).not() -> null
+            else -> {
+                val col = harvestRead(placeContainer, placeProperty, getProperty)
+                val elements = mutableListOf<TypedObject>()
+                when {
+                    accessorMutator.isNothing(col) -> Unit
+                    col.type.isCollection -> accessorMutator.forEachIndexed(col) { _, el -> elements.add(el) }
+                    identified.not() && isExistingObjectFor(col, tplType) -> elements.add(col)
+                }
+                if (col.type.isCollection.not()) elements.firstOrNull() else elements.firstOrNull { el ->
+                    isExistingObjectFor(el, tplType) && conArgTemplates.all {
+                        val argVal = evc.getOrInParent("$objVarName$${it.propertyName.value}") ?: error("$objVarName$${it.propertyName.value} not found")
+                        AglValueEquality.equalIn(accessorMutator, accessorMutator.untyped(getProperty(el, it.propertyName.value)), accessorMutator.untyped(argVal))
                     }
                 }
             }
@@ -799,6 +835,11 @@ class M2mPatternExecutorCombined(
             partner != null -> {
                 evc.setNamedValue(objVarName, partner)
                 partner
+            }
+
+            existingElement != null -> {
+                evc.setNamedValue(objVarName, existingElement)
+                existingElement
             }
 
             // Try harvest source first if it exists
@@ -879,7 +920,8 @@ class M2mPatternExecutorCombined(
                     }
                 } else {
                     val existing = harvestRead(parentObj, lhsName, getProperty)
-                    if (isExistingObjectFor(existing, tplType)) {
+                    // #93: an object there with another identity is not this template's partner
+                    if (identified.not() && isExistingObjectFor(existing, tplType)) {
                         evc.setNamedValue(objVarName, existing)
                         existing
                     } else {
@@ -973,6 +1015,17 @@ class M2mPatternExecutorCombined(
             resolvedElements.addAll(buildCombination(template, evc, combination, elementFullNames, gapVarNames))
         }
         targetValueCheck?.let { c -> resolvedElements.forEach { el -> c.check(el, null) { "an element of a '${lhsType.typeName.value}'" } } }
+        // R9: two different data objects equal by 'idn' built into one Set (one would be lost, and check would fail after enforce)
+        if (lhsType.typeName.value == "Set" || lhsType.typeName.value == "OrderedSet") {
+            resolvedElements.forEachIndexed { i, a ->
+                val ua = accessorMutator.untyped(a)
+                val isIdnData = accessorMutator.typeFor(ua, a.type).allResolvedProperty.any { it.isIdentity }
+                if (isIdnData) resolvedElements.subList(0, i).firstOrNull { b -> accessorMutator.untyped(b) !== ua && AglValueEquality.equalIn(accessorMutator, accessorMutator.untyped(b), ua) }?.let {
+                    abort(M2mTransformIssues.M2M_120_EQUAL_DATA_IN_SET, "Two different '${a.type.typeName.value}' objects equal by their 'idn' properties are built into one '${lhsType.typeName.value}' ('$lhsName'); one would be lost.")
+                    return
+                }
+            }
+        }
         val newElementColl = accessorMutator.createCollection(lhsType, resolvedElements)
 
         // with a combination, existing elements are kept only for an unnamed remainder segment ('...'), as for a template without one

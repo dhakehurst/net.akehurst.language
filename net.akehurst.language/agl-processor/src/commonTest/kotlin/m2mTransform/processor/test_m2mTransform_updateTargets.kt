@@ -52,6 +52,7 @@ class test_m2mTransform_updateTargets {
     private companion object {
         val DRAWING_TYPES = """
             namespace drawing
+              import std
               data Disc {
                 constructor(val label: String)
                 var size: String?
@@ -59,6 +60,21 @@ class test_m2mTransform_updateTargets {
               }
               data Keyed {
                 constructor(val idn label: String)
+                var size: String?
+              }
+              data Drawing {
+                constructor(val idn name: String)
+                cmp var disc: List<Disc>
+                cmp var main: Disc?
+                cmp var keyed: Set<Keyed>
+              }
+              data Schema {
+                constructor(val name: String)
+                cmp var table: List<Table>
+                cmp var archived: List<Table>
+              }
+              data Table {
+                constructor(val name: String)
                 var size: String?
               }
               data Plain {
@@ -80,6 +96,29 @@ class test_m2mTransform_updateTargets {
                 }
             }
         }
+
+        val tableInSchema by lazy {
+            crossReferenceDomain("Drawing") {
+                declarationsFor("drawing") {
+                    identify("Schema", "name")
+                    scope("Schema") {
+                        identify("Table", "name")
+                    }
+                }
+            }
+        }
+
+        fun schemaRules(prop: String) = """
+            top relation SquareToSchema {
+              domain s sq: Square { name == n  point == ps }
+              domain d sc: Schema { name == n  $prop == ts }
+              where { relate all PointToTable { s := ps  d := ts } }
+            }
+            relation PointToTable {
+              domain s p: Point { number == x  number2 == y }
+              domain d t: Table { name == x  size == y }
+            }
+        """
 
         fun header(rules: String) =
             "namespace example\ntransform ShapesToDrawing(s:${shapes.name.value}, d:${drawing.name.value}) {\n$rules\n}"
@@ -226,5 +265,87 @@ class test_m2mTransform_updateTargets {
         assertTrue(second.issues.errors.isEmpty(), second.issues.toString())
         assertEquals(1, second.targets.size, text(second).toString())
         assertSame(first.targets[0].untyped, second.targets[0].untyped)
+    }
+    private fun props(o: Any?, name: String): Any? = (o as AsmStructure).getProperty(PropertyValueName(name))
+
+    @Test
+    fun membership_template_adds_to_the_existing_collection() {
+        val ogD = targetGraph(null)
+        val rules = """
+            top relation CircleToDrawingDisc {
+              domain s c: Circle { name == n  radius == Radius { number == r } }
+              domain d dr: Drawing { name == 'main'  disc == [ ... t: Disc { label == n  size == r } ... ] }
+            }
+        """
+        val first = run(ogD, rules, "circle a r 5")
+        assertTrue(first.issues.errors.isEmpty(), first.issues.toString())
+        val second = run(ogD, rules, "circle a r 5 circle b r 6", first.targets)
+        assertTrue(second.issues.errors.isEmpty(), second.issues.toString())
+        assertEquals(1, second.targets.size, text(second).toString())
+        assertSame(first.targets[0].untyped, second.targets[0].untyped)
+        val discs = props(second.targets[0].untyped, "disc") as List<*>
+        assertEquals(listOf("a", "b"), discs.map { props(it, "label").toString() })
+        // enforcing again changes nothing
+        val third = run(ogD, rules, "circle a r 5 circle b r 6", second.targets)
+        assertTrue(third.issues.all.isEmpty(), third.issues.toString())
+        val discs3 = props(third.targets[0].untyped, "disc") as List<*>
+        assertEquals(2, discs3.size)
+        discs.zip(discs3).forEach { (a, b) -> assertSame(a, b) }
+    }
+
+    @Test
+    fun nested_object_in_single_property_is_updated() {
+        val ogD = targetGraph(null)
+        val rules = """
+            top relation CircleToDrawing {
+              domain s c: Circle { name == n  radius == Radius { number == r } }
+              domain d dr: Drawing { name == 'main'  main == Disc { label == n  size == r } }
+            }
+        """
+        val first = run(ogD, rules, "circle a r 5")
+        assertTrue(first.issues.errors.isEmpty(), first.issues.toString())
+        val disc = props(first.targets[0].untyped, "main")
+        val second = run(ogD, rules, "circle a r 7", first.targets)
+        assertTrue(second.issues.errors.isEmpty(), second.issues.toString())
+        assertSame(disc, props(second.targets[0].untyped, "main"))
+        assertEquals("7", props(disc, "size").toString())
+    }
+    @Test
+    fun two_templates_giving_the_same_idn_key_get_one_object() {
+        val ogD = targetGraph(null)
+        val rules = """
+            top relation CircleToDrawing {
+              domain s c: Circle { name == n }
+              domain d dr: Drawing { name == n  keyed == [ Keyed { label == 'x' }, Keyed { label == 'x' } ] }
+            }
+        """
+        val res = run(ogD, rules, "circle a r 5")
+        // the second template finds the object the first built (same 'idn' key, in the property being set), so the Set has one element and R9 does not apply
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertEquals(1, (props(res.targets[0].untyped, "keyed") as Collection<*>).size)
+    }
+    @Test
+    fun object_placed_by_the_caller_is_found_in_its_scope() {
+        val ogD = targetGraph(tableInSchema)
+        val first = run(ogD, schemaRules("table"), "square s { 1 2, 3 4 }")
+        assertTrue(first.issues.errors.isEmpty(), first.issues.toString())
+        val tables = props(first.targets[0].untyped, "table") as List<*>
+        val second = run(ogD, schemaRules("table"), "square s { 1 5, 3 4 }", first.targets)
+        assertTrue(second.issues.errors.isEmpty(), second.issues.toString())
+        assertEquals(1, second.targets.size, text(second).toString())
+        val tables2 = props(second.targets[0].untyped, "table") as List<*>
+        assertEquals(2, tables2.size)
+        tables.zip(tables2).forEach { (a, b) -> assertSame(a, b) }
+        assertEquals("5", props(tables2[0], "size").toString())
+    }
+
+    @Test
+    fun object_with_the_identity_in_another_place_is_an_error() {
+        val ogD = targetGraph(tableInSchema)
+        val first = run(ogD, schemaRules("archived"), "square s { 1 2 }")
+        assertTrue(first.issues.errors.isEmpty(), first.issues.toString())
+        val second = run(ogD, schemaRules("table"), "square s { 1 2 }", first.targets)
+        assertTrue(codes(second).contains("M2M-114"), second.issues.toString())
+        assertEquals(1, (props(second.targets[0].untyped, "archived") as List<*>).size)
     }
 }

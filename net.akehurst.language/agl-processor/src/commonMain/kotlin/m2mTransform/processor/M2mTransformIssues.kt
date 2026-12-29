@@ -228,6 +228,9 @@ object M2mTransformIssues {
     /** Nested waits (1'): a 'when' asks about a binding that its own unit builds beside it or later. */
     val M2M_111_WHEN_CALL_INSIDE_OWN_UNIT = LanguageIssueDefinition("M2M-111", "Ask only about bindings outside the unit, or about the rules on the way down that called it; move the condition to the 'when' of the calling rule otherwise (see 'Waiting' in the m2m documentation).")
 
+    /** B24, #93: the template of a relation without pivots does not set every 'idn' property of its target type, so its partner may not be found again. */
+    val M2M_057_UPDATE_IDENTITY_NOT_SET = LanguageIssueDefinition("M2M-057", "Set the 'idn' properties in the template, or give the relation pivots (see 'Updating existing targets' in the m2m documentation).")
+
     /** B5: at the end of enforce, a 'when' gives another answer, or binds another value, than when it was used. */
     val M2M_112_WHEN_CHANGED = LanguageIssueDefinition("M2M-112", "A later step changed what the 'when' asked about; make the rules that build those objects independent of this answer (see 'Waiting' in the m2m documentation).")
 
@@ -251,4 +254,7 @@ object M2mTransformIssues {
 
     /** #93 (Q10): an object of the given target model is the partner of no binding; it is kept. */
     val M2M_119_UNMATCHED_TARGET = LanguageIssueDefinition("M2M-119", "Remove the object from the target model if it is not wanted (see 'Updating existing targets' in the m2m documentation).")
+
+    /** R9: two different data objects equal by 'idn' are built into one Set or OrderedSet. */
+    val M2M_120_EQUAL_DATA_IN_SET = LanguageIssueDefinition("M2M-120", "Build one object for the two, or use a List (see 'Updating existing targets' in the m2m documentation).")
 }
