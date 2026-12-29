@@ -32,10 +32,9 @@ import net.akehurst.language.asmTransform.api.AsmTransformationRule
 import net.akehurst.language.asmTransform.asm.*
 import net.akehurst.language.base.api.*
 import net.akehurst.kotlinx.utils.Indent
-import net.akehurst.language.expressions.api.VariableAssignmentStatement
-import net.akehurst.language.expressions.api.Expression
-import net.akehurst.language.expressions.api.CreateObjectExpression
-import net.akehurst.language.expressions.api.NavigationPart
+import net.akehurst.language.expressions.api.*
+import net.akehurst.language.expressions.processor.METHOD_FILTER_NOT_NOTHING
+import net.akehurst.language.asmTransform.processor.AsmTransformInterpreter
 import net.akehurst.language.expressions.asm.*
 import net.akehurst.language.grammar.api.*
 import net.akehurst.language.grammar.asm.OverrideRuleDefault
@@ -208,6 +207,8 @@ internal class GrammarDomain2TransformDomain(
         g2ts.forEach { it.build() }
         // all types and their supertypes now exist: the type arguments that are a join
         g2ts.forEach { it.completeJoinTypeArguments() }
+        // DP49: the generated rules of '||' choices, made from the finished rules of their alternatives
+        g2ts.forEach { it.finishAmbiguousRules() }
         // M6: supplied data types are used as written, the generated rules are checked against them
         g2ts.forEach { it.checkSuppliedDataTypes() }
         // all types now exist: a generated property whose type cannot hold an object with identity is not 'cmp' (TP4)
@@ -712,6 +713,8 @@ internal class Grammar2TransformRuleSet(
             is NonTerminal -> createOrFindDefaultTypeForRule(gr)
             is Embedded -> createOrFindDefaultTypeForRule(gr)
             is Concatenation -> createOrFindDefaultTypeForRule(gr)
+            // Q14, DP49: an '||' rule gives all its readings, Ambiguity<T> with T the type the same choice written with '|' has
+            is ChoiceAmbiguous -> ambiguityOf(typeForRhsChoice(rhs, gr))
             is Choice -> typeForRhsChoice(rhs, gr)
             is OptionalItem -> createOrFindDefaultTypeForRule(gr)
             // A33: a rule that is a list has the list as its value, no data type of its own
@@ -950,8 +953,10 @@ internal class Grammar2TransformRuleSet(
      * for a choice rule): the edges of the graph whose cycles are the choice cycles (Part IV 'Choice cycles', review decision C5a)
      */
     private fun choiceAlternativeRules(rule: GrammarRule): List<GrammarRule> = when (val rhs = rule.rhs) {
+        // an '||' rule does not hand on the value of an alternative, it holds all of them in an Ambiguity (Q14, DP49)
+        is ChoiceAmbiguous -> emptyList()
         is Choice -> rhs.alternative.mapNotNull { alt ->
-            (alt as? NonTerminal)?.referencedRuleOrNull(this.grammar)?.takeIf { it.isLeaf.not() && it.rhs is Choice }
+            (alt as? NonTerminal)?.referencedRuleOrNull(this.grammar)?.takeIf { it.isLeaf.not() && it.rhs is Choice && it.rhs !is ChoiceAmbiguous }
         }
         else -> emptyList()
     }
@@ -976,6 +981,9 @@ internal class Grammar2TransformRuleSet(
             else -> fromRule.filter { it == rule || rule in reachable(it) }.toSet()
         }
     }
+
+    /** Q14, DP49: the type of the value of an ambiguous choice whose readings have type [t] */
+    private fun ambiguityOf(t: TypeInstance): TypeInstance = StdLibDefault.Ambiguity.type(listOf(t.asTypeArgument))
 
     private fun typeForRhsChoice(choice: Choice, choiceRule: GrammarRule): TypeInstance {
         return when (choice.alternative.size) {
@@ -1087,6 +1095,7 @@ internal class Grammar2TransformRuleSet(
                 is NonTerminal -> typeForRuleItemNonTerminal(ruleItem, forProperty)
                 is Embedded -> typeForRuleItemEmbedded(ruleItem, forProperty)
                 is Concatenation -> typeForRuleItemConcatenation(ruleItem, ruleItem.items)
+                is ChoiceAmbiguous -> ambiguityOf(typeForRuleItemChoice(ruleItem, forProperty))
                 is Choice -> typeForRuleItemChoice(ruleItem, forProperty)
                 is OptionalItem -> typeForRuleItemOptional(ruleItem, forProperty)
                 is SimpleList -> typeForRuleItemListSimple(ruleItem, forProperty)
@@ -1491,6 +1500,7 @@ internal class Grammar2TransformRuleSet(
             is NonTerminal -> trRuleForRhsItemList(gr, listOf(rhs))
             is Embedded -> trRuleForRhsItemList(gr, listOf(rhs))
             is Concatenation -> trRuleForRhsItemList(gr, rhs.items)
+            is ChoiceAmbiguous -> trRuleForAmbiguousChoice(rhs, _grRuleNameToType[gr.name] ?: typeForRhs(gr, rhs))
             is Choice -> trRuleForRhsChoice(rhs, gr)
             is OptionalItem -> trRuleForRhsOptional(gr, rhs)
             // A33: a rule that is a list has the list as its value (its node is the list node), see listRuleTypeOrNull
@@ -1524,6 +1534,85 @@ internal class Grammar2TransformRuleSet(
                 })
         )
         return trRule
+    }
+
+    /** DP49: the '||' choices whose generated rule is finished by [finishAmbiguousRules], with the rules of their alternatives */
+    private val _ambiguousToFinish = mutableListOf<Pair<MutableList<VariableAssignmentStatement>, List<AsmTransformationRule>>>()
+
+    /**
+     * DP49 (Part IV 'A rule for an || rule' (5)): the generated rule of an '||' choice is, for each alternative with a reading, in order,
+     * its generated expression with 'child' = its place '\$ambiguity[k]'; the results form the Ambiguity:
+     * 'Ambiguity(alternative := List(when { \$ambiguity[0] != \$nothing -> e0 else -> \$nothing }, ...).filterNotNothing())'.
+     * The expressions of the alternatives are finished only when all rules are (the rules of concatenations get their assignments later),
+     * so the argument is added by [finishAmbiguousRules].
+     */
+    private fun trRuleForAmbiguousChoice(choice: Choice, type: TypeInstance): AsmTransformationRule {
+        val alternativeTransforms = choice.alternative.map { alt ->
+            val itemTr = trRuleForRuleItem(alt, false)
+            when {
+                alt is Concatenation -> itemTr
+                // the value of a single item alternative is its child
+                itemTr.expression == RootExpressionDefault.SELF -> asmTransformationRule(itemTr.resolvedType, EXPRESSION_CHILD(0))
+                else -> asmTransformationRule(itemTr.resolvedType, WithExpressionDefault(withContext = EXPRESSION_CHILD(0), expression = itemTr.expression))
+            }
+        }
+        val args = mutableListOf<VariableAssignmentStatement>()
+        _ambiguousToFinish.add(Pair(args, alternativeTransforms))
+        return asmTransformationRule(type, CreateObjectExpressionDefault(SimpleName("Ambiguity"), args))
+    }
+
+    fun finishAmbiguousRules() {
+        _ambiguousToFinish.forEach { (args, alternativeTransforms) ->
+            val readings = alternativeTransforms.mapIndexed { k, tr ->
+                val place = NavigationExpressionDefault(RootExpressionDefault(AsmTransformInterpreter.AMBIGUITY.value), listOf(IndexOperationDefault(listOf(LiteralExpressionDefault(StdLibDefault.Integer.qualifiedTypeName, k.toLong())))))
+                WhenExpressionDefault(
+                    listOf(WhenOptionDefault(InfixExpressionDefault(listOf(place, RootExpressionDefault.NOTHING), listOf("!=")), withChildAs(tr.expression, place))),
+                    WhenOptionElseDefault(RootExpressionDefault.NOTHING)
+                )
+            }
+            val list = NavigationExpressionDefault(FunctionCallDefault(SimpleName("List"), readings), listOf(MethodCallDefault(METHOD_FILTER_NOT_NOTHING, emptyList())))
+            args.add(VariableAssignmentStatementDefault(VariableDefinitionDefault("alternative", null), list))
+        }
+        _ambiguousToFinish.clear()
+    }
+
+    /**
+     * a copy of the generated expression [e] in which 'child' and 'children' of the node are [place] (DP49); the body of a 'with'
+     * and of a lambda are not changed, there 'child' is another node
+     */
+    private fun withChildAs(e: Expression, place: Expression): Expression {
+        fun r(x: Expression): Expression = withChildAs(x, place)
+        fun ra(a: VariableAssignmentStatement): VariableAssignmentStatement = VariableAssignmentStatementDefault(a.variable, r(a.rhs), a.isReference)
+        fun isChildRoot(x: Expression) = x is RootExpression && x.asReference.not() && (x.name == AsmTransformInterpreter.CHILD.value || x.name == AsmTransformInterpreter.CHILDREN.value)
+        fun rp(p: NavigationPart): NavigationPart = when (p) {
+            is MethodCall -> MethodCallDefault(p.methodName, p.arguments.map { r(it) }, p.typeArguments)
+            is IndexOperation -> IndexOperationDefault(p.indices.map { r(it) })
+            else -> p
+        }
+        return when (e) {
+            is RootExpression -> if (isChildRoot(e)) place else e
+            is NavigationExpression -> when {
+                isChildRoot(e.start) -> NavigationExpressionDefault((place as NavigationExpression).start, place.parts + e.parts.map { rp(it) })
+                else -> NavigationExpressionDefault(r(e.start), e.parts.map { rp(it) })
+            }
+            is WithExpression -> WithExpressionDefault(r(e.withContext), e.expression)
+            is WhenExpression -> WhenExpressionDefault(
+                e.options.map { WhenOptionDefault(r(it.condition), r(it.expression)) },
+                WhenOptionElseDefault(r(e.elseOption.expression)),
+                e.subject?.let { r(it) }
+            )
+            is CreateObjectExpression -> CreateObjectExpressionDefault(e.possiblyQualifiedTypeName, e.constructorArguments.map { ra(it) }, e.typeArguments).also {
+                it.propertyAssignments = e.propertyAssignments.map { a -> ra(a) }
+            }
+            is CreateTupleExpression -> CreateTupleExpressionDefault(e.propertyAssignments.map { ra(it) })
+            is InfixExpression -> InfixExpressionDefault(e.expressions.map { r(it) }, e.operators)
+            is FunctionCall -> FunctionCallDefault(e.possiblyQualifiedName, e.arguments.map { r(it) })
+            is CastExpression -> CastExpressionDefault(r(e.expression), e.targetType, e.isSafe)
+            is PrefixExpression -> PrefixExpressionDefault(e.operator, r(e.expression))
+            is GroupExpression -> GroupExpressionDefault(r(e.expression))
+            is TernaryConditionExpression -> TernaryConditionExpressionDefault(r(e.condition), r(e.trueExpression), r(e.falseExpression))
+            else -> e
+        }
     }
 
     private fun trRuleForRhsChoice(choice: Choice, choiceRule: GrammarRule): AsmTransformationRule {
@@ -1778,6 +1867,7 @@ internal class Grammar2TransformRuleSet(
                 is NonTerminal -> trRuleForRuleItemNonTerminal(ruleItem, forProperty)
                 is Embedded -> trRuleForRuleItemEmbedded(ruleItem, forProperty)
                 is Concatenation -> trRuleForRuleItemConcatenation(ruleItem, ruleItem.items)
+                is ChoiceAmbiguous -> trRuleForAmbiguousChoice(ruleItem, typeForRuleItem(ruleItem, forProperty))
                 is Choice -> trRuleForRuleItemChoice(ruleItem, forProperty)
                 is OptionalItem -> trRuleForRuleItemOptional(ruleItem, forProperty)
                 is SimpleList -> trRuleForRuleItemListSimple(ruleItem, forProperty)

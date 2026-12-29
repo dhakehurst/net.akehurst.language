@@ -84,6 +84,9 @@ class test_ExpressionsInterpreter_partialOperations {
             Triple("List(1, 2).getOrNothing(1)", 2L, null),
             Triple("List(1, 2).getOrNothing(5)", Unit, null),
             Triple("List(1, 2).getOrNothing(-1)", Unit, null),
+            // DP49: the elements that are not \$nothing
+            Triple("List(1, \$nothing, 2).filterNotNothing()", listOf(1L, 2L), null),
+            Triple("List(\$nothing).filterNotNothing().size", 0L, null),
             // C11: 'm[k]' fails for a missing key, 'm.getOrNothing(k)' gives \$nothing; keys are found by agl value equality (C10a)
             Triple("Map(Pair('a', 1))['a']", 1L, null),
             Triple("Map(Pair('a', 1))['b']", Unit, ExpressionsIssues.EXP_126_MAP_KEY_MISSING.code),

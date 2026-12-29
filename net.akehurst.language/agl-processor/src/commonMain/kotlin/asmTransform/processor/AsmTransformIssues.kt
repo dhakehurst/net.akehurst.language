@@ -103,6 +103,15 @@ object AsmTransformIssues {
     /** A namespace defines two asm-transforms of the same name. */
     val ATR_026_DUPLICATE_TRANSFORM = LanguageIssueDefinition("ATR-026", "Rename one of them, or merge them.")
 
+    /**
+     * DP49: in a rule for an '||' rule the node has no single alternative: 'child', 'children' and '\$alternative' are not there,
+     * nor is 'X.\$alternative' for a child X that is an '||' choice.
+     */
+    val ATR_029_NO_SINGLE_ALTERNATIVE = LanguageIssueDefinition("ATR-029", "Use '\$ambiguity[k]' for the items of alternative k; a place is \$nothing if that alternative has no reading.")
+
+    /** DP49: '\$ambiguity' outside a rule for an '||' rule, or not followed by an index that is a number of an alternative. */
+    val ATR_030_AMBIGUITY_PLACE = LanguageIssueDefinition("ATR-030", "Write '\$ambiguity[k]', k a number from 0 for the first alternative, only in a rule for a grammar rule whose right-hand side is an '||' choice.")
+
     // --- running the asm-transform (syntax analysis) ---
 
     /** There is no asm-transform for the target grammar: its namespace and name must be those of the grammar. */

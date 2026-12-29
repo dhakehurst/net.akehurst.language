@@ -472,6 +472,39 @@ asm-transform Shapes {
 `name` is a `String`, which has no `$nothing`. An expression whose type is not known (e.g. a property the type does not have)
 is reported by its own issue, not by this one. See [Static types of the values](../dsl/asm-transform.md#static-types-of-the-values-ep45).
 
+### ATR-029
+
+**A rule for an `||` rule uses `child`, `children` or `$alternative` (error).**
+Hint: Use '$ambiguity[k]' for the items of alternative k; a place is $nothing if that alternative has no reading.
+
+```agl
+// grammar: expr = call || access ;
+#override-default-transform
+namespace example
+asm-transform Calls {
+    expr: child[0] as Call
+}
+```
+
+A node of an `||` rule holds all its readings, so it has no single alternative: each alternative has its own place, `$ambiguity[k]`.
+`child[i].$alternative` for an item `i` that is an inline `||` choice is reported too. See [Ambiguous choices](../dsl/asm-transform.md#ambiguous-choices-).
+
+### ATR-030
+
+**`$ambiguity` outside a rule for an `||` rule, or not followed by the number of an alternative (error).**
+Hint: Write '$ambiguity[k]', k a number from 0 for the first alternative, only in a rule for a grammar rule whose right-hand side is an '||' choice.
+
+```agl
+// grammar: expr = call || access ;
+#override-default-transform
+namespace example
+asm-transform Calls {
+    expr: $ambiguity[2] as Call
+}
+```
+
+`expr` has two alternatives, `$ambiguity[0]` and `$ambiguity[1]`. The index must be written as a number, e.g. not `$ambiguity[i]` or `$ambiguity.size`.
+
 ## Issues found when the asm-transform runs
 
 These are found by the syntax analysis of a sentence, which runs the asm-transform on its parse tree.

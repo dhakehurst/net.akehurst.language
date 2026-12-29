@@ -187,6 +187,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                     checkAssignedValueTypes(trs)
                     checkModifyClauses(trs)
                     checkRuleExpressionsStrict(trs)
+                    checkAmbiguityNames(trs)
                 }
             }
             for (trns in asm.namespace) {
@@ -564,6 +565,14 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
             is net.akehurst.language.grammar.api.OptionalItem -> types.valueType(rhs.item)?.let { t ->
                 res.indexedRootTypes = mapOf(AsmTransformInterpreter.CHILD.value to { i: Int -> if (0 == i) t.nullable() else null })
             }
+            // DP49: '\$ambiguity[k]' is the place of alternative k, what 'child' is in that alternative, \$nothing if it has no reading
+            is net.akehurst.language.grammar.api.ChoiceAmbiguous -> {
+                val places = rhs.alternative.map { alt ->
+                    val itemTypes = types.alternativeItemTypes(alt)
+                    ParseNodeType(AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE, { i -> itemTypes.getOrNull(i) }, null, indexable = true).nullable()
+                }
+                res.indexedRootTypes = mapOf(AsmTransformInterpreter.AMBIGUITY.value to { k: Int -> places.getOrNull(k) })
+            }
             is net.akehurst.language.grammar.api.Choice -> {
                 val childType = types.choiceChildType(rhs)
                 res.indexedRootTypes = mapOf(AsmTransformInterpreter.CHILD.value to childType)
@@ -673,11 +682,14 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         val childType: (Int) -> TypeInstance?,
         val childrenType: TypeInstance?,
         /** the parse node for each alternative, where this is the parse node of a choice (EP52) */
-        val alternatives: List<ParseNodeType>? = null
+        val alternatives: List<ParseNodeType>? = null,
+        /** DP49: a place '\$ambiguity[k]', whose items are read by index ('\$ambiguity[k][i]') */
+        val indexable: Boolean = false
     ) : TypeInstanceWithIndexedProperties, TypeInstance by base {
         override val asTypeArgument: TypeArgument get() = TypeArgumentSimple(this)
-        override fun nullable(): TypeInstance = if (isNullable) this else ParseNodeType(base.nullable(), childType, childrenType, alternatives)
-        override fun notNullable(): TypeInstance = if (isNullable) ParseNodeType(base.notNullable(), childType, childrenType, alternatives) else this
+        override fun nullable(): TypeInstance = if (isNullable) this else ParseNodeType(base.nullable(), childType, childrenType, alternatives, indexable)
+        override fun notNullable(): TypeInstance = if (isNullable) ParseNodeType(base.notNullable(), childType, childrenType, alternatives, indexable) else this
+        override fun indexTypeOrNull(index: Int): TypeInstance? = if (indexable) childType(index) else null
         override val alternativeCount: Int? get() = alternatives?.size
         override fun alternativeOrNull(k: Int): TypeInstanceWithIndexedProperties? = alternatives?.getOrNull(k)
         override fun propertyTypeOrNull(name: String): TypeInstance? = when (name) {
@@ -792,6 +804,98 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                     "The value of '$propertyName' is always \$nothing, but property '$typeName.${pd.name.value}' of type '${pd.typeInstance.signature(null, 0)}' is not nullable ($where)"
                 )
             }
+        }
+    }
+
+    /**
+     * DP49 (Part IV 'A rule for an || rule' (1), (2)), static ERRORs: in a rule for an '||' rule 'child', 'children' and '\$alternative'
+     * (ATR-029, use '\$ambiguity[k]'); '\$ambiguity' in any other rule, or not indexed by a literal number of an alternative (ATR-030);
+     * 'X.\$alternative' for a child X that is an inline '||' choice (ATR-029). The body of a 'with' and of a lambda is about another value.
+     */
+    private fun checkAmbiguityNames(trs: AsmTransformRuleSet) {
+        val grammar = _grammarDomain.findDefinitionByQualifiedNameOrNull(trs.qualifiedName) ?: return
+        for (trr in trs.rule) {
+            if (trr in _copiedDefaultRules) continue
+            val gr = grammar.findAllGrammarRuleOrNull(trr.grammarRule.key.asGrammarRuleName) ?: continue
+            val rhs = gr.rhs
+            val numAlternatives = (rhs as? net.akehurst.language.grammar.api.ChoiceAmbiguous)?.alternative?.size
+            val rule = "in the transformation rule for '${gr.name.value}'"
+            val loc = locationOfRuleName(trr)
+            fun ambiguousItem(index: Int): Boolean {
+                val items = (rhs as? net.akehurst.language.grammar.api.Concatenation)?.items ?: listOf(rhs)
+                var item = items.getOrNull(index)
+                while (item is net.akehurst.language.grammar.api.Group) item = item.groupedContent
+                return item is net.akehurst.language.grammar.api.ChoiceAmbiguous
+            }
+            fun literalIndex(p: NavigationPart?): Long? = (((p as? IndexOperation)?.indices?.singleOrNull() as? LiteralExpression)?.value as? Long)
+            fun visit(e: Expression?) {
+                fun visitPart(p: NavigationPart) {
+                    when (p) {
+                        is MethodCall -> p.arguments.forEach { visit(it) }
+                        is IndexOperation -> p.indices.forEach { visit(it) }
+                        else -> Unit
+                    }
+                }
+                when (e) {
+                    null -> Unit
+                    is RootExpression -> when {
+                        e.name == AsmTransformInterpreter.AMBIGUITY.value -> _issues.error(
+                            loc, AsmTransformIssues.ATR_030_AMBIGUITY_PLACE,
+                            if (null == numAlternatives) "'${e.name}' is only in a rule for an '||' rule ($rule)" else "'${e.name}' must be indexed by the number of an alternative, '${e.name}[k]' ($rule)"
+                        )
+                        null != numAlternatives && e.name in setOf(AsmTransformInterpreter.CHILD.value, AsmTransformInterpreter.CHILDREN.value, AsmTransformInterpreter.ALTERNATIVE.value) ->
+                            _issues.error(loc, AsmTransformIssues.ATR_029_NO_SINGLE_ALTERNATIVE, "'${e.name}' is not there in a rule for the '||' rule '${gr.name.value}', it has a place for each alternative ($rule)")
+                    }
+                    is NavigationExpression -> {
+                        val st = e.start
+                        if (st is RootExpression && st.name == AsmTransformInterpreter.AMBIGUITY.value) {
+                            val k = literalIndex(e.parts.firstOrNull())
+                            when {
+                                null == numAlternatives -> _issues.error(loc, AsmTransformIssues.ATR_030_AMBIGUITY_PLACE, "'${st.name}' is only in a rule for an '||' rule ($rule)")
+                                null == k -> _issues.error(loc, AsmTransformIssues.ATR_030_AMBIGUITY_PLACE, "'${st.name}' must be indexed by a literal number of an alternative, '${st.name}[k]' ($rule)")
+                                k < 0 || k >= numAlternatives -> _issues.error(
+                                    loc, AsmTransformIssues.ATR_030_AMBIGUITY_PLACE,
+                                    "'${st.name}[$k]': '${gr.name.value}' has $numAlternatives alternatives, '${st.name}[0]' to '${st.name}[${numAlternatives - 1}]' ($rule)"
+                                )
+                            }
+                            e.parts.drop(1).forEach { visitPart(it) }
+                        } else {
+                            // 'child[i].\$alternative' where item i is an inline '||' choice
+                            if (null == numAlternatives && st is RootExpression && st.name == AsmTransformInterpreter.CHILD.value && 2 == e.parts.size
+                                && (e.parts[1] as? PropertyCall)?.propertyName == AsmTransformInterpreter.ALTERNATIVE.value
+                            ) {
+                                val i = literalIndex(e.parts[0])
+                                if (null != i && ambiguousItem(i.toInt())) _issues.error(
+                                    loc, AsmTransformIssues.ATR_029_NO_SINGLE_ALTERNATIVE,
+                                    "'child[$i].${AsmTransformInterpreter.ALTERNATIVE.value}': item $i of '${gr.name.value}' is an '||' choice, its value holds all its readings ($rule)"
+                                )
+                            }
+                            visit(st)
+                            e.parts.forEach { visitPart(it) }
+                        }
+                    }
+                    is WithExpression -> visit(e.withContext)
+                    is WhenExpression -> {
+                        visit(e.subject); e.options.forEach { visit(it.condition); visit(it.expression) }; visit(e.elseOption.expression)
+                    }
+                    is CreateObjectExpression -> {
+                        e.constructorArguments.forEach { visit(it.rhs) }; e.propertyAssignments.forEach { visit(it.rhs) }
+                    }
+                    is CreateTupleExpression -> e.propertyAssignments.forEach { visit(it.rhs) }
+                    is InfixExpression -> e.expressions.forEach { visit(it) }
+                    is FunctionCall -> e.arguments.forEach { visit(it) }
+                    is CastExpression -> visit(e.expression)
+                    is PrefixExpression -> visit(e.expression)
+                    is GroupExpression -> visit(e.expression)
+                    is TernaryConditionExpression -> {
+                        visit(e.condition); visit(e.trueExpression); visit(e.falseExpression)
+                    }
+                    else -> Unit
+                }
+            }
+            visit(trr.expression)
+            (trr as? ModifyObjectRule)?.modifyStatements?.forEach { visit(it.rhs) }
+            trr.modifyClauses.forEach { c -> c.modifyStatements.forEach { visit(it.rhs) } }
         }
     }
 

@@ -24,6 +24,7 @@ import net.akehurst.language.api.processor.TypesString
 import net.akehurst.language.asmTransform.processor.AsmTransformIssues
 import net.akehurst.language.documentation.test_Doc_GettingStarted.Companion.SHAPES_GRAMMAR
 import net.akehurst.language.issues.api.LanguageIssue
+import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.api.LanguageIssueDefinition
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -367,6 +368,66 @@ class test_Doc_AsmTransformIssues {
         }
         """
     )
+
+    private val AMBIGUOUS_GRAMMAR = """namespace example
+grammar Calls {
+  skip leaf WS = "\\s+" ;
+  unit = expr ;
+  expr = call || access ;
+  call = NAME args ;
+  access = NAME args ;
+  args = '(' ')' ;
+  leaf NAME = "[a-z]+" ;
+}"""
+
+    private fun ambiguousIssues(transform: String): List<LanguageIssue> {
+        val pr = Agl.processorFromStringSimple(GrammarString(AMBIGUOUS_GRAMMAR), transformStr = AsmTransformString(transform.trimIndent()))
+        val proc = pr.processor
+        return pr.issues.all.toList() + (proc?.let { p -> p.transformDomain; p.allIssues.all.toList() } ?: emptyList())
+    }
+
+    @Test
+    fun ATR_029() {
+        val issues = ambiguousIssues(
+            """
+            #override-default-transform
+            namespace example
+            asm-transform Calls {
+                expr: child[0] as Call
+            }
+            """
+        ).filter { it.code == AsmTransformIssues.ATR_029_NO_SINGLE_ALTERNATIVE.code }
+        assertEquals(1, issues.size, issues.toString())
+        assertEquals(AsmTransformIssues.ATR_029_NO_SINGLE_ALTERNATIVE.hint, issues[0].hint)
+        assertEquals(LanguageIssueKind.ERROR, issues[0].kind)
+    }
+
+    @Test
+    fun ATR_030() {
+        for (rule in listOf("expr: ${'$'}ambiguity[2] as Call", "expr: ${'$'}ambiguity.size as Integer", "unit: ${'$'}ambiguity[0] as Expr")) {
+            val issues = ambiguousIssues(
+                """
+                #override-default-transform
+                namespace example
+                asm-transform Calls {
+                    $rule
+                }
+                """
+            ).filter { it.code == AsmTransformIssues.ATR_030_AMBIGUITY_PLACE.code }
+            assertEquals(1, issues.size, "for '$rule': $issues")
+            assertEquals(AsmTransformIssues.ATR_030_AMBIGUITY_PLACE.hint, issues[0].hint)
+        }
+        val ok = ambiguousIssues(
+            """
+            #override-default-transform
+            namespace example
+            asm-transform Calls {
+                expr: tuple { isCall := ${'$'}ambiguity[0] != ${'$'}nothing  name := ${'$'}ambiguity[1][0] }
+            }
+            """
+        )
+        assertTrue(ok.none { it.code == AsmTransformIssues.ATR_029_NO_SINGLE_ALTERNATIVE.code || it.code == AsmTransformIssues.ATR_030_AMBIGUITY_PLACE.code }, ok.toString())
+    }
 
     @Test
     fun ATR_101() = assertRaises(
