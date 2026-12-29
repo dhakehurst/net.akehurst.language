@@ -194,7 +194,7 @@ Each type must already exist (generated from the grammar, or given in [types](..
 ### ATR-013
 
 **A transformation rule sets a property that its type does not have (error).**
-Hint: Check the spelling, or use '#create-missing-types' to add the property.
+Hint: Check the spelling, or add the property to the type ('#create-missing-types' adds it only to a type the transform creates).
 
 ```agl
 #override-default-transform
@@ -205,6 +205,12 @@ asm-transform Shapes {
 ```
 
 The generated type `Connection` has no property `from`. With `#create-missing-types` the property is added.
+
+A supplied type (declared in a types definition) is never changed, also with `#create-missing-types`: the property must be declared there.
+The same holds for the rule generated for a grammar rule whose type is a supplied data type (e.g. `data S { }` for rule `S = 'a' NAME`):
+each property the generated rule sets and the type lacks is this error, about that rule, located at the written asm-transform if there is
+one, otherwise at the grammar rule; a property whose type the generated value does not conform to is ATR-014, a constructor parameter the
+generated rule does not give is ATR-024. For a generated rule the hint is: Add the property to the type, or write a transform rule for 'S'.
 
 ### ATR-014
 
@@ -420,24 +426,21 @@ With the transform rule `S: SImpl() { }` there is no error.
 **'#create-missing-types' would add a property that the type already has with an incompatible type (error).**
 Hint: Give the property a value of its existing type, or use another property name.
 
-With the types
-
-```
-namespace example.Shapes
-  import std
-  data Radius { number: Integer }
-```
+`#create-missing-types` creates the types that the rules name and that do not exist yet, with the properties the rules set.
+Two rules can set the same property of such a type with values of incompatible types:
 
 ```agl
 #override-default-transform
 #create-missing-types
 namespace example
 asm-transform Shapes {
-    radius: Radius() { number := child[1] as String }
+    radius: Size() { value := child[1] as String }
+    point: Size() { value := child[0].toInteger() }
 }
 ```
 
-`Radius.number` is an `Integer`, so a `String` property `number` cannot be added.
+The first rule creates `Size` with a `String` property `value`, so an `Integer` property `value` cannot be added.
+A supplied type (from a types definition) is never changed: a property it lacks is ATR-013, a value that does not conform is ATR-014.
 
 ### ATR-026
 

@@ -19,6 +19,7 @@ package net.akehurst.language.agl.simple
 
 import net.akehurst.language.asmTransform.processor.AsmTransformIssues
 import net.akehurst.language.api.syntaxAnalyser.LocationMap
+import net.akehurst.language.issues.api.LanguageIssueDefinition
 import net.akehurst.language.grammar.api.GrammarRuleNameExt.asReferenceKey
 import net.akehurst.language.base.asm.DefinitionReferenceDefault
 import net.akehurst.language.base.api.key
@@ -33,6 +34,7 @@ import net.akehurst.language.base.api.*
 import net.akehurst.kotlinx.utils.Indent
 import net.akehurst.language.expressions.api.VariableAssignmentStatement
 import net.akehurst.language.expressions.api.Expression
+import net.akehurst.language.expressions.api.CreateObjectExpression
 import net.akehurst.language.expressions.api.NavigationPart
 import net.akehurst.language.expressions.asm.*
 import net.akehurst.language.grammar.api.*
@@ -206,6 +208,8 @@ internal class GrammarDomain2TransformDomain(
         g2ts.forEach { it.build() }
         // all types and their supertypes now exist: the type arguments that are a join
         g2ts.forEach { it.completeJoinTypeArguments() }
+        // M6: supplied data types are used as written, the generated rules are checked against them
+        g2ts.forEach { it.checkSuppliedDataTypes() }
         // all types now exist: a generated property whose type cannot hold an object with identity is not 'cmp' (TP4)
         finaliseBuilderComposite(typesDomain)
         pullUpCommonProperties(g2ts.flatMap { it.choiceSupertypes })
@@ -792,7 +796,11 @@ internal class Grammar2TransformRuleSet(
         val found = grammarTypeNamespace.findOwnedTypeOrNull(tn)
         return when {
             null == found -> grammarTypeNamespace.createOwnedDataTypeNamed(tn).type()
-            found is DataType -> found.type()
+            found is DataType -> {
+                // M6: a supplied type, used exactly as written, the generated rule is checked against it
+                _suppliedTypeRule[found] = gr
+                found.type()
+            }
             else -> {
                 val kind = when (found) {
                     is InterfaceType -> "it is an interface"
@@ -806,6 +814,68 @@ internal class Grammar2TransformRuleSet(
                 var n = 2
                 while (null != grammarTypeNamespace.findOwnedTypeOrNull(SimpleName("${tn.value}$n"))) n++
                 grammarTypeNamespace.createOwnedDataTypeNamed(SimpleName("${tn.value}$n")).type()
+            }
+        }
+    }
+
+    /**
+     * M6 (David 29 Dec 2026, Part IV 'A supplied data type with a generated rule's name'): the supplied (given) data types used as the types
+     * of grammar rules, with their rule; given types are never altered, generated properties they lack are not added
+     */
+    private val _suppliedTypeRule = mutableMapOf<DataType, GrammarRule>()
+
+    private fun suppliedTypeIssue(gr: GrammarRule, code: LanguageIssueDefinition, message: String) {
+        issues.error(grammarLocationMap?.get(gr), code.code, message, AsmTransformIssues.generatedRuleSuppliedTypeHint(gr.name.value))
+    }
+
+    /**
+     * M6: for a supplied data type [et] (the type of rule gr), the property [name] the generated rule sets must be declared, and the generated
+     * value type [type] must conform to it; otherwise an error about the generated rule, and the property is not set (null). Null if [et] is not supplied.
+     */
+    private fun suppliedPropertyOrError(et: StructuredType, name: PropertyName, type: TypeInstance): Pair<Boolean, PropertyDeclaration?>? {
+        val gr = _suppliedTypeRule[et as? DataType ?: return null] ?: return null
+        val pd = et.findAllPropertyOrNull(name)
+        return when {
+            null == pd -> {
+                suppliedTypeIssue(
+                    gr, AsmTransformIssues.ATR_013_PROPERTY_NOT_FOUND,
+                    "Type '${et.qualifiedName.value}' has no property '${name.value}' (set by the transformation rule generated for grammar rule '${gr.name.value}'), a supplied type is not changed"
+                )
+                Pair(false, null)
+            }
+            // an unresolved property type is a problem of the types definition
+            null == pd.typeInstance.resolvedDefinitionOrNull -> Pair(true, pd)
+            // EP27: a written name stored in a 'ref' property is an unresolved reference
+            pd.isReference && type.conformsTo(StdLibDefault.String.nullable()) -> Pair(true, pd)
+            pd.isReference && type.isListOrListSeparated -> Pair(true, pd)
+            type.conformsTo(pd.typeInstance).not() -> {
+                suppliedTypeIssue(
+                    gr, AsmTransformIssues.ATR_014_VALUE_TYPE,
+                    "Property '${name.value}' of supplied type '${et.qualifiedName.value}' has type '${pd.typeInstance.signature(null, 0)}' but the transformation rule generated for grammar rule '${gr.name.value}' gives it a value of type '${type.signature(null, 0)}'"
+                )
+                Pair(false, pd)
+            }
+            else -> Pair(true, pd)
+        }
+    }
+
+    /**
+     * M6: a supplied data type whose constructors all need a parameter (without a default) that the generated rule does not give
+     * (it gives none, only properties) cannot be created by it
+     */
+    fun checkSuppliedDataTypes() {
+        for ((dt, gr) in _suppliedTypeRule) {
+            val ctors = dt.constructors
+            if (ctors.isEmpty()) continue
+            val tr = _grRuleNameToTrRule[gr.name] ?: continue
+            val given = ((tr.expression as? CreateObjectExpression)?.propertyAssignments ?: emptyList()).map { it.variable.name }.toSet()
+            val usable = ctors.any { c -> c.parameters.all { p -> null != p.defaultValue || (null != p.property && p.name.value in given) } }
+            if (usable.not()) {
+                val missing = ctors.first().parameters.filter { p -> null == p.defaultValue && (null == p.property || p.name.value !in given) }.map { it.name.value }
+                suppliedTypeIssue(
+                    gr, AsmTransformIssues.ATR_024_CANNOT_CREATE,
+                    "Cannot create an object of supplied type '${dt.qualifiedName.value}' in the transformation rule generated for grammar rule '${gr.name.value}': it does not give constructor parameter(s) ${missing.joinToString { "'$it'" }}"
+                )
             }
         }
     }
@@ -1336,8 +1406,10 @@ internal class Grammar2TransformRuleSet(
         (pd as? PropertyDeclarationAbstract)?.metaInfo?.set(META_INFO_DERIVED_FROM_GRAMMAR, "true")
     }
 
-    private fun createUniquePropertyDeclaration(et: StructuredType, name: PropertyName, type: TypeInstance, childIndex: Int): PropertyDeclaration {
+    private fun createUniquePropertyDeclaration(et: StructuredType, name: PropertyName, type: TypeInstance, childIndex: Int): PropertyDeclaration? {
         val uniqueName = createUniquePropertyNameFor(et, name)
+        // M6: a supplied type is not changed (the error is given where the rule's transformation rule is made)
+        if (_suppliedTypeRule.containsKey(et as? DataType)) return et.findAllPropertyOrNull(uniqueName)
         // 'cmp' is removed once all types are built if the type cannot hold an object with identity (TP4), see finaliseBuilderComposite
         // 'var': a stored property says 'val' or 'var' (David 26 Dec 2026), the properties of generated types can be changed
         val characteristics = setOf(PropertyCharacteristic.COMPOSITE, PropertyCharacteristic.READ_WRITE)
@@ -2338,8 +2410,10 @@ internal class Grammar2TransformRuleSet(
         type: TypeInstance,
         childIndex: Int,
         rhsExpression: Expression
-    ): VariableAssignmentStatement {
+    ): VariableAssignmentStatement? {
         val uniqueName = createUniquePropertyNameFor(et, name)
+        // M6: a supplied type is not changed; a property it lacks, or whose type the value does not conform to, is not set (error given)
+        suppliedPropertyOrError(et, uniqueName, type)?.let { (ok, _) -> if (ok.not()) return null }
         // 'cmp' is removed once all types are built if the type cannot hold an object with identity (TP4), see finaliseBuilderComposite
         // 'var': a stored property says 'val' or 'var' (David 26 Dec 2026), the properties of generated types can be changed
         val characteristics = setOf(PropertyCharacteristic.COMPOSITE, PropertyCharacteristic.READ_WRITE)

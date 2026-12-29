@@ -341,13 +341,9 @@ class test_Doc_AsmTransformIssues {
         #create-missing-types
         namespace example
         asm-transform Shapes {
-            radius: Radius() { number := child[1] as String }
+            radius: Size() { value := child[1] as String }
+            point: Size() { value := child[0].toInteger() }
         }
-        """,
-        types = """
-        namespace example.Shapes
-          import std
-          data Radius { number: Integer }
         """
     )
 
@@ -425,6 +421,54 @@ grammar Test {
             "namespace test\nasm-transform Test { S: SImpl() { } }"
         )
         assertTrue(own.none { it.code == AsmTransformIssues.ATR_024_CANNOT_CREATE.code }, own.toString())
+    }
+
+    private fun issuesWithCode(code: String, types: String, transform: String? = null) =
+        allIssuesOf(types, transform).filter { it.code?.value == code && it.kind.name == "ERROR" }
+
+    @Test
+    fun supplied_data_type_is_not_altered_by_the_generated_rule() {
+        // M6: a supplied data type with a generated rule's name is used as written; what the generated rule needs and it lacks is an error of that rule
+        val hint = "Add the property to the type, or write a transform rule for 'S'."
+        val missing = issuesWithCode("ATR-013", "namespace test.Test\nimport std\ndata S { }")
+        assertEquals(1, missing.size, missing.toString())
+        assertEquals(hint, missing[0].hint)
+        assertEquals(4, missing[0].location?.line, missing.toString())
+
+        val wrongType = issuesWithCode("ATR-014", "namespace test.Test\nimport std\ndata S { var name: Integer }")
+        assertEquals(1, wrongType.size, wrongType.toString())
+        assertEquals(hint, wrongType[0].hint)
+
+        val ctor = issuesWithCode("ATR-024", "namespace test.Test\nimport std\ndata S { constructor(val other: Integer) var name: String }")
+        assertEquals(1, ctor.size, ctor.toString())
+        assertEquals(hint, ctor[0].hint)
+
+        // as written: no error, and the type is not changed
+        val pr = Agl.processorFromStringSimple(GrammarString(ATR_024_GRAMMAR), typeStr = TypesString("namespace test.Test\nimport std\ndata S { var name: String }"))
+        val proc = pr.processor!!
+        assertTrue(proc.allIssues.errors.isEmpty() && pr.issues.errors.isEmpty(), proc.allIssues.toString() + pr.issues.toString())
+        val s = proc.typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(net.akehurst.language.base.api.QualifiedName("test.Test.S")) as net.akehurst.language.types.api.DataType
+        assertEquals(listOf("name"), s.allProperty.map { it.name.value })
+    }
+
+    @Test
+    fun supplied_data_type_is_not_altered_by_a_copied_default_rule() {
+        // M6 with a written transform: the default rule copied by '#override-default-transform' is checked the same way, located at the transform
+        val issues = issuesWithCode("ATR-013", "namespace test.Test\nimport std\ndata S { }", "#override-default-transform\nnamespace test\nasm-transform Test { }")
+        assertEquals(1, issues.size, issues.toString())
+        assertEquals("Add the property to the type, or write a transform rule for 'S'.", issues[0].hint)
+        assertNotNull(issues[0].location, issues.toString())
+    }
+
+    @Test
+    fun create_missing_types_does_not_add_properties_to_a_supplied_type() {
+        // M6: '#create-missing-types' only creates new types
+        val issues = issuesWithCode(
+            "ATR-013", "namespace test.Test\nimport std\ndata S { var name: String }",
+            "#create-missing-types\nnamespace test\nasm-transform Test { S: S() { name := child[1]  extra := child[1] } }"
+        )
+        assertEquals(1, issues.size, issues.toString())
+        assertTrue(issues[0].message.contains("'extra'"), issues.toString())
     }
 }
 

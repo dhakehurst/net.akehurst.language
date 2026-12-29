@@ -145,6 +145,9 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
             _issues.warn(null, AsmTransformIssues.ATR_003_NO_CONTEXT, "No sentence context provided, semantic analysis cannot be performed")
         } else {
             (asm as AsmTransformDomainDefault).typesDomain = _typesDomain
+            // M6 (David 29 Dec 2026): the given (supplied) types, never altered: '#create-missing-types' only creates new types
+            _suppliedTypes.clear()
+            _typesDomain.namespace.filter { it !is StdLibDefault }.forEach { ns -> ns.ownedTypes.forEach { _suppliedTypes.add(it) } }
             for (trns in asm.namespace) {
                 for (trs in trns.definition) {
                     checkRulesNameGrammarRules(trs)
@@ -502,18 +505,29 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
      * as for a modify rule (see [resolveModifyRules])
      */
     private fun checkCreatedObjectProperties(trs: AsmTransformRuleSet) {
-        if (trs.options.createTypes) return
         for (trr in trs.rule) {
             val expr = trr.expression
             if (expr !is CreateObjectExpression || trr.isResolved.not()) continue
             val typeDecl = trr.resolvedType.resolvedDefinitionOrNull as? StructuredType ?: continue // type not found: error given in typeFor
+            // '#create-missing-types' adds the properties to a type the transform creates, never to a supplied type (M6, David 29 Dec 2026)
+            if (trs.options.createTypes && isSupplied(typeDecl).not()) continue
+            val grn = trr.grammarRule.key.asGrammarRuleName.value
             expr.propertyAssignments.forEach { ass ->
                 val propName = PropertyName(ass.variable.name)
                 if (null == typeDecl.findAllPropertyOrNull(propName)) {
-                    _issues.error(
-                        _locationMap?.get(ass) ?: locationOfRuleName(trr), AsmTransformIssues.ATR_013_PROPERTY_NOT_FOUND,
-                        "Type '${typeDecl.qualifiedName.value}' has no property '${propName.value}' (set in the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}')"
-                    )
+                    when {
+                        // a default rule copied by '#override-default-transform': located at the rule set (M6, as Part IV section F)
+                        trr in _copiedDefaultRules -> _issues.error(
+                            _locationMap?.get(trs), AsmTransformIssues.ATR_013_PROPERTY_NOT_FOUND.code,
+                            "Type '${typeDecl.qualifiedName.value}' has no property '${propName.value}' (set by the default transformation rule for '$grn', '${trs.qualifiedName.value}' has no rule for it), a supplied type is not changed",
+                            AsmTransformIssues.generatedRuleSuppliedTypeHint(grn)
+                        )
+
+                        else -> _issues.error(
+                            _locationMap?.get(ass) ?: locationOfRuleName(trr), AsmTransformIssues.ATR_013_PROPERTY_NOT_FOUND,
+                            "Type '${typeDecl.qualifiedName.value}' has no property '${propName.value}' (set in the transformation rule for '$grn')"
+                        )
+                    }
                 }
             }
         }
@@ -1307,6 +1321,10 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
     // default rules copied into rule sets by '#override-default-transform' (not written by the user)
     private val _copiedDefaultRules = mutableSetOf<AsmTransformationRule>()
 
+    /** M6: the types given to the transform (a types definition), before any is created or cloned from the default transform; never altered */
+    private val _suppliedTypes = mutableListOf<TypeDefinition>()
+    private fun isSupplied(t: TypeDefinition?): Boolean = null != t && _suppliedTypes.any { it === t }
+
     /** a rule set that 'trs' extends (transitively) has a rule, written by the user (not a copied default), for grammar rule 'name' */
     private fun isWrittenInExtended(trs: AsmTransformRuleSet, name: GrammarRuleName, visited: MutableSet<AsmTransformRuleSet> = mutableSetOf()): Boolean =
         trs.extends.mapNotNull { _asm.resolveReference(it) }.any { ext ->
@@ -1360,13 +1378,67 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
     private fun checkCopiedDefaultRuleCreatesDataType(trs: AsmTransformRuleSet, grmRl: AsmTransformationRule) {
         val expr = grmRl.expression as? CreateObjectExpression ?: return
         val existing = findOrCreateGrammarTypeNamespace(trs.qualifiedName).findOwnedTypeOrNull(expr.possiblyQualifiedTypeName.simpleName) ?: return
-        if (existing is DataType) return
         val grn = grmRl.grammarRule.key.asGrammarRuleName.value
+        if (existing is DataType) {
+            if (isSupplied(existing)) checkCopiedDefaultRuleAgainstSuppliedType(trs, grmRl, expr, existing, grn)
+            return
+        }
         _issues.error(
             _locationMap?.get(trs), AsmTransformIssues.ATR_024_CANNOT_CREATE.code,
             "Cannot create an object of '${existing.qualifiedName.value}' (in the default transformation rule for '$grn', '${trs.qualifiedName.value}' has no rule for it): ${if (existing is InterfaceType) "it is an interface" else "it is not a data type"}",
             AsmTransformIssues.generatedRuleCannotCreateHint(grn, expr.possiblyQualifiedTypeName.simpleName.value)
         )
+    }
+
+    /**
+     * M6 (David 29 Dec 2026): a supplied data type with the name of the type of a copied default rule is used as written, not changed;
+     * each property the default rule sets must be declared and its (default) type conform, and some constructor must need only what the
+     * rule gives; otherwise errors about that rule, located at the written rule set
+     */
+    private fun checkCopiedDefaultRuleAgainstSuppliedType(trs: AsmTransformRuleSet, grmRl: AsmTransformationRule, expr: CreateObjectExpression, supplied: DataType, grn: String) {
+        val hint = AsmTransformIssues.generatedRuleSuppliedTypeHint(grn)
+        val loc = _locationMap?.get(trs)
+        val defaultType = grmRl.resolvedType.resolvedDefinitionOrNull as? StructuredType
+        val given = mutableSetOf<String>()
+        for (ass in expr.propertyAssignments) {
+            val pn = PropertyName(ass.variable.name)
+            given.add(pn.value)
+            val pd = supplied.findAllPropertyOrNull(pn)
+            val defaultPropType = defaultType?.findAllPropertyOrNull(pn)?.typeInstance
+            when {
+                null == pd -> _issues.error(
+                    loc, AsmTransformIssues.ATR_013_PROPERTY_NOT_FOUND.code,
+                    "Type '${supplied.qualifiedName.value}' has no property '${pn.value}' (set by the default transformation rule for '$grn', '${trs.qualifiedName.value}' has no rule for it), a supplied type is not changed", hint
+                )
+                null == defaultPropType || null == pd.typeInstance.resolvedDefinitionOrNull || null == defaultPropType.resolvedDefinitionOrNull -> Unit
+                // EP27: a written name stored in a 'ref' property
+                pd.isReference && (defaultPropType.conformsTo(StdLibDefault.String.nullable()) || defaultPropType.isListOrListSeparatedType()) -> Unit
+                // compare by qualified names: the default type is in the types of the default transform, the supplied one in these types
+                conformsByName(defaultPropType, pd.typeInstance).not() -> _issues.error(
+                    loc, AsmTransformIssues.ATR_014_VALUE_TYPE.code,
+                    "Property '${pn.value}' of supplied type '${supplied.qualifiedName.value}' has type '${displayName(pd.typeInstance)}' but the default transformation rule for '$grn' gives it a value of type '${displayName(defaultPropType)}'", hint
+                )
+            }
+        }
+        val ctors = supplied.constructors
+        if (ctors.isNotEmpty() && ctors.none { c -> c.parameters.all { p -> null != p.defaultValue || (null != p.property && p.name.value in given) } }) {
+            val missing = ctors.first().parameters.filter { p -> null == p.defaultValue && (null == p.property || p.name.value !in given) }.map { it.name.value }
+            _issues.error(
+                loc, AsmTransformIssues.ATR_024_CANNOT_CREATE.code,
+                "Cannot create an object of supplied type '${supplied.qualifiedName.value}' in the default transformation rule for '$grn': it does not give constructor parameter(s) ${missing.joinToString { "'$it'" }}", hint
+            )
+        }
+    }
+
+    private fun TypeInstance.isListOrListSeparatedType(): Boolean =
+        this.resolvedDefinitionOrNull == StdLibDefault.List || this.resolvedDefinitionOrNull == StdLibDefault.ListSeparated
+
+    /** [actual] conforms to [declared], the type names looked up in these types (the default transform's types are another domain) */
+    private fun conformsByName(actual: TypeInstance, declared: TypeInstance): Boolean {
+        if (actual.isNullable && declared.isNullable.not()) return false
+        val a = _typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(actual.qualifiedTypeName) ?: return true
+        val d = declared.resolvedDefinitionOrNull ?: return true
+        return a == d || a.conformsTo(d)
     }
 
     /** a type with the name of the created object exists in the namespace, but it is not a data type (e.g. an interface), so no object of it can be created */
@@ -1427,6 +1499,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                             val isNew = null == gtns.findOwnedTypeOrNull(expr.possiblyQualifiedTypeName.simpleName)
                             val t = gtns.findOwnedDataTypeOrCreate(expr.possiblyQualifiedTypeName.simpleName)
                             if (isNew) addSupertypesFromDefault(t, trs, trr)
+                            // M6: a supplied type is never altered, the properties the rule sets are checked (checkCreatedObjectProperties)
+                            if (isSupplied(t).not()) {
 
                             val params = expr.constructorArguments.map { ass ->
                                 val pName = TmParameterName(ass.variable.name)
@@ -1482,6 +1556,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                                         )
                                     }
                                 }
+                            }
                             }
                             expr.possiblyQualifiedTypeName
                         }

@@ -62,7 +62,7 @@ object AsmTransformIssues {
     val ATR_012_TYPE_NOT_FOUND = LanguageIssueDefinition("ATR-012", "Check the spelling or the imports, or use '#create-missing-types' to create the type.")
 
     /** A transformation rule sets a property that its type does not have. */
-    val ATR_013_PROPERTY_NOT_FOUND = LanguageIssueDefinition("ATR-013", "Check the spelling, or use '#create-missing-types' to add the property.")
+    val ATR_013_PROPERTY_NOT_FOUND = LanguageIssueDefinition("ATR-013", "Check the spelling, or add the property to the type ('#create-missing-types' adds it only to a type the transform creates).")
 
     /** The value assigned to a property does not conform to the type of the property. */
     val ATR_014_VALUE_TYPE = LanguageIssueDefinition("ATR-014", "Use a conversion (e.g. toOrderedSet(), toEnum<E>()) or 'as'.")
@@ -124,6 +124,13 @@ object AsmTransformIssues {
      * ATR-024 for a generated (default) transformation rule: the type with the rule's type name is not a data type,
      * e.g. an interface of the same name in a types definition (Part IV section F, David 29 Dec 2026)
      */
+    /**
+     * for a generated (default) rule checked against a supplied data type with the rule's type name (Part IV M6, David 29 Dec 2026):
+     * a property it lacks or whose type does not conform, or a constructor parameter the rule does not give
+     */
+    fun generatedRuleSuppliedTypeHint(grammarRuleName: String) =
+        "Add the property to the type, or write a transform rule for '$grammarRuleName'."
+
     fun generatedRuleCannotCreateHint(grammarRuleName: String, typeName: String) =
         "Write a transform rule for '$grammarRuleName', or make '$typeName' a data type."
 }
