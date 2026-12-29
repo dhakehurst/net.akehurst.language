@@ -280,9 +280,17 @@ namespace net.akehurst.language.m2mTransform.api
   data RuleWhenMappingHoldsForAll : RuleWhen { }
   data RuleWhere : RuleCall { }
   data RuleWhereCallRelation : RuleWhere { }
-  data RuleWhereCallRelationForAll : RuleWhere { }
+  data RuleWhereForAll : RuleWhere {
+    cmp var bounds: CallBounds
+  }
+  data CallBounds {
+    var min: Integer
+    var max: Integer?
+    var isOpt: Boolean
+  }
+  data RuleWhereCallRelationForAll : RuleWhereForAll { }
   data RuleWhereCallMapping : RuleWhere { }
-  data RuleWhereCallMappingForAll : RuleWhere { }
+  data RuleWhereCallMappingForAll : RuleWhereForAll { }
   data M2MTransformRelation : M2mTransformPatternRule { }
   data M2MTransformMapping : M2mTransformPatternRule {
     cmp var domainAssignment: List<DomainAssignment>
