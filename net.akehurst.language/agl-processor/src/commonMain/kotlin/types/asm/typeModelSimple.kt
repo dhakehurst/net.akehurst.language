@@ -2795,7 +2795,9 @@ class ParameterDefinitionSimple(
  * and α occurs in τi, else occ(α, τi); the maximum over the fields of a tuple and the alternatives of a union.
  * Because types may be recursive, the variances are the least solution: every parameter starts covariant and is marked invariant until nothing changes.
  * A method result type counts like a 'val' property type (DP15 C1, David 28 Dec 2026); hidden (redefined) declarations of a supertype count through
- * that supertype. Method parameters do not count: a method changes neither its object nor its arguments.
+ * that supertype. A type parameter that occurs in a parameter type of any method is invariant (DP42d, David 29 Dec 2026, replacing the
+ * rule of 26 Dec 2026 that method parameters do not count): with run-time dispatch, an argument of a wider view would otherwise reach the run-time
+ * type's method; a supertype's methods count through that supertype.
  * Collections, tuples and Pair are values, all their type parameters are covariant.
  */
 internal fun TypeDefinition.invariantTypeParameterNames(): Set<SimpleName> {
@@ -2816,7 +2818,7 @@ internal fun TypeDefinition.invariantTypeParameterNames(): Set<SimpleName> {
             }
         }
         def.property.forEach { collectIn(it.typeInstance) }
-        def.method.forEach { collectIn(it.returnType) }
+        def.method.forEach { m -> collectIn(m.returnType); m.parameters.forEach { collectIn(it.typeInstance) } }
         def.supertypes.forEach { collectIn(it) }
     }
     collect(this)
@@ -2834,6 +2836,8 @@ internal fun TypeDefinition.invariantTypeParameterNames(): Set<SimpleName> {
                     } || def.supertypes.any { st -> occurrence(tp.name, def, st, inv) == Occurrence.INV }
                             // DP15 C1 (David 28 Dec 2026): a method result counts like a 'val' property type
                             || def.method.any { m -> occurrence(tp.name, def, m.returnType, inv) == Occurrence.INV }
+                            // DP42d (David 29 Dec 2026): a method parameter type makes it invariant wherever the type parameter occurs in it
+                            || def.method.any { m -> m.parameters.any { mp -> occurrence(tp.name, def, mp.typeInstance, inv) != Occurrence.NONE } }
                     if (isInvariant) {
                         result.add(tp.name)
                         changed = true

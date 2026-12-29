@@ -208,7 +208,9 @@ A generic type `G<A>` conforms to `G<B>` when `A` conforms to `B` (the type para
 of the type itself or inherited from a supertype, is invariant: `G<A>` conforms to `G<B>` only when `A` and `B` are the same type,
 because a `Shape` could otherwise be written into a `G<Circle>` through a `G<Shape>`. So is one used, by any property (`val` and derived ones too),
 inside a type argument for an invariant type parameter, e.g. `val cell: Cell<T>`: a `var` of that `Cell` could otherwise be written through it.
-Other uses in `val` and derived properties, and method parameters, do not make a type parameter invariant (a method does not change the state of its object or its arguments).
+A type parameter used by a parameter type of a method (`fun put(x: T): Integer`, also `fun putAll(x: List<T>): Integer`), of the type itself
+or inherited, is invariant too: a method is chosen by the object's run-time type, so through a `Store<Any>` holding a `Store<Integer>` a `String`
+could otherwise reach a method that takes an `Integer`. Other uses in `val` and derived properties and in method results do not make a type parameter invariant.
 Collections, tuples and `Pair` are values, so their type parameters are always covariant.
 
 ```
