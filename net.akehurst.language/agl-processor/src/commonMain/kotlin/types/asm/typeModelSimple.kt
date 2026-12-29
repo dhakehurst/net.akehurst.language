@@ -80,7 +80,7 @@ internal fun String.asTypesName(): String = this
 
 /** the methods of this type as written in the AglTypes language, e.g. 'fun startsWith(prefix: String): Boolean' (TD-Q1) */
 internal fun TypeDefinition.methodsAsTypesString(context: TypesNamespace): List<String> = this.method.map { m ->
-    val params = m.parameters.joinToString(separator = ", ") { "${it.name.value.asTypesName()}: ${it.typeInstance.signature(context, 0)}" }
+    val params = m.parameters.joinToString(separator = ", ") { "${it.name.value.asTypesName()}: ${it.typeInstance.signature(context, 0)}" + (it.defaultValue?.let { d -> " = $d" } ?: "") }
     "fun ${m.name.value.asTypesName()}($params): ${m.returnType.signature(context, 0)}"
 }
 

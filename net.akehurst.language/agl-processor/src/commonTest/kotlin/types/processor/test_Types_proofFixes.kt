@@ -479,6 +479,50 @@ class test_Types_proofFixes {
         assertEquals(emptyList(), errs)
     }
 
+    // --- DP32.9: the cycle check is over parameters, not types ---
+
+    @Test
+    fun DP32_9_default_giving_the_argument_ok() {
+        val errs = languageErrors(
+            """
+            data Node { constructor(val depth: Integer = 0, cmp val child: Node? = Node(child := ${'$'}nothing) { }) }
+            """
+        )
+        assertEquals(emptyList(), errs)
+    }
+
+    @Test
+    fun DP32_9_default_through_method_default__error() {
+        val errs = languageErrors(
+            """
+            data A {
+              constructor(val n: Integer = 0)
+              fun m(k: Integer = (A(n := 1) { }).m()): Integer
+            }
+            """
+        )
+        // A(n := 1) leaves out nothing, but m()'s call leaves out k: k -> k
+        assertEquals(listOf("TYP-032"), codes(errs), errs.toString())
+        assertTrue(errs[0].contains("A.m(k) -> A.m(k)"), errs[0])
+    }
+
+    @Test
+    fun DP32_9_default_through_inherited_method_default__error() {
+        val errs = languageErrors(
+            """
+            interface Base { fun m(k: Integer = 1): Integer }
+            data A : Base {
+              constructor(val n: Integer = (A(n := 2) { }).m())
+              fun m(k: Integer): Integer
+            }
+            data B { constructor(val n: Integer = (B() { }).n) }
+            """
+        )
+        // the call A(n := 2).m() leaves out k, whose default is Base.m's (no edge back to A(n)); B() leaves out n: n -> n
+        assertEquals(listOf("TYP-032"), codes(errs), errs.toString())
+        assertTrue(errs[0].contains("B(n) -> B(n)"), errs[0])
+    }
+
     @Test
     fun DP28U3_default_over_type_parameter_ok() {
         val errs = languageErrors(

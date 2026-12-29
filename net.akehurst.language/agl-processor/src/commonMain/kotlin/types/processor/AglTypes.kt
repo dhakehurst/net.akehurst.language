@@ -107,7 +107,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             property = characteristics name ':' typeReference ;
             // a method declaration, its implementation is given by the (Kotlin) mapping of the type
             method = 'fun' name '(' [methodParameter / ',']* ')' ':' typeReference ;
-            methodParameter = name ':' typeReference ;
+            methodParameter = name ':' typeReference defaultValue? ;
             // a union of types when more than one, 'A | B?' is the same as '(A | B)?' (with a warning)
             typeReference = [typeReferenceItem / '|']+ ;
             typeReferenceItem = namedTypeReference | groupedTypeReference ;
@@ -491,7 +491,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                     concatenation("expression") { ebd(AglExpressions.defaultTargetGrammar.selfReference, "expression") }
                     concatenation("property") { ref("characteristics"); ref("name"); lit(":"); ref("typeReference") }
                     concatenation("method") { lit("fun"); ref("name"); lit("("); spLst(0, -1) { ref("methodParameter"); lit(",") }; lit(")"); lit(":"); ref("typeReference") }
-                    concatenation("methodParameter") { ref("name"); lit(":"); ref("typeReference") }
+                    concatenation("methodParameter") { ref("name"); lit(":"); ref("typeReference"); opt { ref("defaultValue") } }
                     separatedList("typeReference", 1, -1) { ref("typeReferenceItem"); lit("|") }
                     choice("typeReferenceItem") {
                         ref("namedTypeReference")

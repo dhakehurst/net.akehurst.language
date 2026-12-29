@@ -369,6 +369,18 @@ fun label(): String = $self.name
 
 A function defined in a file has no receiver, and a default is evaluated before the object or call exists (see [Functions](../dsl/expressions.md#functions)).
 
+### EXP-037
+
+**A call on a union receiver leaves out an argument whose default differs between the alternatives (error).**
+Hint: Give the argument: the alternatives of the receiver take its default from different declarations (see 'Method defaults' in the types documentation).
+
+```
+interface A { fun f(x: Integer = 1): Integer }
+interface B { fun f(x: Integer = 2): Integer }
+```
+
+With `u: A | B`, `u.f()` would use a different default depending on the object; write `u.f(1)`. See [Method defaults](../dsl/types.md#method-defaults).
+
 ### EXP-101
 
 **`as` on a value that is not of the target type (error).**

@@ -138,6 +138,9 @@ object ExpressionsIssues {
     /** '\$self' (or a property of it, by a bare name) in the body of a file-level function or in a parameter default (DP19a). */
     val EXP_036_NO_SELF = LanguageIssueDefinition("EXP-036", "Pass the object as a parameter, e.g. 'fun f(o: T) = o.p' (see 'Functions' in the expressions documentation).")
 
+    /** DP32.10a: a call on a union receiver leaves out an argument whose default comes from different declarations in the alternatives. */
+    val EXP_037_UNION_CALL_DEFAULT = LanguageIssueDefinition("EXP-037", "Give the argument: the alternatives of the receiver take its default from different declarations (see 'Method defaults' in the types documentation).")
+
     // ---- evaluation ----
 
     /** 'as' on a value that is not of the target type. */

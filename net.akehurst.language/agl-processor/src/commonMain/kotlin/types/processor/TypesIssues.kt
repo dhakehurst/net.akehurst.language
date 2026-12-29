@@ -112,7 +112,7 @@ object TypesIssues {
     val TYP_030_IDN_PROPERTY = LanguageIssueDefinition("TYP-030", "Make it a 'val' set by the constructor (a constructor parameter 'val idn p: T'), or remove 'idn' (see 'Equality' in the expressions documentation).")
 
     /** Parameter defaults create objects in a cycle, e.g. 'data A(x: A = A())' (DP23a). */
-    val TYP_032_DEFAULT_CYCLE = LanguageIssueDefinition("TYP-032", "Remove the creation from one default in the cycle, e.g. make the parameter nullable with the default '\$nothing', or require the argument.")
+    val TYP_032_DEFAULT_CYCLE = LanguageIssueDefinition("TYP-032", "Remove the creation from one default in the cycle, give the argument in it, e.g. make the parameter nullable and give '\$nothing', or require the argument.")
 
     /** A union of tuple types with the same field names and different marks, or a marked tuple type beside Any (DP22a). */
     val TYP_033_TUPLE_MARKS_IN_UNION = LanguageIssueDefinition("TYP-033", "Give the tuple types different field names, or the same marks; or use a named data type instead of the tuple type.")
@@ -128,4 +128,10 @@ object TypesIssues {
 
     /** A property of a value type has a type that can hold something other than values (W14, DP32.5c). */
     val TYP_037_VALUE_TYPE_HOLDS_OBJECT = LanguageIssueDefinition("TYP-037", "Give the property a type built only from values (primitives, enums, value types, and collections, tuples or Pairs of them), or make the owning type a data type.")
+
+    /** A parameter of a method that redefines an inherited method has a default; only a first declaration gives a default (DP32.10a). */
+    val TYP_038_DEFAULT_IN_REDEFINITION = LanguageIssueDefinition("TYP-038", "Remove the default: the redefinition inherits the default of the method it redefines, and the parameter stays optional.")
+
+    /** A type inherits defaults for one method parameter from different first declarations, or with different type arguments (DP32.10a). */
+    val TYP_039_INHERITED_DEFAULTS_DIFFER = LanguageIssueDefinition("TYP-039", "Give the default in only one first declaration, e.g. in a common supertype: redefining the method does not help, a redefinition cannot give a default.")
 }

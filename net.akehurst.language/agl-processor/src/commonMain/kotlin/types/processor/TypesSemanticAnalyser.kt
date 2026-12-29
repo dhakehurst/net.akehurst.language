@@ -42,6 +42,7 @@ import net.akehurst.language.types.api.EnumType
 import net.akehurst.language.types.api.SpecialType
 import net.akehurst.language.types.asm.BottomKind
 import net.akehurst.language.types.asm.bottomKind
+import net.akehurst.language.types.asm.firstDeclarationsOfDefault
 import net.akehurst.language.types.api.TupleTypeInstance
 import net.akehurst.language.types.api.PrimitiveType
 import net.akehurst.language.types.api.SingletonType
@@ -515,20 +516,27 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
          */
         fun checkParameterDefaults(definition: TypesDomain, locationMap: LocationMap?, complete: TypesDomain): IssueHolder {
             val issues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
-            // DP23a: the types each type's defaults create, and where each type is written
-            val creates = mutableMapOf<TypeDefinition, MutableSet<TypeDefinition>>()
-            val locOf = mutableMapOf<TypeDefinition, InputLocation?>()
+            // DP32.9: the graph of parameters with defaults, an edge to each parameter a creation or call in the default leaves out
+            val edges = mutableMapOf<DefaultParameter, MutableSet<DefaultParameter>>()
+            val nameOf = mutableMapOf<DefaultParameter, String>()
+            val locOf = mutableMapOf<DefaultParameter, InputLocation?>()
             definition.namespace.filter { it !is StdLibDefault }.forEach { ns ->
                 ns.ownedTypes.forEach { dtd ->
                     val td = complete.findTypeByQualifiedNameOrNull(dtd.qualifiedName) ?: dtd
                     val loc = locationMap?.get(dtd)
+                    // (what, parameter, node)
                     val params = buildList {
-                        when (td) {
-                            is DataType -> td.constructors.forEach { c -> c.parameters.forEach { add(Pair("constructor parameter '${it.name.value}' of '${td.name.value}'", it)) } }
-                            is ValueType -> td.constructors.forEach { c -> c.parameters.forEach { add(Pair("constructor parameter '${it.name.value}' of '${td.name.value}'", it)) } }
-                            else -> Unit
+                        val constructors = when (td) {
+                            is DataType -> td.constructors
+                            is ValueType -> td.constructors
+                            else -> emptyList()
                         }
-                        td.method.forEach { m -> m.parameters.forEach { add(Pair("parameter '${it.name.value}' of method '${m.name.value}' of '${td.name.value}'", it)) } }
+                        constructors.forEach { c ->
+                            c.parameters.forEachIndexed { i, it -> add(Triple("constructor parameter '${it.name.value}' of '${td.name.value}'", it, DefaultParameter(c, i))) }
+                        }
+                        td.method.forEach { m ->
+                            m.parameters.forEachIndexed { i, it -> add(Triple("parameter '${it.name.value}' of method '${m.name.value}' of '${td.name.value}'", it, DefaultParameter(m, i))) }
+                        }
                     }.filter { null != it.second.defaultValue }
                     if (params.isEmpty()) return@forEach
                     val exprIssues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
@@ -536,10 +544,21 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                         complete, td.namespace, exprIssues, strict = true,
                         typeLookup = { name -> td.namespace.findVisibleTypeByPossiblyQualifiedNameOrNull(name) ?: complete.findFirstDefinitionByPossiblyQualifiedNameOrNull(name) }
                     )
-                    locOf[td] = loc
-                    resolver.onCreate = { created -> creates.getOrPut(td) { mutableSetOf() }.add(created) }
                     resolver.typeParameterContext = td
-                    params.forEach { (what, p) ->
+                    params.forEach { (what, p, node) ->
+                        nameOf[node] = when (val o = node.owner) {
+                            is net.akehurst.language.types.api.MethodDefinition -> "${td.name.value}.${o.name.value}(${p.name.value})"
+                            else -> "${td.name.value}(${p.name.value})"
+                        }
+                        locOf[node] = loc
+                        val out = edges.getOrPut(node) { mutableSetOf() }
+                        // a method parameter left out takes the default of its first declaration (DP32.10a)
+                        resolver.onLeftOut = { owner, index ->
+                            when (owner) {
+                                is net.akehurst.language.types.api.MethodDefinition -> owner.firstDeclarationsOfDefault(index).forEach { out.add(DefaultParameter(it, index)) }
+                                else -> out.add(DefaultParameter(owner, index))
+                            }
+                        }
                         val parsed = net.akehurst.language.agl.Agl.registry.agl.expressions.processor!!.process(p.defaultValue!!)
                         val expr = parsed.asm
                         when {
@@ -547,28 +566,38 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                             else -> resolver.checkParameterDefault(expr, what, p.typeInstance)
                         }
                     }
+                    resolver.onLeftOut = null
                     exprIssues.errors.distinctBy { it.message }.forEach { i -> issues.error(loc, i.code, i.message, i.hint, data = i.data) }
                 }
             }
-            checkDefaultCycles(creates, locOf, issues)
+            checkDefaultCycles(edges, nameOf, locOf, issues)
             return issues
         }
 
+        /** a parameter (by [index]) of a constructor, method or function ([owner]) that has a default: a node of the DP32.9 graph; equal by identity of [owner] */
+        private class DefaultParameter(val owner: Any, val index: Int) {
+            override fun equals(other: Any?): Boolean = other is DefaultParameter && other.owner === owner && other.index == index
+            override fun hashCode(): Int = 31 * net.akehurst.language.agl.simple.identityHashCodeOf(owner) + index
+        }
+
         /**
-         * DP23a (David 28 Dec 2026): a default that creates an object of its own type, directly or through the defaults of other types, is a static ERROR (TYP-032).
-         * Conservative: every creation in a default counts, also one with all arguments given, inside a lambda or in a branch that is not taken.
-         * Each cycle is reported once, at the first of its types in the order written, with the cycle named.
+         * DP23a (David 28 Dec 2026), made precise by DP32.9 (David 29 Dec 2026): a cycle in the graph of parameters with defaults is a static ERROR (TYP-032).
+         * There is an edge from x to each parameter that a creation or call inside x's default leaves out (also through the bodies of user functions it calls;
+         * for a method, to the parameter that declares the default). Conservative: every creation and call counts, also inside a lambda or a branch that is not taken.
+         * Each cycle is reported once, at the type of its first parameter in the order written, with the cycle named.
          */
-        private fun checkDefaultCycles(creates: Map<TypeDefinition, Set<TypeDefinition>>, locOf: Map<TypeDefinition, InputLocation?>, issues: IssueHolder) {
-            val reported = mutableSetOf<Set<TypeDefinition>>()
-            for (start in creates.keys) {
+        private fun checkDefaultCycles(
+            edges: Map<DefaultParameter, Set<DefaultParameter>>, nameOf: Map<DefaultParameter, String>, locOf: Map<DefaultParameter, InputLocation?>, issues: IssueHolder
+        ) {
+            val reported = mutableSetOf<Set<DefaultParameter>>()
+            for (start in edges.keys) {
                 // a shortest path start -> ... -> start, breadth first
-                val prev = mutableMapOf<TypeDefinition, TypeDefinition>()
+                val prev = mutableMapOf<DefaultParameter, DefaultParameter>()
                 val queue = ArrayDeque(listOf(start))
-                var found: TypeDefinition? = null
+                var found: DefaultParameter? = null
                 while (queue.isNotEmpty() && null == found) {
                     val t = queue.removeFirst()
-                    for (n in creates[t] ?: emptySet()) {
+                    for (n in edges[t] ?: emptySet()) {
                         if (n == start) { found = t; break }
                         if (n !in prev && n != start) { prev[n] = t; queue.addLast(n) }
                     }
@@ -576,10 +605,10 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                 val last = found ?: continue
                 val cycle = generateSequence(last) { if (it == start) null else prev[it] }.toList().reversed()
                 if (reported.add(cycle.toSet()).not()) continue
-                val names = (cycle + start).joinToString(" -> ") { it.name.value }
+                val names = (cycle + start).joinToString(" -> ") { nameOf[it] ?: "?" }
                 issues.error(
                     locOf[start], TypesIssues.TYP_032_DEFAULT_CYCLE,
-                    "The parameter defaults of '${start.name.value}' create objects in a cycle: $names (each creation counts, also with the argument given)"
+                    "The parameter defaults leave out parameters with defaults in a cycle: $names (each creation or call in a default counts, also inside a lambda or a branch not taken)"
                 )
             }
         }
@@ -599,8 +628,6 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
             fun mismatch(m: net.akehurst.language.types.api.MethodDefinition, inherited: net.akehurst.language.types.api.MethodDefinition, ns: net.akehurst.language.types.api.TypesNamespace): String? {
                 if (m.parameters.size != inherited.parameters.size) return "it has ${m.parameters.size} parameter(s), the inherited one ${inherited.parameters.size}"
                 m.parameters.zip(inherited.parameters).forEach { (mp, ip) ->
-                    // DP21 (David 28 Dec 2026): a parameter with a default stays optional in a redefinition
-                    if (null != ip.defaultValue && null == mp.defaultValue) return "the inherited parameter '${ip.name.value}' has a default, '${mp.name.value}' has none"
                     val a = ip.typeInstance
                     val b = mp.typeInstance
                     if (comparable(a) && comparable(b) && a.conformsTo(b).not())
@@ -617,11 +644,36 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                     val td = complete.findTypeByQualifiedNameOrNull(dtd.qualifiedName) as? StructuredType ?: dtd
                     val ownNames = td.method.map { it.name }.toSet()
                     td.method.forEach { m ->
+                        // DP32.10a (David 29 Dec 2026): only a first declaration gives a default, a redefinition inherits it
+                        if (inheritedMethodDeclarations(td, m.name).isNotEmpty()) m.parameters.filter { null != it.defaultValue }.forEach { p ->
+                            issues.error(
+                                locationMap?.get(dtd), TypesIssues.TYP_038_DEFAULT_IN_REDEFINITION,
+                                "Parameter '${p.name.value}' of method '${sig(m, ns)}' of '${td.name.value}' has a default, but the method redefines an inherited one"
+                            )
+                        }
                         inheritedMethodDeclarations(td, m.name).forEach { (st, inherited) ->
                             mismatch(m, inherited, ns)?.let { why ->
                                 issues.error(
                                     locationMap?.get(dtd), TypesIssues.TYP_024_REDEFINED_METHOD,
                                     "Method '${sig(m, ns)}' of '${td.name.value}' redefines '${sig(inherited, ns)}' of '${st.signature(ns, 0)}', but $why"
+                                )
+                            }
+                        }
+                    }
+                    // DP32.10a: the defaults a type inherits for one parameter must be the same (one first declaration, the same type arguments)
+                    val inheritedNames = td.supertypes.flatMap { st -> st.allResolvedMethod.map { it.name } }.distinct()
+                    inheritedNames.forEach { n ->
+                        val views = td.supertypes.mapNotNull { st -> st.findAllResolvedMethodOrNull(n)?.let { Pair(st, it) } }
+                        val count = views.minOfOrNull { it.second.parameters.size } ?: 0
+                        for (i in 0 until count) {
+                            val defaults = views.flatMap { (_, rm) -> rm.firstDeclarationsOfDefault(i).map { d -> Pair(d, rm.parameters[i].typeInstance.signature(null, 0)) } }
+                                .distinctBy { Pair(net.akehurst.language.agl.simple.identityHashCodeOf(it.first), it.second) }
+                            val decls = defaults.map { it.first }.distinctBy { net.akehurst.language.agl.simple.identityHashCodeOf(it) }
+                            if (decls.size > 1 || defaults.size > 1) {
+                                val pn = views.first().second.parameters[i].name.value
+                                issues.error(
+                                    locationMap?.get(dtd), TypesIssues.TYP_039_INHERITED_DEFAULTS_DIFFER,
+                                    "Type '${td.name.value}' inherits different defaults for parameter '$pn' of method '${n.value}', from ${decls.joinToString { "'${it.owner.name.value}'" }}"
                                 )
                             }
                         }

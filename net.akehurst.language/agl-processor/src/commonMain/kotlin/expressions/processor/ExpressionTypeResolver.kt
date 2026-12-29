@@ -17,6 +17,8 @@ import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.sentence.api.InputLocation
 import net.akehurst.language.types.api.*
+import net.akehurst.language.types.asm.firstDeclarationsOfDefault
+import net.akehurst.language.types.asm.parameterHasDefault
 import net.akehurst.language.types.asm.TypeParameterReference
 import net.akehurst.language.grammarTypemodel.api.META_INFO_DERIVED_FROM_GRAMMAR
 import net.akehurst.language.objectgraph.api.FunctionLib
@@ -110,11 +112,15 @@ class ExpressionTypeResolver(
      */
     var onPropertyRead: ((owner: TypeInstance, name: String, asReference: Boolean) -> Unit)? = null
 
-    /** called for each object creation 'T(..) { .. }' that the expression contains, with the created type (DP23a: cycles through defaults); null for none */
     /** DP28 U3: the type whose type parameters may be named as types (in the defaults of its constructors and methods), or null */
     var typeParameterContext: TypeDefinition? = null
 
-    var onCreate: ((created: TypeDefinition) -> Unit)? = null
+    /**
+     * DP32.9 (David 29 Dec 2026): called for each parameter with a default that a creation or call in the expression leaves out, with its owner and index:
+     * a [ConstructorDefinition] (each constructor that takes the arguments given), the [MethodDefinition] as declared (not the resolved view), or a
+     * [FunctionDefinitionFloating]; for the graph of cycles through defaults. Null for none.
+     */
+    var onLeftOut: ((owner: Any, index: Int) -> Unit)? = null
 
     /**
      * the static type of 'name[i]' for an integer literal 'i', by root name, null if not known
@@ -783,11 +789,17 @@ class ExpressionTypeResolver(
     /** EP66 (David 2026-12-16): strong typing, the number of arguments must fit the method's parameters (a parameter with a default value may be left out) */
     private fun MethodCall.checkArgumentCount(meth: MethodDefinition) {
         val max = meth.parameters.size
-        val required = meth.parameters.count { null == it.defaultValue }
+        // DP32.10a: a redefinition inherits the default of the first declaration
+        val required = meth.parameters.indices.count { meth.parameterHasDefault(it).not() }
         val given = this.arguments.size
         if (given < required || given > max) {
             val expected = if (required == max) "$max" else "$required to $max"
             issues.error(_location, ExpressionsIssues.EXP_010_METHOD_ARGUMENT_COUNT, "Method '${this.methodName}' takes $expected argument(s), $given given")
+        }
+        // DP32.9: the parameters with a default that this call leaves out, of the method as declared
+        onLeftOut?.let { leftOut ->
+            val declared = (meth as? net.akehurst.language.types.api.MethodDefinitionResolved)?.original ?: meth
+            for (i in given until max) if (declared.parameterHasDefault(i)) leftOut(declared, i)
         }
     }
 
@@ -894,6 +906,20 @@ class ExpressionTypeResolver(
             return StdLibDefault.NothingType
         }
         meths.forEach { checkArgumentCount(it.second!!) }
+        // DP32.10a (David 29 Dec 2026): an argument may be left out only if every alternative takes its default from the same first declaration
+        val given = this.arguments.size
+        val fewest = meths.minOf { it.second!!.parameters.size }
+        for (i in given until fewest) {
+            val decls = meths.map { it.second!!.firstDeclarationsOfDefault(i) }
+            if (decls.all { it.isEmpty() }) continue
+            if (decls.any { it.size != 1 } || decls.map { it.single() }.distinct().size != 1) {
+                val pn = meths.first().second!!.parameters[i].name.value
+                issues.error(
+                    _location, ExpressionsIssues.EXP_037_UNION_CALL_DEFAULT,
+                    "Argument '$pn' of method '${this.methodName}' on '${self.signature(contextNamespace, 0)}' is left out, but the alternatives take its default from different declarations"
+                )
+            }
+        }
         if (this.typeArguments.isNotEmpty()) {
             issues.error(_location, ExpressionsIssues.EXP_011_METHOD_TYPE_ARGUMENTS, "Method '${this.methodName}' takes no type arguments")
         }
@@ -1501,7 +1527,18 @@ class ExpressionTypeResolver(
             null -> typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(this.possiblyQualifiedTypeName)
             else -> typeLookup.invoke(this.possiblyQualifiedTypeName)
         }
-        if (null != createdDef) onCreate?.invoke(createdDef)
+        // DP32.9: each parameter with a default that this creation leaves out, in each constructor that takes the arguments given
+        onLeftOut?.let { leftOut ->
+            val given = this.constructorArguments.map { it.variable.name }.toSet()
+            val constructors = when (createdDef) {
+                is DataType -> createdDef.constructors
+                is ValueType -> createdDef.constructors
+                else -> emptyList()
+            }
+            constructors.filter { c -> given.all { n -> c.parameters.any { it.name.value == n } } }.forEach { c ->
+                c.parameters.forEachIndexed { i, p -> if (p.name.value !in given && null != p.defaultValue) leftOut(c, i) }
+            }
+        }
         // VN9: the type arguments written, e.g. Reference<T>() { ... }
         val created = createdDef?.type(this.typeArguments.map { it.typeOfTypeReference().asTypeArgument }) ?: StdLibDefault.NothingType
         // the constructor arguments 'T(a := e)': each e is typed (for its issues), and checked as the property assignments are (below)
@@ -1742,6 +1779,8 @@ class ExpressionTypeResolver(
         val max = fn.parameters.size
         val required = fn.parameters.count { null == it.defaultValueExpression }
         val given = argTypes.size
+        // DP32.9: the parameters with a default that this call leaves out
+        onLeftOut?.let { leftOut -> for (i in given until max) if (null != fn.parameters[i].defaultValueExpression) leftOut(fn, i) }
         when {
             given < required || given > max -> {
                 val expected = if (required == max) "$max" else "$required to $max"

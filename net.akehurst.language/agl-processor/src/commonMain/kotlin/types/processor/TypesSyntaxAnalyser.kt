@@ -478,7 +478,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
     // method = 'fun' name '(' [methodParameter / ',']* ')' ':' typeReference ;
     private fun method(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (StructuredType) -> MethodDefinition? {
         val name = MethodName(children[1] as String)
-        val params = (children[3] as List<Any>).toSeparatedList<Any, Pair<String, TypeRefInfo>, String>().items
+        val params = (children[3] as List<Any>).toSeparatedList<Any, Triple<String, TypeRefInfo, String?>, String>().items
         val returnRef = children[6] as TypeRefInfo
         return { owner: StructuredType ->
             when {
@@ -489,7 +489,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
                 }
 
                 else -> {
-                    val pds = params.map { (pn, pt) -> ParameterDefinitionSimple(TmParameterName(pn), pt.toTypeInstance(owner), null) }
+                    val pds = params.map { (pn, pt, dv) -> ParameterDefinitionSimple(TmParameterName(pn), pt.toTypeInstance(owner), dv) }
                     owner.appendMethodPrimitive(name, pds, returnRef.toTypeInstance(owner), "")
                         .also { m ->
                             pds.forEach { setResolvers(it.typeInstance, owner) }
@@ -501,9 +501,9 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         }
     }
 
-    // methodParameter = name ':' typeReference ;
-    private fun methodParameter(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Pair<String, TypeRefInfo> =
-        Pair(children[0] as String, children[2] as TypeRefInfo)
+    // methodParameter = name ':' typeReference defaultValue? ; (DP32.10a: a default, only in a first declaration)
+    private fun methodParameter(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Triple<String, TypeRefInfo, String?> =
+        Triple(children[0] as String, children[2] as TypeRefInfo, children[3] as String?)
 
     // characteristics = cmp_ref? val_var? str_drv? 'idn'? ;  (a fixed order, so e.g. stored and derived can't both be given)
     private fun characteristics(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Set<PropertyCharacteristic> {

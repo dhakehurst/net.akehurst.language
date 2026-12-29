@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.types.asm.parameterHasDefault
 import net.akehurst.kotlinx.utils.ReferenceKey
 import kotlin.reflect.KProperty
 import net.akehurst.kotlinx.utils.Reference
@@ -934,7 +935,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
      * otherwise the message of the error.
      */
     private fun checkMethodArguments(meth: MethodDefinitionResolved, args: List<TypedObject>): String? {
-        val required = meth.parameters.count { null == it.defaultValue }
+        // DP32.10a: a redefinition inherits the default of the first declaration
+        val required = meth.parameters.indices.count { meth.parameterHasDefault(it).not() }
         return when {
             args.size < required || args.size > meth.parameters.size ->
                 "Method '${meth.name.value}' takes ${meth.parameters.size} argument(s), got ${args.size}."

@@ -158,5 +158,11 @@ class test_Doc_TypesIssues {
     fun TYP_036() = assertRaises(TypesIssues.TYP_036_CMP_ON_SINGLETON, "singleton Hide\ndata Action { cmp val kind: Hide }")
 
     @Test
+    fun TYP_038() = assertRaises(TypesIssues.TYP_038_DEFAULT_IN_REDEFINITION, "interface Base { fun f(x: Integer = 0): Integer }\ndata A : Base { fun f(x: Integer = 1): Integer }")
+
+    @Test
+    fun TYP_039() = assertRaises(TypesIssues.TYP_039_INHERITED_DEFAULTS_DIFFER, "interface A { fun f(x: Integer = 1): Integer }\ninterface B { fun f(x: Integer = 2): Integer }\ndata C : A, B { }")
+
+    @Test
     fun TYP_037() = assertRaises(TypesIssues.TYP_037_VALUE_TYPE_HOLDS_OBJECT, "data Person { }\nvalue Owner(val p: Person)")
 }

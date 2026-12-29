@@ -75,11 +75,22 @@ a parameter without characteristics is only an argument of the constructor and i
 Only the constructor of a Kotlin class can use such a parameter; for a type without one it is a warning ([TYP-034](../issues/types.md#typ-034)).
 When an object is created without an argument for a parameter that has a default value (by an expression such as `Thing(name := 'a') { }`, or by an m2m object template),
 the default value is used. It is evaluated with no variables and no `$self`, each time it is used.
-A default must not create, directly or through the defaults of other types, an object of its own type: `data A { constructor(x: A = A() { }) }`
-is an error ([TYP-032](../issues/types.md#typ-032)). The check counts every creation in a default, also one that gives the argument.
+Defaults must not depend on each other in a cycle: a default that creates an object or calls a method and leaves out a parameter that has a default
+uses that default, and if that leads back to the first default it is an error ([TYP-032](../issues/types.md#typ-032)), e.g. `data A { constructor(x: A = A() { }) }`.
+`data Node { constructor(val depth: Integer = 0, cmp val child: Node? = Node(child := $nothing) { }) }` is fine: the default of `child` gives `child`
+and leaves out only `depth`. The check counts every creation and call in a default, also one inside a lambda or a branch that is not taken.
 
 A method is `fun name(p1: T1, p2: T2): ReturnType`. It declares only the method; its implementation comes from the Kotlin mapping of the type, given in code.
 A method must not change the state of its object or of its arguments: it computes a result (see [Type parameters and variance](#type-parameters-and-variance)).
+
+### Method defaults
+
+A method parameter may have a default, `fun f(x: Integer = 0): Integer`, used when a call leaves the argument out. Only a first declaration
+(one that redefines no inherited method) gives a default. A redefinition writes none ([TYP-038](../issues/types.md#typ-038)); it inherits the default,
+and the parameter stays optional: `fun f(x: Integer): Integer` is the correct redefinition of the method above. A type that inherits defaults for one
+parameter from two different first declarations is an error ([TYP-039](../issues/types.md#typ-039)), whether or not it redefines the method;
+a diamond, one first declaration reached on two paths, is fine. On a receiver whose type is a union, an argument may be left out only if every
+alternative takes its default from the same first declaration ([EXP-037](../issues/expressions.md#exp-037)).
 
 | Characteristic | Meaning |
 |---|---|

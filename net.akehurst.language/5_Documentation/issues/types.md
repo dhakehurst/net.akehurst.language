@@ -371,8 +371,8 @@ The number is not reused.
 
 ### TYP-032
 
-**Parameter defaults create objects in a cycle (error).**
-Hint: Remove the creation from one default in the cycle, e.g. make the parameter nullable with the default '$nothing', or require the argument.
+**Parameter defaults depend on each other in a cycle (error).**
+Hint: Remove the creation from one default in the cycle, give the argument in it, e.g. make the parameter nullable and give '$nothing', or require the argument.
 
 ```
 data A {
@@ -380,9 +380,10 @@ data A {
 }
 ```
 
-Creating an `A` without `x` evaluates the default, which creates an `A` without `x`, and so on. The cycle may go through the defaults of other
-types; the message names it. The check counts every creation in a default, also one that gives the argument, or one inside a lambda.
-See [Syntax](../dsl/types.md#syntax).
+Creating an `A` without `x` evaluates the default, which creates an `A` without `x`, and so on. There is a step from a default to each parameter
+with a default that a creation or method call in it leaves out; the cycle may go through other types and methods, and the message names it.
+Giving the argument breaks the cycle: `constructor(x: A? = A(x := $nothing) { })` is fine. The check counts every creation and call in a default,
+also one inside a lambda or a branch that is not taken. See [Syntax](../dsl/types.md#syntax).
 
 ### TYP-033
 
@@ -454,3 +455,30 @@ value Owner(val p: Person)
 
 A value is compared by its properties, and it has no identity, so it must not hold objects with identity, references or marks.
 `value ReferenceKey(val part: List<String>)` is fine. See [Syntax](../dsl/types.md#syntax).
+
+### TYP-038
+
+**A method that redefines an inherited method gives a default (error).**
+Hint: Remove the default: the redefinition inherits the default of the method it redefines, and the parameter stays optional.
+
+```
+interface S { fun f(x: Integer = 0): Integer }
+data A : S { fun f(x: Integer = 1): Integer }
+```
+
+Only a first declaration gives a default, so a call through `S` and a call through `A` use the same one. Write `fun f(x: Integer): Integer` in `A`.
+See [Method defaults](../dsl/types.md#method-defaults).
+
+### TYP-039
+
+**A type inherits different defaults for one method parameter (error).**
+Hint: Give the default in only one first declaration, e.g. in a common supertype: redefining the method does not help, a redefinition cannot give a default.
+
+```
+interface A { fun f(x: Integer = 1): Integer }
+interface B { fun f(x: Integer = 2): Integer }
+data C : A, B { }
+```
+
+A call `c.f()` would not know which default to use. One first declaration reached on two paths (a diamond) is fine.
+See [Method defaults](../dsl/types.md#method-defaults).
