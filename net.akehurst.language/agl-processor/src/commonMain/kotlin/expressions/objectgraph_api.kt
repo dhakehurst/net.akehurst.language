@@ -314,6 +314,18 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
      */
     fun globalIdentityOf(obj: TypedObject): List<String>? = null
 
+    /** #93: the objects reached from [roots] are an existing graph given to a transform (see [ObjectMapping.existingGraph]). By default nothing is done. */
+    fun existingGraph(roots: List<TypedObject>) {}
+
+    /** #93: the identity of the existing object [obj] from the references definition. By default none (no references definition is known). */
+    fun identityOf(obj: TypedObject): TargetIdentity = TargetIdentity.None
+
+    /**
+     * #93: the identity an object of type [type], made with [constructorArgs], would have if contained in [container] (null: the root scope),
+     * computed without making it. By default none.
+     */
+    fun identityAsIfAt(type: TypeInstance, constructorArgs: Map<String, TypedObject>, container: TypedObject?): TargetIdentity = TargetIdentity.None
+
     suspend fun createLambdaValueSuspend(lambda: suspend (it: TypedObject) -> TypedObject): TypedObject
     suspend fun createStructureValueSuspend(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>): TypedObject
     suspend fun getPropertySuspend(tobj: TypedObject, propertyName: String): TypedObject

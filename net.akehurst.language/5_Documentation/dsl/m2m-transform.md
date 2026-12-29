@@ -77,11 +77,11 @@ val result = Agl.transform(
     M2mTransformString(transform),
     typeDomains = mapOf(DomainReference("s") to shapes, DomainReference("d") to drawing),
     accessorMutators = mapOf(shapes.name to ogS, drawing.name to ogD),   // how to read and create objects
-    domains = mapOf(DomainReference("s") to input),                      // the input objects
+    domains = mapOf(DomainReference("s") to input),                      // the input objects (and any existing target objects, see below)
     ruleArguments = emptyMap(),
     targetDomainReference = DomainReference("d")                         // the domain to create
 )
-result.targets   // the created objects
+result.targets   // the target model: the given target objects, then the created ones
 result.issues
 ```
 
@@ -120,6 +120,48 @@ the declared global identity for a property that `refers-to T by global-identifi
 with the `global-prefix` first when the references definition declares one.
 No global `identify` lines are needed for nested objects: with `identify Schema by name` and `scope Schema { identify Table by name }`,
 a Table `Cls1` in Schema `pkg1` has the identity `[pkg1, Cls1]` (see `test_CreatedObjectIdentity` and the umlRdbms suite).
+
+### Updating existing targets
+
+Objects given in `domains` for the target domain are the existing target model. Enforce then updates it instead of always building new objects:
+for each binding of a relation it first looks for the existing object that corresponds to its target template, its *partner*, and builds an object
+only when there is none. Running a transform again on its own result changes nothing when every relation finds its partners again.
+`result.targets` is the whole updated model: the given target objects in their order, then the new top-level objects.
+
+The partner of an object template is found by, in this order:
+
+* its identity from the references definition of the target domain (`identify`, with scopes, or `globally-identify`), computed from the
+  template's constructor arguments as if the object were already at its place (its place: the property of the object that contains it; the root scope
+  for the target of a top relation; for the target of a `where` call, the property the calling rule's template sets to it).
+  Two identities are the same when they have the same scope names from the same unnamed scope owner (or the root), and the same name in that scope;
+* if its type has no such identity, its `idn` properties (see [Equality](expressions.md#equality)): an owned object is looked for in the property
+  being set, a top-level one in the whole model;
+* then, for the target object of a relation, the relation's `pivot` variables: the object of the template's type whose properties set to pivot variables
+  have their values;
+* otherwise, in a single-valued property the object already there; in a collection an element that already matches the template's constructor arguments.
+
+A partner's properties are set to the values the template gives them; one that already has the value is not changed.
+A template whose collection keeps the existing elements (`[ ... x ... ]`) adds an element to the existing collection only if none matches.
+These are errors for the binding, and nothing more is applied for it:
+
+* more than one partner (M2M-113), or the object with the identity is in another place (M2M-114): enforce does not move objects or add a second one;
+* the identity cannot be computed (M2M-115), or an object with the identity or `idn` values does not fit the template (M2M-116);
+* a partner differs in a `val` property (M2M-117): the object is left unchanged;
+* two bindings want different values for one property of the same object (M2M-118);
+* two different objects equal by their `idn` properties are built into one `Set` (M2M-120).
+
+Existing objects that are the partner of no binding are kept, with a warning (M2M-119); deleting them is not supported yet.
+Two bindings that give the same identity get one object.
+
+```agl
+top relation CircleToDisc {
+  domain s c: Circle { name == n  radius == Radius { number == r } }
+  domain d t: Disc { label == n  size == r }      // with 'identify Disc by label', or 'label' an 'idn' property, or 'pivot n: String'
+}
+```
+
+Run on `circle c r 5` this builds `Disc(label := 'c') { size := '5' }`. Run again on `circle c r 7`, with that result given as the target domain's objects,
+it sets `size` of the same Disc to `'7'`.
 
 ## Checking relations
 

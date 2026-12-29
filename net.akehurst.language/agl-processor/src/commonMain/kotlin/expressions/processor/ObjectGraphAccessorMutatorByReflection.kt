@@ -253,6 +253,43 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         }
     }
 
+    override fun existingGraph(roots: List<TypedObject>) {
+        val untypedRoots = roots.map { untyped(it) }
+        chain.mappings.forEach { reported(null, it.existingGraph(untypedRoots), Unit) }
+    }
+
+    /**
+     * #93: asks the chain; an object no mapping knows the identity of has the declared global identity, if its type has one with a value,
+     * else none if its type has no 'identify' at all, else its identity is not known (its owner cannot be found)
+     */
+    override fun identityOf(obj: TypedObject): TargetIdentity {
+        val self = untyped(obj).let { if (it is AsmReference) it.value ?: it else it }
+        return when (val r = chain.first { it.identityOf(self) }) {
+            is Mapped.Handled -> r.value
+            else -> identityByDeclarationOnly(obj.type.qualifiedTypeName) { globalIdentityOf(obj) }
+        }
+    }
+
+    override fun identityAsIfAt(type: TypeInstance, constructorArgs: Map<String, TypedObject>, container: TypedObject?): TargetIdentity {
+        val td = type.resolvedDefinitionOrNull ?: return TargetIdentity.NotKnown("type '${type.typeName.value}' is not resolved")
+        val args = constructorArgs.mapValues { (_, v) -> untyped(v) }
+        return when (val r = chain.first { it.identityAsIfAt(td, args, container?.let { c -> untyped(c) }) }) {
+            is Mapped.Handled -> r.value
+            else -> identityByDeclarationOnly(td.qualifiedName) { null }
+        }
+    }
+
+    private inline fun identityByDeclarationOnly(qn: QualifiedName, declared: () -> List<String>?): TargetIdentity {
+        val crd = crossReferenceDomain ?: return TargetIdentity.None
+        return when {
+            crd.globalIdentifyingExpressionFor(typesDomain, qn).singleOrNull != null -> declared()?.let { TargetIdentity.Known(true, null, it) }
+                ?: TargetIdentity.NotKnown("the global identity of '${qn.value}' has no value here")
+
+            crd.allIdentifiablesFor(typesDomain, qn).isEmpty() -> TargetIdentity.None
+            else -> TargetIdentity.NotKnown("the owner of a '${qn.value}' cannot be found, so its scoped identity is not known")
+        }
+    }
+
     /** the ExternalGetter this accessor-mutator was made with, else one that asks this accessor-mutator's chain (S7) */
     override val externalGetter: ExternalGetter by lazy { core.externalGetter ?: ExternalGetterOverChain() }
 
