@@ -1660,6 +1660,11 @@ class ExpressionTypeResolver(
                 val rhsType = ass.rhs.typeOfExpressionAgainst(self, if (ass.isReference) null else pd?.typeInstance)
                 when {
                     null == pd -> issues.error(_location, ExpressionsIssues.EXP_001_NO_PROPERTY, "Type '${created.signature(contextNamespace, 0)}' has no property '$name'")
+                    // B25-E check A1 (F6): an 'idn' property and every property of a value type are set by the constructor only
+                    pd.isIdentity || created.resolvedDefinitionOrNull is ValueType -> issues.error(
+                        _location, ExpressionsIssues.EXP_043_CONSTRUCTOR_ONLY_PROPERTY,
+                        "Property '$name' of '${created.signature(contextNamespace, 0)}' is ${if (pd.isIdentity) "'idn'" else "a property of a value type"}, only the constructor sets it"
+                    )
                     // the value could not be typed, already reported
                     issues.hasIssuesRaisedSince(LanguageIssueKind.ERROR, before) -> Unit
                     // an unresolved property type is a problem of the types definition, the value cannot be checked against it (as EP45)

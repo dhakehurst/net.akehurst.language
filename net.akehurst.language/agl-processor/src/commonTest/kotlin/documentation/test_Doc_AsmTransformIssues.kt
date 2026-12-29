@@ -371,6 +371,26 @@ class test_Doc_AsmTransformIssues {
     )
 
     @Test
+    fun ATR_030() = assertRaises(
+        AsmTransformIssues.ATR_030_CONSTRUCTOR_ONLY_PROPERTY, """
+        #override-default-transform
+        namespace example
+        asm-transform Shapes {
+            import-types example.model
+            circle: Disc(name := child[1]) { }
+                modify (${'$'}result) { d: Disc -> name := 'other' }
+        }
+        """,
+        types = """
+        namespace example.model
+          import std
+          data Disc {
+            constructor(val idn name: String)
+          }
+        """
+    )
+
+    @Test
     fun ATR_101() = assertRaises(
         AsmTransformIssues.ATR_101_NO_RULE_SET_FOR_GRAMMAR, """
         namespace drawing

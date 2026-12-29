@@ -62,6 +62,9 @@ class test_Doc_ExpressionsIssues {
                 p: TupleType<ref e: Circle>
                 q: TupleType<ref e: Circle> | TupleType<e: Circle>
               }
+              data Tagged {
+                constructor(val idn id: String)
+              }
               interface DefaultA { fun f(x: Integer = 1): Integer }
               interface DefaultB { fun f(x: Integer = 2): Integer }
         """.trimIndent()
@@ -131,6 +134,7 @@ class test_Doc_ExpressionsIssues {
         net.akehurst.language.agl.Agl.registry.agl.expressions.processor!!.process("tags as List<t: String>").allIssues.all.toList()
     )
     @Test fun EXP_042() = typing(ExpressionsIssues.EXP_042_TUPLE_FIELD_REF_TYPE, "\$self as TupleType<ref n: String>")
+    @Test fun EXP_043() = typing(ExpressionsIssues.EXP_043_CONSTRUCTOR_ONLY_PROPERTY, "Tagged(id := 'a') { id := 'b' }")
     @Test fun EXP_101() = evaluation(ExpressionsIssues.EXP_101_CAST_FAILED, "'abc' as Integer")
     @Test fun EXP_102() = evaluation(ExpressionsIssues.EXP_102_DIVISION_BY_ZERO, "7 / 0")
     @Test fun EXP_103() = evaluation(ExpressionsIssues.EXP_103_INDEX_OUT_OF_RANGE, "List(1, 2)[2]")

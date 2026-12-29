@@ -104,8 +104,11 @@ attr: Attr() { name := child[1]  member := child[3] }
 * The rule's result is unchanged. Nested rules are evaluated first, so an outer rule's clauses run after an inner rule's, and the outer value wins.
 * Expressions still never modify anything (EP42): only the statements of a modify rule or a clause set properties.
 
-Checked statically (ERRORs): `T` must be found; the elements of `target` must be able to be a `T`; each `p` must be a property of `T`, not derived;
-each `e` must conform to the type of `p`.
+Checked statically (ERRORs): `T` must be found; the elements of `target` must be able to be a `T`; each `p` must be a property of `T`, not derived,
+not `idn` and not a property of a `value` type (ATR-030); each `e` must conform to the type of `p`.
+An object may be of a subtype of `T`, so each assignment is checked again on the object's own type when the clause runs: the property must not be
+derived or `idn` there (EXP-149), and the value must fit its type there (EXP-150, a subtype may narrow a `val`); otherwise an error, and the property
+is not set (see [Setting properties](expressions.md#setting-properties)).
 
 A clause can set back references, e.g. `modify ($result.item) { i: Item -> owner := $result }` with `ref var owner: Owner?` (EP58).
 An object assigned to a `ref` property is stored as a reference that refers to it from the start; its text (`&owner.reference`)

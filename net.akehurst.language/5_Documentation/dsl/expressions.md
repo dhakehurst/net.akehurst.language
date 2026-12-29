@@ -345,6 +345,23 @@ A Kotlin `Set` or `Map` read from a Kotlin object uses Kotlin's equality. If two
 `a.$identity` (a `List<String>?`, `$nothing` when the object has none) or `a.sameIdentityAs(b)`, which is `false` when either has no identity.
 Use `sameIdentityAs` rather than `a.$identity == b.$identity`, which is `true` for two objects that both have no identity.
 
+### Setting properties
+
+A property is set when an object is made, by a constructor argument `T(p := e)` or in its block `T() { p := e }`, and by the
+transform DSLs while they build their objects (for example an asm-transform modify rule or modify clause). A `val` may be set
+like this only while the run that made its object is still building it; expressions never change an existing object.
+
+* An `idn` property, and every property of a `value` type, is set only by the constructor: setting one in a block, a modify rule
+  or a modify clause is an error (EXP-043, ATR-030). Give it as a constructor argument, `T(p := e)`.
+* Each value is checked against the type of the property in the object's own (run-time) type before it is stored (the store check).
+  It matters when the object's type is a subtype of the one the assignment was checked against: a subtype may redefine a `val`
+  with a narrower type. With `data A { val p: Any }` and `data B : A { val p: String }`, the asm-transform clause
+  `modify ($result.item) { u: A -> p := 1 }` cannot set `p` of a `B`: that is an error (EXP-150), and the property is not set.
+* A modify rule or clause is also checked on the property as the object's own type declares it: if that type makes it derived
+  or `idn`, or is a `value` type, the property cannot be set (EXP-149).
+
+The other assignments of the block or clause are still made.
+
 ## Values
 
 Every value is printed (`asString` of an ASM or value) in the notation in which it is written in an expression (VN1), so a printed value can be read back:

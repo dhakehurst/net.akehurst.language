@@ -119,4 +119,7 @@ object AsmTransformIssues {
 
     /** '$nothing' (a value of type Nothing) is assigned to a property that is not nullable (A26). */
     val ATR_027_NOTHING_TO_NON_NULLABLE = LanguageIssueDefinition("ATR-027", "Make the property nullable ('T?'), or give it a value in every case.")
+
+    /** B25-E check A1, F6: a creation block, modify rule or modify clause sets an 'idn' property or a property of a value type, which only the constructor sets. */
+    val ATR_030_CONSTRUCTOR_ONLY_PROPERTY = LanguageIssueDefinition("ATR-030", "Give it as a constructor argument when the object is created, 'T(p := e)'; a modify rule or clause cannot set it (see 'Setting properties' in the expressions documentation).")
 }

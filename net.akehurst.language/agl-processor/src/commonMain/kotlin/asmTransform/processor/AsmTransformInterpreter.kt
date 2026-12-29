@@ -202,7 +202,8 @@ class AsmTransformInterpreter(
 
     private fun modifyObject(evc: EvaluationContext, obj: TypedObject, variableName: String?, statements: List<VariableAssignmentStatement>) {
         val evcU = variableName?.let { evc.child(mapOf(it to obj)) } ?: evc
-        exprInterpreter.propertyAssignmentBlock(evcU, obj, statements)
+        // the object was made by another rule of the run: its run-time type is checked (Part IV L2, P4)
+        exprInterpreter.propertyAssignmentBlock(evcU, obj, statements, modifiesExisting = true)
     }
 
     private  fun evaluateSelfStatement(evc: EvaluationContext, expression: Expression): TypedObject {
