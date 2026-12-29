@@ -42,7 +42,8 @@ class test_Types_proofFixes {
             namespace test
             grammar Test {
                 skip leaf WS = "\s+" ;
-                S = 'a' NAME ;
+                // not named like a type of the tests: a given data type 'S' would be the type of rule 'S' (M6)
+                sentence = 'a' NAME ;
                 leaf NAME = "[a-z]+" ;
             }
         """.trimIndent()

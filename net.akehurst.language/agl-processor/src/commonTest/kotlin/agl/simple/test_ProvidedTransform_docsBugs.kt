@@ -155,7 +155,7 @@ class test_ProvidedTransform_docsBugs {
     fun types_string_in_grammar_namespace__used_by_default_transform() {
         val types = """
             namespace example.Shapes
-              data Circle { val name: String  val colour: String? }
+              data Circle { val name: String  val radius: Radius?  val colour: String? }
         """.trimIndent()
         val result = Agl.processorFromStringSimple(GrammarString(GRAMMAR), typeStr = TypesString(types))
         assertTrue(result.issues.errors.isEmpty(), result.issues.toString())
@@ -164,10 +164,8 @@ class test_ProvidedTransform_docsBugs {
         assertTrue(proc.allIssues.errors.isEmpty(), proc.allIssues.toString())
         assertTrue(processed.allIssues.errors.isEmpty(), processed.allIssues.toString())
         val circle = proc.typesDomain.findTypeByQualifiedNameOrNull(net.akehurst.language.base.api.QualifiedName("example.Shapes.Circle"))!!
-        // declared properties kept, missing ones generated
-        listOf("name", "colour", "radius").forEach { pn ->
-            assertTrue(null != circle.findOwnedPropertyOrNull(net.akehurst.language.types.api.PropertyName(pn)), "property '$pn' missing in\n" + proc.typesDomain.asString())
-        }
+        // used as written (M6, David 29 Dec 2026: given types are never altered); 'radius' is generated type Radius
+        assertEquals(listOf("name", "radius", "colour"), circle.property.map { it.name.value }, proc.typesDomain.asString())
         val expected = """
             List(
               example.Shapes.Circle() {
@@ -319,10 +317,10 @@ class test_ProvidedTransform_docsBugs {
 
     @Test
     fun create_missing_types__incompatible_provided_property_is_an_error_issue() {
-        // the types string has no 'import std', so 'Integer' does not resolve; the message must not throw
-        // ('as String' in the transform finds std.String, EP49: std is always looked up last)
+        // '#create-missing-types' does not change a given type (M6): the value is checked against the declared property
         val types = """
             namespace example.Shapes
+              import std
               data Radius { val number: Integer }
         """.trimIndent()
         val transform = """
@@ -336,10 +334,7 @@ class test_ProvidedTransform_docsBugs {
         val result = Agl.processorFromStringSimple(GrammarString(GRAMMAR), typeStr = TypesString(types), transformStr = AsmTransformString(transform))
         val proc = result.processor!!
         proc.transformDomain // build it
-        assertEquals(
-            listOf("Trying to create missing property 'number: std.String', 'example.Shapes.Radius' already contains incompatible property 'number: Integer (not resolved)'."),
-            proc.allIssues.errors.map { it.message }
-        )
+        assertEquals(listOf("ATR-014"), proc.allIssues.errors.map { it.code?.value }, proc.allIssues.toString())
     }
 
     @Test
