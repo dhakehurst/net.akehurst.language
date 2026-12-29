@@ -342,11 +342,9 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
     private fun canMatchEmpty(t: Terminal): Boolean = when {
         t.isPattern.not() -> t.unescapedValue.value.isEmpty()
         else -> {
+            // the agl regex parser, not Kotlin's Regex (on JS a JavaScript RegExp); a pattern it cannot read is reported as GRM-018/GRM-040
             val minLength = runCatching { regexMatcher(t.unescapedValue.value).minLength }.getOrNull()
-            when {
-                null == minLength || -1 == minLength -> runCatching { Regex(t.unescapedValue.value).matches("") }.getOrDefault(false)
-                else -> 0 == minLength
-            }
+            0 == minLength
         }
     }
 
@@ -917,8 +915,8 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
             for (t in written.allTerminal) {
                 if (t.isPattern) {
                     try {
-                        Regex(t.unescapedValue.value)
-                        // DP32.15: every pattern is in the agl regex language, whichever engine is used
+                        // DP32.15: every pattern is in the agl regex language, whichever engine is used; read by the agl regex parser,
+                        // not Kotlin's Regex, which on JS is a JavaScript RegExp
                         regexMatcher(t.unescapedValue.value)
                     } catch (e: UnsupportedOperationException) {
                         issueError(

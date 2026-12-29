@@ -138,6 +138,6 @@ object AglGrammarIssues {
     /** The appended alternatives are a choice of the other kind at the top level, e.g. 'override R +=| c || d' when the inherited choice is '|' (DP32.18). */
     val GRM_039_APPEND_OTHER_CHOICE_KIND = LanguageIssueDefinition("GRM-039", "Use the inherited choice kind, or put the other kind in a group: '+=| (c || d)'.")
 
-    /** A pattern uses a construct of Kotlin regular expressions that agl patterns do not have: back references, atomic groups, possessive quantifiers, the flags d u U c, unknown \p{..} (DP32.15). */
-    val GRM_040_REGEX_NOT_IN_AGL_LANGUAGE = LanguageIssueDefinition("GRM-040", "Write the pattern without back references, atomic groups, possessive quantifiers or the flags d, u, U, c; use the \\p{..} names agl knows.")
+    /** A pattern uses a construct of Kotlin regular expressions that agl patterns do not have: back references, lookbehind, atomic groups, possessive quantifiers, the flags d u U c, unknown \p{..} (DP32.15). */
+    val GRM_040_REGEX_NOT_IN_AGL_LANGUAGE = LanguageIssueDefinition("GRM-040", "Write the pattern without back references, lookbehind, atomic groups, possessive quantifiers or the flags d, u, U, c; for \\p{..} use a general category (e.g. \\p{L}) or a code-point range.")
 }

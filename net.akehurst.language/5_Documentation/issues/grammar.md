@@ -172,7 +172,7 @@ The rule is looked up in the grammar and the grammars it extends.
 **A pattern is not a valid regular expression (error).**
 Hint: Patterns use the syntax of Kotlin regular expressions; escape characters such as `(` or `[` that are meant literally.
 
-The message gives the first line of the regex engine's own message. E.g. `leaf X = "a(b" ;` (unclosed group).
+The message gives the reason found by the agl regex parser, the same on every platform. E.g. `leaf X = "a(b" ;` (unclosed group).
 
 ### GRM-019
 
@@ -444,10 +444,10 @@ grammar C : A {
 ### GRM-040
 
 **A pattern uses a construct that agl patterns do not have (error).**
-Hint: Write the pattern without back references, atomic groups, possessive quantifiers or the flags d, u, U, c; use the \p{..} names agl knows.
+Hint: Write the pattern without back references, lookbehind, atomic groups, possessive quantifiers or the flags d, u, U, c; for \p{..} use a general category (e.g. \p{L}) or a code-point range.
 
 Patterns are written in the agl regex language: the syntax and meaning of Kotlin regular expressions (on the JVM) without
-back references (`\1`, `\k<name>`), atomic groups (`(?>...)`), possessive quantifiers (`a*+`), the flags `d`, `u`, `U` and `c`,
+back references (`\1`, `\k<name>`), lookbehind (`(?<=...)`, `(?<!...)`; lookahead is allowed), atomic groups (`(?>...)`), possessive quantifiers (`a*+`), the flags `d`, `u`, `U` and `c`,
 `\X`, `\N{...}`, `\b{g}`, characters above `\uFFFF` inside a character class, and `\p{..}` names other than the general categories
 (`\p{L}`, `\p{Lu}`, `\p{IsL}`, `\p{gc=Lu}`, ...) and the POSIX classes (`\p{Lower}`, `\p{Alpha}`, `\p{Digit}`, ...).
 It is an error for both regex engines (`#regexEngine: PLATFORM` and `AGL`), so that a grammar means the same with either.
