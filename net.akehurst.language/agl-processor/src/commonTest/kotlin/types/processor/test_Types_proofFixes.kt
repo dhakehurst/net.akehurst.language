@@ -541,6 +541,52 @@ class test_Types_proofFixes {
     }
 
     @Test
+    fun DP40a_cmp_shorthand_reaches_nested_tuples() {
+        val errs = languageErrors(
+            """
+            data Item { }
+            data A { cmp val t: TupleType<a: TupleType<b: Item>, n: Integer> }
+            """
+        )
+        assertEquals(emptyList(), errs)
+    }
+
+    @Test
+    fun DP40a_cmp_on_property_and_nested_field__error() {
+        val errs = languageErrors(
+            """
+            data Item { }
+            data A { cmp val t: TupleType<a: TupleType<ref b: Item>, n: Integer> }
+            """
+        )
+        assertEquals(listOf("TYP-041"), codes(errs), errs.toString())
+    }
+
+    @Test
+    fun DP40a_cmp_shorthand_reaches_written_union() {
+        val errs = languageErrors(
+            """
+            data Item { }
+            data A { cmp val t: TupleType<ref b: Item> | Integer }
+            """
+        )
+        assertEquals(listOf("TYP-041"), codes(errs), errs.toString())
+    }
+
+    @Test
+    fun DP40a_cmp_shorthand_does_not_reach_into_named_union() {
+        // the tuples of a named union are written in its own declaration and keep their own marks
+        val errs = languageErrors(
+            """
+            data Item { }
+            union U = TupleType<cmp b: Item> | Item
+            data A { cmp val u: U }
+            """
+        )
+        assertEquals(emptyList(), errs)
+    }
+
+    @Test
     fun DP40a_cmp_on_property_and_field__error() {
         val errs = languageErrors(
             """

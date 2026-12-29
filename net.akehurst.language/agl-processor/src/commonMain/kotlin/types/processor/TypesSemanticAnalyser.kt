@@ -140,8 +140,9 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                         items.add(CompositeReferenceToCheck(owner, item, "Tuple field '${ta.name.value}' $usedAs", cmpRef(ta.characteristics), ta.type, markedByProperty))
                     }
                 }
-                // DP40a: the shorthand reaches the tuples of the property's type and of its collections, not tuples nested in a tuple field
-                ti.typeArguments.forEach { tupleFields(item, owner, it.type, usedAs, markedByProperty && ti !is TupleTypeInstance) }
+                // DP40a: the shorthand reaches every tuple in the property's type, at any depth (W4)
+                ti.typeArguments.forEach { tupleFields(item, owner, it.type, usedAs, markedByProperty) }
+                if (ti is net.akehurst.language.types.asm.UnionTypeInstance) ti.writtenAlternatives.forEach { tupleFields(item, owner, it, usedAs, markedByProperty) }
             }
             definition.namespace.filter { it !is StdLibDefault }.forEach { ns ->
                 ns.ownedTypes.forEach { td ->
@@ -192,15 +193,15 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                     )
 
                     // DP40a: 'cmp' on a property of tuple type (or a collection of tuples) marks each field that can hold an ownable object
-                    chr == PropertyCharacteristic.COMPOSITE && tuples.isNotEmpty() && ti.canHoldObject.not() -> when {
-                        tuples.any { t -> t.typeArguments.any { cmpRefOfField(it) != null } } -> issues.error(
-                            loc, TypesIssues.TYP_041_PROPERTY_AND_FIELD_MARKED,
-                            "${item.what} is marked 'cmp' as a whole, and its tuple type '$sig' also marks fields"
-                        )
+                    chr == PropertyCharacteristic.COMPOSITE && tuples.any { t -> t.typeArguments.any { cmpRefOfField(it) != null } } -> issues.error(
+                        loc, TypesIssues.TYP_041_PROPERTY_AND_FIELD_MARKED,
+                        "${item.what} is marked 'cmp' as a whole, and a tuple type in its type '$sig' also marks fields"
+                    )
 
-                        tuples.none { t -> t.typeArguments.any { it.type.canHoldObject } } -> issues.error(
+                    chr == PropertyCharacteristic.COMPOSITE && tuples.isNotEmpty() && ti.canHoldObject.not() -> when {
+                        tuples.none { t -> t.typeArguments.any { it.type !is TupleTypeInstance && it.type.canHoldObject } } -> issues.error(
                             loc, TypesIssues.TYP_002_CHARACTERISTIC_ON_VALUE_TYPE,
-                            "${item.what} is marked 'cmp', but no field of its tuple type '$sig' can hold an object with identity that can be owned"
+                            "${item.what} is marked 'cmp', but no field of a tuple type in its type '$sig' can hold an object with identity that can be owned"
                         )
 
                         else -> Unit
@@ -294,11 +295,14 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
             }
         }
 
-        /** DP40a: the tuple types of [ti]: itself, or the elements (the values of a Map) of a collection, at any depth */
+        /**
+         * DP40a: the tuple types written in [ti] at any depth (W4): itself, in the fields of a tuple, the type arguments of a collection,
+         * the alternatives of a union written in the type. A named union type is a declaration of its own, so its tuples keep their own marks.
+         */
         private fun tuplesAt(ti: TypeInstance): List<TupleTypeInstance> = when {
-            ti is TupleTypeInstance -> listOf(ti)
-            ti.resolvedDefinitionOrNull == StdLibDefault.Map -> ti.typeArguments.getOrNull(1)?.let { tuplesAt(it.type) } ?: emptyList()
-            ti.resolvedDefinitionOrNull is CollectionType -> ti.typeArguments.firstOrNull()?.let { tuplesAt(it.type) } ?: emptyList()
+            ti is TupleTypeInstance -> listOf(ti) + ti.typeArguments.flatMap { tuplesAt(it.type) }
+            ti is net.akehurst.language.types.asm.UnionTypeInstance -> ti.writtenAlternatives.flatMap { tuplesAt(it) }
+            ti.resolvedDefinitionOrNull is CollectionType -> ti.typeArguments.flatMap { tuplesAt(it.type) }
             else -> emptyList()
         }
 

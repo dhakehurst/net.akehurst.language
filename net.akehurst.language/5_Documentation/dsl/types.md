@@ -124,8 +124,8 @@ An `idn` property that is a `var`, a `ref`, a stored property not set by a const
 Objects of a type without `idn` properties are equal only to themselves.
 
 A tuple is a value too, so each field of the tuple that holds objects says whether it owns or refers to them,
-e.g. `t: TupleType<cmp item: Item, ref link: Item, name: String>`. As a shorthand, `cmp` on a property of tuple type, or of a collection of tuples,
-marks every field that can hold an object with identity: `cmp val t: TupleType<item: Item, name: String>` is `val t: TupleType<cmp item: Item, name: String>`.
+e.g. `t: TupleType<cmp item: Item, ref link: Item, name: String>`. As a shorthand, `cmp` on a property marks every field, of every tuple type in the property's type at any depth
+(also in collections, unions written in the type and nested tuples, but not inside a named `union` type), that can hold an object with identity: `cmp val t: TupleType<item: Item, name: String>` is `val t: TupleType<cmp item: Item, name: String>`.
 Marking the property and also fields of its tuple type is an error ([TYP-041](../issues/types.md#typ-041)). A `cmp` mark is about ownership only:
 it is not part of the tuple's type, so `TupleType<cmp item: Item>` and `TupleType<item: Item>` are the same type.
 A `Pair` can't mark its parts, so a `Pair` whose type can hold an object with identity (e.g. `Pair<String, Item>`) is an error
