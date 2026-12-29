@@ -22,7 +22,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The order of list alternatives (formal definition Def treeorder, criterion 1, and Def minempty): the flattest list, then the fewest
+ * The order of list alternatives (formal definition Def treeorder, criterion 1, and Def minempty): the flattest list (fewest self-nested
+ * items), then the fewest
  * empty children (items and separators), then the fewest empty items, then the most items, then the longer first child that differs.
  * The terminals are patterns with an infinite language, so they are no keywords (Def kwkey) and only the list order decides.
  * Each tree is the same in every automaton mode and after any parse history.
@@ -31,7 +32,7 @@ class test_FlatListOrder {
 
     private val terminals = """AB = "ab(x)*" ; A = "a(x)*" ; B = "b(x)*" ; C = ",(x)*" ; AA = "aa(x)*" ; Z = ;"""
 
-    private fun tree(rules: String, sentence: String): String {
+    private fun tree(rules: String, sentence: String, terminals: String = this.terminals): String {
         val trees = mutableSetOf<String>()
         for (build in listOf(false, true)) {
             for (before in listOf(emptyList(), listOf(sentence.drop(1), sentence + sentence))) {
@@ -105,6 +106,65 @@ class test_FlatListOrder {
         assertEquals("S { X { ${a("a")} } }", tree("S = [X / s]* ; X = A | Z ; s = Z ;", "a"))
         assertEquals("S { <EMPTY_LIST> }", tree("S = [X / s]* ; X = A | Z ; s = Z ;", ""))
         assertEquals("S { X { ${a("a")} } s { $z } X { $z } }", tree("S = [X / s]2+ ; X = A | Z ; s = Z ;", "a"))
+    }
+
+    // Literals are keyword leaves, and the keyword key (Def kwkey) comes before the list order: at the first leaf where two
+    // trees differ, the longer literal wins, even where the list order alone would take another tree.
+    private fun lit(t: String) = "'$t'"
+
+    @Test
+    fun literals_keyword_key_before_the_list_order_separated() {
+        assertEquals(
+            "S { X { ${lit("ab")} } s { $z } X { $z } }",
+            tree("S = [X / s]2+ ; X = 'ab' | 'a' | 'b' | Z ; s = ',' | Z ;", "ab", "Z = ;")
+        )
+    }
+
+    @Test
+    fun literals_keyword_key_before_the_list_order_plain() {
+        assertEquals(
+            "S { X { ${lit("aa")} } X { ${lit("a")} } X { ${lit("a")} } }",
+            tree("S = X* ; X = 'a' | 'aa' ;", "aaaa", "")
+        )
+    }
+
+    // self-nested items (Def treeorder 1 (a)): an item that is the list again over its text
+    private fun e(t: String) = "E { $t }"
+
+    @Test
+    fun flat_list_rather_than_a_self_nested_item_through_an_empty_sibling() {
+        assertEquals(
+            "S { L { ${e(a("a"))} ${c()} ${e(z)} ${c()} ${e(z)} } }",
+            tree("S = L ; L = [E / C]2+ ; E = L N | A | Z ; N = Z ;", "a,,")
+        )
+    }
+
+    @Test
+    fun flat_list_rather_than_a_self_nested_item() {
+        assertEquals("S { L { ${e(a("a"))} ${c()} ${e(z)} ${c()} ${e(z)} } }", tree("S = L ; L = [E / C]2+ ; E = L | A | Z ;", "a,,"))
+    }
+
+    @Test
+    fun an_item_that_reads_text_is_not_self_nested() {
+        assertEquals("S { L { ${e(a("a"))} ${c()} ${e(c())} } }", tree("S = L ; L = [E / C]2+ ; E = L | A | C | Z ;", "a,,"))
+    }
+
+    @Test
+    fun bounded_list_nests_only_where_the_flat_list_does_not_fit() {
+        assertEquals(
+            "S { L { ${e("L { ${e(a("a"))} ${c()} ${e(a("a"))} }")} ${c()} ${e(a("a"))} } }",
+            tree("S = L ; L = [E / C]0..2 ; E = L | A ;", "a,a,a")
+        )
+        assertEquals(
+            "S { L { ${e(a("a"))} ${c()} ${e(a("a"))} ${c()} ${e(a("a"))} } }",
+            tree("S = L ; L = [E / C]0..3 ; E = L | A ;", "a,a,a")
+        )
+        assertEquals("S { L { ${e(a("a"))} ${c()} ${e(z)} ${c()} ${e(z)} } }", tree("S = L ; L = [E / C]0..3 ; E = L | A | Z ;", "a,,"))
+    }
+
+    @Test
+    fun list_as_a_choice_option() {
+        assertEquals("S { §S§multi1 { S { ${a("a")} } S { ${a("a")} } S { ${a("a")} } } }", tree("S = A | Z | S 3+ ;", "aaa"))
     }
 
     @Test

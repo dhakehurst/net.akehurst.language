@@ -39,6 +39,7 @@ import net.akehurst.language.sppt.treedata.compareGrowingAlternatives
 import net.akehurst.language.sppt.treedata.listKindOf
 import net.akehurst.language.sppt.treedata.sameTreeNode
 import net.akehurst.language.sppt.treedata.TreeDataComplete2
+import net.akehurst.language.sppt.treedata.CompleteTreeDataNode
 import net.akehurst.language.parser.api.OptionNum
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsTerminal
 import net.akehurst.language.scanner.api.MatchableKind
@@ -423,6 +424,8 @@ internal class ParseGraph(
         _cycleAlternatives.clear()
         _cycleLoops.clear()
         _kwCandidates.clear()
+        _versionTrees.clear()
+        _versionsOf.clear()
         _kwResolved.clear()
         _kwChainBest.clear()
         _rfTree.clear()
@@ -765,7 +768,8 @@ internal class ParseGraph(
         childrenPriorities: List<List<Int>>, //maybe may a map, so we can have lists of priorities of preferred descendants!
         stateOfPrevious: ParserState?, // the state of the previous nodes of the new node; null: it has none (the start node)
         listEmpty: Boolean = false, // flag e of a list node (Def minempty)
-        listLastEmpty: Boolean = false // bit z of a separated list node: the last child is empty
+        listLastEmpty: Boolean = false, // bit z of a separated list node: the last child is empty
+        path: Pair<Int, Set<RuntimeRule>>? = null // the version of a node on the path of a list's items (see GrowingNodeIndex.pathVersion)
     ): GrowingNodeIndex {
         val listSize = GrowingNodeIndex.listSize(state.runtimeRules.first(), numNonSkipChildren)
         return GrowingNodeIndex(
@@ -779,8 +783,107 @@ internal class ParseGraph(
             // their previous node, GRAFT keeps it (the state of the class of previous nodes it shares)
             stateBelowPrevious = if (state.isPreferenceRecording || state.isContextTagged) stateOfPrevious else null,
             listEmpty = listEmpty,
-            listLastEmpty = listLastEmpty
+            listLastEmpty = listLastEmpty,
+            pathText = path?.first ?: 0,
+            pathVersion = path?.second
         )
+    }
+
+    // ---- versions of the items of a list (formal definition: self-nested items and versions, Def treeorder 1 (a), (e), (f)) ----
+
+    /** what [child] gives to the version of a node of [parentRule]: the lists L of the parent for which the child is L or L again */
+    private fun pathContribution(parentLists: Set<RuntimeRule>, child: GrowingNodeIndex): Set<RuntimeRule> {
+        val rule = child.state.firstRule
+        return when {
+            parentLists.contains(rule) -> setOf(rule)
+            null == child.pathVersion -> emptySet()
+            else -> child.pathVersion.intersect(parentLists)
+        }
+    }
+
+    /** the version of a new node of [parentState] with the first child [head] */
+    private fun pathFirst(parentState: ParserState, head: GrowingNodeIndex): Pair<Int, Set<RuntimeRule>>? {
+        val lists = parentState.firstRule.pathLists ?: return null
+        val c = pathContribution(lists, head)
+        return if (head.isEmptyMatch) Pair(0, c) else Pair(1, c)
+    }
+
+    /** the version of the node of [parentState] that grows [previous] by the child [head] */
+    private fun pathNext(parentState: ParserState, previous: GrowingNodeIndex, head: GrowingNodeIndex): Pair<Int, Set<RuntimeRule>>? {
+        val lists = parentState.firstRule.pathLists ?: return null
+        val t = previous.pathText
+        val v = previous.pathVersion ?: emptySet()
+        return when {
+            // an empty child: with no child with text so far, the node holds an empty L if a child does
+            head.isEmptyMatch -> if (0 == t) Pair(0, v + pathContribution(lists, head)) else Pair(t, v)
+            0 == t -> Pair(1, pathContribution(lists, head))
+            else -> Pair(2, emptySet())
+        }
+    }
+
+    /**
+     * The child that a node of [parentState] gets for [head] at child index [index]: an item of a list whose items have versions
+     * takes the version of the item for that list (L again or not), every other node the node itself.
+     */
+    private fun childFor(parentState: ParserState, index: Int, head: GrowingNodeIndex): SpptDataNode {
+        val list = parentState.firstRule
+        return when {
+            null == head.pathVersion -> head.complete
+            list.listHasVersions.not() -> head.complete
+            list.isListSeparated && 1 == index % 2 -> head.complete
+            else -> head.completeVersion(list)
+        }
+    }
+
+    // the versions of the complete nodes, by list: all their trees, the choice is made when the tree is read out (see kwResolve)
+    private val _versionTrees = hashMapOf<SpptDataNode, MutableList<KwCandidate>>()
+    // the versions of each complete node (rule and span), to find the version of a child
+    private val _versionsOf = hashMapOf<SpptDataNode, MutableSet<SpptDataNode>>()
+
+    /**
+     * A node [node] of a rule on the path of a list's items is complete with the children [children]: record the tree for each of
+     * its versions. In a version that is L again, the child with text is in its version that is L again (or is L); in a version that
+     * is not, a child with text that has versions is in its version that is not; for an empty text, the children hold an empty L
+     * as the version says. The choice between the trees of a version is made when the tree is read out.
+     */
+    private fun recordVersions(node: GrowingNodeIndex, children: List<SpptDataNode>) {
+        val lists = node.state.firstRule.pathLists ?: return
+        val plain = node.complete
+        for (list in lists) {
+            val vnode = node.completeVersion(list) as CompleteTreeDataNode
+            val isL = vnode.versionIs
+            var holdingDone = false
+            val mapped = children.map { c ->
+                val versions = _versionsOf[c]?.filter { (it as CompleteTreeDataNode).versionOf == list }
+                when {
+                    c.rule == list || versions.isNullOrEmpty() -> c
+                    c.startPosition != c.nextInputNoSkip -> when {
+                        2 == node.pathText -> c
+                        else -> versions.firstOrNull { (it as CompleteTreeDataNode).versionIs == isL } ?: c
+                    }
+                    // an empty child of a node with text: any version, the node itself
+                    0 != node.pathText -> c
+                    isL && holdingDone.not() && versions.any { (it as CompleteTreeDataNode).versionIs } -> {
+                        holdingDone = true
+                        versions.first { (it as CompleteTreeDataNode).versionIs }
+                    }
+                    else -> versions.firstOrNull { (it as CompleteTreeDataNode).versionIs.not() } ?: c
+                }
+            }
+            _versionsOf.getOrPut(plain) { mutableSetOf() }.add(vnode)
+            val trees = _versionTrees.getOrPut(vnode) { mutableListOf() }
+            if (trees.any { it.option == vnode.option && it.list == mapped }) continue
+            val cand = KwCandidate(vnode, vnode.option, mapped, null)
+            trees.add(cand)
+            if (1 == trees.size) {
+                (this.treeData.complete as TreeDataComplete2).setVersionTree(vnode, vnode.option, mapped)
+            } else {
+                // the choice between them is made when the tree is read out, as for the trees of any node
+                val cands = _kwCandidates.getOrPut(vnode) { mutableListOf() }
+                if (cands.isEmpty()) cands.add(trees[0])
+                cands.add(cand)
+            }
+        }
     }
 
     fun peekAllNextToProcess(): List<ToProcessTriple> = this._gss.heads.flatMap {
@@ -838,6 +941,8 @@ internal class ParseGraph(
         this.treeData = TreeDataGrowing<GrowingNodeIndex, SpptDataNode>(stateSetNumber).also { it.keywordReadOut = true; it.listKindOfNode = { gn -> listKindOf(gn.runtimeState.state.firstRule) } }
         this._longestAt.clear()
         this._kwCandidates.clear()
+        this._versionTrees.clear()
+        this._versionsOf.clear()
         this._kwResolved.clear()
         this._kwChainBest.clear()
         this._kwPendingEmptyTail.clear()
@@ -886,7 +991,9 @@ internal class ParseGraph(
             previous.numNonSkipChildren, previous.childrenPriorities,
             if (st.isPreferenceRecording || st.isContextTagged) previous.stateBelowPrevious else null,
             previous.listEmpty,
-            previous.listLastEmpty
+            previous.listLastEmpty,
+            previous.pathText,
+            previous.pathVersion
         )
         if (null == this.treeData.growingChainOf(node)) this.treeData.copyGrowingChildren(previous, node)
         indexIncomplete(node)
@@ -1256,7 +1363,7 @@ internal class ParseGraph(
 //        buildSPPT: Boolean //TODO:
     ): Boolean {
         if (Debug.CHECK) check(head.isComplete)
-        val child = head.complete
+        val child = childFor(parentState, 0, head)
         val childrenPriorities = when {
             head.state.isChoice -> listOf(head.state.priorityList)
             head.state.isOptional -> listOf(head.state.priorityList)
@@ -1273,10 +1380,12 @@ internal class ParseGraph(
             childrenPriorities,
             previous.state,
             parentState.firstRule.isListSimple && head.isEmptyMatch,
-            parentState.firstRule.isListSeparated && head.isEmptyMatch
+            parentState.firstRule.isListSeparated && head.isEmptyMatch,
+            pathFirst(parentState, head)
         )
         return if (parent.isComplete) {
             val newParent = parent.complete
+            if (null != parent.pathVersion && leadsBackTo(newParent, listOf(child)).not()) recordVersions(parent, listOf(child))
             val existingComplete = existingCompleteFor(newParent)
             if (null != existingComplete) {
                 // already completed this parent - should we use new or existing parent
@@ -1334,7 +1443,7 @@ internal class ParseGraph(
         //buildSPPT: Boolean  //TODO:
     ): Boolean {
         if (Debug.CHECK) check(head.isComplete)
-        val child = head.complete
+        val child = childFor(newParentState, previous.numNonSkipChildren, head)
         val newParentNumNonSkipChildren = previous.numNonSkipChildren + 1
         val childPrio = when {
             head.state.isChoice -> listOf(head.state.priorityList)
@@ -1361,11 +1470,16 @@ internal class ParseGraph(
                 newParentState.firstRule.isListSeparated -> previous.listEmpty || (head.isEmptyMatch && previous.listLastEmpty)
                 else -> false
             },
-            newParentState.firstRule.isListSeparated && head.isEmptyMatch
+            newParentState.firstRule.isListSeparated && head.isEmptyMatch,
+            pathNext(newParentState, previous, head)
         )
 
         return if (parent.isComplete) {
             val newParent = parent.complete
+            if (null != parent.pathVersion) {
+                val children = (this.treeData.growingChainOf(previous)?.toList() ?: emptyList()) + child
+                if (leadsBackTo(newParent, children).not()) recordVersions(parent, children)
+            }
             val existingComplete = existingCompleteFor(newParent)
             if (null != existingComplete) {
                 val isLoop = leadsBackTo(newParent, listOf(child))

@@ -104,6 +104,10 @@ internal fun compareChildAlternatives(a: List<SpptDataNode>, b: List<SpptDataNod
         val lx = x.nextInputPosition - x.startPosition
         val ly = y.nextInputPosition - y.startPosition
         if (lx != ly) return lx.compareTo(ly)
+        // at the same span, the item that is not self-nested (for an empty text: does not hold an empty list), Def treeorder 1 (f)
+        val vx = (x as? CompleteTreeDataNode)?.versionIs ?: false
+        val vy = (y as? CompleteTreeDataNode)?.versionIs ?: false
+        if (x.rule == y.rule && vx != vy) return if (vx) -1 else 1
         if (x.rule == y.rule && x.option != y.option) return x.option.asIndex.compareTo(y.option.asIndex)
         if (x.rule.number != y.rule.number) return -x.rule.number.compareTo(y.rule.number)
         if (x.option != y.option) return x.option.asIndex.compareTo(y.option.asIndex)
@@ -125,9 +129,10 @@ internal fun listKindOf(rule: Rule): Int = when {
 /**
  * The choice between two child lists of the same node, growing or complete (formal definition Def treeorder: one order per node, extension stable).
  * For a node of a list (criterion 1, the flat-list rule), counting the real children (an empty list has none: its empty-list marker
- * is not a child): (b) fewer empty children, items and separators together; (c) fewer empty items; (d) more items;
- * then (f) at the first child that differs the longer one ([compareChildAlternatives]).
- * Criteria (a) and (e) (self-nested items, empty items that hold an empty list) are decided when the tree is read out.
+ * is not a child): (a) fewer self-nested items; (b) fewer empty children, items and separators together; (c) fewer empty items;
+ * (d) more items; (e) fewer empty items that hold an empty list; then (f) at the first child that differs the longer one, at the same
+ * span the one that is not self-nested ([compareChildAlternatives]). An item of a list whose items have versions is the version of the
+ * item for that list (see ParseGraph.childFor), so (a) and (e) are read from the children.
  * Adding the same children to both keeps the order (all counts add up), so choosing when the node is reached twice is the same
  * as choosing at completion.
  */
@@ -135,29 +140,38 @@ internal fun compareGrowingAlternatives(a: List<SpptDataNode>, b: List<SpptDataN
     if (NOT_A_LIST != listKind) {
         val ca = listCounts(a, listKind)
         val cb = listCounts(b, listKind)
+        if (ca.selfNested != cb.selfNested) return cb.selfNested.compareTo(ca.selfNested)
         if (ca.emptyChildren != cb.emptyChildren) return cb.emptyChildren.compareTo(ca.emptyChildren)
         if (ca.emptyItems != cb.emptyItems) return cb.emptyItems.compareTo(ca.emptyItems)
         if (ca.items != cb.items) return ca.items.compareTo(cb.items)
+        if (ca.holdingEmpty != cb.holdingEmpty) return cb.holdingEmpty.compareTo(ca.holdingEmpty)
     }
     return compareChildAlternatives(a, b)
 }
 
-private class ListCounts(val items: Int, val emptyChildren: Int, val emptyItems: Int)
+private class ListCounts(val items: Int, val emptyChildren: Int, val emptyItems: Int, val selfNested: Int, val holdingEmpty: Int)
 
 /** the counts of the children of a list node: an empty list (only the empty-list marker) has none; a separated list has an item at each even index */
 private fun listCounts(children: List<SpptDataNode>, listKind: Int): ListCounts {
-    if (1 == children.size && children[0].rule.isEmptyListTerminal) return ListCounts(0, 0, 0)
+    if (1 == children.size && children[0].rule.isEmptyListTerminal) return ListCounts(0, 0, 0, 0, 0)
     var emptyChildren = 0
     var emptyItems = 0
+    var selfNested = 0
+    var holdingEmpty = 0
     for (i in children.indices) {
         val c = children[i]
+        val isItem = LIST_SIMPLE == listKind || 0 == i % 2
+        val isL = isItem && (c as? CompleteTreeDataNode)?.versionIs == true
         if (c.startPosition == c.nextInputNoSkip) {
             emptyChildren++
-            if (LIST_SIMPLE == listKind || 0 == i % 2) emptyItems++
+            if (isItem) emptyItems++
+            if (isL) holdingEmpty++
+        } else if (isL) {
+            selfNested++
         }
     }
     val items = if (LIST_SEPARATED == listKind) (children.size + 1) / 2 else children.size
-    return ListCounts(items, emptyChildren, emptyItems)
+    return ListCounts(items, emptyChildren, emptyItems, selfNested, holdingEmpty)
 }
 
 class TreeDataGrowing<GN, CN : SpptDataNode>(

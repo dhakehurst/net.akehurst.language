@@ -329,7 +329,12 @@ internal class ParseStreamer(
         val fam = rs.family ?: return node
         val rule = node.rule as RuntimeRule
         val own = fam.toOwn(rule)
-        return if (own === rule) node else CompleteTreeDataNode(own, node.startPosition, node.nextInputPosition, node.nextInputNoSkip, node.option, node.dynamicPriority, node.isRepair, node.contextTag)
+        val cn = node as? CompleteTreeDataNode
+        val versionOf = cn?.versionOf?.let { fam.toOwn(it as RuntimeRule) }
+        return if (own === rule && versionOf === cn?.versionOf) node else CompleteTreeDataNode(
+            own, node.startPosition, node.nextInputPosition, node.nextInputNoSkip, node.option, node.dynamicPriority, node.isRepair, node.contextTag,
+            versionOf, cn?.versionIs ?: false
+        )
     }
 
     /**

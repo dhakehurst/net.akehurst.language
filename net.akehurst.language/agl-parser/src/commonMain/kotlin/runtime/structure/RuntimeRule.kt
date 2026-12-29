@@ -58,6 +58,15 @@ class RuntimeRule(
     /** true if a node of this rule can lie on a same-span cycle of a forest (formal definition Def treeorder, F4) */
     internal val isOnSameSpanCycle: Boolean get() = sameSpanCycles?.contains(this) ?: false
 
+    /** set by the rule set (see [RuntimeRuleSet.SelfNestPaths]) */
+    internal var selfNestPaths: RuntimeRuleSet.SelfNestPaths? = null
+
+    /** the lists L for which this rule is on a path from the item of L down to L (it has versions under L's items), null if none */
+    internal val pathLists: Set<RuntimeRule>? get() = selfNestPaths?.pathListsOf(this)
+
+    /** true for a list whose items have versions (self-nested or not, formal definition Def treeorder 1 (a)) */
+    internal val listHasVersions: Boolean get() = selfNestPaths?.hasVersions(this) ?: false
+
     /** true if a rule of the rule set of this rule can lie on a same-span cycle */
     internal val ruleSetHasSameSpanCycles: Boolean get() = sameSpanCycles?.isEmpty?.not() ?: false
 

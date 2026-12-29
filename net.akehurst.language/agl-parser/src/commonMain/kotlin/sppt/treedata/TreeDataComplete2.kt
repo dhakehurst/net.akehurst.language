@@ -158,6 +158,15 @@ class TreeDataComplete2(
         if (null != preferredInstance && this._preferred[node.preferred] == node) this._preferred[node.preferred] = preferredInstance
     }
 
+    /**
+     * The first tree of a version of a node under the items of a list (formal definition: self-nested items and versions);
+     * a version is never the preferred node of its rule and start, its other trees are chosen when the tree is read out.
+     */
+    fun setVersionTree(node: SpptDataNode, option: OptionNum, children: List<SpptDataNode>) {
+        if (this._complete.containsKey(node)) return
+        this._complete[node] = mutableMapOf(option to children)
+    }
+
     private fun setEmbeddedChild(parent: SpptDataNode, child: SpptDataNode) {
         val completeChildren = listOf(child)
         this.setCompletedBy(parent, completeChildren, true)  //might it ever not be preferred!

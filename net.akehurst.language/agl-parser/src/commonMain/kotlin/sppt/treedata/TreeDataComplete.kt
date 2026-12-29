@@ -52,10 +52,17 @@ class CompleteTreeDataNode(
      * The context of the node in a contextual forest (formal definition Def contextual forest): the state of its previous nodes,
      * or null (an untagged node). Part of the identity, so the alternatives made in one context are not used in another.
      */
-    val contextTag: Any? = null
+    val contextTag: Any? = null,
+    /**
+     * For a version of a node under the items of a list (formal definition: self-nested items and versions), the list, else null.
+     * Part of the identity, with [versionIs].
+     */
+    val versionOf: Rule? = null,
+    /** for a version: true when the node is [versionOf] again over its text (for an empty text: holds an empty [versionOf]) */
+    val versionIs: Boolean = false
 ) : SpptDataNode {
 
-    private val _hashCode_cache = arrayOf(rule, startPosition, nextInputPosition, contextTag).contentHashCode()
+    private val _hashCode_cache = arrayOf(rule, startPosition, nextInputPosition, contextTag, versionOf, versionIs).contentHashCode()
     override fun hashCode(): Int = _hashCode_cache
     override fun equals(other: Any?): Boolean = when {
         other !is SpptDataNode -> false
@@ -63,10 +70,12 @@ class CompleteTreeDataNode(
         this.nextInputPosition != other.nextInputPosition -> false
         this.rule != other.rule -> false
         this.contextTag != other.contextTag -> false
+        this.versionOf != (other as? CompleteTreeDataNode)?.versionOf -> false
+        this.versionIs != (other as? CompleteTreeDataNode)?.versionIs -> false
         else -> true
     }
 
-    override fun toString(): String = "CN(${rule.tag}|${option},$startPosition-$nextInputPosition${if (isRepair) ",repair" else ""}${contextTag?.let { ",@$it" } ?: ""})"
+    override fun toString(): String = "CN(${rule.tag}|${option},$startPosition-$nextInputPosition${if (isRepair) ",repair" else ""}${contextTag?.let { ",@$it" } ?: ""}${versionOf?.let { if (versionIs) ",^${it.tag}" else ",^not ${it.tag}" } ?: ""})"
 }
 
 fun treeData(forStateSetNumber: Int): TreeData = TreeDataComplete2(forStateSetNumber)

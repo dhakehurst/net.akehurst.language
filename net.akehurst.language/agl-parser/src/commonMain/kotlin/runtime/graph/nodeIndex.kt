@@ -24,6 +24,7 @@ import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsTerminal
 import net.akehurst.language.automaton.leftcorner.ParserState
 import net.akehurst.language.sppt.api.SpptDataNode
 import net.akehurst.language.sppt.treedata.CompleteTreeDataNode
+import net.akehurst.language.sppt.treedata.contextTag
 
 
 /*
@@ -54,7 +55,18 @@ internal class GrowingNodeIndex(
      */
     val listEmpty: Boolean = false,
     /** Bit z of the separated-list automaton: the last child is empty (always false for other nodes). Part of the identity. */
-    val listLastEmpty: Boolean = false
+    val listLastEmpty: Boolean = false,
+    /**
+     * Only for a node of a rule on the path of a list's items ([RuntimeRule.pathLists], formal definition: self-nested items and versions):
+     * how many children so far have text (0, 1, or 2 for more). Part of the identity, with [pathVersion].
+     */
+    val pathText: Int = 0,
+    /**
+     * Only for a node of a rule on the path of a list's items, else null: the lists L for which the children so far make the node L again
+     * (one child with text, which is L or L again) or, with no child with text, hold an empty L. Part of the identity, so the versions
+     * of a node (L again or not) are separate nodes.
+     */
+    val pathVersion: Set<RuntimeRule>? = null
 ) {
 
     companion object {
@@ -96,9 +108,19 @@ internal class GrowingNodeIndex(
         //CompleteNodeIndex(runtimeState.state, startPosition, nextInputPositionBeforeSkip, nextInputPositionAfterSkip)
     }
 
+    /**
+     * The version of this complete node for the items of the list [list] (formal definition: self-nested items and versions):
+     * the node L again over its text (for an empty text: holding an empty L) or not. Only for a node with [pathVersion].
+     */
+    fun completeVersion(list: RuntimeRule): SpptDataNode {
+        val plain = complete
+        return CompleteTreeDataNode(plain.rule, plain.startPosition, plain.nextInputPosition, plain.nextInputNoSkip, plain.option, plain.dynamicPriority, false,
+            plain.contextTag, list, pathVersion?.contains(list) == true)
+    }
+
     val dynamicPriority:List<Int> get() = childrenPriorities.map { it.get(0) }
 
-    private val _hashCode = arrayOf(runtimeState, startPosition, nextInputPositionAfterSkip, numNonSkipChildren, stateBelowPrevious, listEmpty, listLastEmpty).contentHashCode()
+    private val _hashCode = arrayOf(runtimeState, startPosition, nextInputPositionAfterSkip, numNonSkipChildren, stateBelowPrevious, listEmpty, listLastEmpty, pathText, pathVersion).contentHashCode()
 
     val isComplete: Boolean get() = runtimeState.isAtEnd
     val isGoal: Boolean get() = runtimeState.state.isGoal
@@ -120,6 +142,8 @@ internal class GrowingNodeIndex(
             this.stateBelowPrevious != other.stateBelowPrevious -> false
             this.listEmpty != other.listEmpty -> false
             this.listLastEmpty != other.listLastEmpty -> false
+            this.pathText != other.pathText -> false
+            this.pathVersion != other.pathVersion -> false
             else -> true
         }
     }
@@ -133,7 +157,8 @@ internal class GrowingNodeIndex(
         ) { it }
         val below = stateBelowPrevious?.let { ",below=${it.number.value}" } ?: ""
         val e = (if (listEmpty) ",e" else "") + (if (listLastEmpty) ",z" else "")
-        return "GNI{state=${runtimeState.state},lhs=$ctStr,sp=${startPosition},np=$nextInputPositionAfterSkip,nc=$numNonSkipChildren$below$e}"
+        val v = pathVersion?.let { ",t=$pathText,v=${it.joinToString("|") { r -> r.tag }}" } ?: ""
+        return "GNI{state=${runtimeState.state},lhs=$ctStr,sp=${startPosition},np=$nextInputPositionAfterSkip,nc=$numNonSkipChildren$below$e$v}"
     }
 
 }
