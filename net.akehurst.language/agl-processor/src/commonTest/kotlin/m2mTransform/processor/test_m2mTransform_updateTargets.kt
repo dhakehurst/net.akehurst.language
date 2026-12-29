@@ -127,7 +127,7 @@ class test_m2mTransform_updateTargets {
             val ogS = objectGraphSimpleAsm(shapes, null, IssueHolder(LanguageProcessorPhase.INTERPRET), LocationMapDefault())
             val u = shapesProcessor.process(sentence).asm!!.root.first() as AsmStructure
             @Suppress("UNCHECKED_CAST")
-            return (u.getProperty(PropertyValueName("item")) as List<Any>).map { ogS.toTypedObject(it, StdLibDefault.AnyType) }
+            return (u.getProperty(PropertyValueName("itemList")) as List<Any>).map { ogS.toTypedObject(it, StdLibDefault.AnyType) }
         }
 
         fun targetGraph(refs: CrossReferenceDomain?): ObjectGraphAccessorMutator =
