@@ -23,13 +23,14 @@ Names such as `$value` or `Rule$1` are made by the default transform created fro
 ### TYP-002
 
 **A property marked `cmp` or `ref` has a type that cannot hold an object with identity (error).**
-Hint: Remove the 'cmp' or 'ref': they are only for data and interface types, and collections or unions of them.
+Hint: Remove the 'cmp' or 'ref': 'cmp' is only for data and interface types, 'ref' also for value and singleton types, and collections or unions of them.
 
 ```
 data Person { cmp name: String }
 ```
 
 A `String` is a value: it has no identity, so it is neither owned nor referred to. Write `name: String`.
+A value object (of a `value` type) is not owned either, so `cmp` on it is an error, but `ref` may refer to one.
 
 ### TYP-003
 
@@ -365,16 +366,8 @@ that no constructor parameter sets, or a derived property with no Kotlin impleme
 
 ### TYP-031
 
-**A `ref` property refers to a supertype of a value or singleton type (error).**
-Hint: Mark it 'cmp', or give it a type that only data types are below: a value or singleton has no identity to refer to.
-
-```
-interface I { }
-value V : I(val s: String)
-data A { ref val p: I }
-```
-
-See [Syntax](../dsl/types.md#syntax).
+No longer reported. It was given for a `ref` property whose type a value or singleton type is below; `ref` may now refer to value and singleton objects.
+The number is not reused.
 
 ### TYP-032
 
@@ -436,3 +429,28 @@ A method is called on a Kotlin object by name, so its declaration must match a f
 `ObjectMappingPolicy.checkImplementations` (see [How objects are mapped to types](../dsl/expressions.md#how-objects-are-mapped-to-types)), which the code that builds a mapping for Kotlin
 objects calls once. On the JVM every class is checked; on other platforms only classes registered with kotlinx-reflect.
 
+### TYP-036
+
+**A property marked `cmp` has a type that holds singletons and no other objects with identity (error).**
+Hint: Remove the 'cmp' (or mark it 'ref'): a singleton exists once and is never owned.
+
+```
+singleton Hide
+data Action { cmp val kind: Hide }
+```
+
+Write `val kind: Hide` or `ref val kind: Hide`. A `cmp` property whose type can also hold data objects (e.g. `cmp val kind: Hide | Show`, with `data Show`)
+is fine: a singleton it holds is not owned. See [Syntax](../dsl/types.md#syntax).
+
+### TYP-037
+
+**A property of a value type can hold something other than values (error).**
+Hint: Give the property a type built only from values (primitives, enums, value types, and collections, tuples or Pairs of them), or make the owning type a data type.
+
+```
+data Person
+value Owner(val p: Person)
+```
+
+A value is compared by its properties, and it has no identity, so it must not hold objects with identity, references or marks.
+`value ReferenceKey(val part: List<String>)` is fine. See [Syntax](../dsl/types.md#syntax).

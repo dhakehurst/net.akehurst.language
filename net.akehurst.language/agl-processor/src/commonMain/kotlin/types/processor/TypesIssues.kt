@@ -28,7 +28,7 @@ object TypesIssues {
     val TYP_001_GENERATED_NAME = LanguageIssueDefinition("TYP-001", "Rename it without '$': names with '$' are reserved for types generated from a grammar.")
 
     /** A property or parameter marked 'cmp' or 'ref' has a type that cannot hold an object with identity. */
-    val TYP_002_CHARACTERISTIC_ON_VALUE_TYPE = LanguageIssueDefinition("TYP-002", "Remove the 'cmp' or 'ref': they are only for data and interface types, and collections or unions of them.")
+    val TYP_002_CHARACTERISTIC_ON_VALUE_TYPE = LanguageIssueDefinition("TYP-002", "Remove the 'cmp' or 'ref': 'cmp' is only for data and interface types, 'ref' also for value and singleton types, and collections or unions of them.")
 
     /** A property or parameter marked 'cmp' or 'ref' has a type that can hold any value or object (such as Any). */
     val TYP_003_CHARACTERISTIC_ON_ANY = LanguageIssueDefinition("TYP-003", "Leave it unmarked: it is then treated as 'cmp'.")
@@ -111,9 +111,6 @@ object TypesIssues {
     /** An 'idn' property is not one that may be part of the identity (R4c): data types only, a constructor-set 'val' or a Kotlin-implemented derived property. */
     val TYP_030_IDN_PROPERTY = LanguageIssueDefinition("TYP-030", "Make it a 'val' set by the constructor (a constructor parameter 'val idn p: T'), or remove 'idn' (see 'Equality' in the expressions documentation).")
 
-    /** A 'ref' property refers to a type that a value or singleton type is below (DP21). */
-    val TYP_031_REF_ON_VALUE_SUPERTYPE = LanguageIssueDefinition("TYP-031", "Mark it 'cmp', or give it a type that only data types are below: a value or singleton has no identity to refer to.")
-
     /** Parameter defaults create objects in a cycle, e.g. 'data A(x: A = A())' (DP23a). */
     val TYP_032_DEFAULT_CYCLE = LanguageIssueDefinition("TYP-032", "Remove the creation from one default in the cycle, e.g. make the parameter nullable with the default '\$nothing', or require the argument.")
 
@@ -125,4 +122,10 @@ object TypesIssues {
 
     /** The Kotlin class of a type has no function for a declared method, with the declared parameters (W12). */
     val TYP_035_METHOD_NOT_IMPLEMENTED = LanguageIssueDefinition("TYP-035", "Give the Kotlin class a function of that name whose parameters are exactly the declared ones (Integer is Long, Real is Double), or change the declaration.")
+
+    /** A property or tuple field marked 'cmp' has a type that holds singletons and no other objects with identity: a singleton is never owned (DP36a). */
+    val TYP_036_CMP_ON_SINGLETON = LanguageIssueDefinition("TYP-036", "Remove the 'cmp' (or mark it 'ref'): a singleton exists once and is never owned.")
+
+    /** A property of a value type has a type that can hold something other than values (W14, DP32.5c). */
+    val TYP_037_VALUE_TYPE_HOLDS_OBJECT = LanguageIssueDefinition("TYP-037", "Give the property a type built only from values (primitives, enums, value types, and collections, tuples or Pairs of them), or make the owning type a data type.")
 }

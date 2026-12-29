@@ -144,9 +144,6 @@ class test_Doc_TypesIssues {
     fun TYP_030() = assertRaises(TypesIssues.TYP_030_IDN_PROPERTY, "data Item {\n  var idn name: String\n}")
 
     @Test
-    fun TYP_031() = assertRaises(TypesIssues.TYP_031_REF_ON_VALUE_SUPERTYPE, "interface I { }\nvalue V : I(val s: String)\ndata A { ref val p: I }")
-
-    @Test
     fun TYP_032() = assertRaises(TypesIssues.TYP_032_DEFAULT_CYCLE, "data A {\n  constructor(x: A = A() { })\n}")
 
     @Test
@@ -156,4 +153,10 @@ class test_Doc_TypesIssues {
     fun TYP_034() = assertRaises(TypesIssues.TYP_034_UNUSED_CONSTRUCTOR_PARAMETER, "data Person {\n  constructor(val name: String, nickname: String)\n}")
 
     // TYP-035 needs a Kotlin class: see jvmTest test_MethodBindingCheck
+
+    @Test
+    fun TYP_036() = assertRaises(TypesIssues.TYP_036_CMP_ON_SINGLETON, "singleton Hide\ndata Action { cmp val kind: Hide }")
+
+    @Test
+    fun TYP_037() = assertRaises(TypesIssues.TYP_037_VALUE_TYPE_HOLDS_OBJECT, "data Person { }\nvalue Owner(val p: Person)")
 }

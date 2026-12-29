@@ -36,8 +36,12 @@ import net.akehurst.language.sentence.api.InputLocation
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.types.api.UnionType
 import net.akehurst.language.types.api.DataType
+import net.akehurst.language.types.api.InterfaceType
 import net.akehurst.language.types.api.ValueType
 import net.akehurst.language.types.api.EnumType
+import net.akehurst.language.types.api.SpecialType
+import net.akehurst.language.types.asm.BottomKind
+import net.akehurst.language.types.asm.bottomKind
 import net.akehurst.language.types.api.TupleTypeInstance
 import net.akehurst.language.types.api.PrimitiveType
 import net.akehurst.language.types.api.SingletonType
@@ -53,9 +57,7 @@ import net.akehurst.language.types.asm.StdLibDefault
 /** a type named in a types definition: [item] is the property, parameter or type it is used in (for the location) */
 /** a property or tuple field [what] that is marked [characteristic] ('cmp' or 'ref'), or unmarked (null, a stored property or a tuple field); [item] is used for the location */
 internal class CompositeReferenceToCheck(
-    val owner: TypeDefinition, val item: Any, val what: String, val characteristic: PropertyCharacteristic?, val typeInstance: TypeInstance,
-    /** the value and singleton types of the definition, for DP21: a type one of them is below is not a referred type */
-    val valueLikeTypes: List<TypeDefinition> = emptyList()
+    val owner: TypeDefinition, val item: Any, val what: String, val characteristic: PropertyCharacteristic?, val typeInstance: TypeInstance
 )
 
 internal class TypeReferenceToCheck(val namespace: QualifiedName, val owner: TypeDefinition, val item: Any, val typeInstance: TypeInstance, val usedAs: String)
@@ -136,14 +138,13 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                 }
                 ti.typeArguments.forEach { tupleFields(item, owner, it.type, usedAs) }
             }
-            val valueLike = definition.namespace.filter { it !is StdLibDefault }.flatMap { it.ownedTypes }.filter { it is ValueType || it is SingletonType }
             definition.namespace.filter { it !is StdLibDefault }.forEach { ns ->
                 ns.ownedTypes.forEach { td ->
                     td.supertypes.forEach { tupleFields(td, td, it, "(in a supertype of '${td.name.value}')") }
                     if (td is UnionType) td.alternatives.forEach { tupleFields(td, td, it, "(in an alternative of union '${td.name.value}')") }
                     td.property.forEach { p ->
                         val cr = cmpRef(p.characteristics)
-                        if (null != cr || p.isStored) items.add(CompositeReferenceToCheck(td, p, "Property '${p.name.value}' of '${td.name.value}'", cr, p.typeInstance, valueLike))
+                        if (null != cr || p.isStored) items.add(CompositeReferenceToCheck(td, p, "Property '${p.name.value}' of '${td.name.value}'", cr, p.typeInstance))
                         tupleFields(p, td, p.typeInstance, "(in the type of property '${p.name.value}' of '${td.name.value}')")
                     }
                     td.method.forEach { m ->
@@ -177,9 +178,19 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                 when {
                     // a type that does not (yet) resolve, or holds one that does not (e.g. std not added yet), is checked once it does
                     isFullyResolved(ti).not() -> Unit
-                    null != chr && ti.canHoldObject.not() -> issues.error(
+                    // DP35a, DP36a (David 29 Dec 2026): a singleton has identity but is never owned, so 'cmp' on a type that holds only singletons (and values) is an error
+                    chr == PropertyCharacteristic.COMPOSITE && ti.canHoldObject.not() && holdsSingleton(ti) -> issues.error(
+                        loc, TypesIssues.TYP_036_CMP_ON_SINGLETON,
+                        "${item.what} is marked 'cmp', but its type '$sig' holds singletons (and no other objects with identity), and a singleton is never owned"
+                    )
+
+                    // DP32.5c, DP35a (David 29 Dec 2026): 'ref' may refer to a value or singleton type as well as to a data or interface type
+                    null != chr && ti.canHoldObject.not() && (chr != PropertyCharacteristic.REFERENCE || canBeReferred(ti).not()) -> issues.error(
                         loc, TypesIssues.TYP_002_CHARACTERISTIC_ON_VALUE_TYPE,
-                        "${item.what} is marked '${chr.asString()}', but its type '$sig' cannot hold an object with identity, 'cmp' and 'ref' are only for data and interface types (or collections, unions of them)"
+                        when (chr) {
+                            PropertyCharacteristic.REFERENCE -> "${item.what} is marked 'ref', but its type '$sig' cannot hold an object with identity, nor a value object, to refer to ('ref' is for data, interface, value and singleton types)"
+                            else -> "${item.what} is marked '${chr.asString()}', but its type '$sig' cannot hold an object with identity that can be owned, 'cmp' is only for data and interface types (or collections, unions of them)"
+                        }
                     )
 
                     null != chr && ti.canHoldAnything -> issues.error(
@@ -199,18 +210,13 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                         "${item.what} is marked 'ref', but its type '$sig' is (or holds) a ListSeparated"
                     )
 
-                    // DP21 (David 28 Dec 2026): not a type that a value or singleton type is below ('value V : I' makes 'ref p: I' an error)
-                    chr == PropertyCharacteristic.REFERENCE && referredPositionOf(ti) { rp -> item.valueLikeTypes.any { v -> v.conformsTo(rp.resolvedDefinition) } } -> issues.error(
-                        loc, TypesIssues.TYP_031_REF_ON_VALUE_SUPERTYPE,
-                        "${item.what} is marked 'ref', but its type '$sig' is a supertype of a value or singleton type (${item.valueLikeTypes.filter { v -> referredPositionOf(ti) { rp -> v.conformsTo(rp.resolvedDefinition) } }.joinToString { "'${it.name.value}'" }}), whose values have no identity to refer to"
-                    )
-
                     chr == PropertyCharacteristic.REFERENCE && isMixedUnion(ti) -> issues.error(
                         loc, TypesIssues.TYP_004_REF_ON_MIXED_TYPE,
                         "${item.what} is marked 'ref', but its type '$sig' can hold values as well as objects with identity, and 'ref' is only for types that hold only objects"
                     )
 
-                    null == chr && ti.canHoldObject && ti.canHoldAnything.not() -> issues.error(
+                    // W14: a property of a value type holds only values, which checkValueTypeProperties reports (TYP-037)
+                    null == chr && ti.canHoldObject && ti.canHoldAnything.not() && item.owner !is ValueType -> issues.error(
                         loc, TypesIssues.TYP_005_CHARACTERISTIC_MISSING,
                         "${item.what} must be marked 'cmp' or 'ref', because its type '$sig' can hold an object with identity"
                     )
@@ -249,11 +255,31 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
             }
         }
 
+        /**
+         * DP32.5c, DP35a (David 29 Dec 2026): true if every referred position of [ti] (itself, collection elements, Map values, union alternatives)
+         * is a data, interface, value or singleton type, so that 'ref' can refer to what it holds
+         */
+        private fun canBeReferred(ti: TypeInstance, visited: MutableSet<TypeDefinition> = mutableSetOf()): Boolean {
+            val def = ti.resolvedDefinitionOrNull ?: return false
+            return when (def) {
+                StdLibDefault.Map -> ti.typeArguments.getOrNull(1)?.let { canBeReferred(it.type, visited) } ?: false
+                is CollectionType -> ti.typeArguments.firstOrNull()?.let { canBeReferred(it.type, visited) } ?: false
+                is UnionType -> visited.add(def).not() || (def.alternatives.isNotEmpty() && def.alternatives.all { canBeReferred(it, visited) })
+                is DataType, is InterfaceType, is ValueType, is SingletonType -> true
+                else -> false
+            }
+        }
+
+        /** true if a referred position of [ti] is a singleton type (DP36a) */
+        private fun holdsSingleton(ti: TypeInstance): Boolean = referredPositionOf(ti) { it.resolvedDefinitionOrNull is SingletonType }
+
         private fun canHoldValue(ti: TypeInstance, visited: MutableSet<TypeDefinition>): Boolean {
             val def = ti.resolvedDefinitionOrNull ?: return false
             return when (def) {
-                is PrimitiveType, is EnumType, is ValueType, is SingletonType, is TupleType -> true
-                is CollectionType -> ti.canHoldObject.not()
+                // DP32.5c, DP35a (David 29 Dec 2026): value and singleton objects can be referred to, so they do not make a union mixed for 'ref'
+                is PrimitiveType, is EnumType, is TupleType -> true
+                is ValueType, is SingletonType -> false
+                is CollectionType -> ti.canHoldObject.not() && canBeReferred(ti).not()
                 is UnionType -> visited.add(def) && def.alternatives.any { canHoldValue(it, visited) }
                 else -> false
             }
@@ -839,6 +865,59 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                 }
             }
             return issues
+        }
+
+        /**
+         * W14 (DP32.5c, David 29 Dec 2026): a value type's property type holds only values: a primitive, an enum, a value type, or a collection,
+         * tuple, Pair or union built only from those, with '?' allowed. No 'cmp' or 'ref' mark, no Reference type, no marked tuple field,
+         * and no data, interface or singleton type, Any or type parameter, at any depth: an ERROR. A type that does not resolve yet is not checked.
+         */
+        fun checkValueTypeProperties(definition: TypesDomain, locationMap: LocationMap?): IssueHolder {
+            val issues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
+            definition.namespace.filter { it !is StdLibDefault }.forEach { ns ->
+                ns.ownedTypes.filterIsInstance<ValueType>().forEach { td ->
+                    td.property.forEach { p ->
+                        val ti = p.typeInstance
+                        val sig = ti.signature(ns, 0)
+                        val why = when {
+                            p.isComposite || p.isReference -> "it is marked '${if (p.isComposite) "cmp" else "ref"}'"
+                            isFullyResolved(ti).not() -> null
+                            else -> notOnlyValuesOrNull(ti, mutableSetOf())?.let { "its type '$sig' $it" }
+                        }
+                        if (null != why) issues.error(
+                            locationMap?.get(p) ?: locationMap?.get(td), TypesIssues.TYP_037_VALUE_TYPE_HOLDS_OBJECT,
+                            "Property '${p.name.value}' of value type '${td.name.value}' must hold only values, but $why"
+                        )
+                    }
+                }
+            }
+            return issues
+        }
+
+        /** why [ti] can hold something that is not a value (W14), null if it holds only values */
+        private fun notOnlyValuesOrNull(ti: TypeInstance, visited: MutableSet<TypeDefinition>): String? {
+            val def = ti.resolvedDefinitionOrNull ?: return "holds a type parameter"
+            fun args() = ti.typeArguments.firstNotNullOfOrNull { notOnlyValuesOrNull(it.type, visited) }
+            return when (def) {
+                is PrimitiveType, is EnumType -> null
+                StdLibDefault.Reference -> "holds a Reference"
+                is ValueType -> args()
+                StdLibDefault.Pair -> args()
+                is CollectionType -> args()
+                is TupleType -> (ti as? TupleTypeInstance)?.typeArguments?.firstNotNullOfOrNull { ta ->
+                    when {
+                        ta.characteristics.any { it == PropertyCharacteristic.COMPOSITE || it == PropertyCharacteristic.REFERENCE } -> "has the marked tuple field '${ta.name.value}'"
+                        else -> notOnlyValuesOrNull(ta.type, visited)
+                    }
+                }
+                is UnionType -> if (visited.add(def)) def.alternatives.firstNotNullOfOrNull { notOnlyValuesOrNull(it, visited) } else null
+                is SpecialType -> when {
+                    ti.isNothing || ti.bottomKind != BottomKind.NONE -> null
+                    else -> "can hold any object"
+                }
+                is SingletonType -> "holds the singleton type '${def.name.value}'"
+                else -> "holds the type '${def.name.value}', whose objects have identity"
+            }
         }
 
         fun checkCycles(definition: TypesDomain, locationMap: LocationMap?): IssueHolder {

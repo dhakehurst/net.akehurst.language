@@ -332,10 +332,10 @@ class test_Types_proofFixes {
         assertEquals(listOf("EXP-036"), codes(errs), errs.toString())
     }
 
-    // --- DP21: ref on a supertype of a value type; defaults stay optional ---
+    // --- DP32.5c, DP35a, DP36a: ref on value and singleton types; cmp on singletons; value types hold only values ---
 
     @Test
-    fun DP21_ref_on_supertype_of_value_type__error() {
+    fun DP32_5c_ref_on_supertype_of_value_type__no_error() {
         val errs = languageErrors(
             """
             interface I { }
@@ -343,7 +343,108 @@ class test_Types_proofFixes {
             data A { ref val p: I }
             """
         )
-        assertEquals(listOf("TYP-031"), codes(errs), errs.toString())
+        assertEquals(emptyList(), codes(errs), errs.toString())
+    }
+
+    @Test
+    fun DP32_5c_ref_on_value_type__no_error() {
+        val errs = languageErrors(
+            """
+            value V(val s: String)
+            data A { ref val p: V }
+            """
+        )
+        assertEquals(emptyList(), codes(errs), errs.toString())
+    }
+
+    @Test
+    fun DP32_5c_cmp_on_value_type__error() {
+        val errs = languageErrors(
+            """
+            value V(val s: String)
+            data A { cmp val p: V }
+            """
+        )
+        assertEquals(listOf("TYP-002"), codes(errs), errs.toString())
+    }
+
+    @Test
+    fun DP32_5c_value_type_holding_data_object__error() {
+        val errs = languageErrors(
+            """
+            data Person { }
+            value Owner(val p: Person)
+            """
+        )
+        assertEquals(listOf("TYP-037"), codes(errs), errs.toString())
+    }
+
+    @Test
+    fun DP32_5c_value_type_holding_values__no_error() {
+        val errs = languageErrors(
+            """
+            enum Colour { RED, GREEN }
+            value Inner(val n: Integer)
+            value K1(val part: List<String>)
+            value K2(val c: Colour?)
+            value K3(val i: Map<String, Inner>)
+            value K4(val p: Pair<String, Integer>)
+            value K5(val t: TupleType<a: Integer, b: Inner>)
+            """
+        )
+        assertEquals(emptyList(), codes(errs), errs.toString())
+    }
+
+    @Test
+    fun DP32_5c_value_type_holding_marked_tuple_field_or_Any__error() {
+        val errs = languageErrors(
+            """
+            data Item { }
+            value K1(val t: TupleType<ref a: Item>)
+            value K2(val a: Any)
+            value K3(val l: List<Item>)
+            """
+        )
+        assertEquals(listOf("TYP-037", "TYP-037", "TYP-037"), codes(errs).filter { it == "TYP-037" }, errs.toString())
+    }
+
+    @Test
+    fun DP36a_singleton_only_property_unmarked_or_ref__no_error() {
+        val errs = languageErrors(
+            """
+            singleton Hide
+            data A {
+              val k: Hide
+              ref val r: Hide
+              val l: List<Hide>
+            }
+            """
+        )
+        assertEquals(emptyList(), codes(errs), errs.toString())
+    }
+
+    @Test
+    fun DP36a_cmp_on_singleton_only_property__error() {
+        val errs = languageErrors(
+            """
+            singleton Hide
+            data A { cmp val k: Hide }
+            """
+        )
+        assertEquals(listOf("TYP-036"), codes(errs), errs.toString())
+    }
+
+    @Test
+    fun DP36a_cmp_on_union_with_singleton__no_error() {
+        val errs = languageErrors(
+            """
+            singleton Hide
+            data Show { }
+            union Action = Hide | Show
+            data A { cmp val a: Action }
+            """
+        )
+        assertEquals(emptyList(), codes(errs), errs.toString())
     }
 
     @Test

@@ -92,8 +92,16 @@ A method must not change the state of its object or of its arguments: it compute
 or a collection or union of such types (e.g. `List<Item>`, `Map<String, Item>`, `String | Item`).
 Such a stored property must say one of them: leaving both out is an error.
 In a union that also has value alternatives (e.g. `String | Item`), or a collection of one, only `cmp` is allowed: it applies to the objects it holds, and a `String` it holds is just a value. `ref` on such a type is an error, because there would be no reference to give when it holds a value (EP79).
-A property whose type is a primitive, enum, value, singleton or tuple type, or a collection of only those (e.g. `List<String>`), holds a value:
-a value has no identity, so it is neither owned nor referred to, and writing `cmp` or `ref` on such a property is an error.
+A property whose type is a primitive, enum, value or tuple type, or a collection of only those (e.g. `List<String>`), holds a value:
+a value has no identity, so it is not owned and `cmp` on such a property is an error. It may be left unmarked, or marked `ref` to refer to a value object (or to an object of a type that a value type is below)
+instead of holding a copy of it.
+A `singleton` has identity but exists once and is never owned. A property whose type can hold only singletons may be left unmarked or marked `ref`,
+and `cmp` on it is an error ([TYP-036](../issues/types.md#typ-036)). A `cmp` property whose type can also hold a singleton (e.g. a union with a singleton
+alternative) holds the singleton without owning it: it has no owner and is not contained.
+
+The properties of a `value` type hold only values: each property type is built from primitives, enums, value types, and collections, tuples or
+`Pair`s of them (`?` allowed). A `cmp` or `ref` mark, a `Reference`, a marked tuple field, or a data, interface or singleton type, `Any` or a type
+parameter anywhere in it is an error ([TYP-037](../issues/types.md#typ-037)). So comparing two values never follows a reference.
 A property whose type can hold anything, `Any` or a type parameter (or a collection of those, e.g. `Map<String, Any>`), may hold values or objects,
 so whether it owns or refers to them can't be checked: writing `cmp` or `ref` on it is an error, it is left unmarked and treated as `cmp`.
 
