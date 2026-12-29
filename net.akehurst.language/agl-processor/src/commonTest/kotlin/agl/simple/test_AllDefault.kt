@@ -7641,7 +7641,7 @@ class test_AllDefault {
             sList("attr_list_content", 0, -1, "attr", "sep")
             optional("sep", "a_list_sep")
             concatenation("attr") { ref("ID"); literal("="); ref("ID") }
-            pattern("a_list_sep", "(?:\\Q;\\E)|(?:\\Q,\\E)")
+            pattern("a_list_sep", "(?:;)|(?:,)")
             pattern("ID", "[a-zA-Z_][a-zA-Z_0-9]+")
         }
         testAsString(
@@ -8218,8 +8218,8 @@ class test_AllDefault {
                 concatenation { literal("c") }
                 concatenation { ref("cs"); literal("c") }
             }
-            pattern("a", "(?:\\Qa\\E)(?:\\Qa\\E)") //TODO: better conversion should be done
-            pattern("b", "(?:\\Qb\\E)(?:\\Qb\\E)")
+            pattern("a", "(?:a)(?:a)") // DP32.15: parts in canonical form
+            pattern("b", "(?:b)(?:b)")
             literal(",")
         }
         testAsString(
