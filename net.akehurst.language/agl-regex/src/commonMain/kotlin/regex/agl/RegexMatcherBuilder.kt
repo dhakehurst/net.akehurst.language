@@ -95,7 +95,7 @@ internal class RegexMatcherBuilder(val pattern: String) {
         this.stack.push(frag)
     }
 
-    fun character(value: Char) {
+    fun character(value: Int) {
         val state = this.createState(false)
         val trans = Transition(TransitionKind.MATCHER, CharacterMatcher(MatcherKind.LITERAL, value))
         state.outgoing.add(trans)
@@ -229,14 +229,14 @@ internal class RegexMatcherBuilder(val pattern: String) {
     }
 
     /** the fragment on the stack becomes the pattern looked at by a lookahead or lookbehind assertion */
-    fun lookaround(kind: MatcherKind) {
+    fun lookaround(kind: MatcherKind, lookbehindByCodePoint: Boolean = false) {
         val sub = this.stack.pop()
         sub.outgoing.forEach { it.to = RegexMatcherImpl.MATCH_STATE }
         val maxLength = when (kind) {
             MatcherKind.ASSERT_LOOKBEHIND, MatcherKind.ASSERT_NEGATIVE_LOOKBEHIND -> maxLength(sub.start)
             else -> 0
         }
-        this.assertion(CharacterMatcher(kind, subStart = sub.start, maxLength = maxLength))
+        this.assertion(CharacterMatcher(kind, subStart = sub.start, maxLength = maxLength, lookbehindByCodePoint = lookbehindByCodePoint))
     }
 
     private fun emptyFragment(): Fragment {
@@ -305,7 +305,7 @@ internal class RegexMatcherBuilder(val pattern: String) {
     }
 
     /** the maximum number of characters matched from 'start' to the goal, -1 if there is no maximum (a loop) */
-    private fun maxLength(start: State): Int = nfaMaxLength(start)
+    private fun maxLength(start: State): Int = nfaMaxLength(start, lookbehind = true)
 
     fun startGroup() {
     }

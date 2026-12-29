@@ -16,6 +16,7 @@
 
 package net.akehurst.language.automaton.leftcorner
 
+import net.akehurst.language.regex.agl.platformRegex
 import net.akehurst.language.agl.runtime.structure.*
 import net.akehurst.language.automaton.api.ParseAction
 
@@ -53,7 +54,7 @@ data class LookaheadSetPart(
                 else -> error("Internal Error: rhs not a literal that can be joined to a regex")
             }
         }
-        Regex(str)
+        platformRegex(str)
     }
 
     val fullContent: Set<RuntimeRule>

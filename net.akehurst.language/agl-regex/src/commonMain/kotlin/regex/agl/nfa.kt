@@ -75,16 +75,20 @@ internal enum class MatcherKind {
     ASSERT_NEGATIVE_LOOKBEHIND // (?<!X)
 }
 
+/** matches one code point (a char, or a surrogate pair), or is a zero width assertion */
 internal class CharacterMatcher(
     val kind: MatcherKind,
-    val literal: Char = '\u0000', // min
-    val max: Char = '\u0000',
+    val literal: Int = 0, // code point, the min of a range
+    val max: Int = 0, // code point
     val options: Array<CharacterMatcher> = arrayOf(),//CharacterMatcher.EMPTY)
     val name: String = "",
-    val predicate: ((Char) -> Boolean)? = null,
+    val predicate: ((Int) -> Boolean)? = null, // of a code point
     val subStart: State? = null, // for lookaround: start of the NFA of the looked-at pattern, which ends at MATCH_STATE
-    val maxLength: Int = 0 // for lookbehind: maximum number of characters the looked-at pattern can match
+    val maxLength: Int = 0, // for lookbehind: the most steps back (see nfaMaxLength) from where the looked-at pattern is tried
+    val lookbehindByCodePoint: Boolean = false, // for lookbehind: steps back by code point, else by char (as Kotlin/JVM, see RegexParser.parseLookaround)
 ) {
+    constructor(kind: MatcherKind, literal: Char, max: Char = '\u0000') : this(kind, literal.code, max.code)
+
     internal companion object {
         val EMPTY = CharacterMatcher(MatcherKind.EMPTY)
         val ANY = CharacterMatcher(MatcherKind.ANY)
@@ -105,6 +109,19 @@ internal class CharacterMatcher(
     // for range
     val min = literal
 
+    /** the most chars of a code point this can match: 2 if it can match a code point above U+FFFF */
+    val maxChars: Int
+        get() = when (kind) {
+            MatcherKind.LITERAL -> if (literal >= 0x10000) 2 else 1
+            MatcherKind.RANGE -> if (max >= 0x10000) 2 else 1
+            MatcherKind.ONE_OF -> options.maxOfOrNull { it.maxChars } ?: 1
+            MatcherKind.ALL_OF -> options.minOfOrNull { it.maxChars } ?: 1
+            else -> 2
+        }
+
+    /** the fewest chars of a code point this can match */
+    val minChars: Int get() = if (kind == MatcherKind.LITERAL && literal >= 0x10000) 2 else 1
+
     // for negated
     val matcher: CharacterMatcher get() = options[0]
 
@@ -115,9 +132,9 @@ internal class CharacterMatcher(
         MatcherKind.ANY -> "ANY"
         MatcherKind.END_OF_LINE_OR_INPUT -> "$"
         MatcherKind.NEGATED -> "!($matcher)"
-        MatcherKind.LITERAL -> "'$literal'"
+        MatcherKind.LITERAL -> "'${codePointToString(literal)}'"
         MatcherKind.ONE_OF -> "{${options.joinToString(",")}}"
-        MatcherKind.RANGE -> "[$min-$max]"
+        MatcherKind.RANGE -> "[${codePointToString(min)}-${codePointToString(max)}]"
         MatcherKind.PREDICATE -> name
         MatcherKind.ALL_OF -> "{${options.joinToString("&&")}}"
         else -> "${kind.name}"
@@ -205,8 +222,12 @@ internal class Transition(val kind: TransitionKind, val matcher: CharacterMatche
     override fun toString(): String = "-$matcher->(${to?.number})"
 }
 
-/** the maximum number of characters matched from 'start' to the goal, -1 if there is no maximum (a loop) */
-internal fun nfaMaxLength(start: State): Int {
+/**
+ * the maximum number of characters (chars) matched from 'start' to the goal, -1 if there is no maximum (a loop);
+ * with 'lookbehind', counted as Kotlin/JVM counts the length of a lookbehind: 1 for each character matched,
+ * whatever its number of chars (the steps back are then chars or code points, see RegexParser.parseLookaround)
+ */
+internal fun nfaMaxLength(start: State, lookbehind: Boolean = false): Int {
     val done = mutableMapOf<State, Int>()
     val onPath = mutableSetOf<State>()
     fun longest(s: State?): Int {
@@ -221,7 +242,11 @@ internal fun nfaMaxLength(start: State): Int {
                 max = -1
                 break
             }
-            val step = if (t.kind == TransitionKind.MATCHER) 1 else 0
+            val step = when {
+                t.kind != TransitionKind.MATCHER -> 0
+                lookbehind -> 1
+                else -> t.matcher.maxChars
+            }
             max = maxOf(max, l + step)
         }
         onPath.remove(s)
@@ -231,27 +256,33 @@ internal fun nfaMaxLength(start: State): Int {
     return longest(start)
 }
 
-/** the minimum number of characters matched from 'start' to the goal, -1 if the goal cannot be reached */
+/** the minimum number of characters (chars) matched from 'start' to the goal, -1 if the goal cannot be reached */
 internal fun nfaMinLength(start: State): Int {
-    // shortest path where a MATCHER transition costs 1 and any other costs 0 (0-1 breadth first search)
+    // shortest path where a MATCHER transition costs the fewest chars it matches (1 or 2) and any other costs 0;
+    // costs are 0, 1 or 2, so a queue per distance (bucket) gives the states in order of distance (Dijkstra)
     val dist = mutableMapOf<State, Int>()
-    val deque = ArrayDeque<State>()
+    val buckets = mutableListOf(ArrayDeque<State>())
     dist[start] = 0
-    deque.addFirst(start)
-    while (deque.isNotEmpty()) {
-        val s = deque.removeFirst()
-        val d = dist[s]!!
-        if (s.isGoal) return d
-        for (t in s.outgoing) {
-            val to = t.to ?: RegexMatcherImpl.MATCH_STATE // as in nfaMaxLength, no target is the goal
-            val step = if (t.kind == TransitionKind.MATCHER) 1 else 0
-            val nd = d + step
-            val old = dist[to]
-            if (null == old || nd < old) {
-                dist[to] = nd
-                if (0 == step) deque.addFirst(to) else deque.addLast(to)
+    buckets[0].addLast(start)
+    var d = 0
+    while (d < buckets.size) {
+        val bucket = buckets[d]
+        while (bucket.isNotEmpty()) {
+            val s = bucket.removeFirst()
+            if (dist[s] != d) continue // reached again by a shorter path
+            if (s.isGoal) return d
+            for (t in s.outgoing) {
+                val to = t.to ?: RegexMatcherImpl.MATCH_STATE // as in nfaMaxLength, no target is the goal
+                val nd = d + if (t.kind == TransitionKind.MATCHER) t.matcher.minChars else 0
+                val old = dist[to]
+                if (null == old || nd < old) {
+                    dist[to] = nd
+                    while (buckets.size <= nd) buckets.add(ArrayDeque())
+                    buckets[nd].addLast(to)
+                }
             }
         }
+        d++
     }
     return -1
 }

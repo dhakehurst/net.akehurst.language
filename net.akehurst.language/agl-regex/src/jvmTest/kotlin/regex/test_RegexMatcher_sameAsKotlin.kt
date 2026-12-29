@@ -288,6 +288,47 @@ class test_RegexMatcher_sameAsKotlin {
         test("(?ms)^a.$", "x\na\n")
     }
 
+    // an inline (?i) folds ASCII only, but \p{Lu}, \p{Ll}, \p{Lt} become cased letters and \p{Lower}, \p{Upper} become ASCII letters
+    @Test
+    fun flags_case_insensitive_properties() {
+        val texts = arrayOf("a", "A", "\u00e9", "\u00c9", "\u01c5", "1")
+        for (p in listOf("\\p{Lower}", "\\p{Upper}", "\\P{Lower}", "[^\\p{Lower}]", "\\p{Lu}", "\\p{Ll}", "\\p{Lt}", "\\P{Lu}", "[^\\p{Ll}]", "\\p{IsLu}", "\\p{gc=Ll}", "\\p{LC}")) {
+            test(p, *texts)
+            test("(?i)$p", *texts)
+            test("(?i:$p)", *texts)
+        }
+        test("(?i)\u00e9", "\u00c9")
+        test("(?i)[\u00e0-\u00ff]", "\u00c9")
+    }
+
+    // patterns that Kotlin/JVM refuses, and some that look alike but are accepted
+    @Test
+    fun valid_and_not_valid() {
+        for (p in listOf("(?i)*", "(?-i)+", "a|(?i)?", "\\Q\\E*", "\\E", "a\\E", "[\\E]", "*", "a{2")) {
+            assertEquals("ERROR", kotlinResult(p, "a", 0), "pattern '$p' (check of the test)")
+            test(p, "a")
+        }
+        test("(?i){2}a", "a", "A")
+        test("\\Qab\\E*", "abbb", "a")
+        test("\\b{1}a", "a")
+        test("a\\b{2,}", "a")
+        test("(?i)a*", "aA")
+    }
+
+    // code points above U+FFFF are matched whole, as Kotlin/JVM reads the text by code point
+    @Test
+    fun supplementary_characters() {
+        val texts = arrayOf("\uD835\uDC00", "a\uD835\uDC00b", "\uD835", "\uDC00", "\uDC00\uD835", "\uD835\uDC00\uD835\uDC01", "\uD835a")
+        for (p in listOf(
+            ".", "..", "[^a]", "[^a]{2}", "\\uD835\\uDC00", "\uD835\uDC00+", "\\x{1D400}", "[\\x{1D400}-\\x{1D4FF}]+", "[\uD835\uDC00b]+",
+            "[^\uD835\uDC00]", "\\uD835", "\\uDC00", "[\\uD835]", "[\\uDC00]", "\\W", "\\S+", "\\p{Cs}", "\\p{Cs}{2}",
+            "(?<=.)b", "(?<=..)b", "(?<=\\uDC00)b", "(?<!.)\\uDC00", "(?<=\uD835\uDC00)b", "(?<=[^a])b", "\\b.", "\\Qa\uD835\uDC00\\E+", "(?i)\uD835\uDC00",
+            ".\\uDC00", "[\\x{10000}-\\x{10FFFF}]", "[\\x{0}-\\x{FFFF}]", "[a-\\x{1D400}]+",
+        )) {
+            test(p, *texts)
+        }
+    }
+
     @Test
     fun scanner_patterns() {
         test("\"(\\\\\"|[^\"])*\"", "\"ab\\\"c\"d")
@@ -348,6 +389,36 @@ class test_RegexMatcher_sameAsKotlin {
         var count = 0
         repeat(FUZZ_COUNT) {
             val pattern = RandomPattern(rnd).pattern(3)
+            val diffs = differences(pattern, texts.shuffled(rnd).take(6))
+            count++
+            if (diffs.isNotEmpty()) failures.add(diffs.first())
+        }
+        if (failures.isNotEmpty()) fail("${failures.size} of $count patterns differ:\n" + failures.take(30).joinToString("\n"))
+    }
+
+    // as fuzz, with surrogate pairs and lone surrogates in the patterns and texts
+    @Test
+    fun fuzz_supplementary() {
+        val rnd = Random(FUZZ_SEED)
+        val texts = mutableListOf<String>()
+        val alphabet = listOf("a", "b", "\uD835\uDC00", "\uD835\uDC01", "\uD835", "\uDC00", "\n")
+        repeat(40) { texts.add((0 until rnd.nextInt(6)).joinToString("") { alphabet[rnd.nextInt(alphabet.size)] }) }
+        texts.add("")
+        val atoms = listOf(
+            "a", "b", ".", "\uD835\uDC00", "\\x{1D401}", "\\uD835", "\\uDC00", "[^a]", "[\uD835\uDC00b]", "[^\uD835\uDC00]",
+            "[\\x{1D400}-\\x{1D4FF}]", "\\W", "\\b", "\\p{Cs}", "(?<=.)", "(?<!.)", "(?<=\uD835\uDC00)", "(?<=\\uDC00)", "(?=.)"
+        )
+        val failures = mutableListOf<String>()
+        var count = 0
+        repeat(FUZZ_COUNT) {
+            val alternatives = (1..1 + rnd.nextInt(2)).map {
+                (0 until 1 + rnd.nextInt(3)).joinToString("") {
+                    val a = atoms[rnd.nextInt(atoms.size)]
+                    val q = if (a.startsWith("(?") || a == "\\b") "" else listOf("", "", "", "*", "+", "?", "{2}", "{0,2}", "*?")[rnd.nextInt(9)]
+                    a + q
+                }
+            }
+            val pattern = alternatives.joinToString("|").let { if (rnd.nextInt(4) == 0) "($it)+" else it }
             val diffs = differences(pattern, texts.shuffled(rnd).take(6))
             count++
             if (diffs.isNotEmpty()) failures.add(diffs.first())

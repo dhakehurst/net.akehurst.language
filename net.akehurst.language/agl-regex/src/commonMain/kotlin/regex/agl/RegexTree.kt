@@ -36,6 +36,14 @@ object RegexTree {
 
     fun print(node: Node): String = RegexTreePrinter.print(node, Flags.NONE)
 
+    /**
+     * [pattern] as a JavaScript regular expression with the same meaning, for a RegExp with the flag 'u' (see [RegexTreeJsPrinter]);
+     * an error (IllegalStateException) if it is not a valid pattern, an UnsupportedOperationException if it has no JavaScript form
+     */
+    fun javaScript(pattern: String): String = printJavaScript(parse(pattern))
+
+    fun printJavaScript(node: Node): String = RegexTreeJsPrinter.print(node)
+
     /** the inline flags that change what an atom matches: i (case-insensitive), m (multi-line '^' and '$'), s ('.' also matches line terminators) */
     data class Flags(val caseInsensitive: Boolean, val multiline: Boolean, val dotAll: Boolean) {
         companion object {
@@ -51,8 +59,12 @@ object RegexTree {
     /** a group of any kind (capturing, named, non-capturing, with flags), printed non-capturing */
     data class Group(val content: Node) : Node()
 
-    /** kind is one of "=", "!", "<=", "<!" */
-    data class Lookaround(val kind: String, val content: Node) : Node()
+    /**
+     * kind is one of "=", "!", "<=", "<!".
+     * A lookbehind steps back by code point if [lookbehindByCodePoint], else by char: as Kotlin/JVM, by code point when the
+     * pattern, from the start of the lookbehind to its end, has a code point above U+FFFF or a surrogate written as such
+     */
+    data class Lookaround(val kind: String, val content: Node, val lookbehindByCodePoint: Boolean = false) : Node()
 
     /** [max] -1 for no maximum */
     data class Quantified(val item: Node, val min: Int, val max: Int, val lazy: Boolean) : Node()
@@ -78,8 +90,11 @@ object RegexTree {
     data class CharacterClass(val negated: Boolean, val operand: List<List<ClassItem>>, override val flags: Flags) : Atom()
 
     sealed class ClassItem
-    data class ClassChar(val char: Char) : ClassItem()
-    data class ClassRange(val from: Char, val to: Char) : ClassItem()
+    /** one code point */
+    data class ClassChar(val codePoint: Int) : ClassItem()
+
+    /** the code points [from] to [to] */
+    data class ClassRange(val from: Int, val to: Int) : ClassItem()
     data class ClassEscape(val text: String) : ClassItem()
     data class ClassNested(val characterClass: CharacterClass) : ClassItem()
 }
@@ -194,8 +209,8 @@ private object RegexTreePrinter {
         val ops = cls.operand.joinToString(separator = "&&") { items ->
             items.joinToString(separator = "") { item ->
                 when (item) {
-                    is RegexTree.ClassChar -> literalChar(item.char, true)
-                    is RegexTree.ClassRange -> literalChar(item.from, true) + "-" + literalChar(item.to, true)
+                    is RegexTree.ClassChar -> literalCodePoint(item.codePoint, true)
+                    is RegexTree.ClassRange -> literalCodePoint(item.from, true) + "-" + literalCodePoint(item.to, true)
                     is RegexTree.ClassEscape -> item.text
                     is RegexTree.ClassNested -> printClass(item.characterClass)
                 }
@@ -206,6 +221,11 @@ private object RegexTreePrinter {
 
     private const val META = "\\.[]{}()*+?^$|"
     private const val CLASS_META = "\\[]^-&"
+
+    private fun literalCodePoint(cp: Int, inClass: Boolean): String = when {
+        cp < 0x10000 -> literalChar(cp.toChar(), inClass)
+        else -> codePointToString(cp)
+    }
 
     private fun literalChar(c: Char, inClass: Boolean): String = when {
         c.code < 0x20 || c.code == 0x7F -> "\\u" + c.code.toString(16).padStart(4, '0')
@@ -255,10 +275,13 @@ private class RegexTreeParser(val pattern: String) {
             skipComments()
             if (more.not() || peek() == '|' || peek() == ')') break
             val atoms = parseAtom()
+            skipComments()
+            // as Kotlin/JVM: '*', '+' and '?' after '(?flags)' or an empty '\Q\E' are an error, '{n}' applies to nothing
+            if (atoms.isEmpty() && peek() in "*+?") fail("Dangling meta character '${peek()}'")
             val q = parseQuantifier()
             when {
                 null == q -> items.addAll(atoms)
-                atoms.isEmpty() -> Unit // e.g. '\E*' or '(?i)*', as the agl engine: the quantifier applies to nothing
+                atoms.isEmpty() -> Unit // e.g. '(?i){2}': the quantifier applies to nothing
                 else -> {
                     // as Java: after '\Q...\E' the quantifier applies to the last character only
                     items.addAll(atoms.dropLast(1))
@@ -348,6 +371,11 @@ private class RegexTreeParser(val pattern: String) {
         caseInsensitive = f[0]; multiline = f[1]; dotAll = f[2]; comments = f[3]
     }
 
+    private fun lookbehind(kind: String): RegexTree.Lookaround {
+        val byCodePoint = (pp until patternX.length).any { patternX[it].isSurrogate() }
+        return RegexTree.Lookaround(kind, parseGroupContent(), byCodePoint)
+    }
+
     // null for '(?flags)', which changes the flags until the end of the enclosing group
     private fun parseGroup(): RegexTree.Node? {
         pp++ // (
@@ -360,8 +388,8 @@ private class RegexTreeParser(val pattern: String) {
                 '!' -> RegexTree.Lookaround("!", parseGroupContent())
                 '>' -> fail("Atomic groups (?>X) are not supported")
                 '<' -> when (peek()) {
-                    '=' -> { pp++; RegexTree.Lookaround("<=", parseGroupContent()) }
-                    '!' -> { pp++; RegexTree.Lookaround("<!", parseGroupContent()) }
+                    '=' -> { pp++; lookbehind("<=") }
+                    '!' -> { pp++; lookbehind("<!") }
                     else -> {
                         if (peek().isAsciiLetterT().not()) fail("Capturing group name does not start with a Latin letter")
                         while (peek().isAsciiLetterT() || peek() in '0'..'9') pp++
@@ -415,13 +443,13 @@ private class RegexTreeParser(val pattern: String) {
         return when (c) {
             'd', 'D', 's', 'S', 'w', 'W', 'h', 'H', 'v', 'V', 'R', 'B', 'A', 'z', 'Z', 'G' -> listOf(RegexTree.Escape("\\$c", flags))
             'b' -> {
-                if (peek() == '{') fail("\\b{g} is not supported")
+                if (peek() == '{' && peek(1) == 'g' && peek(2) == '}') fail("\\b{g} is not supported")
                 listOf(RegexTree.Escape("\\b", flags))
             }
 
             'p', 'P' -> listOf(RegexTree.Escape(parseProperty(c), flags))
             'Q' -> parseQuoted().let { s -> codePoints(s).map { RegexTree.Literal(it, flags) } }
-            'E' -> emptyList()
+            'E' -> fail("Illegal/unsupported escape sequence '\\E'") // \E without \Q, as Kotlin/JVM
             'k', in '1'..'9' -> fail("Back references are not supported")
             'X', 'N' -> fail("\\$c is not supported")
             else -> listOf(RegexTree.Literal(escapedChar(c), flags))
@@ -510,7 +538,21 @@ private class RegexTreeParser(val pattern: String) {
             }
         }
 
-        'u' -> parseHexDigits(4).toChar().toString()
+        'u' -> {
+            // as Kotlin/JVM, \\uD835\\uDC00 (a high and a low surrogate) is one code point
+            val high = parseHexDigits(4).toChar()
+            if (high.isHighSurrogate() && peek() == '\\' && peek(1) == 'u' && (2..5).all { peek(it).digitToIntOrNull(16) != null }) {
+                val save = pp
+                pp += 2
+                val low = parseHexDigits(4).toChar()
+                if (low.isLowSurrogate()) "$high$low" else {
+                    pp = save
+                    high.toString()
+                }
+            } else {
+                high.toString()
+            }
+        }
         else -> when {
             c.isAsciiLetterT() || c in '0'..'9' -> fail("Illegal/unsupported escape sequence '\\$c'")
             else -> c.toString()
@@ -584,16 +626,16 @@ private class RegexTreeParser(val pattern: String) {
                     }
 
                     'Q' -> {
-                        parseQuoted().forEach { union.add(RegexTree.ClassChar(it)) }
+                        codePointsOf(parseQuoted()).forEach { union.add(RegexTree.ClassChar(it)) }
                         return
                     }
 
-                    'E' -> return
+                    'E' -> fail("Illegal/unsupported escape sequence '\\E'") // \E without \Q, as Kotlin/JVM
                     else -> classEscapedChar(c)
                 }
             }
 
-            else -> next()
+            else -> nextCodePoint()
         }
         if (peek() == '-' && peek(1) != ']' && peek(1) != '[') {
             pp++ // -
@@ -606,7 +648,7 @@ private class RegexTreeParser(val pattern: String) {
                     }
                 }
 
-                else -> next()
+                else -> nextCodePoint()
             }
             if (to < from) fail("Illegal character range")
             union.add(RegexTree.ClassRange(from, to))
@@ -615,12 +657,41 @@ private class RegexTreeParser(val pattern: String) {
         }
     }
 
-    private fun classEscapedChar(c: Char): Char {
+    private fun classEscapedChar(c: Char): Int {
         if (c == 'b' || c == 'B') fail("Illegal/unsupported escape sequence '\\$c'")
-        val s = escapedChar(c)
-        if (s.length != 1) fail("Characters above \\uFFFF are not supported in a character class")
-        return s[0]
+        return codePointsOf(escapedChar(c)).single()
+    }
+
+    // the next code point of the pattern: one char, or two for a surrogate pair
+    private fun nextCodePoint(): Int {
+        val c = next()
+        return if (c.isHighSurrogate() && peek().isLowSurrogate() && more) toCodePoint(c, next()) else c.code
     }
 }
 
 private fun Char.isAsciiLetterT() = this in 'a'..'z' || this in 'A'..'Z'
+
+internal fun toCodePoint(high: Char, low: Char): Int = 0x10000 + ((high.code - 0xD800) shl 10) + (low.code - 0xDC00)
+
+internal fun codePointToString(cp: Int): String = when {
+    cp < 0x10000 -> cp.toChar().toString()
+    else -> {
+        val v = cp - 0x10000
+        charArrayOf((0xD800 + (v shr 10)).toChar(), (0xDC00 + (v and 0x3FF)).toChar()).concatToString()
+    }
+}
+
+/** the code points of [s]; a surrogate pair is one code point, a lone surrogate is a code point of its own */
+internal fun codePointsOf(s: CharSequence): List<Int> {
+    val result = mutableListOf<Int>()
+    var i = 0
+    while (i < s.length) {
+        val c = s[i]
+        if (c.isHighSurrogate() && i + 1 < s.length && s[i + 1].isLowSurrogate()) {
+            result.add(toCodePoint(c, s[i + 1])); i += 2
+        } else {
+            result.add(c.code); i++
+        }
+    }
+    return result
+}

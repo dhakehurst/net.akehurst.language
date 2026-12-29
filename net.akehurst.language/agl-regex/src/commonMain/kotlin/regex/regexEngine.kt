@@ -41,9 +41,9 @@ data class MatchResultPlatform(val value: kotlin.text.MatchResult) : MatchResult
  * so a long match can overflow the stack. When that happens, the match is done again by the AGL engine,
  * which does not recurse and gives the same result (it follows Kotlin Regex semantics).
  */
-data class RegexPlatform(val value: kotlin.text.Regex) : net.akehurst.language.regex.api.Regex {
+data class RegexPlatform(val value: kotlin.text.Regex, val aglPattern: String = value.pattern) : net.akehurst.language.regex.api.Regex {
     // not a constructor property, so not part of equals/hashCode; built only if a match overflows the stack
-    private val _fallback: RegexMatcher by lazy { regexMatcher(value.pattern) }
+    private val _fallback: RegexMatcher by lazy { regexMatcher(aglPattern) }
 
     override fun matchAt(text: String, atPosition: Int): net.akehurst.language.regex.api.MatchResult? =
         try {
@@ -72,8 +72,25 @@ data class RegexAgl(val value: RegexMatcher) : net.akehurst.language.regex.api.R
 
 object RegexEnginePlatform : RegexEngine {
     override val kind: RegexEngineKind = RegexEngineKind.PLATFORM
-    override fun createFor(pattern: String): net.akehurst.language.regex.api.Regex = RegexPlatform(Regex(pattern))
+    override fun createFor(pattern: String): net.akehurst.language.regex.api.Regex = try {
+        RegexPlatform(platformRegex(pattern), pattern)
+    } catch (e: UnsupportedOperationException) {
+        // the platform's Regex cannot express the pattern (e.g. some patterns on JS), the AGL engine gives the same result
+        RegexAgl(regexMatcher(pattern))
+    }
 }
+
+/**
+ * A Kotlin [Regex] that has the meaning of [pattern] in the agl regex language (the meaning of Kotlin's Regex on the JVM).
+ * On the JVM and on wasm, Kotlin's Regex reads the agl regex language as it is.
+ * On JS, Kotlin's Regex is a JavaScript RegExp, so [pattern] is printed as JavaScript first ([RegexTree.javaScript]).
+ * Every Kotlin Regex made from a grammar pattern must be made by this function.
+ * An UnsupportedOperationException if the platform's Regex cannot express the pattern; [RegexEnginePlatform] then uses the AGL engine.
+ */
+fun platformRegex(pattern: String): Regex = Regex(platformPattern(pattern))
+
+/** [pattern] in the syntax of the platform's Kotlin [Regex], with the same meaning */
+internal expect fun platformPattern(pattern: String): String
 
 
 object RegexEngineAgl : RegexEngine {

@@ -44,6 +44,16 @@ internal class RegexMatcherImpl(
 
         // as \w, used by \b (as in Kotlin/Java on JVM 19 onwards)
         fun isWordChar(ch: Char) = ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' || ch == '_'
+
+        /** the code point at [pos] (a surrogate pair is one code point, a lone surrogate is a code point of its own), as Kotlin/JVM reads the text */
+        fun codePointAt(text: CharSequence, pos: Int): Int {
+            val c = text[pos]
+            return when {
+                c < '\uD800' -> c.code // most chars
+                c.isHighSurrogate() && pos + 1 < text.length && text[pos + 1].isLowSurrogate() -> toCodePoint(c, text[pos + 1])
+                else -> c.code
+            }
+        }
     }
 
     override fun matchAt(text: String, atPosition: Int): MatchResult? = this.match(text, atPosition)
@@ -63,7 +73,10 @@ internal class RegexMatcherImpl(
         }
     }
 
-    internal fun matches(matcher: CharacterMatcher, text: CharSequence, pos: Int): Boolean {
+    internal fun matches(matcher: CharacterMatcher, text: CharSequence, pos: Int): Boolean = matchesCodePoint(matcher, text, pos, codePointAt(text, pos))
+
+    // 'cp' is the code point at 'pos'
+    private fun matchesCodePoint(matcher: CharacterMatcher, text: CharSequence, pos: Int, cp: Int): Boolean {
         return when (matcher.kind) {
             MatcherKind.EMPTY -> error("should not happen")
             MatcherKind.ANY -> true
@@ -72,24 +85,24 @@ internal class RegexMatcherImpl(
                 nextPos == text.length || text[pos] == '\n'
             }
 
-            MatcherKind.NEGATED -> this.matches(matcher.matcher, text, pos).not()
-            MatcherKind.LITERAL -> text[pos] == matcher.literal
+            MatcherKind.NEGATED -> this.matchesCodePoint(matcher.matcher, text, pos, cp).not()
+            MatcherKind.LITERAL -> cp == matcher.literal
             MatcherKind.ONE_OF -> {
                 val opts = matcher.options
                 for (i in 0 until opts.size) {
-                    if (this.matches(opts[i], text, pos)) {
+                    if (this.matchesCodePoint(opts[i], text, pos, cp)) {
                         return true
                     }
                 }
                 return false
             }
 
-            MatcherKind.RANGE -> text[pos] in matcher.min..matcher.max
-            MatcherKind.PREDICATE -> matcher.predicate!!.invoke(text[pos])
+            MatcherKind.RANGE -> cp in matcher.min..matcher.max
+            MatcherKind.PREDICATE -> matcher.predicate!!.invoke(cp)
             MatcherKind.ALL_OF -> {
                 val opts = matcher.options
                 for (i in 0 until opts.size) {
-                    if (this.matches(opts[i], text, pos).not()) {
+                    if (this.matchesCodePoint(opts[i], text, pos, cp).not()) {
                         return false
                     }
                 }
@@ -155,6 +168,9 @@ internal class RegexMatcherImpl(
             while (true) {
                 val next = ArrayList<State>()
                 stamp++
+                // every thread reads the same code point at 'pos'
+                val cp = if (pos < text.length) codePointAt(text, pos) else -1
+                val nextPos = if (cp >= 0x10000) pos + 2 else pos + 1
                 for (s in current) {
                     if (s.isGoal) {
                         matchEnd = pos
@@ -162,12 +178,12 @@ internal class RegexMatcherImpl(
                     }
                     if (pos < text.length) {
                         val t = s.outgoing[0]
-                        if (matches(t.matcher, text, pos)) addThreads(next, t.to, pos + 1)
+                        if (matchesCodePoint(t.matcher, text, pos, cp)) addThreads(next, t.to, nextPos)
                     }
                 }
                 if (next.isEmpty()) break
                 current = next
-                pos++
+                pos = nextPos
             }
             return matchEnd
         }
@@ -186,15 +202,17 @@ internal class RegexMatcherImpl(
                 if (pos == text.length) return current.isNotEmpty() // at the goal, or a thread that reads a character next
                 val next = ArrayList<State>()
                 stamp++
+                val cp = codePointAt(text, pos)
+                val nextPos = if (cp >= 0x10000) pos + 2 else pos + 1
                 for (s in current) {
                     if (s.isGoal.not()) {
                         val t = s.outgoing[0]
-                        if (matches(t.matcher, text, pos)) addThreads(next, t.to, pos + 1)
+                        if (matchesCodePoint(t.matcher, text, pos, cp)) addThreads(next, t.to, nextPos)
                     }
                 }
                 if (next.isEmpty()) return false
                 current = next
-                pos++
+                pos = nextPos
             }
         }
 
@@ -206,18 +224,20 @@ internal class RegexMatcherImpl(
             addThreads(current, startState, from)
             var pos = from
             while (true) {
-                if (pos == target) return current.any { it.isGoal }
+                if (pos >= target) return pos == target && current.any { it.isGoal } // a surrogate pair can step over target
                 val next = ArrayList<State>()
                 stamp++
+                val cp = codePointAt(text, pos)
+                val nextPos = if (cp >= 0x10000) pos + 2 else pos + 1
                 for (s in current) {
                     if (s.isGoal.not()) {
                         val t = s.outgoing[0]
-                        if (matches(t.matcher, text, pos)) addThreads(next, t.to, pos + 1)
+                        if (matchesCodePoint(t.matcher, text, pos, cp)) addThreads(next, t.to, nextPos)
                     }
                 }
                 if (next.isEmpty()) return false
                 current = next
-                pos++
+                pos = nextPos
             }
         }
 
@@ -318,13 +338,25 @@ internal class RegexMatcherImpl(
         private fun lookahead(assertion: CharacterMatcher, pos: Int): Boolean =
             -1 != Simulation(text, matchStart).longestFirst(assertion.subStart!!, pos)
 
+        // tries the looked-at pattern from pos back to at most maxLength steps back, as Kotlin/JVM does
         private fun lookbehind(assertion: CharacterMatcher, pos: Int): Boolean {
-            val earliest = if (-1 == assertion.maxLength) 0 else maxOf(0, pos - assertion.maxLength)
             val sim = Simulation(text, matchStart)
-            for (from in pos downTo earliest) {
-                if (sim.matchesExactly(assertion.subStart!!, from, pos)) return true
+            if (assertion.lookbehindByCodePoint) {
+                var from = pos
+                var steps = 0
+                while (true) {
+                    if (sim.matchesExactly(assertion.subStart!!, from, pos)) return true
+                    if (0 == from || (-1 != assertion.maxLength && steps == assertion.maxLength)) return false
+                    from -= if (from >= 2 && text[from - 1].isLowSurrogate() && text[from - 2].isHighSurrogate()) 2 else 1
+                    steps++
+                }
+            } else {
+                val earliest = if (-1 == assertion.maxLength) 0 else maxOf(0, pos - assertion.maxLength)
+                for (from in pos downTo earliest) {
+                    if (sim.matchesExactly(assertion.subStart!!, from, pos)) return true
+                }
+                return false
             }
-            return false
         }
     }
 

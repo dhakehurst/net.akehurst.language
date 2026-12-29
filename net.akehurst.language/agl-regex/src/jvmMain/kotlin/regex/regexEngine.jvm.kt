@@ -18,3 +18,6 @@
 package net.akehurst.language.regex.agl
 
 internal actual fun Throwable.isStackOverflow(): Boolean = this is StackOverflowError
+
+// java.util.regex reads the agl regex language as it is
+internal actual fun platformPattern(pattern: String): String = pattern
