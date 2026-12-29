@@ -4,7 +4,7 @@ The `standard` grammar (generated from the release BNF), with an asm-transform w
 KerML v1.1 / SysML v2.1 metamodel types (the official 2.1 metamodel, from the Pilot Implementation `org.omg.sysml/model/SysML_xmi.uml` at release tag 2026-09.1).
 
 - `grammar.agl-grm`, `style.agl-sty`: copies of `../standard`.
-- `types.agl-typ`: the agl types domain of the metamodel, converted from `SysML_xmi.uml` (OMG publishes only the 2.0 XMI) by `uml2agltypes.py` (converter); derived properties are not stored.
+- `types.agl-typ`: the agl types domain of the metamodel, converted from `SysML_xmi.uml` (OMG publishes only the 2.0 XMI) by `uml2agltypes.py` (converter); derived properties are not stored, and a stored property that a type below redefines as derived is `val` (W6, 28 Dec 2026).
 - `transform.agl-trf`: generated from the abstract syntax of the release BNF (`p = X`, `p += X`, `p ?= 'kw'`, `[QualifiedName]`, `{ p = v }`)
   by `gen_transform_sysml.sh` (converter; the grammar file has two grammars, `KerML` and `SysMLv2_1 : KerML`, so the transform has two asm-transforms). Do not edit by hand; regenerate. Corrections of the BNF are listed in
   [../../SPEC_ISSUES.md](../../SPEC_ISSUES.md).

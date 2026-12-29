@@ -145,7 +145,9 @@ class test_ConformsTo_strict {
         assertTrue(tp.conformsTo(tp))
         assertTrue(tp.conformsTo(tp.nullable()))
         assertFalse(tp.nullable().conformsTo(tp))
-        assertTrue(tp.conformsTo(StdLibDefault.AnyType))
+        // DP2a: a type parameter is below Any? only
+        assertFalse(tp.conformsTo(StdLibDefault.AnyType))
+        assertTrue(tp.conformsTo(StdLibDefault.AnyType.nullable()))
         assertFalse(tp.conformsTo(t("A")))
     }
 }

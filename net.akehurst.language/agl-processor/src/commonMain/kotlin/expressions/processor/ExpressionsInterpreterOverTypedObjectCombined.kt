@@ -1244,6 +1244,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 val errorsBefore = errorsRaised()
                 val value = getProperty(obj, propertyName.value, asReference)
                 if (asReference.not() && objectGraph.isNothing(value)) failIfNonNullablePropertyGaveNothing(obj, propertyName, errorsBefore)
+                if (asReference.not() && unresolvedReferenceReadFails) failIfUnresolvedElement(obj, propertyName, value)
                 value.also { onPropertyRead(obj, propertyName.value, it) }
             }
         }
@@ -1274,6 +1275,49 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             else -> failEvaluation(
                 null, ExpressionsIssues.EXP_106_NO_VALUE,
                 "Property '${propertyName.value}' of '$typeName' has no value, and its type '${declaredType.signature(null, 0)}' is not nullable"
+            )
+        }
+    }
+
+    /**
+     * DP7a (David 28 Dec 2026): after resolution, an element of a 'ref' collection whose reference is not resolved fails the read,
+     * unless the element type is nullable, then it reads as \$nothing. Before or during resolution it reads as \$nothing (DP16a).
+     */
+    private fun failIfUnresolvedElement(obj: TypedObject, propertyName: PropertyName, value: TypedObject) {
+        if (objectGraph.isNothing(value)) return
+        val prop = objectGraph.findAllResolvedPropertyOrNull(obj.type, propertyName) ?: return
+        if (prop.isReference.not()) return
+        val written = prop.original.typeInstance
+        // DP28 T4: of a union, the collection alternatives that the stored value fits; an unresolved element is \$nothing if one of them allows it
+        val declaredTypes = when (written.resolvedDefinitionOrNull) {
+            is UnionType -> {
+                val vd = value.type.resolvedDefinitionOrNull
+                UnionTypes.normalise(listOf(written)).first.filter { a ->
+                    val ad = a.resolvedDefinitionOrNull
+                    ad is CollectionType && null != vd && (vd == ad || vd.conformsTo(ad))
+                }
+            }
+
+            else -> listOf(written)
+        }
+        val declaredType = declaredTypes.firstOrNull() ?: return
+        val cd = declaredType.resolvedDefinitionOrNull as? CollectionType ?: return
+        // DP13a: the values of a ref Map are its references
+        val isMap = cd.conformsTo(StdLibDefault.Map)
+        fun elementTypeOf(t: TypeInstance) = (if (isMap) t.typeArguments.getOrNull(1) else t.typeArguments.firstOrNull())?.type
+        val elementType = elementTypeOf(declaredType) ?: return
+        if (declaredTypes.any { elementTypeOf(it)?.isNullable != false }) return
+        var unresolved = false
+        when {
+            isMap -> (value.self as? Map<*, *>)?.values?.forEach { v -> if (Unit == v || (v is TypedObject && objectGraph.isNothing(v))) unresolved = true }
+            else -> objectGraph.forEachIndexed(value) { _, el -> if (objectGraph.isNothing(el)) unresolved = true }
+        }
+        if (unresolved) {
+            val typeName = obj.type.resolvedDefinitionOrNull?.qualifiedName?.value ?: obj.type.signature(null, 0)
+            failEvaluation(
+                null, ExpressionsIssues.EXP_105_UNRESOLVED_REFERENCE,
+                "An element of property '${propertyName.value}' of '$typeName' is a reference that is not resolved, and the element type '${elementType.signature(null, 0)}' is not nullable",
+                "Read '&${propertyName.value}' for the references themselves, or '&${propertyName.value}.resolved()' for the resolved elements only (see 'References' in the expressions documentation)."
             )
         }
     }
@@ -1662,6 +1706,16 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     ): TypedObject {
         // C8b/C8c (David 28 Dec 2026): a field is a catch point when its type, declared ('tuple { x: T? := e }') or given by the expected tuple type, is nullable
         val expected = _expectedTupleType.lastOrNull()?.takeIf { it.first === expression }?.second
+        // DP15 B4 (David 28 Dec 2026): a tuple literal checked against a nullable tuple type is itself a catch point
+        return catchFailureIf({ true == expected?.isNullable }) { evaluateCreateTupleFields(evc, expression, expected, eval) }
+    }
+
+    private inline fun evaluateCreateTupleFields(
+        evc: EvaluationContext,
+        expression: CreateTupleExpression,
+        expected: TupleTypeInstance?,
+        eval: (evc: EvaluationContext, expression: Expression) -> TypedObject
+    ): TypedObject {
         val props = expression.propertyAssignments.associate {
             val declaredRef = it.variable.typeRef
             val fieldType by lazy {

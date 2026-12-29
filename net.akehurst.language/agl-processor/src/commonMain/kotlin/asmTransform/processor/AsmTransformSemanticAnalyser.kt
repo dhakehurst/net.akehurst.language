@@ -446,7 +446,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         val modifyRules = trs.rule.filterIsInstance<ModifyObjectRule>().filter { it !in _rulesNotUsed }
         if (modifyRules.isEmpty()) return
         val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
-        val exprTypeResolver = ExpressionTypeResolver(_typesDomain, gtns, _issues, checkCreatedObjectProperties = false, typeLookup = typeLookupFor(trs))
+        val exprTypeResolver = ExpressionTypeResolver(_typesDomain, gtns, _issues, checkCreatedObjectProperties = false, typeLookup = typeLookupFor(trs), refReadsBeforeResolution = true)
         modifyRules.forEach { trr ->
             val pqn = trr.typeDefinition.key.asPossiblyQualifiedName
             val existing = _typesDomain.findAsmTransformTypeOrNull(trs, pqn)
@@ -692,7 +692,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         // its own issue holder: issues in the expressions are reported where the rules are typed and evaluated
         // but an unknown enum literal ('Kind.unknown') is a static ERROR here
         val resIssues = IssueHolder(LanguageProcessorPhase.ALL)
-        val res = ExpressionTypeResolver(_typesDomain, gtns, resIssues, checkCreatedObjectProperties = false, typeLookup = typeLookupFor(trs), enumLiteralIssues = _issues)
+        val res = ExpressionTypeResolver(_typesDomain, gtns, resIssues, checkCreatedObjectProperties = false, typeLookup = typeLookupFor(trs), enumLiteralIssues = _issues, refReadsBeforeResolution = true)
         for (trr in trs.rule) {
             if (trr.isResolved.not() || trr in _copiedDefaultRules) continue
             val assigns = when {
@@ -724,7 +724,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                 }
                 // a value type that does not resolve (e.g. 'as T' with a type not visible from the grammar's namespace) is not checked here
                 // nor is a property whose type does not resolve (e.g. a types definition without 'import std'), the types DSL reports that
-                val ok = ass.isReference || vt == StdLibDefault.NothingType || null == vt.resolvedDefinitionOrNull || isFullyResolved(pd.typeInstance).not() || vt.conformsTo(pd.typeInstance)
+                val ok = ass.isReference || vt == StdLibDefault.NothingType || null == vt.resolvedDefinitionOrNull || isFullyResolved(pd.typeInstance).not() || ExpressionTypeResolver.fitsStore(vt, pd.typeInstance)
                         // a property derived from the grammar or created, changed into a 'ref' property later by the references definition (EP36/EP43)
                         || ("true" == pd.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR] && isNameOrReferenceType(vt))
                 if (!ok) {
@@ -747,7 +747,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         if (null == _grammarDomain.findDefinitionByQualifiedNameOrNull(trs.qualifiedName)) return
         val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
         val resIssues = IssueHolder(LanguageProcessorPhase.ALL)
-        val res = ExpressionTypeResolver(_typesDomain, gtns, resIssues, strict = true, checkCreatedObjectProperties = false, typeLookup = typeLookupFor(trs))
+        val res = ExpressionTypeResolver(_typesDomain, gtns, resIssues, strict = true, checkCreatedObjectProperties = false, typeLookup = typeLookupFor(trs), refReadsBeforeResolution = true)
         val reported = _issues.errors.map { it.message }.toSet()
         // a rule 'r: T' gives only the type (checked in convertRulesThatSimplyRedefineDefaultType), 'T' is not an expression to type
         val typeOnly = typeOnlyRules(trs).toSet()
@@ -774,7 +774,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         val lookup = typeLookupFor(trs)
         val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
         val resIssues = IssueHolder(LanguageProcessorPhase.ALL)
-        val res = ExpressionTypeResolver(_typesDomain, gtns, resIssues, checkCreatedObjectProperties = false, typeLookup = lookup, enumLiteralIssues = _issues)
+        val res = ExpressionTypeResolver(_typesDomain, gtns, resIssues, checkCreatedObjectProperties = false, typeLookup = lookup, enumLiteralIssues = _issues, refReadsBeforeResolution = true)
         for (trr in trs.rule) {
             if (trr.modifyClauses.isEmpty() || trr.isResolved.not() || trr in _copiedDefaultRules || trr in _rulesNotUsed) continue
             for (clause in trr.modifyClauses) {
@@ -818,7 +818,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                         _issues.error(_locationMap?.get(ass) ?: loc, AsmTransformIssues.ATR_015_REFERENCE_ASSIGNMENT, "$refIssue ($rule)")
                         continue
                     }
-                    val ok = ass.isReference || vt == StdLibDefault.NothingType || null == vt.resolvedDefinitionOrNull || vt.conformsTo(pd.typeInstance)
+                    val ok = ass.isReference || vt == StdLibDefault.NothingType || null == vt.resolvedDefinitionOrNull || ExpressionTypeResolver.fitsStore(vt, pd.typeInstance)
                             || ("true" == pd.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR] && isNameOrReferenceType(vt))
                     if (!ok) {
                         _issues.error(
@@ -965,7 +965,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         // thus only certain expressions are valid.
         val expr = trr.expression
         val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
-        val exprTypeResolver = ExpressionTypeResolver(_typesDomain, gtns, _issues, checkCreatedObjectProperties = false, typeLookup = typeLookupFor(trs))
+        val exprTypeResolver = ExpressionTypeResolver(_typesDomain, gtns, _issues, checkCreatedObjectProperties = false, typeLookup = typeLookupFor(trs), refReadsBeforeResolution = true)
         val exprType = when {
             trr.isResolved -> trr.resolvedType
             expr is CreateObjectExpression -> {
@@ -1352,7 +1352,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
 
                         expr is CreateObjectExpression -> {
                             val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
-                            val exprTypeResolver = ExpressionTypeResolver(_typesDomain, gtns, _issues, checkCreatedObjectProperties = false, typeLookup = typeLookupFor(trs))
+                            val exprTypeResolver = ExpressionTypeResolver(_typesDomain, gtns, _issues, checkCreatedObjectProperties = false, typeLookup = typeLookupFor(trs), refReadsBeforeResolution = true)
                             val isNew = null == gtns.findOwnedTypeOrNull(expr.possiblyQualifiedTypeName.simpleName)
                             val t = gtns.findOwnedDataTypeOrCreate(expr.possiblyQualifiedTypeName.simpleName)
                             if (isNew) addSupertypesFromDefault(t, trs, trr)

@@ -1870,7 +1870,11 @@ class ReferenceResolverSimple(
         val index = referringProperty.index
         // the target found, unless the object's reference does not accept it (CN10: an ERROR, the reference is left unresolved)
         val inObject = if (null == ap) referenceInObject(referringProperty, found) else null
-        val refersTo = if (inObject?.second == false) null else found
+        val refersTo = when {
+            inObject?.second == false -> null
+            null != ap && notOfRecordedType(source, referringProperty, found) -> null
+            else -> found
+        }
         val ref: ResolvableReference<*, *>? = when {
             null == ap -> inObject?.first
             null == index -> {
@@ -2009,6 +2013,28 @@ class ReferenceResolverSimple(
     }
 
     /** the element at [index] of a collection value (in iteration order), null if there is none */
+    /**
+     * DP15 C5 (David 28 Dec 2026): a reference records the type it was made for ('&{ 'a' : T }' records T); resolution accepts only a target
+     * below it. True (and an ERROR) if [found] is not; a reference that records no type accepts any target the lookup found.
+     */
+    private fun notOfRecordedType(source: Any, referringProperty: ReferringProperty, found: Any?): Boolean {
+        val ap = referringProperty.asmProperty ?: return false
+        val target = found as? AsmStructure ?: return false
+        val existing = when (val index = referringProperty.index) {
+            null -> ap.value
+            else -> elementAt(ap.value, index)
+        } as? AsmReferenceSimple ?: return false
+        val recorded = existing.targetTypeName ?: return false
+        val recordedDef = typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(recorded) ?: return false
+        val targetDef = typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(target.qualifiedTypeName) ?: return false
+        if (targetDef.conformsTo(recordedDef)) return false
+        _issues.error(
+            _locationMap.getPropertyLocation(source, referringProperty.propertyName) ?: _locationMap[source], ReferencesIssues.REF_049_TARGET_NOT_OF_RECORDED_TYPE,
+            "The reference in property '${referringProperty.propertyName}' was made for '${recorded.value}', the element found, '${target.qualifiedTypeName.value}', is not one; it is left unresolved"
+        )
+        return true
+    }
+
     private fun elementAt(collection: Any?, index: Int): Any? = when (collection) {
         is AsmCollection -> collection.elements.elementAtOrNull(index)
         is Collection<*> -> collection.elementAtOrNull(index)

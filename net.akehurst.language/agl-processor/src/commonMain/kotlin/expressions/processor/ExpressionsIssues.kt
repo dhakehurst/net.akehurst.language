@@ -135,6 +135,9 @@ object ExpressionsIssues {
     /** B25-E: '==' or '!=' with a new object of a data type without 'idn' properties, which equals only itself. */
     val EXP_035_COMPARE_WITH_NEW_OBJECT = LanguageIssueDefinition("EXP-035", "A data object without 'idn' properties equals only itself: compare a property, give the type 'idn' properties, or use '.sameIdentityAs(..)' (see 'Equality' in the expressions documentation).")
 
+    /** '\$self' (or a property of it, by a bare name) in the body of a file-level function or in a parameter default (DP19a). */
+    val EXP_036_NO_SELF = LanguageIssueDefinition("EXP-036", "Pass the object as a parameter, e.g. 'fun f(o: T) = o.p' (see 'Functions' in the expressions documentation).")
+
     // ---- evaluation ----
 
     /** 'as' on a value that is not of the target type. */

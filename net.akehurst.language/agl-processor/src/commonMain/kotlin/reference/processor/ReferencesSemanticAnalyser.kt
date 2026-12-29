@@ -219,7 +219,7 @@ class ReferencesSemanticAnalyser(
                    null -> raiseError(ReferencesSyntaxAnalyser.PropertyValue(it.namespace, "qualifiedName"), ReferencesIssues.REF_010_IMPORT_NOT_FOUND, "Namespace '${it.namespace.qualifiedName}' not found in the types domain.")
 
                     else -> {
-                        _typeResolver = ExpressionTypeResolver(typesDomain, ns, _issues)
+                        _typeResolver = ExpressionTypeResolver(typesDomain, ns, _issues, refReadsBeforeResolution = true)
                         _grammarNamespace = ns
                         _declarations = it
                         resolveTypeReferences(it, importedNamespaces)
@@ -380,7 +380,7 @@ class ReferencesSemanticAnalyser(
     private fun elementTypeOf(expr: Expression, selfType: TypeDefinition): TypeDefinition? {
         if (usesSpecialValue(expr)) return null
         // its own issues: a property that is not found is already reported by checkNavigations
-        val ti = ExpressionTypeResolver(_typesDomain!!, _grammarNamespace!!, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)).typeFor(expr, selfType.type())
+        val ti = ExpressionTypeResolver(_typesDomain!!, _grammarNamespace!!, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), refReadsBeforeResolution = true).typeFor(expr, selfType.type())
         val td = ti.resolvedDefinition
         return when {
             td is CollectionType -> ti.typeArguments.getOrNull(0)?.type?.resolvedDefinition
@@ -413,6 +413,8 @@ class ReferencesSemanticAnalyser(
                 when {
                     missing.isNotEmpty() -> missing.forEach { raiseError(exprLoc, ReferencesIssues.REF_013_PROPERTY_NOT_FOUND, "$what, $it") }
                     else -> {
+                        // GI4: a global identity is evaluated after the references are resolved, unless it is used to look them up, and then reading a
+                        // reference is an error of its own (I10, checkByGlobalIdentifier); so 'ref' reads keep their declared type (DP16a)
                         val t = ExpressionTypeResolver(_typesDomain!!, _grammarNamespace!!, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), strict = true, specialValueTypes = SPECIAL_VALUE_TYPES + ("\$container" to containerTypeOf(identifiedType)))
                             .typeFor(gid.identifiedBy, identifiedType.type())
                         // RQ10, RP6: a ReferenceKey (e.g. '&target.reference') is a list of name parts too
@@ -515,7 +517,7 @@ class ReferencesSemanticAnalyser(
         when {
             missing.isNotEmpty() -> missing.forEach { raiseError(location, ReferencesIssues.REF_013_PROPERTY_NOT_FOUND, "$what, $it") }
             else -> {
-                val t = ExpressionTypeResolver(_typesDomain!!, _grammarNamespace!!, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), strict = true, specialValueTypes = SPECIAL_VALUE_TYPES + ("\$container" to containerTypeOf(identifiedType)))
+                val t = ExpressionTypeResolver(_typesDomain!!, _grammarNamespace!!, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), strict = true, specialValueTypes = SPECIAL_VALUE_TYPES + ("\$container" to containerTypeOf(identifiedType)), refReadsBeforeResolution = true)
                     .typeFor(expr, identifiedType.type())
                 val isString = { ti: TypeInstance -> ti.conformsTo(StdLibDefault.String) }
                 // RQ10, RP6: a ReferenceKey (e.g. '&owner.reference') is a name path too
@@ -601,7 +603,7 @@ class ReferencesSemanticAnalyser(
                 null -> withContainer
                 else -> withContainer + ("\$previous" to pt.type())
             }
-            ExpressionTypeResolver(_typesDomain!!, _grammarNamespace!!, ih, strict = true, specialValueTypes = specialValueTypes).typeFor(expr, selfType.type())
+            ExpressionTypeResolver(_typesDomain!!, _grammarNamespace!!, ih, strict = true, specialValueTypes = specialValueTypes, refReadsBeforeResolution = true).typeFor(expr, selfType.type())
             ih.errors.map { "'${expr.asString()}': ${it.message.replaceFirstChar { c -> c.lowercaseChar() }}" }.distinct()
         }
     }
@@ -879,7 +881,7 @@ class ReferencesSemanticAnalyser(
         val reads = mutableListOf<String>()
         val resolver = ExpressionTypeResolver(
             _typesDomain!!, _grammarNamespace!!, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), strict = true,
-            specialValueTypes = SPECIAL_VALUE_TYPES + ("\$container" to containerTypeOf(selfType))
+            specialValueTypes = SPECIAL_VALUE_TYPES + ("\$container" to containerTypeOf(selfType)), refReadsBeforeResolution = true
         )
         resolver.onPropertyRead = { owner, name, asReference ->
             if (asReference.not() && true == owner.findAllResolvedPropertyOrNull(PropertyName(name))?.isReference) reads.add(name)

@@ -205,14 +205,15 @@ class test_ExpressionsInterpreter_asmReference {
         )
         link.setProperty(PropertyValueName("targets"), refs)
 
-        // without '&': the referred elements, the unresolved 'X' is left out
+        // without '&': the referred elements, the unresolved 'X' reads as \$nothing (DP7a, DP16a; 'targets' is not declared, so it is not checked)
         val (targets, issues) = eval(link, "targets")
         assertTrue(issues.errors.isEmpty(), issues.toString())
         val els = ((targets.self as? List<*>) ?: (targets.self as net.akehurst.language.asm.api.AsmList).elements)
             .map { (it as? net.akehurst.language.objectgraph.api.TypedObject)?.self ?: it }
-        assertEquals(2, els.size, els.toString())
+        assertEquals(3, els.size, els.toString())
         assertSame(a, els[0])
-        assertSame(b, els[1])
+        assertEquals(Unit, els[1])
+        assertSame(b, els[2])
 
         val (firstId, issues2) = eval(link, "targets.first.id")
         assertTrue(issues2.errors.isEmpty(), issues2.toString())

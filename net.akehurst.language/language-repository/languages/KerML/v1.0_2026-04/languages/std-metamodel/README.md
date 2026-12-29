@@ -4,7 +4,7 @@ The `standard` grammar (generated from the release BNF), with an asm-transform w
 KerML v1.0 / SysML v2.0 metamodel types (the metamodel of github `dhakehurst/net.akehurst.omg`).
 
 - `grammar.agl-grm`, `style.agl-sty`: copies of `../standard`.
-- `types.agl-typ`: the agl types domain of the metamodel (`SysMLTypesDomain` of net.akehurst.omg, branch 2.4.0-inwork 7a5a2b2, as `asString`).
+- `types.agl-typ`: the agl types domain of the metamodel (`SysMLTypesDomain` of net.akehurst.omg, branch 2.4.0-inwork 7a5a2b2, as `asString`), with each stored `var` property that a type below redefines as derived made `val` (W6, 28 Dec 2026).
 - `transform.agl-trf`: generated from the abstract syntax of the release BNF (`p = X`, `p += X`, `p ?= 'kw'`, `[QualifiedName]`, `{ p = v }`)
   by `gen_transform.py` (converter). Do not edit by hand; regenerate. Corrections of the BNF are listed in
   [../../../../SysML/v2.0_2026-04/SPEC_ISSUES.md](../../../../SysML/v2.0_2026-04/SPEC_ISSUES.md).

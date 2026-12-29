@@ -73,7 +73,9 @@ A constructor parameter with characteristics (`val`, `var`, `cmp`, `ref`, ...) d
 a parameter without characteristics is only an argument of the constructor and is not linked to a property of the same name
 (2_architecture/references-and-keys.md RQ2), e.g. `constructor(ref val str typeDefinition: TypeDefinition, ...)`.
 When an object is created without an argument for a parameter that has a default value (by an expression such as `Thing(name := 'a') { }`, or by an m2m object template),
-the default value is used. It is evaluated with no variables, each time it is used.
+the default value is used. It is evaluated with no variables and no `$self`, each time it is used.
+A default must not create, directly or through the defaults of other types, an object of its own type: `data A { constructor(x: A = A() { }) }`
+is an error ([TYP-032](../issues/types.md#typ-032)). The check counts every creation in a default, also one that gives the argument.
 
 A method is `fun name(p1: T1, p2: T2): ReturnType`. It declares only the method; its implementation comes from the Kotlin mapping of the type, given in code.
 A method must not change the state of its object or of its arguments: it computes a result (see [Type parameters and variance](#type-parameters-and-variance)).
@@ -103,6 +105,11 @@ Objects of a type without `idn` properties are equal only to themselves.
 
 A tuple is a value too, so a tuple-typed property has no `cmp` or `ref`; instead each field of the tuple that holds objects says it,
 e.g. `t: TupleType<cmp item: Item, ref link: Item, name: String>`.
+The marks belong to the declared type of the property and are used up when it is read: reading `t` gives a tuple without marks,
+`TupleType<item: Item, link: Item, name: String>`, in which `link` is the referred element (`$nothing` while the reference is not resolved,
+and typed `Item?` before and while references are resolved). Storing a tuple in `t` turns the object or name at `link` into a reference
+(`tuple { &link := 'x' ... }` gives the name). Two tuple types with the same field names and different marks are different types, and a union
+of such tuple types, or of a marked tuple type and `Any`, is an error ([TYP-033](../issues/types.md#typ-033)).
 
 The standard types (`String`, `Integer`, `Real`, `Boolean`, `Any`, `List`, `Set`, `Map`, ...) are in the namespace `std`.
 A type found by its simple name is searched for in the namespace's own types, then its imports, and in the other namespaces of the domain, with `std` always searched last,
@@ -154,6 +161,8 @@ A stored property (a property, an association end, or a constructor parameter th
 or can be changed, `var`; there is no default, so leaving out both is an ERROR. A `val` property is set when its object is created.
 A derived property (`drv`) is computed from other properties, so it can never be changed: it is always read only and says neither,
 and writing `val` or `var` on it is an ERROR.
+A collection property that is not set reads as an empty value of its declared kind: an empty `List`, `Set`, `OrderedSet`, `Map` or
+`ListSeparated`, and an empty `Bag` for a `Bag` or the abstract `Collection`.
 
 ```
 data Person {

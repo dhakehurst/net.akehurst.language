@@ -358,6 +358,17 @@ $self == Circle() { }
 An object of a `data` type without `idn` properties is equal only to itself, so it is never equal to an object built here: the result is always
 `false` (`true` for `!=`). See [Equality](../dsl/expressions.md#equality). In an m2m template a built object is read as a template instead, without this warning.
 
+### EXP-036
+
+**`$self` in a function body or a parameter default (error).**
+Hint: Pass the object as a parameter, e.g. 'fun f(o: T) = o.p' (see 'Functions' in the expressions documentation).
+
+```
+fun label(): String = $self.name
+```
+
+A function defined in a file has no receiver, and a default is evaluated before the object or call exists (see [Functions](../dsl/expressions.md#functions)).
+
 ### EXP-101
 
 **`as` on a value that is not of the target type (error).**

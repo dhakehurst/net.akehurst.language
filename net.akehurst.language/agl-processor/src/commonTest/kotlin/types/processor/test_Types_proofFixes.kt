@@ -1,0 +1,395 @@
+/*
+ * Copyright (C) 2026 Dr. David H. Akehurst (http://dr.david.h.akehurst.net)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *          http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+
+package net.akehurst.language.types.processor
+
+import net.akehurst.language.agl.Agl
+import net.akehurst.language.api.processor.GrammarString
+import net.akehurst.language.api.processor.TypesString
+import net.akehurst.language.base.api.asPossiblyQualifiedName
+import net.akehurst.language.types.api.TypeInstance
+import net.akehurst.language.types.api.TypesDomain
+import net.akehurst.language.types.asm.StdLibDefault
+import net.akehurst.language.types.asm.TypeParameterReference
+import net.akehurst.language.types.asm.UnionTypeInstance
+import net.akehurst.language.types.asm.UnionTypes
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * The types code fixes that follow from the proofs of the formal definition of the types and values (DP decisions, David 28 December 2026).
+ */
+class test_Types_proofFixes {
+
+    private companion object {
+        val grammarStr = """
+            namespace test
+            grammar Test {
+                skip leaf WS = "\s+" ;
+                S = 'a' NAME ;
+                leaf NAME = "[a-z]+" ;
+            }
+        """.trimIndent()
+
+        fun domainOf(types: String): TypesDomain {
+            val typesStr = "namespace test.Test\n  import std\n" + types.trimIndent().prependIndent("  ")
+            val res = Agl.registry.agl.types.processor!!.process(typesStr)
+            val td = res.asm!!
+            td.addNamespace(StdLibDefault)
+            td.resolveImports()
+            return td
+        }
+
+        /** the errors of [types] as the types definition of a language, each as 'code: message' */
+        fun languageErrors(types: String): List<String> {
+            val typesStr = "namespace test.Test\n  import std\n" + types.trimIndent().prependIndent("  ")
+            val pr = Agl.processorFromStringSimple(GrammarString(grammarStr), typeStr = TypesString(typesStr))
+            val proc = pr.processor ?: return pr.issues.errors.map { "${it.code?.value}: ${it.message}" }
+            proc.typesDomain
+            return (pr.issues.errors + proc.allIssues.errors).map { "${it.code?.value}: ${it.message}" }
+        }
+
+        fun codes(errors: List<String>) = errors.map { it.substringBefore(':') }
+
+        fun TypesDomain.t(name: String, vararg args: TypeInstance, nullable: Boolean = false): TypeInstance =
+            (findFirstDefinitionByPossiblyQualifiedNameOrNull(name.asPossiblyQualifiedName)
+                ?: error("type $name not found")).type(args.map { it.asTypeArgument }, nullable)
+    }
+
+    // --- DP1a: the join is the normalised union, collections are not merged ---
+
+    @Test
+    fun DP1a_join_does_not_merge_collections() {
+        val li = StdLibDefault.List.type(listOf(StdLibDefault.Integer.asTypeArgument))
+        val ls = StdLibDefault.List.type(listOf(StdLibDefault.String.asTypeArgument))
+        val j = UnionTypes.joinOf(StdLibDefault, listOf(li, ls))
+        assertEquals(UnionTypes.unionOf(StdLibDefault, listOf(li, ls)), j)
+        assertTrue(j is UnionTypeInstance && 2 == j.alternatives.size, "$j")
+    }
+
+    @Test
+    fun DP1a_join_of_recursive_unions_ends() {
+        val d = domainOf(
+            """
+            union P = List<P> | Integer
+            union Q = List<Q> | String
+            """
+        )
+        val j = UnionTypes.joinOf(StdLibDefault, listOf(d.t("P"), d.t("Q")))
+        assertTrue(j.conformsTo(j))
+        assertTrue(d.t("P").conformsTo(j) && d.t("Q").conformsTo(j), "$j")
+    }
+
+    // --- DP2a: a type parameter conforms to Any? only ---
+
+    @Test
+    fun DP2a_type_parameter_below_nullable_Any_only() {
+        val d = domainOf("data Box<T> { val v: T }")
+        val tp = TypeParameterReference(d.findFirstDefinitionByPossiblyQualifiedNameOrNull("Box".asPossiblyQualifiedName)!!, net.akehurst.language.base.api.SimpleName("T"))
+        assertFalse(tp.conformsTo(StdLibDefault.AnyType), "T <: Any")
+        assertTrue(tp.conformsTo(StdLibDefault.AnyType.nullable()), "T <: Any?")
+        val u = UnionTypes.unionOf(StdLibDefault, listOf(tp, StdLibDefault.String))
+        assertFalse(u.conformsTo(StdLibDefault.AnyType), "T | String <: Any")
+        assertTrue(u.conformsTo(StdLibDefault.AnyType.nullable()), "T | String <: Any?")
+    }
+
+    @Test
+    fun DP2a_type_parameter_redefining_Any__error() {
+        val errs = languageErrors(
+            """
+            data Super { val p: Any }
+            data Sub<T> : Super { val p: T }
+            """
+        )
+        assertEquals(listOf("TYP-019"), codes(errs), errs.toString())
+    }
+
+    // --- DP9: normalise at the nullability of the union ---
+
+    @Test
+    fun DP9_T_or_Any_nullable_is_Any_nullable() {
+        val d = domainOf("data Box<T> { val v: T }")
+        val tp = TypeParameterReference(d.findFirstDefinitionByPossiblyQualifiedNameOrNull("Box".asPossiblyQualifiedName)!!, net.akehurst.language.base.api.SimpleName("T"))
+        assertEquals(StdLibDefault.AnyType.nullable(), UnionTypes.unionOf(StdLibDefault, listOf(tp, StdLibDefault.AnyType.nullable())))
+        val u = UnionTypes.unionOf(StdLibDefault, listOf(tp, StdLibDefault.AnyType))
+        assertTrue(u is UnionTypeInstance && 2 == u.alternatives.size, "T | Any stays as it is: $u")
+    }
+
+    // --- DP3a: W11 no expansive supertypes ---
+
+    @Test
+    fun DP3a_expansive_supertype__error() {
+        val errs = languageErrors(
+            """
+            data Box<T> { val v: T }
+            data C<T> : Box<C<C<T>>> { }
+            """
+        )
+        assertEquals(listOf("TYP-022"), codes(errs), errs.toString())
+    }
+
+    @Test
+    fun DP3a_non_expansive_supertypes_ok() {
+        val errs = languageErrors(
+            """
+            data Node<T> { val v: T? }
+            data Tree<T> : Node<Tree<T>> { }
+            """
+        )
+        assertEquals(emptyList(), errs)
+    }
+
+    // --- DP4a / DP8a: W6 against every inherited declaration, var, cmp/ref ---
+
+    @Test
+    fun DP4a_val_redefining_var__error() {
+        val errs = languageErrors(
+            """
+            data E { var p: String }
+            data S : E { val p: String }
+            """
+        )
+        assertEquals(listOf("TYP-020"), codes(errs), errs.toString())
+    }
+
+    @Test
+    fun DP4a_checked_against_hidden_inherited_declaration() {
+        val errs = languageErrors(
+            """
+            data A { }
+            data B : A { }
+            data E { cmp var p: A }
+            data S : E { cmp var p: A }
+            data D : S { cmp var p: B }
+            """
+        )
+        // D.p redefines S.p and the hidden E.p, both 'var': each needs the same type
+        assertEquals(listOf("TYP-019", "TYP-019"), codes(errs), errs.toString())
+    }
+
+    @Test
+    fun DP8a_cmp_redefining_ref__error() {
+        val errs = languageErrors(
+            """
+            data Item { }
+            data A { ref val p: Item }
+            data B : A { cmp val p: Item }
+            """
+        )
+        assertEquals(listOf("TYP-021"), codes(errs), errs.toString())
+    }
+
+    @Test
+    fun DP4a_cmp_and_ref_inherited__error() {
+        val errs = languageErrors(
+            """
+            data Item { }
+            interface X { ref val p: Item }
+            interface Y { cmp val p: Item }
+            data Z : X, Y { }
+            """
+        )
+        assertEquals(listOf("TYP-021"), codes(errs), errs.toString())
+    }
+
+    @Test
+    fun DP4a_inherited_val_and_var_gives_var() {
+        val d = domainOf(
+            """
+            interface X { val p: String }
+            interface Y { var p: String }
+            data Z : X, Y { }
+            """
+        )
+        val p = d.t("Z").findAllResolvedPropertyOrNull(net.akehurst.language.types.api.PropertyName("p"))!!
+        assertTrue(p.isReadWrite, "Z.p is var")
+    }
+
+    // --- DP6b: W12 redefined methods ---
+
+    @Test
+    fun DP6b_redefined_method_with_wider_result__error() {
+        val errs = languageErrors(
+            """
+            interface A { fun f(x: Integer): String }
+            data B : A { fun f(x: Integer): Any }
+            """
+        )
+        assertEquals(listOf("TYP-024"), codes(errs), errs.toString())
+    }
+
+    @Test
+    fun DP6b_redefined_method_with_wider_parameter_ok() {
+        val errs = languageErrors(
+            """
+            interface A { fun f(x: Integer): Any }
+            data B : A { fun f(x: Any): String }
+            """
+        )
+        assertEquals(emptyList(), errs)
+    }
+
+    @Test
+    fun DP6b_method_from_two_supertypes_conflict__error() {
+        val errs = languageErrors(
+            """
+            interface A { fun f(x: Integer): String }
+            interface B { fun f(x: String): String }
+            data C : A, B { }
+            """
+        )
+        assertEquals(listOf("TYP-025"), codes(errs), errs.toString())
+    }
+
+    // --- DP15 C1: a method result counts for variance ---
+
+    @Test
+    fun DP15C1_method_result_makes_type_parameter_invariant() {
+        val d = domainOf(
+            """
+            data Shape { }
+            data Circle : Shape { }
+            data Cell<T> { var v: T }
+            data Holder<T> { fun cell(): Cell<T> }
+            """
+        )
+        assertFalse(d.t("Holder", d.t("Circle")).conformsTo(d.t("Holder", d.t("Shape"))))
+    }
+
+    // --- DP17a: W13 std supertypes ---
+
+    @Test
+    fun DP17a_data_type_extending_List__error() {
+        val errs = languageErrors(
+            """
+            data Tree<T> : List<Tree<T>> { }
+            """
+        )
+        assertEquals(listOf("TYP-023"), codes(errs), errs.toString())
+    }
+
+    // --- DP15 C3 / DP13a: no ref on a Pair or a ListSeparated ---
+
+    @Test
+    fun DP15C3_ref_on_Pair__error() {
+        val errs = languageErrors(
+            """
+            data Item { }
+            data A { ref val p: Pair<String, Item> }
+            """
+        )
+        assertEquals(listOf("TYP-027"), codes(errs), errs.toString())
+    }
+
+    @Test
+    fun DP13a_ref_on_ListSeparated__error() {
+        val errs = languageErrors(
+            """
+            data Item { }
+            data A { ref val p: ListSeparated<Item, Item, Item> }
+            """
+        )
+        assertTrue(codes(errs).contains("TYP-028"), errs.toString())
+    }
+
+    // --- DP19a: no $self in a parameter default ---
+
+    @Test
+    fun DP19a_self_in_constructor_default__error() {
+        val errs = languageErrors(
+            """
+            data A {
+              constructor(val n: String = ${'$'}self.m)
+              val m: String
+            }
+            """
+        )
+        assertEquals(listOf("EXP-036"), codes(errs), errs.toString())
+    }
+
+    // --- DP21: ref on a supertype of a value type; defaults stay optional ---
+
+    @Test
+    fun DP21_ref_on_supertype_of_value_type__error() {
+        val errs = languageErrors(
+            """
+            interface I { }
+            value V : I(val s: String)
+            data A { ref val p: I }
+            """
+        )
+        assertEquals(listOf("TYP-031"), codes(errs), errs.toString())
+    }
+
+    @Test
+    fun DP23a_default_creating_own_type__error() {
+        val errs = languageErrors(
+            """
+            data A { constructor(cmp val x: A? = A() { }) }
+            """
+        )
+        assertEquals(listOf("TYP-032"), codes(errs), errs.toString())
+    }
+
+    @Test
+    fun DP23a_default_cycle_through_other_type__error_once() {
+        val errs = languageErrors(
+            """
+            data A { constructor(cmp val b: B? = B() { }) }
+            data B { constructor(cmp val a: A? = A() { }) }
+            """
+        )
+        assertEquals(listOf("TYP-032"), codes(errs), errs.toString())
+    }
+
+    @Test
+    fun DP23a_default_creating_other_type_ok() {
+        val errs = languageErrors(
+            """
+            data A { constructor(cmp val b: B = B() { }) }
+            data B { constructor(val n: Integer = 1) }
+            """
+        )
+        assertEquals(emptyList(), errs)
+    }
+
+    @Test
+    fun DP28U3_default_over_type_parameter_ok() {
+        val errs = languageErrors(
+            """
+            data Box<T> { constructor(val v: T? = ${'$'}nothing) }
+            data B<T> { constructor(cmp val x: Box<T> = Box<T>() { }) }
+            """
+        )
+        assertEquals(emptyList(), errs)
+    }
+
+    @Test
+    fun DP22a_marks_of_recursive_union_through_tuple_field_end() {
+        val d = domainOf(
+            """
+            union J = String | List<TupleType<x: J>>
+            """
+        )
+        val j = d.t("J")
+        assertFalse(net.akehurst.language.types.asm.TupleMarks.hasMarks(j))
+        assertEquals(j, net.akehurst.language.types.asm.TupleMarks.erase(j))
+        assertEquals(emptyList(), languageErrors("union J = String | List<TupleType<x: J>>"))
+    }
+}
