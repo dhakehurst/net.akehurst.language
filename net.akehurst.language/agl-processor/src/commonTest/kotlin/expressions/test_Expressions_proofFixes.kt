@@ -361,6 +361,41 @@ class test_Expressions_proofFixes {
         assertTrue(errs[0].startsWith("EXP-040"), errs[0])
     }
 
+    // --- DP43a (David 29 Dec 2026): tuple types are written as in the types DSL ---
+    @Test
+    fun DP43a_declared_marked_variable__ok() =
+        assertEquals(emptyList(), tupleProperty(markedTuple(), "{ x: TupleType<ref a: Item, n: Integer> := tuple { a := target n := 1 } in M() { t := x } }").second)
+
+    @Test
+    fun DP43a_declared_marked_variable_takes_a_name__ok() =
+        assertEquals(emptyList(), tupleProperty(markedTuple(), "{ x: TupleType<ref a: Item, n: Integer> := tuple { &a := 'x' n := 1 } in M() { t := x } }").second)
+
+    @Test
+    fun DP43a_cast_to_written_tuple_type() {
+        val (r, errs) = tupleProperty(markedTuple(), "t as TupleType<ref a: Item, n: Integer>", onM = true)
+        assertEquals(emptyList(), errs)
+        assertEquals(markedTuple(), r)
+    }
+
+    @Test
+    fun DP43a_ref_field_of_primitive_type__error() {
+        val (_, errs) = tupleProperty(markedTuple(), "t as TupleType<ref a: String, n: Integer>", onM = true)
+        assertTrue(errs.any { it.startsWith("EXP-042") }, errs.toString())
+    }
+
+    @Test
+    fun DP43a_named_type_argument_on_other_type__error() {
+        val result = net.akehurst.language.agl.Agl.registry.agl.expressions.processor!!.process("x as List<a: Item>")
+        assertTrue(result.allIssues.errors.any { it.code?.value == "EXP-041" }, result.allIssues.toString())
+    }
+
+    @Test
+    fun DP43a_tuple_type_asString_round_trip() {
+        val result = net.akehurst.language.agl.Agl.registry.agl.expressions.processor!!.process("x as TupleType<ref a: Item, n: Integer?>?")
+        assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
+        assertEquals("x as TupleType<ref a: Item, n: Integer?>?", result.asm!!.asString())
+    }
+
     // --- DP41a (David 29 Dec 2026): a name never resolves to a singleton ---
     @Test
     fun DP41a_name_at_singleton_ref_property__error() {

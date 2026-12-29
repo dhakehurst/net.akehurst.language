@@ -551,6 +551,7 @@ class ReferencesSemanticAnalyser(
                 }
 
                 is UnionTypeReference -> tr.alternatives.forEachIndexed { i, alt -> typeRef(alt, i > 0) }
+                is TupleTypeReference -> tr.field.forEach { typeRef(it.typeRef, false) }
             }
         }
 

@@ -2047,6 +2047,20 @@ class ExpressionTypeResolver(
             }
         }
 
+        // DP43a (David 29 Dec 2026): a tuple type written with its fields; D5a: a field marked 'ref' follows the referent rules
+        is TupleTypeReference -> {
+            val targs = this.field.map { f ->
+                val ft = f.typeRef.typeOfTypeReference()
+                if (f.characteristics.contains(PropertyCharacteristic.REFERENCE)) {
+                    net.akehurst.language.types.processor.TypesSemanticAnalyser.referenceFieldTypeIssueOrNull(ft, ft.signature(contextNamespace, 0))?.let { why ->
+                        issues.error(_location, ExpressionsIssues.EXP_042_TUPLE_FIELD_REF_TYPE, "Field '${f.name}' of tuple type '${this.asString(net.akehurst.kotlinx.utils.Indent(), emptyList())}' is marked 'ref', but $why")
+                    }
+                }
+                TypeArgumentNamedSimple(PropertyName(f.name), ft, f.characteristics)
+            }
+            StdLibDefault.TupleType.typeTuple(targs, this.isNullable)
+        }
+
         else -> error("Unsupported TypeReference ${this::class.simpleName}")
     }
 

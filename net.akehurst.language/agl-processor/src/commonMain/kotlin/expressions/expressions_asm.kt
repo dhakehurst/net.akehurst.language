@@ -808,6 +808,59 @@ data class NamedTypeReferenceDefault(
     override fun toString(): String = "${typeName.value}: $typeArguments ${if (isNullable) "?" else ""}"
 }
 
+data class TupleTypeFieldReferenceDefault(
+    override val name: String,
+    override val characteristics: Set<net.akehurst.language.types.api.PropertyCharacteristic>,
+    override val typeRef: TypeReference
+) : TupleTypeFieldReference {
+    fun asString(indent: Indent, imports: List<Import>): String {
+        val mark = characteristics.joinToString(separator = "") { "${it.asString()} " }
+        return "$mark$name: ${typeRef.asString(indent, imports)}"
+    }
+
+    override fun toString(): String = asString(Indent(), emptyList())
+}
+
+/** DP43a (David 29 Dec 2026): a tuple type written with its fields, 'TupleType<ref dest: Item, n: Integer>' */
+data class TupleTypeReferenceDefault(
+    override val typeName: PossiblyQualifiedName,
+    override val field: List<TupleTypeFieldReference>,
+    override val isNullable: Boolean
+) : TupleTypeReference {
+
+    private var _resolvedType: TypeInstance? = null
+    override val type: TypeInstance? get() = _resolvedType
+
+    override fun resolveTypes(tm: TypesDomain): List<LanguageIssue> = resolveTypesIn(tm, null)
+
+    override fun resolveTypesIn(tm: TypesDomain, namespace: TypesNamespace?): List<LanguageIssue> =
+        resolveFields { it.resolveTypesIn(tm, namespace) }
+
+    override fun resolveTypesBy(tm: TypesDomain, candidates: (PossiblyQualifiedName) -> List<TypeDefinition>): List<LanguageIssue> =
+        resolveFields { it.resolveTypesBy(tm, candidates) }
+
+    private fun resolveFields(resolve: (TypeReference) -> List<LanguageIssue>): List<LanguageIssue> {
+        val issues = field.flatMap { resolve(it.typeRef) }
+        val targs = field.map { f ->
+            val t = f.typeRef.type ?: return issues
+            net.akehurst.language.types.asm.TypeArgumentNamedSimple(net.akehurst.language.types.api.PropertyName(f.name), t, f.characteristics)
+        }
+        _resolvedType = StdLibDefault.TupleType.typeTuple(targs, isNullable)
+        return issues
+    }
+
+    override fun asString(indent: Indent, imports: List<Import>): String {
+        val tn = when {
+            imports.any { it.asQualifiedName.value == typeName.value } -> typeName.simpleName.value
+            else -> typeName.value
+        }
+        val nullable = if (isNullable) "?" else ""
+        return "$tn<${field.joinToString { (it as? TupleTypeFieldReferenceDefault)?.asString(indent, imports) ?: it.toString() }}>$nullable"
+    }
+
+    override fun toString(): String = asString(Indent(), emptyList())
+}
+
 /** the type reference as written, for messages */
 val TypeReference.asWritten: String get() = this.asString(Indent(), emptyList())
 

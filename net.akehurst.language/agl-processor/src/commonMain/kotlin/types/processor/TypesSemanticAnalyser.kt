@@ -310,6 +310,20 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
         }
 
         /**
+         * DP43a, D5a (David 29 Dec 2026): why a tuple field of type [ti] can't be marked 'ref' (the W4/DP21 referent rules), null if it can;
+         * for tuple types written outside the types DSL (expressions). [ti] is checked once it is fully resolved.
+         */
+        internal fun referenceFieldTypeIssueOrNull(ti: TypeInstance, sig: String): String? = when {
+            isFullyResolved(ti).not() -> null
+            ti.canHoldObject.not() && canBeReferred(ti).not() ->
+                "its type '$sig' cannot hold an object with identity, nor a value object, to refer to ('ref' is for data, interface, value and singleton types)"
+            ti.canHoldAnything -> "its type '$sig' can hold any value or object, so 'ref' cannot be checked"
+            referredPositionOf(ti, includeCollections = true) { it.resolvedDefinitionOrNull == StdLibDefault.ListSeparated } -> "its type '$sig' is (or holds) a ListSeparated"
+            isMixedUnion(ti) -> "its type '$sig' can hold values as well as objects with identity, and 'ref' is only for types that hold only objects"
+            else -> null
+        }
+
+        /**
          * true if [test] holds for a referred position of [ti] (Def. Stored type): [ti] itself, the element of a collection (the value of a Map),
          * an alternative of a union; with [includeCollections] the collections on the way are tested too
          */

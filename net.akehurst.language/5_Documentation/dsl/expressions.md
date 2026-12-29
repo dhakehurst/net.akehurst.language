@@ -137,6 +137,7 @@ Bindings of Kotlin objects (accessors and mutators given with the types builder)
 | `T() { p := e ... }` | create an object of type `T` and set its properties; each `p` must be a property of `T`, and the type of `e` must conform to the type of `p`, otherwise it is an error (EP44). For a `ref` property `p := o` takes an object of the referred type and makes a reference resolved to it; a name or a reference is given only with `&p := e`, and `p := 'x'` or `&p := o` is an error that says which to write (RQ3) `e` is evaluated where the object is created (on `$self`) |
 | `tuple { a := 1 b := 'x' }` | create a tuple |
 | `tuple { a: Integer? := e }` | create a tuple, a field may declare its type |
+| `TupleType<ref a: Item, n: Integer>` | a tuple type, written as in the types DSL wherever a type is written; a field may be marked `ref` (see [Tuples](#tuples)) |
 | `T<A>() { ... }` | create an object of a type with type parameters (VN9), e.g. `Reference<Part>() { locator := 'scope:a/b' }` |
 | `&{ 'scope:a/b' : T }` | a reference to a `T`, unresolved, with the given locator (see `Reference<T>` below); the same value as `Reference<T>() { locator := 'scope:a/b' }` |
 | `List(a, b)`, `Set(..)`, `OrderedSet(..)`, `Bag(..)` | create a collection with the given elements (VN2, VN7); the element type is the common supertype of the arguments |
@@ -162,7 +163,7 @@ A property that is not set reads as `$nothing` if it is nullable, and as an empt
 Special names: `$self` (current object), `$nothing`, `.$type` (of every value), `T.$self` (a type); in [asm-transform](asm-transform.md) also `child`, `children`,
 `$matchedText`, `$alternative`; in [references](references.md) also `$container`, `$owner`, `$root`, `$previous`; in [format](format.md) `$EOL`.
 
-Keywords (`and as else fun in is not or tuple when with xor true false`) can also be used as names of properties and variables, e.g. `a.when.b`, `T() { with := 1 }`, `as as B` (the property `as` cast to `B`); the parser chooses the meaning from the context. `true` and `false` on their own are the literals, use `$self.true` for a property of that name.
+Keywords (`and as cmp else fun in is not or ref tuple when with xor true false`) can also be used as names of properties and variables, e.g. `a.when.b`, `T() { with := 1 }`, `as as B` (the property `as` cast to `B`); the parser chooses the meaning from the context. `true` and `false` on their own are the literals, use `$self.true` for a property of that name.
 
 ## Typing
 
@@ -187,8 +188,10 @@ and a union conforms to a type if all its alternatives do; collections are compa
 
 ### Tuples
 
-A field of a tuple type may be marked `ref` (written in the types DSL, e.g. `TupleType<ref dest: Item, n: Integer>`, or given by a `ref`
-property of a tuple type, see [types](types.md)). A marked field holds a reference, as a `ref` property does. The mark is part of the tuple's type
+A tuple type is written as in the types DSL, with its fields as named type arguments: `TupleType<dest: Item, n: Integer>`, wherever a type is
+written (variable, parameter and result types, `as`, `is`, type arguments, tuple field types; [EXP-041](../issues/expressions.md#exp-041)
+for a named type argument of another type). A field may be marked `ref`: `TupleType<ref dest: Item, n: Integer>` (a marked field follows the
+rules of a `ref` property, [EXP-042](../issues/expressions.md#exp-042)); a `ref` property of a tuple type marks its fields too (see [types](types.md)). A marked field holds a reference, as a `ref` property does. The mark is part of the tuple's type
 and of its value: it is kept when the tuple is read, stored or passed on.
 - `t.dest` follows the reference: it is the referred `Item` (before and while references are resolved, `$nothing` for an unresolved one, so it is
   typed `Item?` there; after resolution an unresolved one is an ERROR, [EXP-105](../issues/expressions.md#exp-105), unless the field type is nullable);
@@ -206,8 +209,8 @@ allows); if several accept it, it is an error ([EXP-040](../issues/expressions.m
 use a named data type.
 
 A tuple without marks is never turned into a marked one: an unmarked tuple given where a marked tuple type is expected is an error
-([EXP-038](../issues/expressions.md#exp-038)). The tuple types of expressions can't be written, so build the tuple where it is used,
-e.g. `p := tuple { dest := o n := 1 }`. A tuple that Kotlin code gives must hold a kotlinx `Reference` at each marked field and record its
+([EXP-038](../issues/expressions.md#exp-038)). Declare the variable's type, `{ x: TupleType<ref dest: Item, n: Integer> := tuple { dest := o n := 1 } in ... }`,
+or build the tuple where it is used, e.g. `p := tuple { dest := o n := 1 }`. A tuple that Kotlin code gives must hold a kotlinx `Reference` at each marked field and record its
 marks; otherwise reading it is an error ([EXP-148](../issues/expressions.md#exp-148)).
 
 Two tuples are equal when they have the same field names and equal fields; a marked field compares as it reads: a resolved reference as the

@@ -873,6 +873,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                     }
 
                     is UnionTypeReference -> tr.alternatives.forEach { typeRef(it) }
+                    is TupleTypeReference -> tr.field.forEach { typeRef(it.typeRef) }
                 }
             }
 

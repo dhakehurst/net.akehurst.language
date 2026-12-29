@@ -384,14 +384,15 @@ With `u: A | B`, `u.f()` would use a different default depending on the object; 
 ### EXP-038
 
 **An unmarked tuple given where a tuple type with fields marked `ref` is expected (error).**
-Hint: Build the tuple where it is used, e.g. 'p := tuple { a := o }', so that it takes the marks of the type it is given to (see 'Tuples' in the expressions documentation).
+Hint: Declare the variable's type, e.g. 'x: TupleType<ref a: Item> := tuple { a := o }', or build the tuple where it is used, so that it takes the marks of the type it is given to (see 'Tuples' in the expressions documentation).
 
 ```
 { t := tuple { e := $self } in Holder() { p := t } }
 ```
 
-With `Holder` having `p: TupleType<ref e: Circle>`, the variable `t` holds a tuple without marks, and there is no conversion: build it where it is
-given, `Holder() { p := tuple { e := $self } }` (see [Tuples](../dsl/expressions.md#tuples)).
+With `Holder` having `p: TupleType<ref e: Circle>`, the variable `t` holds a tuple without marks, and there is no conversion: declare its type,
+`{ t: TupleType<ref e: Circle> := tuple { e := $self } in Holder() { p := t } }`, or build it where it is given,
+`Holder() { p := tuple { e := $self } }` (see [Tuples](../dsl/expressions.md#tuples)).
 
 ### EXP-039
 
@@ -416,6 +417,30 @@ Holder() { q := tuple { e := $self } }
 
 With `q: TupleType<ref e: Circle> | TupleType<e: Circle>`, both alternatives accept the tuple, so its marks are not known
 (see [Tuples](../dsl/expressions.md#tuples)).
+
+### EXP-041
+
+**A named type argument given to a type other than `TupleType`, or a `TupleType` with unnamed type arguments (error).**
+Hint: Name every type argument of 'TupleType' (its fields, 'TupleType<a: String>'), and no type argument of any other type (see 'Tuples' in the expressions documentation).
+
+```
+tags as List<t: String>
+```
+
+A named type argument is a field of a tuple type; write `List<String>`, or `List<TupleType<t: String>>` for a list of tuples
+(see [Tuples](../dsl/expressions.md#tuples)).
+
+### EXP-042
+
+**A field marked `ref` of a tuple type written in an expression, whose type holds no objects to refer to (error).**
+Hint: Mark 'ref' only a field whose type holds only objects to refer to: data, interface, value or singleton types, or collections or unions of them (see 'Tuples' in the expressions documentation).
+
+```
+$self as TupleType<ref n: String>
+```
+
+The same rules as for a `ref` property apply to every field marked `ref` (see [Tuples](../dsl/expressions.md#tuples) and
+[TYP-002](types.md#typ-002)).
 
 ### EXP-101
 

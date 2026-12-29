@@ -172,7 +172,12 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             typeReferenceItem = namedTypeReference | groupedTypeReference ;
             namedTypeReference = possiblyQualifiedName typeArgumentList? '?'? ;
             groupedTypeReference = '(' typeReference ')' '?'? ;
-            typeArgumentList = '<' [ typeReference / ',']+ '>' ;
+            // DP43a (David 29 Dec 2026): the type syntax of the types DSL, a named type argument is a tuple field ('TupleType<ref dest: Item>')
+            typeArgumentList = '<' [ typeArgument / ',']* '>' ;
+            typeArgument = typeArgumentName? typeReference ;
+            typeArgumentName = cmp_ref? typeArgumentFieldName ':' ;
+            typeArgumentFieldName = propertyName ;
+            cmp_ref = 'cmp' | 'ref' ;
             
             // EP47 (David 2026-12-07): number literals are unsigned, '-' is the prefix operator (so '-3' is prefix '-' applied to 3)
             override literal = BOOLEAN | NATURAL | UNSIGNED_REAL | STRING ;
@@ -302,6 +307,18 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             constructor(alternatives: List<TypeReference>, isNullable: Boolean)
             cmp val str alternatives: List<TypeReference>
             val str isNullable: Boolean
+          }
+          data TupleTypeReference : TypeReference {
+            constructor(typeName: PossiblyQualifiedName, field: List<TupleTypeFieldReference>, isNullable: Boolean)
+            cmp val str typeName: PossiblyQualifiedName
+            cmp val str field: List<TupleTypeFieldReference>
+            val str isNullable: Boolean
+          }
+          data TupleTypeFieldReference {
+            constructor(name: String, characteristics: Set<PropertyCharacteristic>, typeRef: TypeReference)
+            val str name: String
+            val str characteristics: Set<PropertyCharacteristic>
+            cmp val str typeRef: TypeReference
           }
           data TypeReferenceExpression : Expression {
             constructor(targetType: TypeReference)
@@ -448,6 +465,12 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             }
             interface UnionTypeReference {
                 cmp alternatives
+            }
+            interface TupleTypeReference {
+                cmp field
+            }
+            interface TupleTypeFieldReference {
+                cmp typeRef
             }
             interface GroupExpression {
                 cmp expression
@@ -663,7 +686,14 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     concatenation("namedTypeReference") { ref("possiblyQualifiedName"); opt { ref("typeArgumentList") }; opt { lit("?") } }
                     concatenation("groupedTypeReference") { lit("("); ref("typeReference"); lit(")"); opt { lit("?") } }
                     concatenation("typeArgumentList") {
-                        lit("<"); spLst(1, -1) { ref("typeReference"); lit(",") }; lit(">")
+                        lit("<"); spLst(0, -1) { ref("typeArgument"); lit(",") }; lit(">")
+                    }
+                    concatenation("typeArgument") { opt { ref("typeArgumentName") }; ref("typeReference") }
+                    concatenation("typeArgumentName") { opt { ref("cmp_ref") }; ref("typeArgumentFieldName"); lit(":") }
+                    concatenation("typeArgumentFieldName") { ref("propertyName") }
+                    choice("cmp_ref") {
+                        lit("cmp")
+                        lit("ref")
                     }
 
                     // EP47 (David 2026-12-07): number literals are unsigned, '-' is the prefix operator
@@ -961,6 +991,27 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     }
                     propertyOf(setOf(VAL, CMP, STR), "alternatives", "List", false) { typeArgument("TypeReference") }
                     propertyOf(setOf(VAL, STR), "isNullable", "Boolean", false)
+                }
+                data("TupleTypeReference", TupleTypeReferenceDefault::class) {
+                    supertype("TypeReference")
+                    constructor_ {
+                        parameter(setOf(), "typeName", "PossiblyQualifiedName")
+                        parameter(setOf(), "field", "List") { typeArgument("TupleTypeFieldReference") }
+                        parameter(setOf(), "isNullable", "Boolean")
+                    }
+                    propertyOf(setOf(VAL, CMP, STR), "typeName", "PossiblyQualifiedName", false)
+                    propertyOf(setOf(VAL, CMP, STR), "field", "List", false) { typeArgument("TupleTypeFieldReference") }
+                    propertyOf(setOf(VAL, STR), "isNullable", "Boolean", false)
+                }
+                data("TupleTypeFieldReference", TupleTypeFieldReferenceDefault::class) {
+                    constructor_ {
+                        parameter(setOf(), "name", "String")
+                        parameter(setOf(), "characteristics", "Set") { typeArgument("PropertyCharacteristic") }
+                        parameter(setOf(), "typeRef", "TypeReference")
+                    }
+                    propertyOf(setOf(VAL, STR), "name", "String", false)
+                    propertyOf(setOf(VAL, STR), "characteristics", "Set", false) { typeArgument("PropertyCharacteristic") }
+                    propertyOf(setOf(VAL, CMP, STR), "typeRef", "TypeReference", false)
                 }
                 data("GroupExpression", GroupExpressionDefault::class) {
                     supertype("Expression")

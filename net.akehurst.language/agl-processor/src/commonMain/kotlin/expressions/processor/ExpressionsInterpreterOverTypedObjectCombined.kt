@@ -42,6 +42,7 @@ import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.types.api.*
+import net.akehurst.language.types.asm.TypeArgumentNamedSimple
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.asm.api.AsmStructure
 import net.akehurst.language.asm.api.PropertyValueName
@@ -628,6 +629,12 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             }
         }
 
+        // DP43a: a tuple type written with its fields
+        is TupleTypeReference -> StdLibDefault.TupleType.typeTuple(
+            typeReference.field.map { f -> TypeArgumentNamedSimple(PropertyName(f.name), evaluateTypeReference(f.typeRef, preferredTypesDomain), f.characteristics) },
+            typeReference.isNullable
+        )
+
         else -> error("Unsupported TypeReference ${typeReference::class.simpleName}")
     }
 
@@ -649,6 +656,11 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             val targs = typeReference.typeArguments.map { evaluateTypeReferenceOrNull(it, preferredTypesDomain)?.asTypeArgument ?: return null }
             decl.type(targs, typeReference.isNullable)
         }
+
+        is TupleTypeReference -> StdLibDefault.TupleType.typeTuple(
+            typeReference.field.map { f -> TypeArgumentNamedSimple(PropertyName(f.name), evaluateTypeReferenceOrNull(f.typeRef, preferredTypesDomain) ?: return null, f.characteristics) },
+            typeReference.isNullable
+        )
 
         else -> null
     }
