@@ -1367,6 +1367,7 @@ class ExpressionTypeResolver(
      * narrows X to alternative k of its choice; 'a and b' gives those of a and of b (b typed with those of a).
      * An out of range k is an ERROR when [report] is true.
      * IS1: 'X is T' narrows X to T (X a root name or a navigation), unless X already has a type that conforms to T.
+     * DP49.3 (David 29 Dec 2026): 'X != \$nothing' (or '\$nothing != X') narrows X to its non-nullable type, see [nothingTestNarrowings].
      */
     private fun conditionNarrowings(condition: Expression, self: TypeInstance, report: Boolean): List<Narrowing> {
         val grouped = (condition as? InfixExpression)?.groupedByPrecedence ?: condition
@@ -1380,6 +1381,8 @@ class ExpressionTypeResolver(
                 val l = conditionNarrowings(lhs, self, report)
                 l + withNarrowings(l) { conditionNarrowings(rhs, self, report) }
             }
+
+            "!=" -> nothingTestNarrowings(lhs, rhs, self)
 
             "==" -> {
                 fun literalInt(e: Expression) = ((e as? LiteralExpression)?.value as? Long)?.toInt()
@@ -1415,6 +1418,29 @@ class ExpressionTypeResolver(
         // a type that is already as specific is kept
         if (current != StdLibDefault.NothingType && current.conformsTo(target)) return emptyList()
         return listOf(Narrowing(subject.asString(), target, _variables.size))
+    }
+
+    /**
+     * DP49.3 (David 29 Dec 2026): the narrowing that 'X != \$nothing' or '\$nothing != X' ([lhs] != [rhs]) being true gives: X gets its non-nullable type.
+     * X as for 'is' (a root name or a navigation of properties), and also a navigation with literal indexes, e.g. 'child[2].name' or a place of an
+     * '||' rule ('\$ambiguity[k]', Part IV); none when X is not nullable.
+     */
+    private fun nothingTestNarrowings(lhs: Expression, rhs: Expression, self: TypeInstance): List<Narrowing> {
+        fun isNothing(e: Expression) = e is RootExpression && e.isNothing
+        val subject = when {
+            isNothing(rhs) && isNothing(lhs).not() -> lhs
+            isNothing(lhs) && isNothing(rhs).not() -> rhs
+            else -> return emptyList()
+        }
+        when (subject) { // X must start with a name
+            is RootExpression -> subject.name.takeIf { subject.asReference.not() && subject.isSelf.not() }
+            is NavigationExpression -> (subject.start as? RootExpression)?.name
+            else -> null
+        } ?: return emptyList()
+        if (subject is NavigationExpression && subject.parts.any { it !is PropertyCall && (it !is IndexOperation || it.indices.any { i -> i !is LiteralExpression }) }) return emptyList()
+        val current = subject.typeOfExpressionFor(self)
+        if (current == StdLibDefault.NothingType || current.isNullable.not()) return emptyList()
+        return listOf(Narrowing(subject.asString(), current.notNullable(), _variables.size))
     }
 
     fun TernaryConditionExpression.typeOfTernaryConditionFor(self: TypeInstance): TypeInstance {

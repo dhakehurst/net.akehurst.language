@@ -34,6 +34,7 @@ import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.expressions.api.*
 import net.akehurst.language.expressions.asm.groupedByPrecedence
 import net.akehurst.language.expressions.asm.RootExpressionDefault
+import net.akehurst.language.expressions.asm.NavigationExpressionDefault
 import net.akehurst.language.expressions.asm.PrefixExpressionDefault
 import net.akehurst.language.expressions.asm.InfixExpressionDefault
 import net.akehurst.language.expressions.asm.CreateTupleExpressionDefault
@@ -337,7 +338,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 }
             },
             evc.parent?.let { retypedFor(front, it) }
-        )
+        ).withKeptOf(evc)
 
     /** the value of [expression] and the issues raised by this evaluation, and only those (A3) */
     fun evaluateStrWithIssues(evc: EvaluationContext, expression: String): EvaluationResult =
@@ -1105,6 +1106,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             }
 
             else -> evc.getOrInParent(expression.name)
+                // E-Kept (K4): a property of '\$self' tested by a narrowing condition reads the value tested
+                ?: (if (expression.asReference) null else evc.keptOrNull(expression.name, expression.name))
                 ?: evc.self?.let { evaluatePropertyNameInternal(it, PropertyName(expression.name), expression.asReference, getProperty) }
                 ?: let {
                     issues.warn(null, ExpressionsIssues.EXP_114_NO_ROOT_VALUE, $$"Evaluation Context does not contain root expression '$${expression.name}' and there is no '$self' object with that property name")
@@ -1231,10 +1234,12 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     ): TypedObject {
         // start should be a RootExpression or LiteralExpression
         val st = expression.start
+        // E-Kept (K4): a navigation, or a prefix of it, tested by an enclosing narrowing condition reads the value tested
+        val kept = if (evc.mayHaveKept) keptPrefixOrNull(evc, expression) else null
         // 'Kind.literal': an enum literal, the rest of the navigation continues from it
-        val enumStart = enumLiteralStartOrNull(evc, expression)
-        val start = enumStart?.first ?: eval(evc, st)
-        val parts = enumStart?.let { expression.parts.drop(it.second) } ?: expression.parts
+        val enumStart = if (null == kept) enumLiteralStartOrNull(evc, expression) else null
+        val start = kept?.first ?: enumStart?.first ?: eval(evc, st)
+        val parts = kept?.let { expression.parts.drop(it.second) } ?: enumStart?.let { expression.parts.drop(it.second) } ?: expression.parts
         val result = parts.fold(start) { acc, it ->
             // each part is a step, its 'self' is the value navigated from
             traceListener.traceStep({ navigationPartStep(evc, acc, it) }, { r -> r }) { _ ->
@@ -1620,6 +1625,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         // operator precedence is semantic, the ASM keeps the chain as written
         val grouped = expression.groupedByPrecedence
         if (grouped !== expression) return eval(evc, grouped)
+        // E-And (K4, DP49.3): the right operand of 'and' reads the values kept by the narrowing conditions to its left
+        if (expression.operators.all { "and" == it }) return evaluateConditionInternal(evc, expression, eval).first
         var result = eval(evc, expression.expressions.first())
         for (i in expression.operators.indices) {
             val op = expression.operators[i]
@@ -1664,15 +1671,17 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         // EP52: 'when (subject) { v -> r ... }': the subject is evaluated once, an option matches when its value '==' the subject
         val subject = expression.subject?.let { eval(evc, it) }
         for (opt in expression.options) {
+            // E-WhenT (K4, DP49.3): the option reads the values kept by its condition
+            var kept: Map<String, TypedObject> = emptyMap()
             val condValue = when (subject) {
-                null -> eval(evc, opt.condition)
+                null -> evaluateConditionInternal(evc, opt.condition, eval).let { kept = it.second; it.first }
                 else -> evaluateInfixOperator(subject, "==", eval(evc, opt.condition))
             }
             if (null != subject && condValue.type != StdLibDefault.Boolean) continue // e.g. \$nothing: no match
             when (condValue.type) {
                 StdLibDefault.Boolean -> {
                     if (objectGraph.valueOf(condValue) as Boolean) {
-                        val result = eval(evc, opt.expression)
+                        val result = eval(evc.childKept(kept), opt.expression)
                         return result // return after first condition found that is true
                     } else {
                         //condition not true
@@ -1732,11 +1741,123 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     ): TypedObject {
         //TODO: do we need a type check? or can we assume it is already done in semantic analysis!
         val exprResult = eval(evc, expression.expression)
+        return typeTestOf(expression, exprResult)
+    }
+
+    /** the value of the type test [expression] ('e is T') where e has the value [exprResult] */
+    private fun typeTestOf(expression: TypeTestExpression, exprResult: TypedObject): TypedObject {
         val tgtType = evaluateTypeReferenceOrNull(expression.targetType, exprResult.accessor.typesDomain)
             ?: return issueErrorReturnNothing(expression, ExpressionsIssues.EXP_004_TYPE_NOT_FOUND, "Type not found ${expression.targetType.asWritten}")
         // EP56: the same check as 'as' (looking into collections, Maps, Pairs whose run-time type arguments are not precise)
         val res = exprResult.type.conformsTo(tgtType) || (objectGraph.isNothing(exprResult).not() && valueConformsTo(exprResult, tgtType))
         return objectGraph.createPrimitiveValue(StdLibDefault.Boolean.qualifiedTypeName, res)
+    }
+
+    /**
+     * Kept values (Part II, round-4 recheck K4, M5, N6; DP49.3, David 29 Dec 2026): the value of the condition [condition] and the values it keeps,
+     * by navigation (see [EvaluationContext.keptOrNull]). The condition is taken as its operands of 'and' (in groups too), left to right:
+     * - 'X is T' and 'X != \$nothing' (or '\$nothing != X'), X a navigation that reads a property (see [keptKeyOrNull]), keep the value of X they tested
+     *   when they are true; each later operand is evaluated with the values kept before it (E-And);
+     * - 'and' stops at the first false operand (A6), the result is then false and keeps nothing; otherwise it is the three-valued 'and' of the operands,
+     *   and keeps the values of all of them (also when it is \$nothing);
+     * - any other condition is evaluated as usual and keeps nothing.
+     */
+    private inline fun evaluateConditionInternal(
+        evc: EvaluationContext,
+        condition: Expression,
+        eval: (evc: EvaluationContext, expression: Expression) -> TypedObject
+    ): Pair<TypedObject, Map<String, TypedObject>> {
+        val conjuncts = conjunctsOf(condition)
+        var kept: Map<String, TypedObject> = emptyMap()
+        var result: TypedObject? = null
+        for (c in conjuncts) {
+            val cEvc = evc.childKept(kept)
+            val test = narrowingTestOrNull(c)
+            val (value, entry) = when (test) {
+                null -> Pair(eval(cEvc, c), null)
+                else -> {
+                    val v = eval(cEvc, test)
+                    val b = when (c) {
+                        is TypeTestExpression -> typeTestOf(c, v)
+                        else -> objectGraph.createPrimitiveValue(StdLibDefault.Boolean.qualifiedTypeName, objectGraph.isNothing(v).not())
+                    }
+                    val key = keptKeyOrNull(cEvc, test)
+                    Pair(b, if (null != key && true == (b.takeIf { it.type == StdLibDefault.Boolean }?.let { objectGraph.valueOf(it) })) Pair(key, v) else null)
+                }
+            }
+            result = when (result) {
+                null -> value
+                else -> evaluateInfixOperator(result, "and", value, null)
+            }
+            if (leftOperandDecides(result, "and")) return Pair(result, emptyMap())
+            if (null != entry) kept = kept + entry
+        }
+        return Pair(result ?: objectGraph.createPrimitiveValue(StdLibDefault.Boolean.qualifiedTypeName, true), kept)
+    }
+
+    /** the operands of 'and' in [condition], in groups too, left to right; [condition] itself if it is not an 'and' */
+    private fun conjunctsOf(condition: Expression): List<Expression> = when (condition) {
+        is GroupExpression -> conjunctsOf(condition.expression)
+        is InfixExpression -> {
+            val grouped = condition.groupedByPrecedence
+            when {
+                grouped !== condition -> conjunctsOf(grouped)
+                condition.operators.isNotEmpty() && condition.operators.all { "and" == it } -> condition.expressions.flatMap { conjunctsOf(it) }
+                else -> listOf(condition)
+            }
+        }
+
+        else -> listOf(condition)
+    }
+
+    /** X, if [condition] is a narrowing test 'X is T', 'X != \$nothing' or '\$nothing != X' (Part II, IS1, DP49.3), else null */
+    private fun narrowingTestOrNull(condition: Expression): Expression? {
+        fun isNothing(e: Expression) = e is RootExpression && e.isNothing
+        return when (condition) {
+            is TypeTestExpression -> condition.expression
+            is InfixExpression -> when {
+                condition.groupedByPrecedence !== condition -> null
+                1 != condition.operators.size || "!=" != condition.operators[0] -> null
+                isNothing(condition.expressions[1]) && isNothing(condition.expressions[0]).not() -> condition.expressions[0]
+                isNothing(condition.expressions[0]) && isNothing(condition.expressions[1]).not() -> condition.expressions[1]
+                else -> null
+            }
+
+            else -> null
+        }
+    }
+
+    /**
+     * the key by which the value of [x], tested by a narrowing condition, is kept, or null if none is kept (N6): a bare name that is
+     * a property of '\$self' (not a variable), or a navigation from a name through properties and literal indexes that reads at least
+     * one property (e.g. 'o.s', '\$self.p', 'child[2].name'); not a plain variable, '\$self', a reference ('&p') or only a name with indexes ('child[1]')
+     */
+    private fun keptKeyOrNull(evc: EvaluationContext, x: Expression): String? = when (x) {
+        is RootExpression -> when {
+            x.isNothing || x.isSelf || x.asReference || x.name.startsWith("\$") -> null
+            null != evc.getOrInParent(x.name) -> null
+            else -> x.name
+        }
+
+        is NavigationExpression -> {
+            val st = x.start as? RootExpression
+            val ok = null != st && st.isNothing.not() && st.asReference.not()
+                    && x.parts.all { (it is PropertyCall && it.asReference.not()) || (it is IndexOperation && it.indices.all { i -> i is LiteralExpression }) }
+                    && x.parts.any { it is PropertyCall }
+            if (ok) x.asString() else null
+        }
+
+        else -> null
+    }
+
+    /** the kept value of the longest prefix of [nav] (with at least one part) that has one, and the number of parts it stands for, or null (E-Kept) */
+    private fun keptPrefixOrNull(evc: EvaluationContext, nav: NavigationExpression): Pair<TypedObject, Int>? {
+        val root = (nav.start as? RootExpression)?.name ?: return null
+        for (n in nav.parts.size downTo 1) {
+            val key = NavigationExpressionDefault(nav.start, nav.parts.take(n)).asString()
+            evc.keptOrNull(key, root)?.let { return Pair(it, n) }
+        }
+        return null
     }
 
     private inline fun evaluateStatementBlockExpressionInternal(
