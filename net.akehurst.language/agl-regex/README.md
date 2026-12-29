@@ -74,9 +74,9 @@ Not supported. These give an error when the pattern is parsed (`UnsupportedOpera
   use general categories (e.g. `\p{L}`) or ranges of code points instead
 - `\X`, `\N{..}`, `\b{g}`
 
-Known differences, which give no error:
-- `\p{..}` with a Unicode general category does not match a code point above U+FFFF (Kotlin common code knows the category of
-  a char only). Kotlin/JVM matches it by its category.
+The general category of a code point above U+FFFF comes from a table (`UnicodeCategoriesAboveBmp`), as Kotlin common code
+gives the category of a char only. The table is generated from the JVM's `Character.getType` by `test_UnicodeCategoriesAboveBmp`,
+which otherwise checks it against the JVM it runs on (run it with `AGL_REGENERATE_UNICODE_CATEGORIES=true` to write it again).
 
 ## Engines per platform
 
@@ -145,5 +145,5 @@ Status: **done** = implemented on `4.2.4.10-inwork`; **todo** = agreed, not yet 
 | R8 | `RegexValueProvider.provide()` gives a string that matches the whole pattern, and the same string every time. | done |
 | R9 | `RegexValueProvider.provideRandom(random, maxLength)` gives a random string that matches the whole pattern, of about `maxLength` chars at most. | done |
 | R10 | The behaviour is checked against Kotlin's `Regex` by tests: hand-picked cases and random patterns, also with surrogate pairs (`test_RegexMatcher_sameAsKotlin`, set `FUZZ_SEED` and `FUZZ_COUNT` to run more). | done |
-| R11 | The text is read by code point, as Kotlin/JVM reads it. | done (except `\p{..}` above U+FFFF, see known differences) |
+| R11 | The text is read by code point, as Kotlin/JVM reads it. | done |
 | R12 | `RegexEnginePlatform` on JS gives the same results as on the JVM: the pattern is printed in JavaScript syntax, or this engine is used where it has no JavaScript form. | done |

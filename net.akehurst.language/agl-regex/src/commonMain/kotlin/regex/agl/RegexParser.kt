@@ -602,7 +602,7 @@ class RegexParser {
         }
         return when {
             category == "LC" || (flags.caseInsensitive && category in setOf("Lu", "Ll", "Lt")) -> predicate("\\p{LC}") { categoryCodeOf(it) in CASED_LETTER }
-            category.length == 1 && CharCategory.entries.any { it.code.startsWith(category) } -> predicate("\\p{$category}") { categoryCodeOf(it)?.startsWith(category) == true }
+            category.length == 1 && CharCategory.entries.any { it.code.startsWith(category) } -> predicate("\\p{$category}") { categoryCodeOf(it).startsWith(category) }
             category.length == 2 && CharCategory.entries.any { it.code == category } -> predicate("\\p{$category}") { categoryCodeOf(it) == category }
             else -> null
         }
@@ -753,13 +753,10 @@ private val CASED_LETTER = setOf("Lu", "Ll", "Lt")
 // p is given a code point
 private fun predicate(name: String, p: (Int) -> Boolean) = CharacterMatcher(MatcherKind.PREDICATE, name = name, predicate = p)
 
-/**
- * the Unicode general category (e.g. "Lu") of a code point, null if not known.
- * Kotlin common gives the category of a Char only, so a code point above U+FFFF has no known category yet.
- */
-internal fun categoryCodeOf(cp: Int): String? = when {
+/** the Unicode general category (e.g. "Lu") of a code point (Kotlin common gives the category of a Char only) */
+internal fun categoryCodeOf(cp: Int): String = when {
     cp < 0x10000 -> cp.toChar().category.code
-    else -> null // not known yet, so \p{..} does not match it (README, known differences)
+    else -> UnicodeCategoriesAboveBmp.categoryCodeOf(cp)
 }
 
 private fun charsOf(name: String, chars: String) = CharacterMatcher(MatcherKind.ONE_OF, name = name, options = chars.map { CharacterMatcher(MatcherKind.LITERAL, it) }.toTypedArray())

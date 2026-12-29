@@ -318,10 +318,10 @@ class test_RegexMatcher_sameAsKotlin {
     // code points above U+FFFF are matched whole, as Kotlin/JVM reads the text by code point
     @Test
     fun supplementary_characters() {
-        val texts = arrayOf("\uD835\uDC00", "a\uD835\uDC00b", "\uD835", "\uDC00", "\uDC00\uD835", "\uD835\uDC00\uD835\uDC01", "\uD835a")
+        val texts = arrayOf("\uD835\uDC00", "a\uD835\uDC00b", "\uD835", "\uDC00", "\uDC00\uD835", "\uD835\uDC00\uD835\uDC01", "\uD835a", "\uD835\uDC1A1\uD835\uDFCE", "\uD800\uDF30")
         for (p in listOf(
             ".", "..", "[^a]", "[^a]{2}", "\\uD835\\uDC00", "\uD835\uDC00+", "\\x{1D400}", "[\\x{1D400}-\\x{1D4FF}]+", "[\uD835\uDC00b]+",
-            "[^\uD835\uDC00]", "\\uD835", "\\uDC00", "[\\uD835]", "[\\uDC00]", "\\W", "\\S+", "\\p{Cs}", "\\p{Cs}{2}",
+            "[^\uD835\uDC00]", "\\uD835", "\\uDC00", "[\\uD835]", "[\\uDC00]", "\\W", "\\S+", "\\P{L}", "\\p{L}+", "\\p{Lu}", "(?i)\\p{Ll}", "\\p{LC}", "[\\p{Nd}\\p{Lu}]+", "[^\\p{L}]", "\\p{Cs}", "\\p{Cs}{2}",
             "(?<=.)b", "(?<=..)b", "(?<=\\uDC00)b", "(?<!.)\\uDC00", "(?<=\uD835\uDC00)b", "(?<=[^a])b", "\\b.", "\\Qa\uD835\uDC00\\E+", "(?i)\uD835\uDC00",
             ".\\uDC00", "[\\x{10000}-\\x{10FFFF}]", "[\\x{0}-\\x{FFFF}]", "[a-\\x{1D400}]+",
         )) {
@@ -401,12 +401,12 @@ class test_RegexMatcher_sameAsKotlin {
     fun fuzz_supplementary() {
         val rnd = Random(FUZZ_SEED)
         val texts = mutableListOf<String>()
-        val alphabet = listOf("a", "b", "\uD835\uDC00", "\uD835\uDC01", "\uD835", "\uDC00", "\n")
+        val alphabet = listOf("a", "b", "\uD835\uDC00", "\uD835\uDC01", "\uD835", "\uDC00", "\n", "\uD835\uDC1A", "\uD835\uDFCE")
         repeat(40) { texts.add((0 until rnd.nextInt(6)).joinToString("") { alphabet[rnd.nextInt(alphabet.size)] }) }
         texts.add("")
         val atoms = listOf(
             "a", "b", ".", "\uD835\uDC00", "\\x{1D401}", "\\uD835", "\\uDC00", "[^a]", "[\uD835\uDC00b]", "[^\uD835\uDC00]",
-            "[\\x{1D400}-\\x{1D4FF}]", "\\W", "\\b", "\\p{Cs}", "(?<=.)", "(?<!.)", "(?<=\uD835\uDC00)", "(?<=\\uDC00)", "(?=.)"
+            "[\\x{1D400}-\\x{1D4FF}]", "\\W", "\\b", "\\p{Cs}", "\\p{L}", "\\P{Lu}", "[\\p{Ll}a]", "(?<=.)", "(?<!.)", "(?<=\uD835\uDC00)", "(?<=\\uDC00)", "(?=.)"
         )
         val failures = mutableListOf<String>()
         var count = 0
