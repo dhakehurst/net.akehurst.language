@@ -829,12 +829,16 @@ class M2mTransformInterpreterCombined(
         val initVars = varsAfterWhen.namedValues.keys + whereSteps.flatMap { it.outputs }.toSet()
         val initExes = listOf(recordMapping) + whereSteps
         val otherTypesDomains = domainAccessorMutatorByDomainName.values.filter { it !== m2mExecution.targetAccessorMutator && it.typesDomain !== m2mExecution.targetAccessorMutator.typesDomain }.map { it.typesDomain }
+        val bindingText = "the binding of '${rule.name.value}' for " + srcs.entries.joinToString { (d, v) -> valueText(m2mExecution.domainAccessorMutator[d] ?: m2mExecution.targetAccessorMutator, v) }
         val executor = M2mPatternExecutorCombined(
             m2mExecution.issues, m2mExecution.targetAccessorMutator, initVars, initExes,
             otherTypesDomains,
             traceListener,
             m2mExecution.targetValueCheck,
-            typeLookup(m2mExecution, m2mExecution.targetAccessorMutator.typesDomain, otherTypesDomains)
+            typeLookup(m2mExecution, m2mExecution.targetAccessorMutator.typesDomain, otherTypesDomains),
+            m2mExecution.targetPartners,
+            rule.pivot.map { it.name.value }.toSet(),
+            bindingText
         )
         executor.build(tgtName, template, lhsType)
         return Pair(executor, tgtName)
@@ -1989,6 +1993,9 @@ class M2mTransformInterpreterCombined(
                     targetTransform.topRule.isEmpty() -> m2mExecution.errorIssue("No conforming top rule found for target domain '${targetDomainRef.value}'")
                     else -> {
                         m2mExecution.enforceDomainGraphs = domainGraphs
+                        // #93 (Q1, David 29 Dec 2026): the objects given in the target domain are the existing target model
+                        val partners = M2mTargetPartners(m2mExecution.targetAccessorMutator, domainGraphs[targetDomainRef] ?: emptyList())
+                        m2mExecution.targetPartners = partners
                         m2mExecution.pendingTopRules.addAll(targetTransform.topRule)
                         targetTransform.topRule.forEach { topRule ->
                             executeRule(m2mExecution, topRule, domainGraphs, ruleArguments)
@@ -2010,13 +2017,17 @@ class M2mTransformInterpreterCombined(
                             }
                         }
                         recheckUsedWhens(m2mExecution)
+                        // Q10: the existing objects that no binding corresponds to are kept, with a WARNING
+                        partners.unmatched().forEach { o ->
+                            m2mExecution.issues.warn(null, M2mTransformIssues.M2M_119_UNMATCHED_TARGET, "The existing '${o.type.typeName.value}' ${valueText(m2mExecution.targetAccessorMutator, o)} corresponds to no binding of the transform; it is kept.")
+                        }
                     }
                 }
             }
         }
         // ID1: the created objects are complete, so what depends on the whole target graph is finished (e.g. identities given by scopes)
-        m2mExecution.targetAccessorMutator.objectGraphComplete(M2MTransformResult(IssueHolder(LanguageProcessorPhase.INTERPRET), m2mExecution.records, targetDomainRef).targets)
-        return M2MTransformResult(call.finish(), m2mExecution.records, targetDomainRef)
+        m2mExecution.targetAccessorMutator.objectGraphComplete(M2MTransformResult(IssueHolder(LanguageProcessorPhase.INTERPRET), m2mExecution.records, targetDomainRef, domainGraphs[targetDomainRef] ?: emptyList()).targets)
+        return M2MTransformResult(call.finish(), m2mExecution.records, targetDomainRef, domainGraphs[targetDomainRef] ?: emptyList())
     }
 
     /**

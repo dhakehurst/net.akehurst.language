@@ -75,6 +75,7 @@ import net.akehurst.language.agl.simple.ScopeCreator
 import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.reference.api.Identifiable
 import net.akehurst.language.objectgraph.api.TypedObject
+import net.akehurst.language.objectgraph.api.TargetIdentity
 import net.akehurst.language.types.api.MethodDefinitionResolved
 import net.akehurst.language.types.api.PropertyDeclaration
 import net.akehurst.language.types.api.PropertyDeclarationResolved
@@ -748,6 +749,23 @@ class AsmSimpleMapping(
         return Mapped.Handled(Unit, issues)
     }
 
+    override fun existingGraph(roots: List<Any>): Mapped<Unit> {
+        _identities?.existingGraph(roots)
+        return Mapped.Handled(Unit)
+    }
+
+    override fun identityOf(obj: Any): Mapped<TargetIdentity> = when {
+        obj !is AsmStructure -> Mapped.NotMine
+        else -> Mapped.Handled(_identities?.identityOf(obj) ?: TargetIdentity.None)
+    }
+
+    override fun identityAsIfAt(typeDef: TypeDefinition, constructorArgs: Map<String, Any>, container: Any?): Mapped<TargetIdentity> = when {
+        // the structures this mapping makes: those of a type defined in its types domain
+        typeDef !is StructuredType || (null != container && container !is AsmStructure) -> Mapped.NotMine
+        typesDomain.findTypeByQualifiedNameOrNull(typeDef.qualifiedName) == null -> Mapped.NotMine
+        else -> Mapped.Handled(_identities?.identityAsIfAt(typeDef.qualifiedName, constructorArgs, container as AsmStructure?) ?: TargetIdentity.None)
+    }
+
     // TODO #84 a derived property of an AsmStructure is not computed (only stored values are read)
     override fun getProperty(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String): Mapped<Any?> = when (obj) {
         is AsmStructure -> Mapped.Handled(storedValue(obj.getPropertyOrNull(PropertyValueName(propertyName)), property?.typeInstance ?: declaredTypeOf(obj, propertyName)))
@@ -1413,6 +1431,92 @@ internal class ScopedIdentities(
         }
         if (null != declared) _declared.add(el) else _declared.remove(el)
         el.semanticQualifiedPath = declared ?: deduced
+    }
+
+    // --- #93: identities for finding an existing partner (Part III, "Finding the partner by a references identity") ---
+
+    /** the structures reached from [roots] are an existing graph: their containers are recorded (nothing else is changed or reported) */
+    fun existingGraph(roots: List<Any>) {
+        val visited = mutableSetOf<AsmStructure>()
+        fun visit(el: AsmStructure) {
+            if (visited.add(el).not()) return
+            el.children.filterIsInstance<AsmStructure>().forEach { ch ->
+                if (null == _container[ch]) _container[ch] = el
+                visit(ch)
+            }
+        }
+        roots.filterIsInstance<AsmStructure>().forEach { visit(it) }
+    }
+
+    /** the identity of the existing structure [el] at the place it is in */
+    fun identityOf(el: AsmStructure): TargetIdentity = identityAt(el, _container[el], null)
+
+    /**
+     * the identity a structure of type [typeName] made with [constructorArgs] would have if contained in [container] (null: the root scope).
+     * A structure is made for it here, but it is not recorded anywhere and nothing refers to it, so making it changes nothing.
+     */
+    fun identityAsIfAt(typeName: QualifiedName, constructorArgs: Map<String, Any>, container: AsmStructure?): TargetIdentity {
+        val candidate = AsmStructureSimple(typeName)
+        constructorArgs.forEach { (k, v) -> candidate.setProperty(PropertyValueName(k), v) }
+        val identifiables = crossReferenceDomain.allIdentifiablesFor(typesDomain, typeName)
+        val local = localIdentitiesOf(candidate, null, identifiables)
+        return identityAt(candidate, container, local)
+    }
+
+    /**
+     * the identity of [el] when in [container]: a declared identity ('globally-identify') if its type has one, else the anchor (nearest enclosing unnamed
+     * scope owner, or the root) and the names from there; [candidateLocal] are the local identities of a structure that is not recorded
+     */
+    private fun identityAt(el: AsmStructure, container: AsmStructure?, candidateLocal: Map<String, Any>?, declaredFirst: Boolean = true): TargetIdentity {
+        val gid = if (declaredFirst) crossReferenceDomain.globalIdentifyingExpressionFor(typesDomain, el.qualifiedTypeName).singleOrNull else null
+        if (null != gid) {
+            // a declared identity is unique in the whole model; one that reads the container is computed only for a contained structure (A4)
+            val declared = when {
+                null == candidateLocal -> declaredGlobalIdentityOf(el)
+                else -> evaluating(null) { SemanticAnalyserSimple.globalIdentityOf(it, gid, el).getOrNull() }
+            }
+            return declared?.let { TargetIdentity.Known(true, null, it) }
+                ?: TargetIdentity.NotKnown("the global identity ('globally-identify') of '${el.qualifiedTypeName.value}' has no value here")
+        }
+        val identifiables = crossReferenceDomain.allIdentifiablesFor(typesDomain, el.qualifiedTypeName)
+        if (identifiables.isEmpty()) return TargetIdentity.None
+        val owner = scopeOwnerFrom(container)
+        val scopeType = owner?.qualifiedTypeName ?: CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME
+        val match = crossReferenceDomain.identifyingExpressionFor(typesDomain, scopeType, el.qualifiedTypeName).singleOrNull ?: return TargetIdentity.None
+        val localValues = candidateLocal ?: _local.getOrPut(el) { Local(localIdentitiesOf(el, null)) }.values
+        val localNames = when (val local = localValues[keyOf(match)]) {
+            is String -> listOf(local)
+            is List<*> -> local.map { it as String }
+            // an existing structure with no value has no identity in this scope; a candidate's is not known (it must have one after construction)
+            else -> return if (null == candidateLocal) TargetIdentity.None else TargetIdentity.NotKnown("'${el.qualifiedTypeName.value}' has no identity after construction")
+        }
+        val inScope = evaluating(null) { SemanticAnalyserSimple.inScopePathFor(it, crossReferenceDomain, scopeType, el) }
+        return when (val ownerId = anchorAndNamesOf(owner)) {
+            null -> TargetIdentity.NotKnown("the scope owner of '${el.qualifiedTypeName.value}' has no identity")
+            else -> TargetIdentity.Known(false, ownerId.first, ownerId.second + (inScope ?: emptyList()) + localNames)
+        }
+    }
+
+    /** the innermost structure from [start] up (itself included) whose type defines a scope, null if none (the root scope) */
+    private fun scopeOwnerFrom(start: AsmStructure?): AsmStructure? {
+        var owner = start
+        while (null != owner && crossReferenceDomain.isScopeDefinedFor(typesDomain, owner.qualifiedTypeName).not()) owner = _container[owner]
+        return owner
+    }
+
+    /**
+     * the anchor and names of the scope that [owner] owns: none and no names for the root scope (no owner, or an outermost owner, as a sentence root);
+     * an unnamed owner is the anchor itself; a named one adds its local name to the anchor and names of its own scope; null if not known
+     */
+    private fun anchorAndNamesOf(owner: AsmStructure?): Pair<AsmStructure?, List<String>>? {
+        if (null == owner || null == _container[owner]) return Pair(null, emptyList())
+        // the names of a scope are the deduced identity of its owner (its semanticScopePath), also when the owner has a declared identity
+        return when (val id = identityAt(owner, _container[owner], null, declaredFirst = false)) {
+            is TargetIdentity.Known -> Pair(id.anchor as AsmStructure?, id.names)
+
+            TargetIdentity.None -> Pair(owner, emptyList())
+            is TargetIdentity.NotKnown -> null
+        }
     }
 
     /** the path of the scope that [el] is in, as for its global identity, without its own name */

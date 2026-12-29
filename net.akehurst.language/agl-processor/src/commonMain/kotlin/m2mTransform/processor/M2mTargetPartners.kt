@@ -1,0 +1,240 @@
+/*
+ * Copyright (C) 2026 Dr. David H. Akehurst (http://dr.david.h.akehurst.net)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *          http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+
+package net.akehurst.language.m2mTransform.processor
+
+import net.akehurst.language.agl.m2mTransform.processor.interpreter.PartnerAnswer
+import net.akehurst.language.agl.simple.identityHashCodeOf
+import net.akehurst.language.agl.m2mTransform.processor.interpreter.TargetPartners
+import net.akehurst.language.expressions.processor.AglValueEquality
+import net.akehurst.language.issues.api.LanguageIssueKind
+import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator
+import net.akehurst.language.objectgraph.api.TargetIdentity
+import net.akehurst.language.objectgraph.api.TypedObject
+import net.akehurst.language.types.api.StructuredType
+import net.akehurst.language.types.api.TypeInstance
+
+/**
+ * #93 (Part III, "Updating existing targets", decisions Q9, R8a, D1a, Q10, F13, and the repaired steps of 29 December 2026):
+ * the target model of one enforce execution, the objects given in the target domain ([existingRoots]) and those built during the run.
+ *
+ * The partner of an object template is found by
+ * 1. its references identity, computed as if the object were at its place, compared by anchor and names with the identities of the objects of the model
+ *    (the whole model: the anchor and names say the scope); one at the place is the partner, one elsewhere is an ERROR (choice (b)), several an ERROR;
+ *    an object of a related type with that identity that does not fit the template is an ERROR (A6); an identity that is not known is an ERROR (A5);
+ * 2. if its type has no such identity, the key of an 'idn' type: in the property being set for an owned object (R8a), else in the whole model (D1a);
+ *    more than one candidate is an ERROR;
+ * 3. then the relation's pivots, for the root object of a relation: the object of the template's type whose pivot properties have the pivot values.
+ * Nothing found: the object is built. Objects of [existingRoots] that are never a partner are reported as unmatched (Q10, WARNING) by [unmatched].
+ */
+internal class M2mTargetPartners(
+    val og: ObjectGraphAccessorMutator,
+    val existingRoots: List<TypedObject>
+) : TargetPartners {
+
+    private class Place(val container: Any?, val property: String?)
+
+    /** the objects of the model (by sameness of the untyped object) and where each is contained; null container: top level */
+    private val _objects = mutableListOf<TypedObject>()
+    private val _place = mutableMapOf<Key, Place>()
+    private val _existing = mutableSetOf<Key>()
+    private val _matched = mutableSetOf<Key>()
+    private val _identityOfExisting = mutableMapOf<Key, TargetIdentity>()
+
+    /** F13: (object, property) -> the value set and the binding that set it */
+    private val _set = mutableMapOf<Pair<Key, String>, Pair<TypedObject, String>>()
+
+    /** compares untyped objects by sameness */
+    private class Key(val obj: Any) {
+        override fun equals(other: Any?): Boolean = other is Key && other.obj === obj
+        override fun hashCode(): Int = identityHashCodeOf(obj)
+    }
+
+    init {
+        og.existingGraph(existingRoots)
+        existingRoots.forEach { walk(it, null, null, existing = true) }
+    }
+
+    private fun key(obj: TypedObject) = Key(og.untyped(obj))
+
+    /** adds [obj] and, by their composite properties, the objects it contains */
+    private fun walk(obj: TypedObject, container: Any?, property: String?, existing: Boolean) {
+        if (og.isNothing(obj)) return
+        val k = key(obj)
+        if (_place.containsKey(k)) return
+        _place[k] = Place(container, property)
+        _objects.add(obj)
+        if (existing) _existing.add(k)
+        val type = og.typeFor(og.untyped(obj), obj.type)
+        if (type.resolvedDefinitionOrNull !is StructuredType) return
+        type.allResolvedProperty.filter { it.isComposite && it.isStored }.forEach { p ->
+            val v = quietGet(obj, p.name.value)
+            when {
+                og.isNothing(v) -> Unit
+                v.type.isCollection -> og.forEachIndexed(v) { _, el -> walk(el, k.obj, p.name.value, existing) }
+                else -> walk(v, k.obj, p.name.value, existing)
+            }
+        }
+    }
+
+    override fun isExisting(obj: TypedObject): Boolean = key(obj) in _existing
+
+    override fun matched(obj: TypedObject) {
+        _matched.add(key(obj))
+    }
+
+    override fun built(obj: TypedObject, container: TypedObject?) {
+        walk(obj, container?.let { og.untyped(it) }, null, existing = false)
+    }
+
+    /** the existing objects that were never the partner of an object template (Q10) */
+    fun unmatched(): List<TypedObject> = _objects.filter { key(it).let { k -> k in _existing && k !in _matched } }
+
+    override fun conflictingSet(obj: TypedObject, property: String, value: TypedObject, binding: String): String? {
+        val k = Pair(key(obj), property)
+        val earlier = _set[k]
+        return when {
+            null == earlier -> {
+                _set[k] = Pair(value, binding); null
+            }
+
+            earlier.second == binding -> {
+                _set[k] = Pair(value, binding); null
+            }
+
+            AglValueEquality.equalIn(og, og.untyped(earlier.first), og.untyped(value)) -> null
+            else -> earlier.second
+        }
+    }
+
+    private fun identityOf(obj: TypedObject): TargetIdentity {
+        val k = key(obj)
+        return when {
+            k in _existing -> _identityOfExisting.getOrPut(k) { og.identityOf(obj) }
+            else -> og.identityOf(obj)
+        }
+    }
+
+    /** reads a property that may validly be unset: an error raised for reading it is dropped when the value is \$nothing (as harvesting does) */
+    private fun quietGet(obj: TypedObject, name: String): TypedObject {
+        val before = og.issues.all.toSet()
+        val v = og.getProperty(obj, name)
+        if (og.isNothing(v)) og.issues.dropIssuesRaisedSince(LanguageIssueKind.ERROR, before)
+        return v
+    }
+
+    private fun typeOf(obj: TypedObject): TypeInstance = og.typeFor(og.untyped(obj), obj.type)
+
+    private fun related(a: TypeInstance, b: TypeInstance) = a.conformsTo(b) || b.conformsTo(a)
+
+    private fun isAt(obj: TypedObject, container: TypedObject?, property: String?): Boolean {
+        val p = _place[key(obj)] ?: return false
+        return when (container) {
+            null -> null == p.container
+            else -> p.container === og.untyped(container) && (null == property || null == p.property || p.property == property)
+        }
+    }
+
+    override fun find(type: TypeInstance, constructorArgs: Map<String, TypedObject>, container: TypedObject?, property: String?, pivotValues: Map<String, TypedObject>): PartnerAnswer {
+        val typeText = type.typeName.value
+        return when (val id = og.identityAsIfAt(type, constructorArgs, container)) {
+            is TargetIdentity.NotKnown -> PartnerAnswer.Failed(M2mTransformIssues.M2M_115_PARTNER_IDENTITY_NOT_KNOWN, "The identity of the '$typeText' to enforce is not known (${id.reason}), so its existing partner cannot be found.")
+            is TargetIdentity.Known -> byIdentity(type, typeText, id, constructorArgs, container, property)
+            TargetIdentity.None -> byIdnKey(type, typeText, constructorArgs, container, property) ?: byPivots(type, typeText, pivotValues) ?: PartnerAnswer.None
+        }
+    }
+
+    private fun byIdentity(type: TypeInstance, typeText: String, id: TargetIdentity.Known, constructorArgs: Map<String, TypedObject>, container: TypedObject?, property: String?): PartnerAnswer {
+        val same = mutableListOf<TypedObject>()
+        val notKnown = mutableListOf<TypedObject>()
+        _objects.forEach { o ->
+            val ot = typeOf(o)
+            // a declared identity is unique in the whole model, so objects of every type count; a deduced one only for related types (A6)
+            if (id.declared || related(ot, type)) {
+                when (val oid = identityOf(o)) {
+                    is TargetIdentity.Known -> if (oid.sameAs(id)) same.add(o)
+                    is TargetIdentity.NotKnown -> if (ot.conformsTo(type)) notKnown.add(o)
+                    TargetIdentity.None -> Unit
+                }
+            }
+        }
+        val misfit = same.firstOrNull { typeOf(it).conformsTo(type).not() }
+        return when {
+            null != misfit -> PartnerAnswer.Failed(M2mTransformIssues.M2M_116_PARTNER_DOES_NOT_FIT, "An object of type '${typeOf(misfit).typeName.value}' already has the identity $id of the '$typeText' to enforce, but it does not fit the template.")
+            same.size > 1 -> PartnerAnswer.Failed(M2mTransformIssues.M2M_113_PARTNER_AMBIGUOUS, "${same.size} objects have the identity $id of the '$typeText' to enforce, so its partner is ambiguous.")
+            same.size == 1 -> when {
+                isAt(same[0], container, property) -> PartnerAnswer.Found(same[0])
+                // choice (b), David 29 Dec 2026: never add a second one, and do not move it
+                else -> PartnerAnswer.Failed(M2mTransformIssues.M2M_114_PARTNER_ELSEWHERE, "An object with the identity $id of the '$typeText' to enforce exists, but in another place; it is not moved and no second one is added.")
+            }
+
+            notKnown.isNotEmpty() -> PartnerAnswer.Failed(M2mTransformIssues.M2M_115_PARTNER_IDENTITY_NOT_KNOWN, "The identity of ${notKnown.size} existing '$typeText' is not known, so whether the '$typeText' with identity $id exists cannot be decided.")
+            else -> {
+                // check A6 of Part III: no object with an equal 'idn' key has another identity
+                val keyed = idnCandidates(type, constructorArgs, null, null)
+                when {
+                    keyed.isNotEmpty() -> PartnerAnswer.Failed(M2mTransformIssues.M2M_116_PARTNER_DOES_NOT_FIT, "An object '${typeOf(keyed[0]).typeName.value}' has the same 'idn' key as the '$typeText' to enforce, but another identity than $id.")
+                    else -> PartnerAnswer.None
+                }
+            }
+        }
+    }
+
+    /** the 'idn' properties of [type] with the values the template gives them, null if the type has none or a value is not given */
+    private fun idnValues(type: TypeInstance, constructorArgs: Map<String, TypedObject>): Map<String, TypedObject>? {
+        val idn = type.allResolvedProperty.filter { it.isIdentity }
+        if (idn.isEmpty()) return null
+        return idn.associate { p -> Pair(p.name.value, constructorArgs[p.name.value] ?: return null) }
+    }
+
+    /** the objects of a related type equal by 'idn' key: in property [property] of [container] if given (R8a), else in the whole model (D1a) */
+    private fun idnCandidates(type: TypeInstance, constructorArgs: Map<String, TypedObject>, container: TypedObject?, property: String?): List<TypedObject> {
+        val values = idnValues(type, constructorArgs) ?: return emptyList()
+        return _objects.filter { o ->
+            related(typeOf(o), type) &&
+                    (null == container || isAt(o, container, property)) &&
+                    values.all { (n, v) -> AglValueEquality.equalIn(og, og.untyped(quietGet(o, n)), og.untyped(v)) }
+        }
+    }
+
+    private fun byIdnKey(type: TypeInstance, typeText: String, constructorArgs: Map<String, TypedObject>, container: TypedObject?, property: String?): PartnerAnswer? {
+        if (null == idnValues(type, constructorArgs)) return null
+        // R8a: an owned object is looked for in the property being set; D1a: a top-level object in the whole model
+        val candidates = idnCandidates(type, constructorArgs, container, property)
+        return when {
+            candidates.size > 1 -> PartnerAnswer.Failed(M2mTransformIssues.M2M_113_PARTNER_AMBIGUOUS, "${candidates.size} objects have the 'idn' key of the '$typeText' to enforce, so its partner is ambiguous.")
+            candidates.size == 1 -> when {
+                typeOf(candidates[0]).conformsTo(type) -> PartnerAnswer.Found(candidates[0])
+                else -> PartnerAnswer.Failed(M2mTransformIssues.M2M_116_PARTNER_DOES_NOT_FIT, "An object of type '${typeOf(candidates[0]).typeName.value}' has the 'idn' key of the '$typeText' to enforce, but it does not fit the template.")
+            }
+
+            else -> null
+        }
+    }
+
+    private fun byPivots(type: TypeInstance, typeText: String, pivotValues: Map<String, TypedObject>): PartnerAnswer? {
+        if (pivotValues.isEmpty()) return null
+        val candidates = _objects.filter { o ->
+            typeOf(o).conformsTo(type) && pivotValues.all { (n, v) -> AglValueEquality.equalIn(og, og.untyped(quietGet(o, n)), og.untyped(v)) }
+        }
+        return when {
+            candidates.size > 1 -> PartnerAnswer.Failed(M2mTransformIssues.M2M_113_PARTNER_AMBIGUOUS, "${candidates.size} objects have the pivot values of the '$typeText' to enforce, so its partner is ambiguous.")
+            candidates.size == 1 -> PartnerAnswer.Found(candidates[0])
+            else -> null
+        }
+    }
+}

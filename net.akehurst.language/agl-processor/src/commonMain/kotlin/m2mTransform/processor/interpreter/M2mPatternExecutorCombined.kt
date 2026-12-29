@@ -8,7 +8,10 @@ import net.akehurst.language.expressions.api.RootExpression
 import net.akehurst.language.expressions.asm.ExpressionExt.freeVariables
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.expressions.processor.ExpressionsInterpreterOverTypedObjectCombined
+import net.akehurst.language.expressions.processor.AglValueEquality
+import net.akehurst.language.m2mTransform.processor.M2mTransformIssues
 import net.akehurst.language.objectgraph.api.ExecutionTraceListener
+import net.akehurst.language.issues.api.LanguageIssueDefinition
 import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.m2mTransform.api.*
@@ -56,7 +59,13 @@ class M2mPatternExecutorCombined(
     /** if given, each value put into a target object is checked to hold no source objects (D13) */
     val targetValueCheck: TargetValueCheck? = null,
     /** if given, how type names in expressions are looked up (m2m 'import-types', see M2mTypeNames) */
-    typeLookup: ((net.akehurst.language.base.api.PossiblyQualifiedName) -> net.akehurst.language.types.api.TypeDefinition?)? = null
+    typeLookup: ((net.akehurst.language.base.api.PossiblyQualifiedName) -> net.akehurst.language.types.api.TypeDefinition?)? = null,
+    /** #93: if given, the existing target model: an object template's existing partner is found and updated instead of building a new object */
+    val partners: TargetPartners? = null,
+    /** #93: the pivot variables of the relation whose target template this is (the root object's partner may be found by them) */
+    val pivotNames: Set<String> = emptySet(),
+    /** #93 (F13): a description of the binding the steps enforce, named when another binding wants a different value */
+    val bindingText: String = ""
 ) {
 
     companion object {
@@ -101,6 +110,23 @@ class M2mPatternExecutorCombined(
     // Maps variable name -> the model location to harvest/match it from
     internal val _harvestSources = mutableMapOf<String, HarvestSource>()
     val executionPlan get() = _executions.topologicalSort(::compareExecutions)
+
+    /**
+     * #93: the ERROR that stopped the steps for this binding (an existing partner that cannot be found or updated), null if none:
+     * the steps after the one that set it are not run, so nothing more is applied for the binding
+     */
+    var aborted: Pair<LanguageIssueDefinition, String>? = null
+        private set
+
+    private fun abort(code: LanguageIssueDefinition, message: String) {
+        if (null == aborted) {
+            aborted = Pair(code, message)
+            issues.error(null, code, message)
+        }
+    }
+
+    /** #93: for a collection template set in a property, the variable of the object that owns the collection and the property */
+    private val _collectionOwner = mutableMapOf<String, Pair<String, String>>()
 
     private val _exprInterp = ExpressionsInterpreterOverTypedObjectCombined(accessorMutator, null, otherTypesDomains, traceListener).also { it.typeLookup = typeLookup }
 
@@ -153,6 +179,7 @@ class M2mPatternExecutorCombined(
         val sorted = executionPlan
         val evcExecution = evc.child()
         for (count in 0 until sorted.size) {
+            if (null != aborted) break
             val pe = sorted[count]
             pe.execution.invoke(evcExecution)
         }
@@ -164,6 +191,7 @@ class M2mPatternExecutorCombined(
         val sorted = executionPlan
         val evcExecution = evc.child()
         for (count in 0 until sorted.size) {
+            if (null != aborted) break
             val pe = sorted[count]
             pe.executionSuspend.invoke(evcExecution)
         }
@@ -384,9 +412,9 @@ class M2mPatternExecutorCombined(
         if (null != parentName && parentType.isCollection.not()) {
             // set lhs value in parent
             createStep("$parentName.$lhsName := $lhsFullName", listOf(parentName, lhsFullName), emptyList(), { evc ->
-                setLhsBody(evc, parentName, lhsName, lhsFullName) { o, n, v -> o.setProperty(n, v) }
+                setLhsBody(evc, parentName, lhsName, lhsFullName, { o, n -> o.getProperty(n) }) { o, n, v -> o.setProperty(n, v) }
             }, { evc ->
-                setLhsBody(evc, parentName, lhsName, lhsFullName) { o, n, v -> o.setPropertySuspend(n, v) }
+                setLhsBody(evc, parentName, lhsName, lhsFullName, { o, n -> o.getPropertySuspend(n) }) { o, n, v -> o.setPropertySuspend(n, v) }
             })
         }
     }
@@ -420,8 +448,29 @@ class M2mPatternExecutorCombined(
 
         val requireParentInput = !shouldHarvestFromSource && hasBoundParent && (parentType.isCollection.not() || isAlreadyBound)
 
+        // #93: where the object is placed, to find its existing partner: the root object of the template is top-level (root scope);
+        // an element of a collection set in a property is placed in that property of the collection's owner; another object in property 'lhsName' of its parent,
+        // unless it is a constructor argument (its parent is made from it, so it has no existing partner of its own)
+        val isRootObject = null == parentName
+        val placeOwner: Pair<String, String>? = when {
+            null == partners || isAlreadyBound || isRootObject -> null
+            parentType.isCollection -> _collectionOwner[parentName]
+            setLhs -> Pair(parentName!!, lhsName)
+            else -> null
+        }
+        val placeOwnerInput = placeOwner?.first?.takeIf { _locallyBoundVars.contains(it) }
+        // the properties the root object's template gives by pivot variables
+        val pivotProps: Map<String, String> = when {
+            isRootObject && pivotNames.isNotEmpty() -> template.propertyTemplate.mapNotNull { pt ->
+                ((pt.rhs as? PropertyTemplateExpression)?.expression as? RootExpression)?.name?.takeIf { it in pivotNames }?.let { Pair(pt.propertyName.value, it) }
+            }.toMap()
+
+            else -> emptyMap()
+        }
+
         val stepInputs = mutableListOf<String>().apply {
             if (requireParentInput) add(parentName!!)
+            if (null != placeOwnerInput && placeOwnerInput !in this) add(placeOwnerInput)
             if (shouldHarvestFromSource) add(harvestSourceParentName!!)
             if (isAlreadyBound) {
                 add(objVarName) // If bound, only depend on its identity resolution
@@ -468,12 +517,14 @@ class M2mPatternExecutorCombined(
             objectTemplateBody(
                 evc, template, tplType, conArgTemplates, objVarName, lhsName, lhsFullName, parentName, parentType,
                 shouldHarvestFromSource, harvestSourceParentName, harvestSourcePropName, harvestFromCollection,
+                isRootObject, placeOwner, pivotProps,
                 { o, n -> o.getProperty(n) }
             ) { tn, args -> accessorMutator.createStructureValue(tn, args) }
         }, { evc ->
             objectTemplateBody(
                 evc, template, tplType, conArgTemplates, objVarName, lhsName, lhsFullName, parentName, parentType,
                 shouldHarvestFromSource, harvestSourceParentName, harvestSourcePropName, harvestFromCollection,
+                isRootObject, placeOwner, pivotProps,
                 { o, n -> o.getPropertySuspend(n) }
             ) { tn, args -> accessorMutator.createStructureValueSuspend(tn, args) }
         })
@@ -507,6 +558,8 @@ class M2mPatternExecutorCombined(
         val colVarName = templateVarName?.let { lhsFullName } ?: "$lhsFullName\$col"
 
         val isColAlreadyBound = _locallyBoundVars.contains(colVarName) || (templateVarName != null && _locallyBoundVars.contains(templateVarName))
+        // #93: the elements are placed in property 'lhsName' of the parent (not when the collection is a constructor argument of a parent made from it)
+        if (setLhs && null != parentName && parentType.isCollection.not()) _collectionOwner[colVarName] = Pair(parentName, lhsName)
 
         // 1. Generate purely local LHS name segments to pass to children (e.g., "el0")
         val elementLhsNames = template.elements.mapIndexed { i, et ->
@@ -671,11 +724,31 @@ class M2mPatternExecutorCombined(
         parentName: String,
         lhsName: String,
         lhsFullName: String,
+        getProperty: (obj: TypedObject, name: String) -> TypedObject,
         setProperty: (obj: TypedObject, name: String, value: TypedObject) -> Unit
     ) {
         val value = evc.getOrInParent(lhsFullName) ?: error("$lhsFullName not found")
         val parent = evc.getOrInParent(parentName) ?: error("$parentName not found")
         targetValueCheck?.check(value, null) { "property '$lhsName' of '${parent.type.typeName.value}'" }
+        if (null != partners) {
+            val parentType = accessorMutator.typeFor(accessorMutator.untyped(parent), parent.type)
+            // F13: another binding of the run gave this property of this object a different value
+            partners.conflictingSet(parent, lhsName, value, bindingText)?.let { other ->
+                abort(M2mTransformIssues.M2M_118_CONFLICTING_VALUES, "Property '$lhsName' of '${parentType.typeName.value}' is given a different value by $bindingText than by $other.")
+                return
+            }
+            if (partners.isExisting(parent)) {
+                val current = harvestRead(parent, lhsName, getProperty)
+                // an existing object that already has the value is not changed
+                if (AglValueEquality.equalIn(accessorMutator, accessorMutator.untyped(current), accessorMutator.untyped(value))) return
+                // Q11: a 'val' property of an existing object is not changed
+                val prop = parentType.findAllResolvedPropertyOrNull(PropertyName(lhsName))
+                if (null != prop && prop.isReadOnly && accessorMutator.isNothing(current).not()) {
+                    abort(M2mTransformIssues.M2M_117_VAL_DIFFERS, "Property '$lhsName' of the existing '${parentType.typeName.value}' is 'val' and has another value than $bindingText gives it; the object is left unchanged.")
+                    return
+                }
+            }
+        }
         setProperty(parent, lhsName, value)
     }
 
@@ -693,12 +766,40 @@ class M2mPatternExecutorCombined(
         harvestSourceParentName: String?,
         harvestSourcePropName: String?,
         harvestFromCollection: Boolean,
+        isRootObject: Boolean,
+        placeOwner: Pair<String, String>?,
+        pivotProps: Map<String, String>,
         getProperty: (obj: TypedObject, name: String) -> TypedObject,
         createStructureValue: (qualifiedTypeName: QualifiedName, args: Map<String, TypedObject>) -> TypedObject
     ) {
         val boundVar = evc.getOrInParent(objVarName)
+        // #93: the existing partner, found by identity, 'idn' key or pivots (Part III, Q9 and the repaired steps)
+        val placeContainer = placeOwner?.let { evc.getOrInParent(it.first) }
+        val partner: TypedObject? = when {
+            null == partners || boundVar != null -> null
+            isRootObject.not() && null == placeContainer -> null
+            else -> {
+                val args = conArgTemplates.associate {
+                    val argValName = "$objVarName$${it.propertyName.value}"
+                    it.propertyName.value to (evc.getOrInParent(argValName) ?: error("$argValName not found"))
+                }
+                val pivotValues = pivotProps.mapNotNull { (p, v) -> evc.getOrInParent(v)?.let { Pair(p, it) } }.toMap()
+                when (val answer = partners.find(tplType, args, placeContainer, placeOwner?.second, pivotValues)) {
+                    is PartnerAnswer.Found -> answer.partner
+                    PartnerAnswer.None -> null
+                    is PartnerAnswer.Failed -> {
+                        abort(answer.code, answer.message)
+                        accessorMutator.nothing()
+                    }
+                }
+            }
+        }
         val resolvedObj = when {
             boundVar != null -> boundVar
+            partner != null -> {
+                evc.setNamedValue(objVarName, partner)
+                partner
+            }
 
             // Try harvest source first if it exists
             shouldHarvestFromSource && harvestSourceParentName != null && harvestSourcePropName != null -> {
@@ -758,11 +859,16 @@ class M2mPatternExecutorCombined(
                     objectTemplateConstructFresh(evc, tplType, conArgTemplates, objVarName, createStructureValue)
                     //error("$parentName not found")
                 } else if (parentType.isCollection) {
+                    // #93 (David 29 Dec 2026): an element that already matches (its type fits and its constructor-argument properties have the template's values)
+                    val elements = mutableListOf<TypedObject>()
+                    accessorMutator.forEachIndexed(parentObj) { _, elValue -> elements.add(elValue) }
                     var matchedElement: TypedObject? = null
-                    accessorMutator.forEachIndexed(parentObj) { _, elValue ->
-                        if (matchedElement == null && elValue.type == template.type) {
-                            matchedElement = elValue
-                        }
+                    for (elValue in elements) {
+                        if (matchedElement == null && isExistingObjectFor(elValue, tplType) && conArgTemplates.all {
+                                val argVal = evc.getOrInParent("$objVarName$${it.propertyName.value}") ?: error("$objVarName$${it.propertyName.value} not found")
+                                AglValueEquality.equalIn(accessorMutator, accessorMutator.untyped(getProperty(elValue, it.propertyName.value)), accessorMutator.untyped(argVal))
+                            }
+                        ) matchedElement = elValue
                     }
 
                     if (matchedElement != null) {
@@ -785,6 +891,12 @@ class M2mPatternExecutorCombined(
             else -> objectTemplateConstructFresh(evc, tplType, conArgTemplates, objVarName, createStructureValue)
         }
 
+        if (null != partners && boundVar == null && null == aborted) {
+            when {
+                partners.isExisting(resolvedObj) -> partners.matched(resolvedObj)
+                else -> partners.built(resolvedObj, placeContainer)
+            }
+        }
         evc.setNamedValue(lhsFullName, resolvedObj)
     }
 

@@ -230,4 +230,25 @@ object M2mTransformIssues {
 
     /** B5: at the end of enforce, a 'when' gives another answer, or binds another value, than when it was used. */
     val M2M_112_WHEN_CHANGED = LanguageIssueDefinition("M2M-112", "A later step changed what the 'when' asked about; make the rules that build those objects independent of this answer (see 'Waiting' in the m2m documentation).")
+
+    /** #93 (Q9, R8a, D1a): more than one existing object corresponds to the object to enforce (by identity, 'idn' key or pivots). */
+    val M2M_113_PARTNER_AMBIGUOUS = LanguageIssueDefinition("M2M-113", "Remove the duplicates from the target model, or make the identity of the type more specific (see 'Updating existing targets' in the m2m documentation).")
+
+    /** #93 (choice (b), David 29 Dec 2026): the object with the identity of the object to enforce exists, but in another place. */
+    val M2M_114_PARTNER_ELSEWHERE = LanguageIssueDefinition("M2M-114", "Move the object in the target model to the place the rule gives it, or change the rule (see 'Updating existing targets' in the m2m documentation).")
+
+    /** #93 (A5): the identity of the object to enforce, or of an existing object it could correspond to, cannot be computed. */
+    val M2M_115_PARTNER_IDENTITY_NOT_KNOWN = LanguageIssueDefinition("M2M-115", "Give the template the values the identity reads, as constructor arguments, and its place (see 'Updating existing targets' in the m2m documentation).")
+
+    /** #93 (A6): an existing object with the identity or 'idn' key of the object to enforce does not fit the template. */
+    val M2M_116_PARTNER_DOES_NOT_FIT = LanguageIssueDefinition("M2M-116", "Change the type of the object in the target model, or the rule (see 'Updating existing targets' in the m2m documentation).")
+
+    /** #93 (Q11): the corresponding object differs in a 'val' property: it is left unchanged. */
+    val M2M_117_VAL_DIFFERS = LanguageIssueDefinition("M2M-117", "Declare the property 'var', or remove the object from the target model so that it is built again (see 'Updating existing targets' in the m2m documentation).")
+
+    /** #93 (F13): two bindings want different values for the same property of the same object. */
+    val M2M_118_CONFLICTING_VALUES = LanguageIssueDefinition("M2M-118", "Make the rules give the same value, or give the objects different identities (see 'Updating existing targets' in the m2m documentation).")
+
+    /** #93 (Q10): an object of the given target model is the partner of no binding; it is kept. */
+    val M2M_119_UNMATCHED_TARGET = LanguageIssueDefinition("M2M-119", "Remove the object from the target model if it is not wanted (see 'Updating existing targets' in the m2m documentation).")
 }
