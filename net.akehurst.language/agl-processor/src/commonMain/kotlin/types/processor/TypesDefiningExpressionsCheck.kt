@@ -56,7 +56,79 @@ object TypesDefiningExpressionsCheck {
                 checkType(td, loc, { locationMap?.get(it) }, complete, issues)
             }
         }
+        checkKeyCycles(definition, locationMap, complete, issues)
         return issues
+    }
+
+    /**
+     * D7d (David 29 Dec 2026): a static ERROR (TYP-051) where no object of a type could ever get a key: the type-level dependency of keys has a cycle
+     * that goes only through single-valued, non-nullable 'ref' properties. An edge from A to B where a derived 'idn' derivation of A reads such a property
+     * of type B (bare or after '\$self') and uses B's key: reads an 'idn' property of B, or holds the B object itself (B has 'idn' properties).
+     */
+    private fun checkKeyCycles(definition: TypesDomain, locationMap: LocationMap?, complete: TypesDomain, issues: IssueHolder) {
+        val types = definition.namespace.filter { it !is StdLibDefault }.flatMap { it.ownedTypes }.filterIsInstance<StructuredType>()
+            .map { (complete.findTypeByQualifiedNameOrNull(it.qualifiedName) as? StructuredType) ?: it }
+        val edges = mutableMapOf<TypeDefinition, MutableSet<TypeDefinition>>()
+        types.filter { supertypesBroken(it).not() }.forEach { td ->
+            td.allProperty.filter { it.isIdentity && it.isDerived }.forEach { p ->
+                val e = E.derivationOf(p)?.let { E.parse(it) } ?: return@forEach
+                keyEdges(td, e).forEach { edges.getOrPut(td) { mutableSetOf() }.add(it) }
+            }
+        }
+        val reported = mutableSetOf<Set<TypeDefinition>>()
+        for (start in types.filter { it in edges }) {
+            val prev = mutableMapOf<TypeDefinition, TypeDefinition>()
+            val queue = ArrayDeque(listOf<TypeDefinition>(start))
+            var found: TypeDefinition? = null
+            while (queue.isNotEmpty() && null == found) {
+                val t = queue.removeFirst()
+                for (n in edges[t] ?: emptySet()) {
+                    if (n == start) { found = t; break }
+                    if (n !in prev) { prev[n] = t; queue.addLast(n) }
+                }
+            }
+            val last = found ?: continue
+            val cycle = generateSequence(last) { if (it == start) null else prev[it] }.toList().reversed()
+            if (reported.add(cycle.toSet()).not()) continue
+            issues.error(
+                locationMap?.get(start), TypesIssues.TYP_051_KEY_CYCLE,
+                "The key of '${start.name.value}' depends on keys in a cycle through single, non-nullable 'ref' properties, so no object could get a key: ${(cycle + start).joinToString(" -> ") { it.name.value }}"
+            )
+        }
+    }
+
+    /** the types whose key a key derivation [e] of [td] uses through a single, non-nullable 'ref' property (see [checkKeyCycles]) */
+    private fun keyEdges(td: StructuredType, e: Expression): Set<TypeDefinition> {
+        fun refTarget(name: String): TypeDefinition? {
+            val p = td.findAllPropertyOrNull(PropertyName(name)) ?: return null
+            val ti = p.typeInstance
+            return if (p.isReference && ti.isNullable.not()) (ti.resolvedDefinitionOrNull as? StructuredType)?.takeIf { it !is net.akehurst.language.types.api.CollectionType } else null
+        }
+        fun hasIdn(t: TypeDefinition) = t.allProperty.any { it.isIdentity }
+        fun from(x: Expression): Set<TypeDefinition> = when {
+            x is net.akehurst.language.expressions.api.RootExpression && x.isSelf.not() -> refTarget(x.name)?.takeIf { hasIdn(it) }?.let { setOf(it) } ?: emptySet()
+            x is net.akehurst.language.expressions.api.NavigationExpression -> {
+                val start = x.start
+                val parts = x.parts
+                val (name, rest) = when {
+                    start is net.akehurst.language.expressions.api.RootExpression && start.isSelf && parts.firstOrNull() is net.akehurst.language.expressions.api.PropertyCall ->
+                        Pair((parts.first() as net.akehurst.language.expressions.api.PropertyCall).propertyName, parts.drop(1))
+                    start is net.akehurst.language.expressions.api.RootExpression && start.isSelf.not() -> Pair(start.name, parts)
+                    else -> Pair(null, parts)
+                }
+                val target = name?.let { refTarget(it) }
+                val own = when {
+                    null == target -> emptySet()
+                    rest.isEmpty() -> if (hasIdn(target)) setOf(target) else emptySet()
+                    else -> (rest.first() as? net.akehurst.language.expressions.api.PropertyCall)?.let { pc ->
+                        if (true == target.findAllPropertyOrNull(PropertyName(pc.propertyName))?.isIdentity) setOf(target) else emptySet()
+                    } ?: emptySet()
+                }
+                own + E.subExpressions(x).drop(1).flatMap { from(it) }
+            }
+            else -> E.subExpressions(x).flatMap { from(it) }.toSet()
+        }
+        return from(e)
     }
 
     private fun checkType(td: StructuredType, loc: InputLocation?, locOf: (Any) -> InputLocation?, complete: TypesDomain, issues: IssueHolder) {

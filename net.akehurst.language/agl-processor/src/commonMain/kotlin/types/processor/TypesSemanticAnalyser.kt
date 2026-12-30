@@ -1073,7 +1073,7 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                             )
                         }
                         // DP45b: nor a type whose key is set at resolution (its objects have no key before it)
-                        mapKeysIn(ti).flatMap { objectTypesIn(it) }.firstOrNull { keyIsSetAtResolution(it) }?.let { k ->
+                        mapKeysIn(ti).flatMap { objectTypesIn(it) }.firstOrNull { keyIsSetAtResolution(it, complete) }?.let { k ->
                             issues.error(
                                 loc, TypesIssues.TYP_044_MAP_KEY_SET_AT_RESOLUTION,
                                 "$what has type '${ti.signature(ns, 0)}', whose Map key type holds '${k.signature(ns, 0)}', and the key of a '${k.signature(ns, 0)}' is set only when references are resolved"
@@ -1096,19 +1096,65 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
          * For a derived 'idn' implemented in Kotlin (no agl expression), agl cannot see what the getter reads, so it is decided from the declaration:
          * the type has a 'ref' property or a field marked 'ref' at any depth (own or inherited, also through the DP40a shorthand),
          * or an 'idn' property's type holds, at any depth, an object type whose key is set at resolution.
-         * A derived 'idn' with an agl expression (#84) is decided by what that expression reads (D7d), which is not done here.
+         * A derived 'idn' with an agl derivation (#84, D7d) is decided by what the derivation reads, with the types of [domain]: it reads a 'ref' property
+         * or a field marked 'ref' (at any step of a navigation), or a derived property whose derivation does, or a Kotlin-implemented derived property of a
+         * type that holds references. Without [domain] (the types are not known), the derivation counts as reading references if the type holds any.
          */
-        internal fun keyIsSetAtResolution(type: TypeInstance): Boolean = keyIsSetAtResolution(type, mutableSetOf())
+        internal fun keyIsSetAtResolution(type: TypeInstance, domain: TypesDomain? = null): Boolean = keyIsSetAtResolution(type, domain, mutableSetOf())
 
-        private fun keyIsSetAtResolution(type: TypeInstance, visited: MutableSet<TypeDefinition>): Boolean {
+        private fun keyIsSetAtResolution(type: TypeInstance, domain: TypesDomain?, visited: MutableSet<TypeDefinition>): Boolean {
             val td = type.resolvedDefinitionOrNull as? DataType ?: return false
             if (visited.add(td).not()) return false
             val props = type.allResolvedProperty
             val idn = props.filter { it.isIdentity }
             if (idn.isEmpty()) return false
-            val kotlinKey = idn.any { p -> p.isDerived && ((p as? net.akehurst.language.types.api.PropertyDeclarationResolved)?.original ?: p).let { o -> (o as? PropertyDeclarationDerived)?.expression.isNullOrBlank() } }
             val holdsReferences = props.any { it.isReference || holdsReferenceField(it.typeInstance, mutableSetOf()) }
-            return (kotlinKey && holdsReferences) || idn.any { p -> objectTypesIn(p.typeInstance).any { keyIsSetAtResolution(it, visited) } }
+            val derivedKey = idn.filter { it.isDerived }.any { p ->
+                val decl = TypesDefiningExpressions.declarationOf(p) as? PropertyDeclarationDerived
+                when {
+                    null == decl || decl.expression.isBlank() -> holdsReferences
+                    null == domain -> holdsReferences
+                    else -> derivationReadsReference(decl, domain, mutableSetOf())
+                }
+            }
+            return derivedKey || idn.any { p -> objectTypesIn(p.typeInstance).any { keyIsSetAtResolution(it, domain, visited) } }
+        }
+
+        /** D7d: true if the derivation of [decl] reads through a reference (see [keyIsSetAtResolution]); cached on the declaration */
+        private fun derivationReadsReference(decl: PropertyDeclarationDerived, domain: TypesDomain, visiting: MutableSet<PropertyDeclarationDerived>): Boolean {
+            decl.derivationReadsReference?.let { return it }
+            if (visiting.add(decl).not()) return false
+            val e = TypesDefiningExpressions.parse(decl.expression) ?: return true
+            val owner = decl.owner
+            var reads = false
+            val ignored = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
+            val resolver = net.akehurst.language.expressions.processor.ExpressionTypeResolver(
+                domain, owner.namespace, ignored, strict = true,
+                typeLookup = { name -> owner.namespace.findVisibleTypeByPossiblyQualifiedNameOrNull(name) ?: domain.findFirstDefinitionByPossiblyQualifiedNameOrNull(name) }
+            )
+            resolver.typeParameterContext = owner
+            resolver.onPropertyRead = { ownerType, name, _ ->
+                val ownerDef = ownerType.resolvedDefinitionOrNull
+                val p = ownerDef?.findAllPropertyOrNull(net.akehurst.language.types.api.PropertyName(name))
+                val field = (ownerType as? TupleTypeInstance)?.typeArguments?.firstOrNull { it.name.value == name }
+                when {
+                    null != field -> if (field.characteristics.contains(PropertyCharacteristic.REFERENCE) || holdsReferenceField(field.type, mutableSetOf())) reads = true
+                    null == p -> Unit
+                    p.isReference || holdsReferenceField(p.typeInstance, mutableSetOf()) -> reads = true
+                    p.isDerived -> {
+                        val d = TypesDefiningExpressions.declarationOf(p) as? PropertyDeclarationDerived
+                        val pr = when {
+                            null == d || d.expression.isBlank() -> ownerType.allResolvedProperty.any { it.isReference || holdsReferenceField(it.typeInstance, mutableSetOf()) }
+                            else -> derivationReadsReference(d, domain, visiting)
+                        }
+                        if (pr) reads = true
+                    }
+                }
+            }
+            resolver.checkMemberExpression(e, "derivation", TypesDefiningExpressions.selfTypeOf(owner), emptyMap(), decl.typeInstance)
+            visiting.remove(decl)
+            decl.derivationReadsReference = reads
+            return reads
         }
 
         /** the types written in [ti], itself included, through type arguments, tuple fields and written union alternatives */

@@ -71,6 +71,10 @@ class test_TypesDomain_definingExpressionEvaluation {
                 constructor(cmp val other: Loop?)
                 drv x: Integer = other.x
               }
+              data K {
+                constructor(val a: String, val b: String)
+                drv idn k: String = a + b
+              }
               data Counter {
                 fun down(n: Integer): Integer = when { n == 0 -> 0 else -> ${'$'}self.down(n - 1) + 1 }
               }
@@ -141,4 +145,10 @@ class test_TypesDomain_definingExpressionEvaluation {
 
     @Test
     fun recursion_through_other_objects() = assertEquals("\$nothing", eval("(Loop(other := \$nothing) { }).x").first.let { if (it == "null") "\$nothing" else it })
+
+    @Test
+    fun key_from_derivation() {
+        assertEquals("true", evalOk("K(a := 'x', b := 'y') { } == K(a := 'xy', b := '') { }"))
+        assertEquals("false", evalOk("K(a := 'x', b := 'y') { } == K(a := 'x', b := 'z') { }"))
+    }
 }

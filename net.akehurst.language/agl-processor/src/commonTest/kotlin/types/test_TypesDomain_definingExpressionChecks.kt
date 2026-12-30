@@ -202,4 +202,14 @@ class test_TypesDomain_definingExpressionChecks {
     fun initialiser_cycle_through_default() = assertRaises(
         TypesIssues.TYP_048_INITIALISER_CYCLE, "data A {\n  constructor(cmp val b: B = B() { })\n}\ndata B {\n  constructor()\n  cmp val a: A = A() { }\n}"
     )
+
+    @Test
+    fun key_cycle_through_non_nullable_refs() = assertRaises(
+        TypesIssues.TYP_051_KEY_CYCLE, "data Package {\n  constructor(val name: String, ref val parent: Package)\n  drv idn id: String? = parent.id + name\n}"
+    )
+
+    @Test
+    fun key_through_nullable_ref_allowed() = assertNoErrors(
+        "data Package {\n  constructor(val name: String, ref val parent: Package?)\n  drv idn id: String? = when { parent == \$nothing -> name else -> parent.id + name }\n}"
+    )
 }

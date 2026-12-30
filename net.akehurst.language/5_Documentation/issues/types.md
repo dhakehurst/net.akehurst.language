@@ -620,3 +620,18 @@ data A {
 ```
 
 A key must not change after the object is created. See [Syntax](../dsl/types.md#syntax).
+
+### TYP-051
+
+**Keys depend on each other in a cycle through single, non-nullable `ref` properties (error).**
+Hint: Make one of the 'ref' properties on the cycle nullable (so a chain can end), or compute the key without the referred object's key (see 'Keys' in the types documentation).
+
+```
+data Package {
+  constructor(val name: String, ref val parent: Package)
+  drv idn id: String? = parent.id + name
+}
+```
+
+Every package needs a parent whose key is known first, so no package could ever get a key. With `ref val parent: Package?` the chain ends at a package
+without a parent. See [Keys](../dsl/types.md#keys).

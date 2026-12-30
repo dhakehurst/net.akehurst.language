@@ -189,4 +189,7 @@ class test_Doc_TypesIssues {
 
     @Test
     fun TYP_048() = assertRaises(TypesIssues.TYP_048_INITIALISER_CYCLE, "data Node {\n  constructor()\n  cmp val next: Node = Node() { }\n}")
+
+    @Test
+    fun TYP_051() = assertRaises(TypesIssues.TYP_051_KEY_CYCLE, "data Package {\n  constructor(val name: String, ref val parent: Package)\n  drv idn id: String? = parent.id + name\n}")
 }

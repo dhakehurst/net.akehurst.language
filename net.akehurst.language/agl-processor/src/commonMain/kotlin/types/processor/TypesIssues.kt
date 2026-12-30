@@ -159,6 +159,9 @@ object TypesIssues {
     /** A type inherits different defining expressions (derivations, initialisers or method bodies) for one member (#84, DP47a, K1). */
     val TYP_049_INHERITED_EXPRESSIONS_DIFFER = LanguageIssueDefinition("TYP-049", "Redefine the member in this type, with its own expression.")
 
+    /** Keys that depend on each other in a cycle through single, non-nullable 'ref' properties: no object of these types could get a key (#84, D7d). */
+    val TYP_051_KEY_CYCLE = LanguageIssueDefinition("TYP-051", "Make one of the 'ref' properties on the cycle nullable (so a chain can end), or compute the key without the referred object's key (see 'Keys' in the types documentation).")
+
     /** A derived 'idn' property whose derivation reads something a key may not depend on (#84, W9 b). */
     val TYP_050_DERIVED_IDN_READS = LanguageIssueDefinition("TYP-050", "A key may read only 'val' properties set when the object is created (by a constructor parameter or an initialiser), derived properties that pass the same check, and std functions; not 'var' properties, '\$identity' or user methods.")
 }

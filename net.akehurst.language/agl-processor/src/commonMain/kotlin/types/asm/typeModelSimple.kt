@@ -2644,6 +2644,9 @@ class PropertyDeclarationDerived(
     val isIdentityProperty: Boolean = false
 ) : PropertyDeclarationAbstract() {
 
+    /** D7d (#84): whether the derivation reads through a reference (so a key it gives is set at resolution); worked out once, see TypesSemanticAnalyser.keyIsSetAtResolution */
+    internal var derivationReadsReference: Boolean? = null
+
     override val characteristics: Set<PropertyCharacteristic>
         get() = if (isIdentityProperty) setOf(PropertyCharacteristic.READ_ONLY, PropertyCharacteristic.DERIVED, PropertyCharacteristic.IDENTITY)
         else setOf(PropertyCharacteristic.READ_ONLY, PropertyCharacteristic.DERIVED)
