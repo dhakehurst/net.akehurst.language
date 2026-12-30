@@ -38,7 +38,6 @@ import net.akehurst.language.types.api.UnionType
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
-import net.akehurst.language.types.api.PropertyCharacteristic
 
 class test_deriveGrammarTypeNamespaceFromGrammar {
 
@@ -275,8 +274,8 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
             unionFor("S", "S") {
                 typeRef("B")
                 tupleType {
-                    typeRef("s", "test.O.S", false, setOf(PropertyCharacteristic.COMPOSITE))
-                    typeRef("bc", "BC", false, setOf(PropertyCharacteristic.COMPOSITE))
+                    typeRef("s", "test.O.S", false, setOf(CMP))
+                    typeRef("bc", "BC", false, setOf(CMP))
                 }
             }
             dataFor("BC", "BC") {
@@ -329,7 +328,7 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
                 dataFor("exprList", "ExprList") {
                     propertyDataTypeOf("expr", "Expr", false)
                     propertyListOfTupleType(Grammar2TransformRuleSet.UNNAMED_LIST_PROPERTY_NAME.value, false) {
-                        typeRef("expr", "Expr", false, setOf(net.akehurst.language.types.api.PropertyCharacteristic.COMPOSITE))
+                        typeRef("expr", "Expr", false, setOf(CMP))
                     }
                 }
                 dataFor("expr", "Expr") {

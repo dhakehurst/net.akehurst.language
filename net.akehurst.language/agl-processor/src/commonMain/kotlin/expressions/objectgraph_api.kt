@@ -118,6 +118,50 @@ class EvaluationContext private constructor(
         return this
     }
 
+    /**
+     * Kept values (Part II, round-4 recheck K4, M5, N6; DP49.3): the values that conditions narrowing a navigation ('X is T', 'X != \$nothing')
+     * tested, by the navigation as written ('o.s', 'child[2].name'), for the scope they narrow, see [childKept] and [keptOrNull]
+     */
+    private var _kept: Map<String, TypedObject> = emptyMap()
+
+    /** true if this context or one of its parents holds kept values (so a navigation need look for them only then) */
+    internal var mayHaveKept: Boolean = parent?.mayHaveKept ?: false
+        private set
+
+    /** a child of this context that holds the kept values [entries] (this context itself if there are none) */
+    internal fun childKept(entries: Map<String, TypedObject>): EvaluationContext = when {
+        entries.isEmpty() -> this
+        else -> EvaluationContext(this, emptyMap(), false).also {
+            it._kept = entries
+            it.mayHaveKept = true
+        }
+    }
+
+    /**
+     * the value kept for the navigation [key] whose root name is [rootName], or null: an entry ends where its root name is bound again
+     * (a block variable or lambda parameter, in a context between this one and the one that holds the entry) and where '\$self' changes
+     * (a context that binds '\$self': 'with', a function body)
+     */
+    internal fun keptOrNull(key: String, rootName: String): TypedObject? {
+        if (mayHaveKept.not()) return null
+        var c: EvaluationContext? = this
+        while (null != c) {
+            c._kept[key]?.let { return it }
+            if (c._namedValues.containsKey(RootExpressionDefault.SELF.name) || c._namedValues.containsKey(rootName)) return null
+            c = c.parent
+        }
+        return null
+    }
+
+    /** this context with the kept values of [other] (a copy of it, e.g. with its values typed by another front of the object graph) */
+    internal fun withKeptOf(other: EvaluationContext): EvaluationContext {
+        if (other._kept.isNotEmpty()) {
+            _kept = other._kept
+            mayHaveKept = true
+        }
+        return this
+    }
+
     override fun toString(): String {
         val sb = StringBuilder()
         this.parent?.let {
@@ -316,6 +360,9 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
 
     /** #93: the objects reached from [roots] are an existing graph given to a transform (see [ObjectMapping.existingGraph]). By default nothing is done. */
     fun existingGraph(roots: List<TypedObject>) {}
+
+    /** #93: [obj] is held by [container] through a composite association end (see [ObjectMapping.containedIn]). By default nothing is done. */
+    fun containedIn(obj: TypedObject, container: TypedObject) {}
 
     /** #93: the identity of the existing object [obj] from the references definition. By default none (no references definition is known). */
     fun identityOf(obj: TypedObject): TargetIdentity = TargetIdentity.None

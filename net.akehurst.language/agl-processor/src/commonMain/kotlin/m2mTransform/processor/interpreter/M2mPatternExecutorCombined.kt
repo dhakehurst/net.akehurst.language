@@ -9,6 +9,7 @@ import net.akehurst.language.expressions.asm.ExpressionExt.freeVariables
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.expressions.processor.ExpressionsInterpreterOverTypedObjectCombined
 import net.akehurst.language.expressions.processor.AglValueEquality
+import net.akehurst.language.m2mTransform.processor.AssociationEnds
 import net.akehurst.language.m2mTransform.processor.M2mTransformIssues
 import net.akehurst.language.objectgraph.api.ExecutionTraceListener
 import net.akehurst.language.issues.api.LanguageIssueDefinition
@@ -19,6 +20,7 @@ import net.akehurst.language.objectgraph.api.EvaluationContext
 import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator
 import net.akehurst.language.objectgraph.api.TypedObject
 import net.akehurst.language.types.api.DataType
+import net.akehurst.language.types.api.PropertyDeclarationResolved
 import net.akehurst.language.types.api.PropertyName
 import net.akehurst.language.types.api.TypeInstance
 import net.akehurst.language.types.api.ValueType
@@ -67,7 +69,13 @@ class M2mPatternExecutorCombined(
     /** #93 (F13): a description of the binding the steps enforce, named when another binding wants a different value */
     val bindingText: String = "",
     /** #93 (repaired step 1): the place a calling rule gives the root object (its object and property), null: top-level, in the root scope */
-    val rootPlace: Pair<TypedObject, String>? = null
+    val rootPlace: Pair<TypedObject, String>? = null,
+    /** #93 (DP53b, David 30 Dec 2026): whether an existing object already matches the whole target template under the binding (to choose among pivot matches) */
+    val rootFullMatch: ((TypedObject) -> Boolean)? = null,
+    /** #93 (David 30 Dec 2026): whether an existing object matches a whole object template, as check matches it (an element of an existing collection is used only then) */
+    val templateMatch: ((template: ObjectTemplate, obj: TypedObject, evc: EvaluationContext) -> Boolean)? = null,
+    /** DP58e Z1, Z2 (1) (David 30 Dec 2026): for a binding applied as top without an owner, the candidates of which one that already matches the whole template ([rootFullMatch]) is the partner */
+    val rootTopCandidates: List<TypedObject>? = null
 ) {
 
     companion object {
@@ -124,6 +132,7 @@ class M2mPatternExecutorCombined(
         if (null == aborted) {
             aborted = Pair(code, message)
             issues.error(null, code, message)
+            partners?.aborted(bindingText)
         }
     }
 
@@ -427,6 +436,22 @@ class M2mPatternExecutorCombined(
     /*
       <lhs> == <var>? : Type { <propertyTemplateList> }
      */
+    /**
+     * #93 (Part III, repaired step 1, "the owner the template gives through an opposite end"): a property template 'p == o' of [template]
+     * where 'p' is not composite and its opposite end is composite: the object 'o' holds the new object in that opposite end
+     */
+    private fun oppositeEndPlace(template: ObjectTemplate): Pair<String, String>? {
+        val type = template.type ?: return null
+        template.propertyTemplate.forEach { pt ->
+            val v = ((pt.rhs as? PropertyTemplateExpression)?.expression as? RootExpression)?.name ?: return@forEach
+            val p = AssociationEnds.allProperty(type).firstOrNull { it.name.value == pt.propertyName.value } ?: return@forEach
+            if (p.isComposite) return@forEach
+            val opp = (p.opposite.ifEmpty { (p as? PropertyDeclarationResolved)?.original?.opposite ?: emptyList() }).firstOrNull { it.isComposite } ?: return@forEach
+            return Pair(v, opp.name.value)
+        }
+        return null
+    }
+
     fun traverseObjectTemplate(setLhs: Boolean, parentName: String?, parentType: TypeInstance, lhsName: String, lhsType: TypeInstance, template: ObjectTemplate) {
         val lhsFullName = parentName?.let { "$parentName$$lhsName" } ?: lhsName
         val templateVarName = template.identifier?.value
@@ -457,11 +482,18 @@ class M2mPatternExecutorCombined(
         // an element of a collection set in a property is placed in that property of the collection's owner; another object in property 'lhsName' of its parent,
         // unless it is a constructor argument (its parent is made from it, so it has no existing partner of its own)
         val isRootObject = null == parentName
+        // the owner the template gives through an opposite end (Part III, repaired step 1): 'p == o' where 'p' is a reference end whose opposite end is composite;
+        // for the root object a place given by the caller comes first (see objectTemplateBody)
+        val oppositeOwner: Pair<String, String>? = when {
+            null == partners || isAlreadyBound -> null
+            else -> oppositeEndPlace(template)
+        }
         val placeOwner: Pair<String, String>? = when {
-            null == partners || isAlreadyBound || isRootObject -> null
-            parentType.isCollection -> _collectionOwner[parentName]
+            null == partners || isAlreadyBound -> null
+            isRootObject -> oppositeOwner
+            parentType.isCollection -> _collectionOwner[parentName] ?: oppositeOwner
             setLhs -> Pair(parentName!!, lhsName)
-            else -> null
+            else -> oppositeOwner
         }
         val placeOwnerInput = placeOwner?.first?.takeIf { _locallyBoundVars.contains(it) }
         // the properties the root object's template gives by pivot variables
@@ -758,6 +790,7 @@ class M2mPatternExecutorCombined(
                     return
                 }
             }
+            partners.touched(parent, lhsName, bindingText)
         }
         setProperty(parent, lhsName, value)
     }
@@ -784,8 +817,9 @@ class M2mPatternExecutorCombined(
     ) {
         val boundVar = evc.getOrInParent(objVarName)
         // #93: the existing partner, found by identity, 'idn' key or pivots (Part III, Q9 and the repaired steps)
-        val placeContainer = placeOwner?.let { evc.getOrInParent(it.first) } ?: if (isRootObject) rootPlace?.first else null
-        val placeProperty = placeOwner?.second ?: if (isRootObject) rootPlace?.second else null
+        val fromCaller = if (isRootObject) rootPlace else null
+        val placeContainer = fromCaller?.first ?: placeOwner?.let { evc.getOrInParent(it.first) }?.takeIf { accessorMutator.isNothing(it).not() }
+        val placeProperty = fromCaller?.second ?: placeOwner?.second
         var identified = false
         val partner: TypedObject? = when {
             null == partners || boundVar != null -> null
@@ -796,7 +830,10 @@ class M2mPatternExecutorCombined(
                     it.propertyName.value to (evc.getOrInParent(argValName) ?: error("$argValName not found"))
                 }
                 val pivotValues = pivotProps.mapNotNull { (p, v) -> evc.getOrInParent(v)?.let { Pair(p, it) } }.toMap()
-                when (val answer = partners.find(tplType, args, placeContainer, placeProperty, pivotValues)) {
+                val matching = if (isRootObject && null == placeContainer && null != rootFullMatch) {
+                    rootTopCandidates?.firstOrNull { o -> isExistingObjectFor(o, tplType) && rootFullMatch.invoke(o) }
+                } else null
+                if (null != matching) matching else when (val answer = partners.find(tplType, args, placeContainer, placeProperty, pivotValues, if (isRootObject) rootFullMatch else null)) {
                     is PartnerAnswer.Found -> answer.partner
                     is PartnerAnswer.None -> {
                         identified = answer.identified
@@ -823,10 +860,11 @@ class M2mPatternExecutorCombined(
                     identified.not() && isExistingObjectFor(col, tplType) -> elements.add(col)
                 }
                 if (col.type.isCollection.not()) elements.firstOrNull() else elements.firstOrNull { el ->
-                    isExistingObjectFor(el, tplType) && conArgTemplates.all {
+                    // an element that matches the whole template (David 30 Dec 2026), as check matches it
+                    isExistingObjectFor(el, tplType) && (templateMatch?.invoke(template, el, evc) ?: conArgTemplates.all {
                         val argVal = evc.getOrInParent("$objVarName$${it.propertyName.value}") ?: error("$objVarName$${it.propertyName.value} not found")
                         AglValueEquality.equalIn(accessorMutator, accessorMutator.untyped(getProperty(el, it.propertyName.value)), accessorMutator.untyped(argVal))
-                    }
+                    })
                 }
             }
         }
@@ -1015,13 +1053,14 @@ class M2mPatternExecutorCombined(
             resolvedElements.addAll(buildCombination(template, evc, combination, elementFullNames, gapVarNames))
         }
         targetValueCheck?.let { c -> resolvedElements.forEach { el -> c.check(el, null) { "an element of a '${lhsType.typeName.value}'" } } }
-        // R9: two different data objects equal by 'idn' built into one Set (one would be lost, and check would fail after enforce)
+        // R9: two data objects equal by 'idn' built into one Set (one would be lost, and check would fail after enforce);
+        // two element templates that give the same object count too (DP52a: the Set would not match the template at the end)
         if (lhsType.typeName.value == "Set" || lhsType.typeName.value == "OrderedSet") {
             resolvedElements.forEachIndexed { i, a ->
                 val ua = accessorMutator.untyped(a)
                 val isIdnData = accessorMutator.typeFor(ua, a.type).allResolvedProperty.any { it.isIdentity }
-                if (isIdnData) resolvedElements.subList(0, i).firstOrNull { b -> accessorMutator.untyped(b) !== ua && AglValueEquality.equalIn(accessorMutator, accessorMutator.untyped(b), ua) }?.let {
-                    abort(M2mTransformIssues.M2M_120_EQUAL_DATA_IN_SET, "Two different '${a.type.typeName.value}' objects equal by their 'idn' properties are built into one '${lhsType.typeName.value}' ('$lhsName'); one would be lost.")
+                if (isIdnData) resolvedElements.subList(0, i).firstOrNull { b -> accessorMutator.untyped(b) === ua || AglValueEquality.equalIn(accessorMutator, accessorMutator.untyped(b), ua) }?.let {
+                    abort(M2mTransformIssues.M2M_120_EQUAL_DATA_IN_SET, "Two '${a.type.typeName.value}' objects equal by their 'idn' properties are built into one '${lhsType.typeName.value}' ('$lhsName'); one would be lost.")
                     return
                 }
             }
