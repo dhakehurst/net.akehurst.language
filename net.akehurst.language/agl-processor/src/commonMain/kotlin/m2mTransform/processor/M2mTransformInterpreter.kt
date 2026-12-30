@@ -391,11 +391,40 @@ class M2mTransformExecution(
     /** #93 enforce: the target model (the objects given in the target domain and those built), to find and update existing partners */
     internal var targetPartners: M2mTargetPartners? = null
 
+    /** enforce (D4, D5, X4, Z3, DP57a): while above 0, templates are matched against the target as it was before the run */
+    var beforeRunDepth = 0
+
+    /** the value of property [name] of [obj] before the run, when matching as before the run and the run changed it; else null */
+    fun valueBeforeRun(obj: TypedObject, name: String, asReference: Boolean): TypedObject? =
+        if (beforeRunDepth > 0) targetPartners?.valueBefore(obj, name, asReference) else null
+
+    /** runs [body] judging templates on the target as it was before the run */
+    inline fun <T> asBeforeRun(body: () -> T): T {
+        beforeRunDepth++
+        try {
+            return body()
+        } finally {
+            beforeRunDepth--
+        }
+    }
+
     /**
      * #93 (repaired step 1): while a 'where' call runs, the place its caller gives the call's target (the caller's object and the property set to it),
      * null if the caller does not place it; the called relation's root object is looked for there
      */
     internal val placeStack = mutableListOf<Pair<TypedObject, String>?>()
+
+    /** DP58e X4: a call for a 'ref' property whose setting waits until no unit can make an owned entry for its rule and source values */
+    internal class DeferredRefCall(
+        val owner: TypedObject, val property: String, val rule: M2mTransformRule,
+        val source: Map<DomainReference, List<TypedObject>>, val ruleArguments: Map<String, TypedObject>,
+        val placeStack: List<Pair<TypedObject, String>?>
+    )
+
+    internal val deferredRefCalls = mutableListOf<DeferredRefCall>()
+
+    /** DP58e X4: whether a rule is called somewhere for a target placed in an owned property (cache) */
+    internal val ownedCallSite = mutableMapOf<M2mTransformRule, Boolean>()
 
 
     /** enforce: set by the evaluation of a 'when' that could not be answered yet (it gave false and must wait) */

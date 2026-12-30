@@ -344,7 +344,7 @@ class M2mTransformInterpreterCombined(
         matchVariablesFromPropertyTemplateExpressionInternal(m2mExecution, evc, accessorMutator, lhs, rhs) { og, e, ex -> evaluate(m2mExecution, og, e, ex) }
 
     fun matchVariablesFromObjectTemplate(m2mExecution: M2mTransformExecution, evc: EvaluationContext, objectTemplate: ObjectTemplate, accessorMutator: ObjectGraphAccessorMutator, src: TypedObject): TemplateMatchAlternatives =
-        matchVariablesFromObjectTemplateInternal(m2mExecution, evc, objectTemplate, accessorMutator, src, { o, n, r -> if (r) accessorMutator.getPropertyAsReference(o, n) else o.getProperty(n) }) { x, e, og, s, rhs -> matchVariablesFromRhs(x, e, og, s, rhs) }
+        matchVariablesFromObjectTemplateInternal(m2mExecution, evc, objectTemplate, accessorMutator, src, { o, n, r -> m2mExecution.valueBeforeRun(o, n, r) ?: if (r) accessorMutator.getPropertyAsReference(o, n) else o.getProperty(n) }) { x, e, og, s, rhs -> matchVariablesFromRhs(x, e, og, s, rhs) }
 
     fun matchVariablesFromCollectionTemplate(m2mExecution: M2mTransformExecution, evc: EvaluationContext, collectionTemplate: CollectionTemplate, accessorMutator: ObjectGraphAccessorMutator, src: TypedObject): TemplateMatchAlternatives =
         matchVariablesFromCollectionTemplateInternal(m2mExecution, evc, collectionTemplate, accessorMutator, src) { x, e, t, og, ct, els -> matchVariablesFromCollectionTemplateToElementsIn(x, e, t, og, ct, els) }
@@ -674,7 +674,7 @@ class M2mTransformInterpreterCombined(
         matchVariablesFromPropertyTemplateExpressionInternal(m2mExecution, evc, accessorMutator, lhs, rhs) { og, e, ex -> evaluateSuspend(m2mExecution, og, e, ex) }
 
     suspend fun matchVariablesFromObjectTemplateSuspend(m2mExecution: M2mTransformExecution, evc: EvaluationContext, objectTemplate: ObjectTemplate, accessorMutator: ObjectGraphAccessorMutator, src: TypedObject): TemplateMatchAlternatives =
-        matchVariablesFromObjectTemplateInternal(m2mExecution, evc, objectTemplate, accessorMutator, src, { o, n, r -> if (r) accessorMutator.getPropertyAsReferenceSuspend(o, n) else o.getPropertySuspend(n) }) { x, e, og, s, rhs -> matchVariablesFromRhsSuspend(x, e, og, s, rhs) }
+        matchVariablesFromObjectTemplateInternal(m2mExecution, evc, objectTemplate, accessorMutator, src, { o, n, r -> m2mExecution.valueBeforeRun(o, n, r) ?: if (r) accessorMutator.getPropertyAsReferenceSuspend(o, n) else o.getPropertySuspend(n) }) { x, e, og, s, rhs -> matchVariablesFromRhsSuspend(x, e, og, s, rhs) }
 
     suspend fun matchVariablesFromCollectionTemplateSuspend(m2mExecution: M2mTransformExecution, evc: EvaluationContext, collectionTemplate: CollectionTemplate, accessorMutator: ObjectGraphAccessorMutator, src: TypedObject): TemplateMatchAlternatives =
         matchVariablesFromCollectionTemplateInternal(m2mExecution, evc, collectionTemplate, accessorMutator, src) { x, e, t, og, ct, els -> matchVariablesFromCollectionTemplateToElementsInSuspend(x, e, t, og, ct, els) }
@@ -1118,6 +1118,168 @@ class M2mTransformInterpreterCombined(
         }
     }
 
+    /**
+     * DP58e X4: the place of a call that gives no owned place but a 'ref' property of an object (the caller's object and property), if the
+     * property holds a single value; null otherwise
+     */
+    private fun refPlace(m2mExecution: M2mTransformExecution): Pair<TypedObject, String>? {
+        if (m2mExecution.checkOnly || null != m2mExecution.ownedPlace()) return null
+        val place = m2mExecution.placeStack.lastOrNull() ?: return null
+        val og = m2mExecution.targetAccessorMutator
+        if (og.isNothing(place.first)) return null
+        val type = og.typeFor(og.untyped(place.first), place.first.type)
+        val p = AssociationEnds.allProperty(type).firstOrNull { it.name.value == place.second } ?: return null
+        return if (p.typeInstance.isCollection) null else place
+    }
+
+    /** DP58e X4: the value the 'ref' property of the call's place holds now, null if there is no such place or it holds nothing */
+    private fun refPlaceValue(m2mExecution: M2mTransformExecution): TypedObject? {
+        val (owner, prop) = refPlace(m2mExecution) ?: return null
+        val og = m2mExecution.targetAccessorMutator
+        return quietly(og) { og.getProperty(owner, prop) }.takeIf { og.isNothing(it).not() }
+    }
+
+    /**
+     * DP58e X4 (David 30 Dec 2026): a call that gives neither an owned place nor a target object, for a 'ref' property of an object that existed
+     * before the run, keeps what the property held before the run if the call holds for it, judged on the target as it was before the run (D4, D5):
+     * the called rule applies to the source values and the value matches its target template. It makes no trace entry of its own.
+     */
+    private fun refCallKept(m2mExecution: M2mTransformExecution, rule: M2mTransformRule, srcArgs: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>, boundArgs: Map<DomainReference, List<TypedObject>>): TypedObject? {
+        val td = m2mExecution.targetDomainRef
+        if (boundArgs[td]?.any { m2mExecution.targetAccessorMutator.isNothing(it).not() } == true) return null // a call that gives a target object uses it
+        val (owner, prop) = refPlace(m2mExecution) ?: return null
+        val partners = m2mExecution.targetPartners ?: return null
+        if (partners.isExisting(owner).not()) return null
+        val og = m2mExecution.targetAccessorMutator
+        val before = partners.valueBefore(owner, prop, false) ?: quietly(og) { og.getProperty(owner, prop) }
+        if (og.isNothing(before) || before.type.isCollection) return null
+        val source = srcArgs.mapValues { (_, l) -> l.singleOrNull() ?: return null }
+        return before.takeIf { m2mExecution.asBeforeRun { callHoldsFor(m2mExecution, rule, source, ruleArguments, before) } }?.also { partners.matched(it) }
+    }
+
+    /** DP58e X4: [rule] applies to [source] (its templates match and its 'when' holds) and [cand] matches its target template under that binding (A1) */
+    private fun callHoldsFor(m2mExecution: M2mTransformExecution, rule: M2mTransformRule, source: Map<DomainReference, TypedObject>, ruleArguments: Map<String, TypedObject>, cand: TypedObject): Boolean {
+        val td = m2mExecution.targetDomainRef
+        val tdOg = m2mExecution.targetAccessorMutator
+        val sig = rule.findOwnedDomainSignatureOrNull(td) ?: return false
+        val sigType = sig.variable.type
+        if (null != sigType && cand.type.conformsTo(sigType).not()) return false
+        val alts = quietly(tdOg) { applyingAlternatives(m2mExecution, rule, source, ruleArguments).first }
+        val tgtName = sig.variable.name.value
+        return alts.any { aevc ->
+            when (rule) {
+                is M2mTransformPatternRule -> when (val tmpl = rule.findOwnedDomainTemplateOrNull(td)?.rhs) {
+                    null -> true
+                    else -> quietly(tdOg) {
+                        matchVariablesFromRhs(m2mExecution, aevc.child(mapOf(tgtName to cand)), tdOg, cand, tmpl).alternatives.any { it.isMatch && deferredHoldWhereBound(it) { og, e, ex -> evaluate(m2mExecution, og, e, ex) } }
+                    }
+                }
+
+                else -> false
+            }
+        }
+    }
+
+    /**
+     * DP58e X4, V3 (a): a call for a 'ref' property that finds no entry of the rule and source binding waits while a unit that is not finished
+     * can still make an owned entry for them: only the setting of the property waits (it is done at the end of the run, [resolveDeferredRefCalls]);
+     * the other steps of the unit go on. It does not wait for a 'top' application: that it may start itself (as the call does when not deferred).
+     * Gives \$nothing for the target variable when deferred, else null.
+     */
+    private fun refCallDeferred(m2mExecution: M2mTransformExecution, rule: M2mTransformRule, srcArgs: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>, boundArgs: Map<DomainReference, List<TypedObject>>): TypedObject? {
+        val td = m2mExecution.targetDomainRef
+        if (boundArgs[td]?.any { m2mExecution.targetAccessorMutator.isNothing(it).not() } == true) return null
+        val place = refPlace(m2mExecution) ?: return null
+        val source = srcArgs.mapValues { (_, l) -> l.singleOrNull() ?: return null }
+        val args = parameterArguments(rule) { ruleArguments[it] }
+        m2mExecution.records[rule]?.let { rec -> if (null != findMatchInMappingRecord(m2mExecution, rec, srcArgs, args)) return null }
+        val unitsLeft = m2mExecution.pendingTopRules.isNotEmpty() || m2mExecution.postponedUnits.isNotEmpty() || m2mExecution.retryingUnits.isNotEmpty()
+        if (unitsLeft.not() || hasOwnedCallSite(m2mExecution, rule).not()) return null
+        // a 'top' application of the rule for these source values is started by the call itself
+        if (rule.isTop && source.all { (d, v) -> m2mExecution.enforceDomainGraphs[d]?.any { M2mTraceKey.same(it, v) } ?: false }) return null
+        m2mExecution.deferredRefCalls.add(M2mTransformExecution.DeferredRefCall(place.first, place.second, rule, srcArgs, ruleArguments, m2mExecution.placeStack.toList()))
+        m2mExecution.targetPartners?.deferred(place.first, place.second)
+        return m2mExecution.targetAccessorMutator.nothing()
+    }
+
+    /** DP58e X4: some 'where' call of the transform calls [rule] for a target that its caller places in an owned ('cmp') property */
+    private fun hasOwnedCallSite(m2mExecution: M2mTransformExecution, rule: M2mTransformRule): Boolean = m2mExecution.ownedCallSite.getOrPut(rule) {
+        val td = m2mExecution.targetDomainRef
+        m2mExecution.targetTransform.allRule.filterIsInstance<M2MTransformRelation>().any { caller ->
+            caller.where.any { call ->
+                val called = m2mExecution.ruleFor(call)
+                val v = (call.domainArgumentByDomain[td] as? RootExpression)?.name
+                null != called && (called === rule || rule.extendsRule(called) { m2mExecution.ruleNamed(it) } || called.extendsRule(rule) { m2mExecution.ruleNamed(it) }) &&
+                        null != v && ownedPlaceInTemplate(caller, td, v)
+            }
+        }
+    }
+
+    /** whether the target template of [rule] sets a composite property (not a constructor argument) to the variable [y] */
+    private fun ownedPlaceInTemplate(rule: M2MTransformRelation, target: DomainReference, y: String): Boolean {
+        val template = rule.findOwnedDomainTemplateOrNull(target)?.rhs as? ObjectTemplate ?: return false
+        fun search(obj: ObjectTemplate): Boolean {
+            val type = obj.type
+            val conArgs = obj.constructorArgumentTemplates.map { it.propertyName.value }.toSet()
+            obj.propertyTemplate.forEach { pt ->
+                val name = pt.propertyName.value
+                val rhs = pt.rhs
+                val namesY = when (rhs) {
+                    is PropertyTemplateExpression -> (rhs.expression as? RootExpression)?.name == y || rhs.identifier?.value == y
+                    is CollectionTemplate -> rhs.identifier?.value == y
+                    else -> false
+                }
+                if (namesY && name !in conArgs) {
+                    val p = type?.let { t -> AssociationEnds.allProperty(t).firstOrNull { it.name.value == name } }
+                    if (null != p && p.isComposite) return true
+                }
+                if (rhs is ObjectTemplate && search(rhs)) return true
+            }
+            return false
+        }
+        return search(template)
+    }
+
+    /**
+     * DP58e X4: at the end of the run, when no unit can make an entry any more, the deferred calls for 'ref' properties take the entry
+     * ('top', else the only owned one, several: ERROR), else they make one entry that all such calls share; the property is then set.
+     */
+    private inline fun resolveDeferredRefCalls(
+        m2mExecution: M2mTransformExecution,
+        executeRule: (m2mExecution: M2mTransformExecution, rule: M2mTransformRule, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) -> Unit
+    ) {
+        val og = m2mExecution.targetAccessorMutator
+        while (m2mExecution.deferredRefCalls.isNotEmpty()) {
+            val calls = m2mExecution.deferredRefCalls.toList()
+            m2mExecution.deferredRefCalls.clear()
+            for (c in calls) {
+                val saved = m2mExecution.placeStack.toList()
+                m2mExecution.placeStack.clear()
+                m2mExecution.placeStack.addAll(c.placeStack)
+                try {
+                    val args = parameterArguments(c.rule) { c.ruleArguments[it] }
+                    var found = m2mExecution.records[c.rule]?.let { findMatchInMappingRecord(m2mExecution, it, c.source, args) }
+                    if (null == found) {
+                        executeRule(m2mExecution, c.rule, c.source, c.ruleArguments)
+                        found = m2mExecution.records[c.rule]?.let { findMatchInMappingRecord(m2mExecution, it, c.source, args) }
+                    }
+                    if (null != found) {
+                        val partners = m2mExecution.targetPartners
+                        val binding = "the call of '${c.rule.name.value}' for property '${c.property}'"
+                        val current = quietly(og) { og.getProperty(c.owner, c.property) }
+                        if (AglValueEquality.equalIn(og, og.untyped(current), og.untyped(found)).not()) {
+                            partners?.touched(c.owner, c.property, binding, found)
+                            og.setProperty(c.owner, c.property, found)
+                        }
+                    }
+                } finally {
+                    m2mExecution.placeStack.clear()
+                    m2mExecution.placeStack.addAll(saved)
+                }
+            }
+        }
+    }
+
     fun findMatchInMappingRecord(m2mExecution: M2mTransformExecution, record: MappingRecord, source: Map<DomainReference, List<TypedObject>>, arguments: Map<String, TypedObject> = emptyMap()): TypedObject? {
         val indices = record.alternatives.indices.filter { i -> sameBinding(record.arguments[i], arguments) }.filter { i ->
             val rec = record.alternatives[i]
@@ -1135,7 +1297,17 @@ class M2mTransformInterpreterCombined(
                 val owned = m2mExecution.ownedPlace()?.let { (o, p) -> Pair(m2mExecution.targetAccessorMutator.untyped(o), p) }
                 when {
                     null != owned -> indices.filter { i -> record.places.getOrNull(i)?.let { it.first === owned.first && it.second == owned.second } ?: false }
-                    else -> indices.filter { i -> null == record.places.getOrNull(i) }.ifEmpty { indices }
+                    else -> {
+                        // DP58e X4: what the property holds, if that is the 'top' entry or an owned entry of the rule and source binding;
+                        // else the entry without an owned place ('top', or shared by such calls); else the only owned one (several: ERROR)
+                        val td = m2mExecution.targetDomainRef
+                        val holds = refPlaceValue(m2mExecution)
+                        val held = holds?.let { h -> indices.filter { i -> record.alternatives[i][td]?.let { M2mTraceKey.same(it, h) } ?: false } } ?: emptyList()
+                        when {
+                            held.isNotEmpty() -> held.take(1)
+                            else -> indices.filter { i -> null == record.places.getOrNull(i) }.ifEmpty { indices }
+                        }
+                    }
                 }.map { record.alternatives[it] }
             }
         }
@@ -2362,6 +2534,7 @@ class M2mTransformInterpreterCombined(
                             m2mExecution.pendingTopRules.removeAll { it === topRule }
                         }
                         retryWaitingUnits(m2mExecution)
+                        resolveDeferredRefCalls(m2mExecution, executeRule)
                         recheckUsedWhens(m2mExecution)
                         recheckAppliedTargets(m2mExecution, partners)
                         unowned = unownedCalledTargets(m2mExecution, domainGraphs[targetDomainRef] ?: emptyList())
@@ -2915,7 +3088,7 @@ class M2mTransformInterpreterCombined(
                 partners.aborted(bindingText)
                 return false
             }
-            partners.touched(partner, name, bindingText)
+            partners.touched(partner, name, bindingText, value)
             og.setProperty(partner, name, value)
         }
         return true
@@ -4072,10 +4245,13 @@ class M2mTransformInterpreterCombined(
                         null
                     }
 
-                    else -> executeRuleWhere(m2mExecution, owningRule, rule, ruleArguments, boundArgs).also {
-                        // IV1: a relation that cannot be enforced towards the target domain is already reported
-                        if (null == it && (rule is M2MTransformRelation && m2mExecution.cannotEnforce(rule)).not()) m2mExecution.warnIssue("In rule '${owningRule.name.value}' the 'where' clause matched nothing.")
-                    }
+                    // DP58e X4: a call for a 'ref' property keeps what it held before the run if the call holds for it
+                    else -> refCallKept(m2mExecution, rule, srcArgs, ruleArguments, boundArgs)
+                        ?: refCallDeferred(m2mExecution, rule, srcArgs, ruleArguments, boundArgs)
+                        ?: executeRuleWhere(m2mExecution, owningRule, rule, ruleArguments, boundArgs).also {
+                            // IV1: a relation that cannot be enforced towards the target domain is already reported
+                            if (null == it && (rule is M2MTransformRelation && m2mExecution.cannotEnforce(rule)).not()) m2mExecution.warnIssue("In rule '${owningRule.name.value}' the 'where' clause matched nothing.")
+                        }
                 }
                 val targetArg = where.domainArgumentByDomain[m2mExecution.targetDomainRef]
                 when (targetArg) {

@@ -102,11 +102,32 @@ internal class M2mTargetPartners(
     /** DP52a: for each object, the properties set or added to and the bindings that did it, in order */
     private val _touched = mutableMapOf<Key, MutableList<Pair<String, String>>>()
 
-    override fun touched(obj: TypedObject, property: String, binding: String) {
+    override fun touched(obj: TypedObject, property: String, binding: String, value: TypedObject?) {
+        saveBefore(obj, property)
+        // an association end: setting it changes the opposite end of the objects it held and of those it is given (Z6)
+        AssociationEnds.oppositeOf(typeOf(obj), property)?.let { opp ->
+            fun saveOpposite(v: TypedObject?) {
+                when {
+                    null == v || og.isNothing(v) -> Unit
+                    v.type.isCollection -> og.forEachIndexed(v) { _, el -> saveBefore(el, opp) }
+                    else -> saveBefore(v, opp)
+                }
+            }
+            saveOpposite(quietGet(obj, property))
+            saveOpposite(value)
+        }
         val l = _touched.getOrPut(key(obj)) { mutableListOf() }
         val e = Pair(property, binding)
         if (e !in l) l.add(e)
     }
+
+    private val _deferred = mutableSetOf<Pair<Key, String>>()
+
+    override fun deferred(obj: TypedObject, property: String) {
+        _deferred.add(Pair(key(obj), property))
+    }
+
+    override fun isDeferred(obj: TypedObject, property: String): Boolean = Pair(key(obj), property) in _deferred
 
     private val _aborted = mutableSetOf<String>()
 
@@ -120,6 +141,42 @@ internal class M2mTargetPartners(
     fun touchedBy(obj: TypedObject): List<Pair<String, String>> = _touched[key(obj)] ?: emptyList()
 
     override fun isExisting(obj: TypedObject): Boolean = key(obj) in _existing
+
+    /**
+     * DP58e X4, Z3, DP57a, D4, D5 (David 30 Dec 2026): the target as it was before the run. The value a property of an existing object had
+     * before its first change in the run is kept (copy on write; a collection is copied), with the value read as a reference ('&p').
+     */
+    private val _before = mutableMapOf<Pair<Key, String>, Pair<TypedObject, TypedObject>>()
+
+    private fun saveBefore(obj: TypedObject, property: String) {
+        if (og.isNothing(obj)) return
+        val k = Pair(key(obj), property)
+        if (k.first !in _existing || _before.containsKey(k)) return
+        fun copied(v: TypedObject): TypedObject = when {
+            og.isNothing(v) || v.type.isCollection.not() -> v
+            else -> og.createCollection(v.type, mutableListOf<TypedObject>().also { l -> og.forEachIndexed(v) { _, el -> l.add(el) } })
+        }
+        val v = copied(quietGet(obj, property))
+        val r = copied(quietRead { og.getPropertyAsReference(obj, property) })
+        _before[k] = Pair(v, r)
+    }
+
+    /** the value of [property] of [obj] before the run, if the run changed it; null if it did not (the value now is the value before) */
+    fun valueBefore(obj: TypedObject, property: String, asReference: Boolean): TypedObject? =
+        _before[Pair(key(obj), property)]?.let { if (asReference) it.second else it.first }
+
+    /** whether [obj] was contained in [container] (null: top level) before the run, in property [property] if given */
+    fun wasAt(obj: TypedObject, container: TypedObject?, property: String?): Boolean = key(obj) in _existing && isAt(obj, container, property)
+
+    /** the container of the existing [obj] before the run (null: top level, or not an existing object) */
+    fun containerBefore(obj: TypedObject): Any? = _place[key(obj)]?.takeIf { key(obj) in _existing }?.container
+
+    private inline fun quietRead(read: () -> TypedObject): TypedObject {
+        val before = og.issues.all.toSet()
+        val v = read()
+        if (og.isNothing(v)) og.issues.dropIssuesRaisedSince(LanguageIssueKind.ERROR, before)
+        return v
+    }
 
     /** the objects of the target model so far: those given in the target domain, those they contain, and those built */
     fun allObjects(): List<TypedObject> = _objects.toList()

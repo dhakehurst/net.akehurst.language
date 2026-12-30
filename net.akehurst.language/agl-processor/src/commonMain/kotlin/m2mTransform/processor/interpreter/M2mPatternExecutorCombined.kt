@@ -790,6 +790,8 @@ class M2mPatternExecutorCombined(
         val parent = evc.getOrInParent(parentName) ?: error("$parentName not found")
         targetValueCheck?.check(value, null) { "property '$lhsName' of '${parent.type.typeName.value}'" }
         if (null != partners) {
+            // DP58e X4: a call for a 'ref' property that waits gives no value yet; the property is set at the end of the run
+            if (accessorMutator.isNothing(value) && partners.isDeferred(parent, lhsName)) return
             // the elements of a 'relate all'/'map all' into a collection of an existing object: the elements no source relates to stay
             _forAllLhs[lhsFullName]?.let { v -> if (partners.isExisting(parent)) value = keepExtras(parent, lhsName, value, forAllTargetRule[v]!!, getProperty) }
             val parentType = accessorMutator.typeFor(accessorMutator.untyped(parent), parent.type)
@@ -809,7 +811,7 @@ class M2mPatternExecutorCombined(
                     return
                 }
             }
-            partners.touched(parent, lhsName, bindingText)
+            partners.touched(parent, lhsName, bindingText, value)
         }
         setProperty(parent, lhsName, value)
     }
