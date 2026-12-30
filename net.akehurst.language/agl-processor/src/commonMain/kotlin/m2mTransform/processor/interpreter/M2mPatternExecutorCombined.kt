@@ -89,7 +89,12 @@ class M2mPatternExecutorCombined(
      * DP58e Z7 (David 30 Dec 2026): for a binding applied as 'top', the target of the trace entry of its rule and source binding at an owned place
      * (owner, property), null if there is none: the place its own template gives is part of its trace key
      */
-    val rootTraceEntryAt: ((owner: TypedObject, property: String) -> TypedObject?)? = null
+    val rootTraceEntryAt: ((owner: TypedObject, property: String) -> TypedObject?)? = null,
+    /**
+     * 'unique domain' (3), (4) (recheck3/recheck7): why the pair of the binding with the given partner of its root object (null: a new object) would break
+     * a 'unique' marker, null if it would not; asked before anything is built or changed for the binding
+     */
+    val rootUniqueConflict: ((partner: TypedObject?) -> String?)? = null
 ) {
 
     companion object {
@@ -1058,6 +1063,14 @@ class M2mPatternExecutorCombined(
                     // DP57a: of several matches of the root object, one whose 'where' calls already hold; else the first in the order of the collection
                     if (ms.size > 1 && isRootObject && null != rootWhereHoldsBefore) ms.firstOrNull { rootWhereHoldsBefore.invoke(it) } ?: ms.firstOrNull() else ms.firstOrNull()
                 }
+            }
+        }
+        // 'unique domain': a pair against a marker is an ERROR for the binding before anything is built or changed for it
+        if (isRootObject && null != rootUniqueConflict && boundVar == null && null == aborted) {
+            rootUniqueConflict.invoke(partner ?: existingElement)?.let { why ->
+                abort(M2mTransformIssues.M2M_132_NOT_UNIQUE, "${bindingText.replaceFirstChar { it.uppercase() }} is not applied: $why.")
+                evc.setNamedValue(lhsFullName, accessorMutator.nothing())
+                return
             }
         }
         val resolvedObj = when {

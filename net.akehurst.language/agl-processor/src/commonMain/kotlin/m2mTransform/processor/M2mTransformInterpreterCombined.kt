@@ -1003,6 +1003,13 @@ class M2mTransformInterpreterCombined(
                     m2mExecution.markTopEntry(rule, i)
                     m2mExecution.records[rule]?.alternatives?.get(i)?.get(m2mExecution.targetDomainRef)
                 }
+            },
+            // 'unique domain': tested before anything is built or changed for the binding
+            { partner: TypedObject? ->
+                when (partner) {
+                    null -> m2mExecution.uniquePairConflictNew(rule, srcs, m2mExecution.targetDomainRef)
+                    else -> m2mExecution.uniquePairConflict(rule, srcs + Pair(m2mExecution.targetDomainRef, partner))
+                }
             }
         )
         executorRef = executor

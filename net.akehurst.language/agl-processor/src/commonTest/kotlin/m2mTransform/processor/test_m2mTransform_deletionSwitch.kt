@@ -261,6 +261,17 @@ class test_m2mTransform_deletionSwitch {
         assertFalse(chk.holds, chk.asString())
     }
 
+    // 'unique domain' in enforce: the ERROR comes before anything is built or changed for the second binding (its partner keeps its values)
+    @Test
+    fun unique_error_comes_before_the_binding_changes_anything() {
+        val ogD = targetGraph(discByLabel)
+        val res = run(ogD, UNIQUE_CIRCLE, "circle a r 5 circle a r 6")
+        assertTrue(codes(res).contains("M2M-132"), res.issues.toString())
+        assertTrue(codes(res).contains("M2M-118").not(), res.issues.toString())
+        assertEquals(1, res.targets.size, res.targets.toString())
+        assertEquals("5", props(res.targets[0].untyped, "size").toString())
+    }
+
     // 'unique domain' on a mapping (its target written as a construction finds its partner as a relation's does): tested by enforce and check alike
     private val UNIQUE_CIRCLE_MAPPING = """
         top mapping CircleToDisc {

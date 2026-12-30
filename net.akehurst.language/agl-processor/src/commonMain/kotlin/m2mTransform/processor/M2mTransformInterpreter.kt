@@ -605,6 +605,21 @@ class M2mTransformExecution(
     private fun uniqueRules(rule: M2mTransformRule): List<M2mTransformRule> =
         listOf(rule) + targetTransform.allRule.filter { r -> r !== rule && rule.extendsRule(r) { n -> targetTransform.findAllRuleOrNull(n) } }
 
+    /**
+     * why a pair of [rule] with the [source] objects and a new object of [newDomain] (one that no pair holds yet) would break a 'unique' marker:
+     * only a marked [newDomain] can be broken, when a source object already relates to another object of it; null if it would not
+     */
+    fun uniquePairConflictNew(rule: M2mTransformRule, source: Map<DomainReference, TypedObject>, newDomain: DomainReference): String? {
+        for (r in uniqueRules(rule)) {
+            if (r.domainSignature.none { it.isUnique && it.domainRef == newDomain }) continue
+            val pairs = _uniquePairs[r] ?: emptyList()
+            for ((e, me) in source) {
+                if (pairs.any { p -> p[e]?.let { same(it, me) } == true && null != p[newDomain] }) return "by rule '${r.name.value}', domain '${newDomain.value}' is 'unique', but the object of domain '${e.value}' already relates to another object of '${newDomain.value}'"
+            }
+        }
+        return null
+    }
+
     /** why the pair [mapping] of [rule] would break a 'unique' marker against the pairs chosen so far, null if it would not (nothing is recorded) */
     fun uniquePairConflict(rule: M2mTransformRule, mapping: Map<DomainReference, TypedObject>): String? {
         val rules = uniqueRules(rule)
