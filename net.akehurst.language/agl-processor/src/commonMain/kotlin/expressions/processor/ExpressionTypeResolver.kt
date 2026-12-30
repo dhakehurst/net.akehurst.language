@@ -9,6 +9,9 @@ import net.akehurst.language.expressions.asm.InfixExpressionDefault
 import net.akehurst.language.expressions.asm.typeReferenceFromStringOrNull
 import net.akehurst.language.expressions.asm.PropertyCallDefault
 import net.akehurst.language.expressions.asm.NavigationExpressionDefault
+import net.akehurst.language.expressions.asm.RootExpressionDefault
+import net.akehurst.language.expressions.asm.IndexOperationDefault
+import net.akehurst.language.expressions.asm.LiteralExpressionDefault
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.expressions.api.*
 import net.akehurst.language.expressions.asm.groupedByPrecedence
@@ -47,7 +50,6 @@ const val METHOD_GROUP_BY = "groupBy"
 const val METHOD_COUNT = "count"
 const val METHOD_FILTER = "filter"
 const val METHOD_RESOLVED = "resolved"
-const val METHOD_FILTER_NOT_NOTHING = "filterNotNothing"
 const val METHOD_SUM = "sum"
 const val METHOD_AVERAGE = "average"
 const val METHOD_MIN = "min"
@@ -1045,17 +1047,57 @@ class ExpressionTypeResolver(
             }
 
             // Q7: a 'filter' predicate must give a Boolean (checked by the caller)
-            null != lambdaType && this.methodName == METHOD_FILTER -> meth.returnType
+            null != lambdaType && this.methodName == METHOD_FILTER -> typeOfFilter(meth, elementType)
             // EP78: 'c.plus(d)' is the '+' operator, so typed as it is
             METHOD_PLUS == this.methodName && 1 == argTypes.size && self.resolvedDefinitionOrNull is CollectionType -> typeOfInfixOperator(self, "+", argTypes[0])
             this.methodName in AGGREGATE_METHODS && self.resolvedDefinitionOrNull is CollectionType -> typeOfAggregate(meth.returnType, elementType, lambdaType, errorsBefore)
             METHOD_RESOLVED == this.methodName && self.resolvedDefinitionOrNull is CollectionType -> typeOfResolved(self) ?: meth.returnType
-            // DP49: C<E?>.filterNotNothing() is C<E>; on a Map nothing changes
-            METHOD_FILTER_NOT_NOTHING == this.methodName && self.resolvedDefinitionOrNull is CollectionType -> when {
-                (self.resolvedDefinitionOrNull as CollectionType).conformsTo(StdLibDefault.Map) -> self.notNullable()
-                else -> self.resolvedDefinitionOrNull!!.type(self.typeArguments.map { a -> a.type.notNullable().asTypeArgument })
-            }
             else -> meth.returnType
+        }
+    }
+
+    /**
+     * Filter narrowing (David 30 Dec 2026): 'c.filter({ x -> b })' is List<N> when b being true narrows x itself to N, by 'x is T',
+     * 'x != \$nothing', '\$nothing != x' or an 'and' of these (DP49.3); otherwise the method's own result, List<E>.
+     * [elementType] is E, the element type of the receiver (a Pair for a Map); on a union receiver the caller gives each alternative's E.
+     */
+    private fun MethodCall.typeOfFilter(meth: MethodDefinition, elementType: TypeInstance): TypeInstance {
+        val lambda = this.arguments.firstOrNull { it is LambdaExpression } as LambdaExpression? ?: return meth.returnType
+        val x = lambda.variables.firstOrNull() ?: "it"
+        val narrowed = filterNarrowedType(lambda.expression, x, elementType)
+        return if (narrowed == elementType) meth.returnType else StdLibDefault.List.type(listOf(narrowed.asTypeArgument))
+    }
+
+    /** the type of the lambda parameter [x], of type [current] before, where [condition] is true; only a narrowing of [x] itself counts */
+    private fun filterNarrowedType(condition: Expression, x: String, current: TypeInstance): TypeInstance {
+        fun isX(e: Expression) = e is RootExpression && e.name == x && e.asReference.not() && e.isNothing.not() && e.isSelf.not()
+        fun isNothing(e: Expression) = e is RootExpression && e.isNothing
+        val grouped = (condition as? InfixExpression)?.groupedByPrecedence ?: condition
+        return when {
+            grouped is TypeTestExpression && isX(grouped.expression) -> {
+                val target = grouped.targetType.typeOfTypeReference()
+                when {
+                    null == target.resolvedDefinitionOrNull -> current
+                    current != StdLibDefault.NothingType && current.conformsTo(target) -> current
+                    else -> target
+                }
+            }
+
+            grouped is InfixExpression && 1 == grouped.operators.size -> {
+                val lhs = grouped.expressions[0]
+                val rhs = grouped.expressions[1]
+                when (grouped.operators[0]) {
+                    "and" -> filterNarrowedType(rhs, x, filterNarrowedType(lhs, x, current))
+                    "!=" -> when {
+                        (isX(lhs) && isNothing(rhs)) || (isNothing(lhs) && isX(rhs)) -> if (current.isNullable) current.notNullable() else current
+                        else -> current
+                    }
+
+                    else -> current
+                }
+            }
+
+            else -> current
         }
     }
 
@@ -1332,9 +1374,50 @@ class ExpressionTypeResolver(
                 null == subj -> withNarrowings(conditionNarrowings(opt.condition, self, true)) { opt.expression.typeOfExpressionFor(self) }
                 else -> opt.expression.typeOfExpressionFor(self)
             }
-        } + this.elseOption.expression.typeOfExpressionFor(self)
+        } + when (subj) {
+            null -> withNarrowings(placeElseNarrowings(this.options)) { this.elseOption.expression.typeOfExpressionFor(self) }
+            else -> this.elseOption.expression.typeOfExpressionFor(self)
+        }
         // Q4 (David 25 Dec 2026): a '\$nothing' option makes the type nullable (joinOf: Nothing and T give T?)
         return joinOf(opts)
+    }
+
+    /**
+     * DP49 (Part IV, rule for an '||' rule): the 'else' of a 'when' whose options' conditions are exactly 'R[k] != \$nothing' (or '\$nothing != R[k]'),
+     * R an indexed root name ('\$ambiguity', see [indexedRootTypes]), for all places k of R but one narrows that last place to non-nullable,
+     * since at least one place holds a reading. Otherwise (an 'and', another condition, two places left) it narrows nothing.
+     */
+    private fun placeElseNarrowings(options: List<WhenOption>): List<Narrowing> {
+        fun placeTestOrNull(condition: Expression): Pair<String, Int>? {
+            val c = ((condition as? InfixExpression)?.groupedByPrecedence ?: condition) as? InfixExpression ?: return null
+            if (1 != c.operators.size || "!=" != c.operators[0]) return null
+            fun isNothing(e: Expression) = e is RootExpression && e.isNothing
+            val place = when {
+                isNothing(c.expressions[1]) -> c.expressions[0]
+                isNothing(c.expressions[0]) -> c.expressions[1]
+                else -> return null
+            } as? NavigationExpression ?: return null
+            val root = place.start as? RootExpression ?: return null
+            if (root.asReference || indexedRootTypes.containsKey(root.name).not() || null != variableTypeOrNull(root.name)) return null
+            val index = place.parts.singleOrNull() as? IndexOperation ?: return null
+            val k = ((index.indices.singleOrNull() as? LiteralExpression)?.value as? Long)?.toInt() ?: return null
+            return Pair(root.name, k)
+        }
+        if (options.isEmpty()) return emptyList()
+        val tests = options.map { placeTestOrNull(it.condition) ?: return emptyList() }
+        val name = tests.map { it.first }.distinct().singleOrNull() ?: return emptyList()
+        val places = indexedRootTypes[name]!!
+        val count = generateSequence(0) { it + 1 }.takeWhile { null != places(it) }.count()
+        val tested = tests.map { it.second }.toSet()
+        if (tested.any { it !in 0 until count }) return emptyList()
+        val last = (0 until count).filterNot { it in tested }.singleOrNull() ?: return emptyList()
+        val placeType = places(last)!!
+        if (placeType.isNullable.not()) return emptyList()
+        val key = NavigationExpressionDefault(
+            RootExpressionDefault(name),
+            listOf(IndexOperationDefault(listOf(LiteralExpressionDefault(StdLibDefault.Integer.qualifiedTypeName, last.toLong()))))
+        ).asString()
+        return listOf(Narrowing(key, placeType.notNullable(), _variables.size))
     }
 
     /**

@@ -160,10 +160,12 @@ the number of an alternative ([ATR-030](../issues/asm-transform.md#atr-030)). Th
 
 ```
 expr: Ambiguity(alternative := List(
-        when { $ambiguity[0] != $nothing -> $ambiguity[0][0]  else -> $nothing },
-        when { $ambiguity[1] != $nothing -> $ambiguity[1][0]  else -> $nothing }
-      ).filterNotNothing()) { }
+        when { $ambiguity[0] != $nothing -> tuple { v := $ambiguity[0][0] }  else -> $nothing },
+        when { $ambiguity[1] != $nothing -> tuple { v := $ambiguity[1][0] }  else -> $nothing }
+      ).filter({ x -> x != $nothing }).map({ x -> x.v })) { }
 ```
+
+The filter tests the place, not the value, so a reading whose value is `$nothing` (of an alternative `x?`, say) is kept.
 
 A part of the text that two readings share (`e = x a || x b`) is transformed once for each reading, so each reading has its own objects,
 with their own identities.
