@@ -947,6 +947,14 @@ Hint: Make the source objects relate to different objects, or drop 'unique' if s
 E.g. with `unique domain s c: Circle` and discs identified by their label, two circles named `a` would both relate to the disc `a`.
 The second binding is not applied. See [Unique domains](../dsl/m2m-transform.md#unique-domains).
 
+### M2M-135
+
+**Source elements that share a partner, with another partner between them, would need it twice in an owned `List` or an `OrderedSet` (error).**
+Hint: Order the source elements so that those sharing a partner are next to each other, make the property a 'ref' List, or mark the source domain 'unique' (see 'Unmatched targets and the deletion switch' in the m2m documentation).
+
+E.g. tables identified by their name in a schema, and points `1`, `3`, `1` related to them by `relate all` in source order: the table `1` would have to
+come before and after the table `3`. In a `ref` List it gets a second place. See [Unmatched targets and the deletion switch](../dsl/m2m-transform.md#unmatched-targets-and-the-deletion-switch).
+
 ### M2M-134
 
 **An expression in a `when` reads target values that bindings waiting only for each other could still change, and is true now (error).**

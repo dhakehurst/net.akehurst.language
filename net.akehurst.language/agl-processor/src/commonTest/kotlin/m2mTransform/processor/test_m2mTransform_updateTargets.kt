@@ -684,6 +684,35 @@ class test_m2mTransform_updateTargets {
         assertTrue(t.any { it.contains("Drawing") && it.contains("main") && it.contains("Disc") }, t.toString())
     }
 
+    // J1 (a) with List order (c) (David 30 Dec 2026): source elements may share a partner (the Table's identity is its name in the Schema);
+    // next to each other in source order they share its one place, with another partner between them an owned List cannot hold it twice (M2M-135)
+    private val SHARED_TABLE_RULES = """
+            top relation SquareToSchema {
+              domain s sq: Square { name == n  point == ps }
+              domain d sc: Schema { name == n  table == ts }
+              where { relate all PointToNamedTable { s := ps  d := ts } }
+            }
+            relation PointToNamedTable {
+              domain s p: Point { number == x }
+              domain d t: Table { name == x }
+            }
+        """
+
+    @Test
+    fun shared_partner_next_in_source_order_has_one_place() {
+        val ogD = targetGraph(tableInSchema)
+        val res = run(ogD, SHARED_TABLE_RULES, "square s { 1 2, 1 3, 3 4 }")
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        val tables = props(res.targets[0].untyped, "table") as List<*>
+        assertEquals(listOf("1", "3"), tables.map { props(it, "name").toString() }, text(res).toString())
+    }
+
+    @Test
+    fun shared_partner_with_another_between_in_an_owned_list_is_an_error() {
+        val res = run(targetGraph(tableInSchema), SHARED_TABLE_RULES, "square s { 1 2, 3 4, 1 5 }")
+        assertTrue(codes(res).contains("M2M-135"), res.issues.toString())
+    }
+
     // DP56a "Rule inside itself" (D7, recheck2 D8): a rule called again for the same source with a target object its running application built is an ERROR
     @Test
     fun rule_called_inside_itself_with_an_object_it_built_is_an_error() {

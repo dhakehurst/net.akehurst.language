@@ -210,6 +210,9 @@ In a related collection the source elements are paired with target elements: eac
 `map all` of `[1, 1, 2]` into an empty `List<Integer>` gives `[1, 1, 2]`. When enforce writes a `List` of an existing object, the old list is cut
 into blocks, a front block of the elements before the first partner and one block for each partner with the elements after it, and the front block,
 then the blocks in source order are written, each new partner as a block of its own; so an element no source relates to keeps its neighbour.
+Source elements that share a partner object (without `unique`) share its place when they are next to each other in source order (source `[A, C, B]`,
+A and C sharing `p`: `[p, q]`); with another partner between them, a `ref` List holds it a second time (`[p, q, p]`), and an owned List or an
+`OrderedSet`, which cannot, gives an error (M2M-135).
 
 With the switch on, an element or object with no source is not deleted (and gets a warning) when
 

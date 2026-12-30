@@ -816,6 +816,8 @@ class M2mPatternExecutorCombined(
             // DP58e X4: a call for a 'ref' property that waits gives no value yet; the property is set at the end of the run
             if (accessorMutator.isNothing(value) && partners.isDeferred(parent, lhsName)) return
             // the elements of a 'relate all'/'map all' into a collection of an existing object: the elements no source relates to stay
+            // J1 (a) with List order (c): a partner that source elements share is written once where the order allows it
+            if (_forAllLhs.containsKey(lhsFullName)) value = sharedPartners(parent, lhsName, value) ?: return
             _forAllLhs[lhsFullName]?.let { v -> if (partners.isExisting(parent)) value = keepExtras(parent, lhsName, value, forAllTargetRule[v]!!, getProperty) }
             val parentType = accessorMutator.typeFor(accessorMutator.untyped(parent), parent.type)
             // F13: another binding of the run gave this property of this object a different value
@@ -837,6 +839,59 @@ class M2mPatternExecutorCombined(
             partners.touched(parent, lhsName, bindingText, value)
         }
         setProperty(parent, lhsName, value)
+    }
+
+    /**
+     * J1 (a) with List order (c) (David 30 Dec 2026, Part III "Collection calls"): [related] are the partners of the source elements of a 'relate all'/'map all',
+     * in source order. Several source elements may share a partner object: if it is already in the collection at a place that fits the order (the place
+     * of the previous source element, or anywhere in a kind without order), nothing is added (source [A, C, B], A and C sharing p: [p, q]); otherwise,
+     * in a 'ref' List it gets another place ([A, B, C], A and C sharing p: [p, q, p]), and in an owned List or an OrderedSet, which cannot hold it twice,
+     * it is an ERROR for the binding naming the elements (M2M-135, null). Values are not shared in a List or Bag (DP71a), and a Set holds an object once.
+     */
+    private fun sharedPartners(parent: TypedObject, lhsName: String, related: TypedObject): TypedObject? {
+        if (accessorMutator.isNothing(related) || related.type.isCollection.not()) return related
+        val kind = related.type.resolvedDefinitionOrNull ?: return related
+        val isOrderedSet = kind.conformsTo(StdLibDefault.OrderedSet)
+        val isList = kind.conformsTo(StdLibDefault.List)
+        val isSet = kind.conformsTo(StdLibDefault.Set) && isOrderedSet.not()
+        if (isSet) return related
+        val els = mutableListOf<TypedObject>()
+        accessorMutator.forEachIndexed(related) { _, el -> els.add(el) }
+        fun isValue(v: TypedObject): Boolean {
+            if (accessorMutator.isNothing(v)) return true
+            val d = accessorMutator.typeFor(accessorMutator.untyped(v), v.type).resolvedDefinitionOrNull
+            return d !is net.akehurst.language.types.api.DataType
+        }
+        val result = mutableListOf<TypedObject>()
+        var changed = false
+        for ((i, el) in els.withIndex()) {
+            val u = accessorMutator.untyped(el)
+            val value = isValue(el)
+            fun same(o: TypedObject) = accessorMutator.untyped(o).let { it === u || (value && AglValueEquality.equalIn(accessorMutator, it, u)) }
+            val earlier = if (value && isOrderedSet.not()) -1 else result.indexOfFirst { same(it) }
+            when {
+                earlier < 0 -> result.add(el)
+                isList.not() && isOrderedSet.not() -> changed = true // a kind without order: it is already in it
+                earlier == result.lastIndex -> changed = true // the place of the previous source element fits the order
+                isOrderedSet || isComposite(parent, lhsName) -> {
+                    val ownerType = accessorMutator.typeFor(accessorMutator.untyped(parent), parent.type).typeName.value
+                    val first = els.indexOfFirst { same(it) }
+                    abort(
+                        M2mTransformIssues.M2M_135_SHARED_PARTNER_ORDER,
+                        "Source elements ${first + 1} and ${i + 1} of the call share a partner, with another partner between them, so the '${related.type.typeName.value}' '$lhsName' of '$ownerType' would need it twice in source order, which it cannot hold."
+                    )
+                    return null
+                }
+
+                else -> result.add(el) // a 'ref' List: another place
+            }
+        }
+        return if (changed) accessorMutator.createCollection(related.type, result) else related
+    }
+
+    private fun isComposite(parent: TypedObject, lhsName: String): Boolean {
+        val type = accessorMutator.typeFor(accessorMutator.untyped(parent), parent.type)
+        return AssociationEnds.allProperty(type).firstOrNull { it.name.value == lhsName }?.isComposite ?: false
     }
 
     /**
@@ -885,7 +940,7 @@ class M2mPatternExecutorCombined(
                 val j = oldOfNew[i]
                 when {
                     j < 0 -> result.add(n)
-                    written[j] -> Unit // a partner shared by several source elements is written once
+                    written[j] -> result.add(old[j]) // J1 (a): shared, with another partner between ([sharedPartners] left only such ones in a 'ref' List): another place
                     else -> {
                         written[j] = true
                         result.add(old[j])
