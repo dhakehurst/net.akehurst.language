@@ -50,8 +50,9 @@ object TypesDefiningExpressionsCheck {
             ns.ownedTypes.filterIsInstance<StructuredType>().forEach { dtd ->
                 val td = (complete.findTypeByQualifiedNameOrNull(dtd.qualifiedName) as? StructuredType) ?: dtd
                 val loc = locationMap?.get(dtd)
-                // a type in a supertype cycle (TYP-016, reported elsewhere) is not checked: its inherited members are not defined
-                if (inSupertypeCycle(td)) return@forEach
+                // a type in a supertype cycle (TYP-016) or with a supertype that is not found (TYP-007), both reported elsewhere, is not checked:
+                // its inherited members are not defined; nor is a type that has no defining expression, own or inherited
+                if (supertypesBroken(td) || hasNoDefiningExpression(td)) return@forEach
                 checkType(td, loc, { locationMap?.get(it) }, complete, issues)
             }
         }
@@ -96,12 +97,21 @@ object TypesDefiningExpressionsCheck {
         checkDerivedIdentity(td, loc, locOf, issues)
     }
 
-    private fun inSupertypeCycle(td: TypeDefinition): Boolean {
+    private fun hasNoDefiningExpression(td: TypeDefinition): Boolean {
+        val visited = mutableSetOf<TypeDefinition>()
+        fun has(t: TypeDefinition): Boolean = visited.add(t) && (
+            t.property.any { null != E.expressionOf(it) } || t.method.any { null != E.expressionOf(it) } ||
+                t.supertypes.mapNotNull { it.resolvedDefinitionOrNull }.any { has(it) })
+        return has(td).not()
+    }
+
+    private fun supertypesBroken(td: TypeDefinition): Boolean {
         val onPath = mutableSetOf<TypeDefinition>()
         val done = mutableSetOf<TypeDefinition>()
         fun visit(t: TypeDefinition): Boolean {
             if (t in done) return false
             if (onPath.add(t).not()) return true
+            if (t.supertypes.any { null == it.resolvedDefinitionOrNull }) return true
             val r = t.supertypes.mapNotNull { it.resolvedDefinitionOrNull }.any { visit(it) }
             onPath.remove(t); done.add(t)
             return r
