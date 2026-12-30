@@ -2232,7 +2232,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
      */
     private fun storeIssueOrNull(runtimeType: TypeInstance, ass: VariableAssignmentStatement, value: TypedObject, modifiesExisting: Boolean): Pair<LanguageIssueDefinition, String>? {
         val name = ass.variable.name
-        val pd = runtimeType.allResolvedProperty.firstOrNull { it.name.value == name } ?: return null // not a property: reported statically
+        val pd = resolvedPropertiesOf(runtimeType)[name] ?: return null // not a property: reported statically
         val owner = qualifiedSignature(runtimeType)
         if (modifiesExisting) {
             val why = when {
@@ -2253,6 +2253,17 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 "The value of type '${qualifiedSignature(value.type)}' does not fit property '$name' of type '${qualifiedSignature(pd.typeInstance)}' of the object, a '$owner'; the property is not set"
             )
         }
+    }
+
+    // the resolved properties of each run-time type met by [storeIssueOrNull], by name: computing them is costly for types with many properties
+    // (an immutable map replaced as a whole, so a read from another thread sees either the old or the new map)
+    // (keyed by the definition too: a type instance written with a simple name is equal to another of that name in another namespace)
+    private var _resolvedPropertiesByType: Map<Pair<TypeDefinition, TypeInstance>, Map<String, PropertyDeclarationResolved>> = emptyMap()
+
+    private fun resolvedPropertiesOf(type: TypeInstance): Map<String, PropertyDeclarationResolved> {
+        val def = type.resolvedDefinitionOrNull ?: return type.allResolvedProperty.associateBy { it.name.value }
+        val key = Pair(def, type)
+        return _resolvedPropertiesByType[key] ?: type.allResolvedProperty.associateBy { it.name.value }.also { _resolvedPropertiesByType = _resolvedPropertiesByType + (key to it) }
     }
 
     /** true if [t] and its type arguments are resolved, at any depth (no type parameter left) */
