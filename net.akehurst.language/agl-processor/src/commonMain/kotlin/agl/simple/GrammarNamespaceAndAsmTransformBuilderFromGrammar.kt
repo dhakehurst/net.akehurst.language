@@ -450,6 +450,23 @@ internal class Grammar2TransformRuleSet(
      */
     private val _tuplesInProgress = mutableListOf<TypeInstance>()
     private fun TypeInstance.isTupleInProgress() = _tuplesInProgress.any { it === this }
+
+    /**
+     * the distinct alternatives for a union: a tuple whose fields are still being made is kept as it is, by identity,
+     * since it equals every other such tuple until its fields are known (two recursive alternatives such as
+     * 'F = D '(' P ')' | D '(' I? ')'' would otherwise become one, losing the second)
+     */
+    private fun List<TypeInstance>.distinctAlternatives(): List<TypeInstance> {
+        val res = mutableListOf<TypeInstance>()
+        for (t in this) {
+            val keep = when {
+                t.isTupleInProgress() -> res.none { it === t }
+                else -> res.none { it.isTupleInProgress().not() && it == t }
+            }
+            if (keep) res.add(t)
+        }
+        return res
+    }
     private val _grRuleNameToTrRule = mutableMapOf<GrammarRuleName, AsmTransformationRule>()
 
     /** the data types made as the supertype of the alternatives of a grammar choice (EP22) */
@@ -1017,7 +1034,7 @@ internal class Grammar2TransformRuleSet(
                             existing?.let { UnionTypes.withNullability(it, false) } ?: run {
                                 val name = typeNameForRule(choiceRule) { SimpleName(choiceRule.name.value) }
                                 val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
-                                    subtypeTypes.distinct().forEach { ut.addAlternative(it) }
+                                    subtypeTypes.distinctAlternatives().forEach { ut.addAlternative(it) }
                                 }
                                 unionType.type()
                             }
@@ -1039,7 +1056,7 @@ internal class Grammar2TransformRuleSet(
                         else -> {
                             val name = typeNameForRule(choiceRule) { SimpleName(choiceRule.name.value.capitalise) }
                             val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
-                                subtypeTypes.distinct().forEach { ut.addAlternative(it) }
+                                subtypeTypes.distinctAlternatives().forEach { ut.addAlternative(it) }
                             }
                             unionType.type()
                         }
@@ -1048,7 +1065,7 @@ internal class Grammar2TransformRuleSet(
                     else -> {
                         val name = typeNameForRule(choiceRule) { SimpleName(choiceRule.name.value.capitalise) }
                         val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
-                            subtypeTypes.distinct().forEach { ut.addAlternative(it) }
+                            subtypeTypes.distinctAlternatives().forEach { ut.addAlternative(it) }
                         }
                         unionType.type()
                     }
@@ -1208,7 +1225,7 @@ internal class Grammar2TransformRuleSet(
             subtypeTypes.all { it.resolvedDefinition is DataType } -> {
                 val name = typeNameForChoiceItem(choice)
                 val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
-                    subtypeTypes.distinct().forEach { ut.addAlternative(it) }
+                    subtypeTypes.distinctAlternatives().forEach { ut.addAlternative(it) }
                 }
                 unionType.type()
             }
@@ -1224,7 +1241,7 @@ internal class Grammar2TransformRuleSet(
             else -> {
                 val name = typeNameForChoiceItem(choice)
                 val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
-                    subtypeTypes.distinct().forEach { ut.addAlternative(it) }
+                    subtypeTypes.distinctAlternatives().forEach { ut.addAlternative(it) }
                 }
                 unionType.type()
             }
@@ -1732,7 +1749,7 @@ internal class Grammar2TransformRuleSet(
                         else -> {
                             val name = typeNameForRule(choiceRule) { SimpleName(choiceRule.name.value.capitalise) }
                             val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
-                                valueTypes.distinct().forEach { ut.addAlternative(it) }
+                                valueTypes.distinctAlternatives().forEach { ut.addAlternative(it) }
                             }
                             asmTransformationRule(
                                 type = ca.withNullability(unionType.type()),
@@ -1744,7 +1761,7 @@ internal class Grammar2TransformRuleSet(
                     else -> {
                         val name = typeNameForRule(choiceRule) { SimpleName(choiceRule.name.value.capitalise) }
                         val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
-                            valueTypes.distinct().forEach { ut.addAlternative(it) }
+                            valueTypes.distinctAlternatives().forEach { ut.addAlternative(it) }
                         }
                         asmTransformationRule(
                             type = ca.withNullability(unionType.type()),
@@ -1942,7 +1959,7 @@ internal class Grammar2TransformRuleSet(
             valueTypes.all { it.resolvedDefinition is DataType } -> {
                 val name = typeNameForChoiceItem(choice)
                 val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
-                    valueTypes.distinct().forEach { ut.addAlternative(it) }
+                    valueTypes.distinctAlternatives().forEach { ut.addAlternative(it) }
                 }
                 asmTransformationRule(ca.withNullability(unionType.type()), valueExpr)
             }
@@ -1957,7 +1974,7 @@ internal class Grammar2TransformRuleSet(
             else -> {
                 val name = typeNameForChoiceItem(choice)
                 val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
-                    valueTypes.distinct().forEach { ut.addAlternative(it) }
+                    valueTypes.distinctAlternatives().forEach { ut.addAlternative(it) }
                 }
                 asmTransformationRule(
                     type = ca.withNullability(unionType.type()),
