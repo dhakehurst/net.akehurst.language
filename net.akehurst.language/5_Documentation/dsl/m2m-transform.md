@@ -464,7 +464,9 @@ domain a class may relate to several tables, but no table relates to two classes
 partner (two classes with one name give one table).
 Check and enforce test it on the pairs they choose, for all the top bindings and calls of the rule together (a pair also counts for the rules the
 rule extends), independent of the deletion switch: a pair against it makes check fail, and in enforce it is an error for the second binding,
-which is not applied (M2M-132). The marker works the same on a mapping.
+which is not applied (M2M-132). The marker works the same on a mapping. With `unique` on the target side, a call for a `ref` property takes the
+partner of the rule's `top` application, or of a call with a `cmp` place, for the same source object, even if the property held another fitting
+object before the run; it keeps that earlier object only if there is no such application.
 
 ## Calling rules
 

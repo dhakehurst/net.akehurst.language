@@ -202,6 +202,48 @@ class test_m2mTransform_refCalls {
         assertSame(inList, prop(og, p1, "to"))
     }
 
+    // recheck7 K6: with a 'unique' target side the call for the 'ref' property takes the owned entry ('main'), although X4 would keep the disc
+    // it held before the run; without an owned or 'top' application for the source, the earlier value is still kept
+    @Test
+    fun unique_target_side_ref_call_takes_the_owned_entry_before_the_kept_value() {
+        val og = targetGraph()
+        val drawingBoth = """
+            top relation CircleToDrawing {
+              domain s c: Circle { name == n  radius == r }
+              domain d dr: Drawing { name == n  main == m  disc == [ d2 ] }
+              where {
+                relate RadiusToDisc { s := r  d := m }
+                relate RadiusToDisc2 { s := r  d := d2 }
+              }
+            }
+            relation RadiusToDisc2 {
+              domain s r: Radius { number == x }
+              domain d t: Disc { label == x }
+            }
+        """
+        val pointerTo2 = POINTER_TO.replace("relate RadiusToDisc {", "relate RadiusToDisc2 {")
+        val first = run(og, pointerTo2 + drawingBoth + RADIUS_TO_DISC, "circle c r 5")
+        assertTrue(first.issues.errors.isEmpty(), first.issues.toString())
+        val dr1 = ofType(first, "Drawing").single()
+        val inList = og.getProperty(dr1, "disc").let { l -> mutableListOf<Any>().also { r -> og.forEachIndexed(l) { _, e -> r.add(og.untyped(e)) } } }.single()
+        val main = prop(og, dr1, "main")
+        val p1 = ofType(first, "Pointer").single()
+        assertSame(inList, prop(og, p1, "to"))
+        val uniqueDisc = RADIUS_TO_DISC.replace("domain d t: Disc", "unique domain d t: Disc")
+        val second = run(og, drawingBoth + POINTER_TO + uniqueDisc, "circle c r 5", first.targets)
+        assertTrue(second.issues.errors.isEmpty(), second.issues.toString())
+        assertSame(main, prop(og, p1, "to"))
+        // only the pointer calls the rule: no owned or 'top' application, so the earlier value is kept (X4)
+        val og2 = targetGraph()
+        val first2 = run(og2, pointerTo2 + drawingBoth + RADIUS_TO_DISC, "circle c r 5")
+        val p2 = ofType(first2, "Pointer").single()
+        val kept = prop(og2, p2, "to")
+        val onlyPointer = POINTER_TO + uniqueDisc + drawingBoth.replace("relate RadiusToDisc { s := r  d := m }", "").replace("main == m  ", "")
+        val third = run(og2, onlyPointer, "circle c r 5", first2.targets)
+        assertTrue(third.issues.errors.isEmpty(), third.issues.toString())
+        assertSame(kept, prop(og2, p2, "to"))
+    }
+
     // X5: an entry is recorded once the object exists, so two objects that refer to each other do not wait for each other
     @Test
     fun objects_that_refer_to_each_other_do_not_wait() {

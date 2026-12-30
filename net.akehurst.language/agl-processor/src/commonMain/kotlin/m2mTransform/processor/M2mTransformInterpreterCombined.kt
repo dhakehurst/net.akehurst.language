@@ -1198,14 +1198,34 @@ class M2mTransformInterpreterCombined(
         val td = m2mExecution.targetDomainRef
         if (boundArgs[td]?.any { m2mExecution.targetAccessorMutator.isNothing(it).not() } == true) return null // a call that gives a target object uses it
         val (owner, prop) = refPlace(m2mExecution) ?: return null
+        val source = srcArgs.mapValues { (_, l) -> l.singleOrNull() ?: return null }
+        // recheck7 K6: with a 'unique' target side, a call takes the partner of the rule's application to the source as 'top' or by a call with an
+        // owned place (the entry X4 names, waiting as D4 says), also where X4 would first keep an earlier value; the earlier value is kept only if
+        // no such application comes (then at the end of the run, resolveDeferredRefCalls)
+        if (hasUniqueTargetSide(m2mExecution, rule)) {
+            val args = parameterArguments(rule) { ruleArguments[it] }
+            if (m2mExecution.records[rule]?.let { rec -> findMatchInMappingRecord(m2mExecution, rec, srcArgs, args) } != null) return null
+            val topLater = rule.isTop && source.all { (d, v) -> m2mExecution.enforceDomainGraphs[d]?.any { M2mTraceKey.same(it, v) } ?: false }
+            val unitsLeft = m2mExecution.pendingTopRules.isNotEmpty() || m2mExecution.postponedUnits.isNotEmpty() || m2mExecution.retryingUnits.isNotEmpty()
+            if (topLater || (unitsLeft && hasOwnedCallSite(m2mExecution, rule))) return null
+        }
+        return refValueKept(m2mExecution, rule, source, ruleArguments, owner, prop)
+    }
+
+    /** DP58e X4: what 'ref' property [prop] of [owner] held before the run, if [owner] existed then and the call of [rule] for [source] holds for it */
+    private fun refValueKept(m2mExecution: M2mTransformExecution, rule: M2mTransformRule, source: Map<DomainReference, TypedObject>, ruleArguments: Map<String, TypedObject>, owner: TypedObject, prop: String): TypedObject? {
         val partners = m2mExecution.targetPartners ?: return null
         if (partners.isExisting(owner).not()) return null
         val og = m2mExecution.targetAccessorMutator
         val before = partners.valueBefore(owner, prop, false) ?: quietly(og) { og.getProperty(owner, prop) }
         if (og.isNothing(before) || before.type.isCollection) return null
-        val source = srcArgs.mapValues { (_, l) -> l.singleOrNull() ?: return null }
         return before.takeIf { m2mExecution.asBeforeRun { callHoldsFor(m2mExecution, rule, source, ruleArguments, before) } }?.also { partners.matched(it) }
     }
+
+    /** recheck7 K6: the target side of [rule] (or of a rule it extends) is marked 'unique' (each source object relates to one target object) */
+    private fun hasUniqueTargetSide(m2mExecution: M2mTransformExecution, rule: M2mTransformRule): Boolean =
+        (listOf(rule) + m2mExecution.targetTransform.allRule.filter { r -> r !== rule && rule.extendsRule(r) { m2mExecution.ruleNamed(it) } })
+            .any { r -> r.domainSignature.any { it.isUnique && it.domainRef == m2mExecution.targetDomainRef } }
 
     /** DP58e X4: [rule] applies to [source] (its templates match and its 'when' holds) and [cand] matches its target template under that binding (A1) */
     private fun callHoldsFor(m2mExecution: M2mTransformExecution, rule: M2mTransformRule, source: Map<DomainReference, TypedObject>, ruleArguments: Map<String, TypedObject>, cand: TypedObject): Boolean {
@@ -1356,6 +1376,11 @@ class M2mTransformInterpreterCombined(
                 try {
                     val args = parameterArguments(c.rule) { c.ruleArguments[it] }
                     var found = m2mExecution.records[c.rule]?.let { findMatchInMappingRecord(m2mExecution, it, c.source, args) }
+                    // recheck7 K6: a call of a rule with a 'unique' target side waited for an owned entry that did not come: X4, the value kept
+                    if (null == found && hasUniqueTargetSide(m2mExecution, c.rule)) {
+                        val one = c.source.entries.mapNotNull { (d, l) -> l.singleOrNull()?.let { Pair(d, it) } }.toMap()
+                        if (one.size == c.source.size) found = refValueKept(m2mExecution, c.rule, one, c.ruleArguments, c.owner, c.property)
+                    }
                     if (null == found) {
                         executeRule(m2mExecution, c.rule, c.source, c.ruleArguments)
                         found = m2mExecution.records[c.rule]?.let { findMatchInMappingRecord(m2mExecution, it, c.source, args) }
