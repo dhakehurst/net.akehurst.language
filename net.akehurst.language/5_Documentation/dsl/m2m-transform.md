@@ -39,6 +39,8 @@ transform ShapesToDrawing(s:Shapes, d:Drawing) {
   so `e` must be a name (`String` or `List<String>`) or a reference (EP73, the same rule as `p := e` / `&p := e` in [expressions](expressions.md#references)).
   In a source template `&p == 'a'` matches when the reference has the name `a` (resolved or not), and `&p == r` binds `r` to the reference (a `Reference<P>`);
   in a target template `&p == n` sets the reference from the name `n`. `&` on a property not declared `ref`, or with an object template, is an error.
+* A template may also name an end of an association owned by the association (`association { end owned cmp var part: List<Part>  end owned ref var owner: Owner? }`,
+  see [types](types.md)), as a property of the type at the other end: `owner == o` in a `Part` template links the Part to `o`, which then holds it in `part`.
 * Variables are bound separately for each match.
 * A variable used in an expression must be bound (by a domain, a template, a parameter, a pivot or a `when`/`where` call), else it is an error when the transform is checked.
 * The expressions of a rule are typed when the transform is checked (strong typing). A variable has the type given by its domain, template property, parameter or pivot, or the domain type of the rule it is given to (`map all` gives a `List`); a property or method its type does not have is an error. A variable whose type is not known is `Any` and needs a cast (`(v as T).p`).
@@ -131,24 +133,35 @@ only when there is none. Running a transform again on its own result changes not
 The partner of an object template is found by, in this order:
 
 * its identity from the references definition of the target domain (`identify`, with scopes, or `globally-identify`), computed from the
-  template's constructor arguments as if the object were already at its place (its place: the property of the object that contains it; the root scope
-  for the target of a top relation; for the target of a `where` call, the property the calling rule's template sets to it).
+  template's constructor arguments as if the object were already at its place (its place: the property of the object that contains it;
+  for the target of a `where` call, the property the calling rule's template sets to it; the object a template gives through an association end
+  whose opposite end is composite, e.g. `owner == o`; otherwise the root scope).
+  A binding applied as `top` never waits for another binding to place its object: its place is the owner its own template gives through such an end,
+  otherwise none. Without an owner, an object given in the target domain that already matches the whole template is its partner, and nothing is changed.
   Two identities are the same when they have the same scope names from the same unnamed scope owner (or the root), and the same name in that scope;
 * if its type has no such identity, its `idn` properties (see [Equality](expressions.md#equality)): an owned object is looked for in the property
   being set, a top-level one in the whole model;
 * then, for the target object of a relation, the relation's `pivot` variables: the object of the template's type whose properties set to pivot variables
-  have their values;
-* otherwise, in a single-valued property the object already there; in a collection an element that already matches the template's constructor arguments.
+  have their values; of several such objects, the one that already matches the whole template is the partner, and nothing changes;
+* otherwise, in a single-valued property the object already there; in a collection an element that already matches the whole template, as check matches it (otherwise a new element is added).
+
+A mapping whose target is written as an object construction, `domain d t: Disc := Disc(label := n) { size := r }`, finds its partner by the same rules,
+with the constructor arguments in place of the template's; the partner gets the `:=` values. Any other target expression of a mapping builds a new value.
 
 A partner's properties are set to the values the template gives them; one that already has the value is not changed.
 A template whose collection keeps the existing elements (`[ ... x ... ]`) adds an element to the existing collection only if none matches.
 These are errors for the binding, and nothing more is applied for it:
 
-* more than one partner (M2M-113), or the object with the identity is in another place (M2M-114): enforce does not move objects or add a second one;
+* more than one partner (M2M-113; for pivots: none or more than one of the matching objects already matches the whole template),
+  or the object with the identity is in another place (M2M-114): enforce does not move objects or add a second one;
 * the identity cannot be computed (M2M-115), or an object with the identity or `idn` values does not fit the template (M2M-116);
 * a partner differs in a `val` property (M2M-117): the object is left unchanged;
 * two bindings want different values for one property of the same object (M2M-118);
-* two different objects equal by their `idn` properties are built into one `Set` (M2M-120).
+* two objects equal by their `idn` properties, or the same object twice, are built into one `Set` (M2M-120).
+
+At the end, enforce matches the target template of every binding it applied again on the final model. A binding whose target another binding changed
+so that it no longer matches is an error naming both bindings (M2M-121), e.g. a rule that adds an element to a list another rule's template describes
+exactly. Adding with a template that keeps the existing elements (`[ ... x ... ]`) does not change what such templates match.
 
 Existing objects that are the partner of no binding are kept, with a warning (M2M-119); deleting them is not supported yet.
 Two bindings that give the same identity get one object.

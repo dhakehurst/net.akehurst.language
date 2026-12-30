@@ -331,6 +331,12 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         chain.mappings.forEach { reported(null, it.existingGraph(untypedRoots), Unit) }
     }
 
+    override fun containedIn(obj: TypedObject, container: TypedObject) {
+        val o = untyped(obj)
+        val c = untyped(container)
+        chain.mappings.forEach { reported(null, it.containedIn(o, c), Unit) }
+    }
+
     /**
      * #93: asks the chain; an object no mapping knows the identity of has the declared global identity, if its type has one with a value,
      * else none if its type has no 'identify' at all, else its identity is not known (its owner cannot be found)

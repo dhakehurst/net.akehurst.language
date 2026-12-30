@@ -780,6 +780,14 @@ class AsmSimpleMapping(
         return Mapped.Handled(Unit)
     }
 
+    override fun containedIn(obj: Any, container: Any): Mapped<Unit> = when {
+        obj !is AsmStructure || container !is AsmStructure -> Mapped.NotMine
+        else -> {
+            _identities?.containedIn(obj, container)
+            Mapped.Handled(Unit)
+        }
+    }
+
     override fun identityOf(obj: Any): Mapped<TargetIdentity> = when {
         obj !is AsmStructure -> Mapped.NotMine
         else -> Mapped.Handled(_identities?.identityOf(obj) ?: TargetIdentity.None)
@@ -1438,6 +1446,11 @@ internal class ScopedIdentities(
             }
         }
         roots.filterIsInstance<AsmStructure>().forEach { visit(it) }
+    }
+
+    /** [el] is held by [container] through a composite association end (a link, not one of [container]'s children) */
+    fun containedIn(el: AsmStructure, container: AsmStructure) {
+        if (null == _container[el]) _container[el] = container
     }
 
     /** the identity of the existing structure [el] at the place it is in */
