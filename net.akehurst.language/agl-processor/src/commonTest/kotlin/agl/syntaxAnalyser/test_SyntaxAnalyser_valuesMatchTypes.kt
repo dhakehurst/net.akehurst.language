@@ -293,7 +293,8 @@ class test_SyntaxAnalyser_valuesMatchTypes {
             GrammarString(optionalRuleGrammar),
             referenceStr = CrossReferenceString("namespace test.Test\n    identify S by name")
         )
-        val issue = res.issues.errors.firstOrNull { it.code?.value == "REF-011" }
-        assertTrue(null != issue && issue.message.contains("rule 's' has no type of its own; its values have type 'X?'"), res.issues.toString())
+        val errors = res.issues.errors + (res.processor?.process("u ;")?.allIssues?.errors ?: emptyList())
+        val issue = errors.firstOrNull { it.code?.value == "REF-011" }
+        assertTrue(null != issue && issue.message.contains("rule 's' has no type of its own; its values have type 'test.Test.X?'"), errors.toString())
     }
 }
