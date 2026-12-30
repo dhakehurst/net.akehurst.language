@@ -37,14 +37,18 @@ import kotlin.reflect.KProperty1
 /**
  * Find the type named 'name', as written in namespace 'context', by looking in this domain.
  * A qualified name is found without needing an import (its namespace must be in this domain).
- * A simple name is looked for in 'context' and then in the namespaces 'context' imports.
+ * A simple name is looked for in 'context', then in the namespaces 'context' imports, then in the other namespaces of this domain ('std' last).
  * Unlike TypesNamespace.findVisibleTypeByPossiblyQualifiedNameOrNull this does not need resolveImports to be called,
  * and namespaces do not need to know the domain, so they can be moved to, or shared between, domains.
  */
 fun TypesDomain.findTypeDefinitionOrNull(context: TypesNamespace, name: PossiblyQualifiedName): TypeDefinition? = when (name) {
     is QualifiedName -> findNamespaceOrNull(name.front)?.findOwnedTypeOrNull(name.last)
+    // the same order as TypesNamespace.findVisibleTypeByPossiblyQualifiedNameOrNull: own types, the imports ('std' last of them),
+    // then the other namespaces of this domain ('std' last)
     is SimpleName -> context.findOwnedTypeOrNull(name)
-        ?: context.import.firstNotNullOfOrNull { findNamespaceOrNull(it.asQualifiedName)?.findOwnedTypeOrNull(name) }
+        ?: context.import.partition { it.asQualifiedName == StdLibDefault.qualifiedName }.let { (std, other) -> other + std }
+            .firstNotNullOfOrNull { findNamespaceOrNull(it.asQualifiedName)?.findOwnedTypeOrNull(name) }
+        ?: findFirstDefinitionOrNull(name)
 }
 
 /**
@@ -1346,6 +1350,18 @@ abstract class TypesNamespaceAbstract(
 
     override fun isImported(qualifiedNamespaceName: QualifiedName): Boolean = import.contains(Import(qualifiedNamespaceName.value))
 
+    /**
+     * the domain this namespace was last resolved in (by resolveImports), used to find a type by its simple name
+     * in the other namespaces of the domain (see findVisibleTypeByPossiblyQualifiedNameOrNull).
+     * Not kept for 'std', which is shared by all domains and names only its own types.
+     */
+    private var _resolvedInDomain: Domain<Namespace<TypeDefinition>, TypeDefinition>? = null
+
+    override fun resolveImports(domain: Domain<Namespace<TypeDefinition>, TypeDefinition>) {
+        super.resolveImports(domain)
+        if (this.qualifiedName != StdLibDefault.qualifiedName) _resolvedInDomain = domain
+    }
+
     /*
         override fun addDefinition(decl: TypeDefinition) {
             if (ownedTypesByName.containsKey(decl.name)) {
@@ -1402,6 +1418,9 @@ abstract class TypesNamespaceAbstract(
                 // own types, then the imported namespaces in order, except that 'std' is searched last
                 // (as in TypesDomain.findFirstDefinitionOrNull), so an imported language type (e.g. KerML 'Type')
                 // is found before a 'std' type with the same name
+                // then, as the types DSL defines it (5_Documentation/dsl/types.md), the other namespaces of the domain
+                // this namespace was resolved in, with 'std' last (TypesDomain.findFirstDefinitionOrNull),
+                // so that e.g. 'List' is found without 'import std', as the types semantic analyser finds it
                 val tn = qualifiedOrImportedTypeName
                 val (stdImports, otherImports) = import.partition { it.asQualifiedName == StdLibDefault.qualifiedName }
                 findOwnedTypeOrNull(tn)
@@ -1410,6 +1429,7 @@ abstract class TypesNamespaceAbstract(
                         //    ?: error("namespace '$it' not resolved in namespace '$qualifiedName', have you called resolveImports() on the TypeModel and does it contain the required namespace?")
                         (tns as TypesNamespace?)?.findOwnedTypeOrNull(tn)
                     }
+                    ?: _resolvedInDomain?.findFirstDefinitionOrNull(tn)
             }
         }
     }
