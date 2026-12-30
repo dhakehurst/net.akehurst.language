@@ -85,7 +85,14 @@ internal fun String.asTypesName(): String = this
 /** the methods of this type as written in the AglTypes language, e.g. 'fun startsWith(prefix: String): Boolean' (TD-Q1) */
 internal fun TypeDefinition.methodsAsTypesString(context: TypesNamespace): List<String> = this.method.map { m ->
     val params = m.parameters.joinToString(separator = ", ") { "${it.name.value.asTypesName()}: ${it.typeInstance.signature(context, 0)}" + (it.defaultValue?.let { d -> " = $d" } ?: "") }
-    "fun ${m.name.value.asTypesName()}($params): ${m.returnType.signature(context, 0)}"
+    "fun ${m.name.value.asTypesName()}($params): ${m.returnType.signature(context, 0)}" + ((m as? MethodDefinitionDerivedSimple)?.body?.let { " = $it" } ?: "")
+}
+
+/** issue #84: ' = e' for a derived property with a derivation or a stored property with an initialiser, as written in the AglTypes language, else '' */
+internal fun PropertyDeclaration.definingExpressionAsTypesString(): String = when (this) {
+    is PropertyDeclarationDerived -> this.expression.takeIf { it.isNotBlank() }?.let { " = $it" } ?: ""
+    is PropertyDeclarationStored -> this.initialiser?.let { " = $it" } ?: ""
+    else -> ""
 }
 
 /** each part as asTypesName */
@@ -2329,7 +2336,7 @@ class InterfaceTypeSimple(
         // properties for association ends are written in the association
         val props = this.property
             .filter { it.opposite.isEmpty() }
-            .map { asTypesString(it.characteristics, "${it.name.value.asTypesName()}:${it.typeInstance.signature(context, 0)}") }
+            .map { asTypesString(it.characteristics, "${it.name.value.asTypesName()}:${it.typeInstance.signature(context, 0)}") + it.definingExpressionAsTypesString() }
         val body = (props + methodsAsTypesString(context)).joinToString(separator = "\n    ")
         return "interface ${name.value.asTypesName()}${targs}${sups} {\n    $body\n  }"
     }
@@ -2414,7 +2421,7 @@ class DataTypeSimple(
         val setByConstructor = this.constructors.flatMap { it.parameters }.mapNotNull { it.property }.toSet()
         val props = this.property
             .filter { setByConstructor.contains(it).not() && it.opposite.isEmpty() }
-            .map { asTypesString(it.characteristics, "${it.name.value.asTypesName()}: ${it.typeInstance.signature(context, 0)}") }
+            .map { asTypesString(it.characteristics, "${it.name.value.asTypesName()}: ${it.typeInstance.signature(context, 0)}") + it.definingExpressionAsTypesString() }
         val body = (cons + props + methodsAsTypesString(context)).joinToString(separator = "\n    ")
         return "data ${name.value.asTypesName()}${targs}${sups} {\n    $body\n  }"
     }
@@ -2464,7 +2471,7 @@ class CollectionTypeSimple(
             "<" + this.typeParameters.joinToString(",") { it.name.value } + ">"
         }
         val sups = if (this.supertypes.isEmpty()) "" else " : " + this.supertypes.sortedBy { it.signature(context, 0) }.joinToString { it.signature(context, 0) }
-        val members = this.property.filter { it.opposite.isEmpty() }.map { asTypesString(it.characteristics, "${it.name.value.asTypesName()}: ${it.typeInstance.signature(context, 0)}") } +
+        val members = this.property.filter { it.opposite.isEmpty() }.map { asTypesString(it.characteristics, "${it.name.value.asTypesName()}: ${it.typeInstance.signature(context, 0)}") + it.definingExpressionAsTypesString() } +
                 methodsAsTypesString(context)
         val body = if (members.isEmpty()) "" else members.joinToString(prefix = " {\n    ", separator = "\n    ", postfix = "\n  }")
         return "collection ${signature(context)}$targs$sups$body"
@@ -2562,6 +2569,12 @@ class PropertyDeclarationStored(
     /** part of the Kotlin binding (see [PropertyDeclaration.kotlinHoldsReference]), set by the types builder */
     override var kotlinHoldsReference: Boolean = false
 
+    /**
+     * issue #84 (TE2-TE5, David 29 Dec 2026): an agl expression (as text) evaluated once when an object of an agl-implemented type is created;
+     * it sees the constructor parameters and the properties initialised before it, no '$self' (W15)
+     */
+    var initialiser: String? = null
+
     override var typeInstance: TypeInstance = typeInstance
         private set
     override var characteristics: Set<PropertyCharacteristic> = characteristics
@@ -2609,7 +2622,10 @@ class PropertyDeclarationStored(
                     this.name,
                     this.typeInstance.findInOrCloneTo(other),
                     this.characteristics
-                ).also { (it as? PropertyDeclarationAbstract)?.metaInfo?.putAll(this.metaInfo) }
+                ).also {
+                    (it as? PropertyDeclarationAbstract)?.metaInfo?.putAll(this.metaInfo)
+                    (it as? PropertyDeclarationStored)?.initialiser = this.initialiser
+                }
             }
 }
 
@@ -2647,6 +2663,9 @@ class PropertyDeclarationDerived(
     /** an 'idn' derived property ('drv idn id: String'), allowed where Kotlin implements it (W9 c) */
     val isIdentityProperty: Boolean = false
 ) : PropertyDeclarationAbstract() {
+
+    /** D7d (#84): whether the derivation reads through a reference (so a key it gives is set at resolution); worked out once, see TypesSemanticAnalyser.keyIsSetAtResolution */
+    internal var derivationReadsReference: Boolean? = null
 
     override val characteristics: Set<PropertyCharacteristic>
         get() = if (isIdentityProperty) setOf(PropertyCharacteristic.READ_ONLY, PropertyCharacteristic.DERIVED, PropertyCharacteristic.IDENTITY)

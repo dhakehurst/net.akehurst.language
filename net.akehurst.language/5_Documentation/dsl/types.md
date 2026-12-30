@@ -126,11 +126,50 @@ so whether it owns or refers to them can't be checked: writing `cmp` or `ref` on
 
 `idn` marks the properties of a `data` type whose values identify its objects for `==`: two objects of the type are equal when they have
 the same type and equal `idn` values (see [Equality](expressions.md#equality)). So an `idn` value must be known when the object has been
-constructed and must not change: an `idn` property is a stored `val` set by a constructor parameter, or a derived property implemented
-in Kotlin (it is then the Kotlin code's responsibility to compute the value only from such properties, the same way each time).
-An `idn` property that is a `var`, a `ref`, a stored property not set by a constructor, or a derived property of a type with no Kotlin implementation, is an error (TYP-030),
-and so is one whose type holds a tuple field marked `ref` ([TYP-043](../issues/types.md#typ-043)).
+constructed and must not change: an `idn` property is a stored `val` set by a constructor parameter or an initialiser, or a derived property with
+a derivation that reads only such properties, derived properties that pass the same check and std functions
+([TYP-050](../issues/types.md#typ-050)), or a derived property implemented in Kotlin (it is then the Kotlin code's responsibility to compute
+the value only from such properties, the same way each time).
+An `idn` property that is a `var`, a `ref`, a stored property not set at construction, or a derived property with neither a derivation nor a Kotlin implementation,
+is an error ([TYP-030](../issues/types.md#typ-030)), and so is one whose type holds a tuple field marked `ref` ([TYP-043](../issues/types.md#typ-043)).
+The initialiser of an `idn` `val` must not read a `ref` property, as the reference is not resolved at construction: use a derived `idn` instead.
 Objects of a type without `idn` properties are equal only to themselves.
+
+### Defining expressions
+
+A derived property, a stored property and a method may be given an expression after `=` (issue #84):
+
+```
+data Rectangle {
+  constructor(val width: Integer, val height: Integer)
+  drv area: Integer = width * height                  // derivation: evaluated on every read
+  fun scaled(f: Integer): Integer = area * f          // method body
+}
+data Item {
+  constructor(x: Integer, val name: String)
+  val a: Integer = x + 1                              // initialiser: evaluated once, when the object is created
+  val b: Integer = a * 2                              // may read earlier initialised properties
+  var label: String = name                            // a var may be set again afterwards
+}
+```
+
+The type is always written, and the expression must conform to it. A *derivation* or *method body* is evaluated on the object (bare names and
+`$self` read its properties; a method body also sees its parameters), each time it is read or called; nothing is cached.
+Reading derived properties, or calling methods without parameters, in a cycle on the same object would never end, so it is an error
+([TYP-045](../issues/types.md#typ-045)); reading the same property of the same object again while it is being read is a run-time error.
+Recursion through other objects is allowed, and so is a method with parameters calling itself (it is then up to the arguments to end it).
+
+An *initialiser* is evaluated when the object is created, before the object exists: it has no `$self` and sees the constructor parameters and the
+properties initialised before it, those of the supertypes first, then the type's own in the order written. Reading a property initialised later,
+itself, or a property that is not initialised is an error ([TYP-046](../issues/types.md#typ-046)). Each constructor parameter an initialiser reads
+(also one inherited from a supertype) must be a parameter of every constructor of the type created ([TYP-047](../issues/types.md#typ-047)).
+A redefined property is initialised once, by the redefinition's initialiser. An initialised `val` is never set by anything else.
+
+A type that inherits different expressions for one member (two supertypes with different derivations, bodies or initialisers, neither redefining the
+other, or one declaration under different type arguments) must redefine the member ([TYP-049](../issues/types.md#typ-049)).
+
+A derived property or method without an expression is implemented in Kotlin: on an object created by agl (not a Kotlin object), reading or
+calling it is a run-time error. A Kotlin object always uses its Kotlin implementation, which should agree with the expression.
 
 ### Keys
 

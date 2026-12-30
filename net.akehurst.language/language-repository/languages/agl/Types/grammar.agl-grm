@@ -186,9 +186,11 @@ namespace net.akehurst.language.repository
     // a default value is used when an object is created (e.g. by an expression or an m2m template) without that argument
     constructorParameter = characteristics name ':' typeReference defaultValue? ;
     defaultValue = '=' expression ;
-    property = characteristics name ':' typeReference ;
-    // a method declaration, its implementation is given by the (Kotlin) mapping of the type
-    method = 'fun' name '(' [methodParameter / ',']* ')' ':' typeReference ;
+    // issue #84: a derived property's expression (evaluated on each read), or a stored property's initialiser (evaluated once, when the object is created)
+    property = characteristics name ':' typeReference definingExpression? ;
+    // a method declaration; its body is an agl expression, or its implementation is given by the (Kotlin) mapping of the type (#84, TE9)
+    method = 'fun' name '(' [methodParameter / ',']* ')' ':' typeReference definingExpression? ;
+    definingExpression = '=' expression ;
     methodParameter = name ':' typeReference defaultValue? ;
     // types are written as in Expressions (typeReference, DP43a); a tuple field may be named with a generated name
     override typeArgumentFieldName = name ;
