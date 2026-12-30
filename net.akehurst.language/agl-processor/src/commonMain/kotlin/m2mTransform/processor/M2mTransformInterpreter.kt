@@ -304,6 +304,33 @@ class M2mTransformExecution(
     /** check mode, the deletion switch on: the extras found in related collections */
     val checkExtraCandidates = mutableListOf<ExtraCandidate>()
 
+    /**
+     * recheck4 A1, recheck5 D (2'), (4'): check holds when some choice of partners for the whole transform holds. Check is run again with other
+     * choices: [choicePreset] says, for each choice point in the order they are met, how many fitting candidates to pass over (0: the first);
+     * [choiceTaken] and [choiceHasMore] tell what this run took at each point and whether a later candidate could still fit there;
+     * [choiceExhausted] is set when a point has fewer fitting candidates than its preset asks (this choice does not exist).
+     */
+    var choicePreset: List<Int> = emptyList()
+    val choiceTaken = mutableListOf<Int>()
+    val choiceHasMore = mutableListOf<Boolean>()
+    var choiceExhausted = false
+
+    /** the first choice point whose preset could not be met, -1 if none */
+    var choiceExhaustedAt = -1
+
+    /** the number of fitting candidates to pass over at the next choice point */
+    fun nextChoiceSkip(): Int = choicePreset.getOrElse(choiceTaken.size) { 0 }
+
+    /** the next choice point took the fitting candidate after [skipped] others; [hasMore]: a later candidate could still fit; [found]: one was taken */
+    fun choiceMade(skipped: Int, hasMore: Boolean, found: Boolean) {
+        if (found.not() && skipped > 0 && choiceExhausted.not()) {
+            choiceExhausted = true
+            choiceExhaustedAt = choiceTaken.size
+        }
+        choiceTaken.add(skipped)
+        choiceHasMore.add(found && hasMore)
+    }
+
     /** how type names of the transform are resolved, as by the semantic analyser (m2m 'import-types') */
     val typeNames: M2mTypeNames by lazy { M2mTypeNames(targetTransform) }
 
@@ -569,8 +596,18 @@ class M2mTransformExecution(
      * 'unique domain' (3), (4): the pair [mapping] of [rule] (target in [targetDomainRef]) is chosen; returns why it breaks a 'unique' marker of the rule
      * or of a rule it extends (another object of the other domain already relates to a different object of the marked domain), else null and it is kept
      */
-    fun chooseUniquePair(rule: M2mTransformRule, mapping: Map<DomainReference, TypedObject>): String? {
-        val rules = listOf(rule) + targetTransform.allRule.filter { r -> r !== rule && rule.extendsRule(r) { n -> targetTransform.findAllRuleOrNull(n) } }
+    fun chooseUniquePair(rule: M2mTransformRule, mapping: Map<DomainReference, TypedObject>): String? =
+        uniquePairConflict(rule, mapping) ?: run {
+            uniqueRules(rule).filter { r -> r.domainSignature.any { it.isUnique } }.forEach { r -> _uniquePairs.getOrPut(r) { mutableListOf() }.add(mapping) }
+            null
+        }
+
+    private fun uniqueRules(rule: M2mTransformRule): List<M2mTransformRule> =
+        listOf(rule) + targetTransform.allRule.filter { r -> r !== rule && rule.extendsRule(r) { n -> targetTransform.findAllRuleOrNull(n) } }
+
+    /** why the pair [mapping] of [rule] would break a 'unique' marker against the pairs chosen so far, null if it would not (nothing is recorded) */
+    fun uniquePairConflict(rule: M2mTransformRule, mapping: Map<DomainReference, TypedObject>): String? {
+        val rules = uniqueRules(rule)
         for (r in rules) {
             val marked = r.domainSignature.filter { it.isUnique }.map { it.domainRef }
             if (marked.isEmpty()) continue
@@ -584,7 +621,6 @@ class M2mTransformExecution(
                 }
             }
         }
-        rules.filter { r -> r.domainSignature.any { it.isUnique } }.forEach { r -> _uniquePairs.getOrPut(r) { mutableListOf() }.add(mapping) }
         return null
     }
 

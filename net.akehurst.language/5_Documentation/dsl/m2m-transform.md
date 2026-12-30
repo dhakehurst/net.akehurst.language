@@ -260,6 +260,10 @@ result.ruleCheck   // for each top rule and direction: held, notHeld (each with 
   `partner found by pivot n = 'c' but property size differs: '3' vs '4'` (or the `where` that does not hold);
   otherwise `no object in domain 'd' matches: <template>` or the `where` that does not hold.
 * `related R` / `mapped R` (and `related all` / `mapped all`) in a `when` are checked, never applied.
+* Check looks for one choice of partners for the whole transform: if the first fitting object for each binding does not give a result that holds
+  (e.g. with a `unique` domain, circle `a` takes the disc that circle `b` needs, while another disc would do for `a`), the next choices are tried, in
+  order, until one holds. The reasons reported are those of the first choice. Check stops after 1000 choices for one direction, with a warning
+  (M2M-136); the result may then be wrong.
 * A `top mapping` is checked only towards its own target domain. A `top table` is checked in every direction:
   each combination of the other domains' objects that a row has must have an object equal to the row's value in the checked domain
   (a combination that no row has is not a binding). A `where` call of a table holds if the first row that has the source values

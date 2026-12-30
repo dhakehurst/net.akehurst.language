@@ -282,6 +282,34 @@ class test_m2mTransform_deletionSwitch {
         assertTrue(check(ogD, UNIQUE_CIRCLE_MAPPING, "circle a r 5", shared.targets, delete = false).holds)
     }
 
+    // recheck4 A1, recheck5 D (David 30 Dec 2026): check holds when some choice of partners for the whole transform holds. Circle a fits the discs
+    // x and y, circle b only x (OnlyX); with a 'unique' circle side the first choice (a with x) leaves nothing for b, the next one (a with y) holds
+    private val CHOICE_RULES = """
+        top relation CircleToDiscOfSize {
+          unique domain s c: Circle { name == n  radius == Radius { number == r } }
+          domain d t: Disc { size == r }
+          where { relate OnlyX { s := c  d := t } }
+        }
+        relation OnlyX {
+          domain s c: Circle { name == 'b' }
+          domain d t: Disc { label == 'x' }
+        }
+    """
+
+    @Test
+    fun check_tries_another_choice_of_partners_for_the_whole_transform() {
+        val ogD = targetGraph(discByLabel)
+        val model = run(ogD, CIRCLE_TO_DISC, "circle x r 5 circle y r 5").targets
+        assertEquals(2, model.size)
+        val res = check(ogD, CHOICE_RULES, "circle a r 5 circle b r 5", model, delete = false)
+        assertTrue(res.holds, res.asString())
+        // without the marker both circles may share d1
+        assertTrue(check(ogD, CHOICE_RULES.replace("unique ", ""), "circle a r 5 circle b r 5", model, delete = false).holds)
+        // three circles that need x and y cannot all have a partner of their own: no choice holds
+        val none = check(ogD, CHOICE_RULES, "circle a r 5 circle b r 5 circle c r 5", model, delete = false)
+        assertFalse(none.holds, none.asString())
+    }
+
     // recheck3 E3, recheck6 H1: deleting can make a new extra, so deletion is repeated: the two Tables (inputs, also contained in the Schema) have no
     // source; once they are deleted the Schema matches the empty pattern of a top rule and has no source, so it is deleted in the next round
     @Test

@@ -947,6 +947,13 @@ Hint: Make the source objects relate to different objects, or drop 'unique' if s
 E.g. with `unique domain s c: Circle` and discs identified by their label, two circles named `a` would both relate to the disc `a`.
 The second binding is not applied. See [Unique domains](../dsl/m2m-transform.md#unique-domains).
 
+### M2M-136
+
+**Check tried 1000 choices of partners for one direction, none held, and other choices were not tried (warning).**
+Hint: The check result may be wrong: make the partners easier to tell apart (identities, 'idn' keys or more template values), so that fewer choices fit (see 'Checking relations' in the m2m documentation).
+
+The transform may hold for a choice that was not tried. See [Checking relations](../dsl/m2m-transform.md#checking-relations).
+
 ### M2M-135
 
 **Source elements that share a partner, with another partner between them, would need it twice in an owned `List` or an `OrderedSet` (error).**

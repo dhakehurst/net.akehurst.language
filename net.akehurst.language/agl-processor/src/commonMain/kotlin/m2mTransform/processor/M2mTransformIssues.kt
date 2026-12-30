@@ -315,6 +315,9 @@ object M2mTransformIssues {
      */
     val M2M_135_SHARED_PARTNER_ORDER = LanguageIssueDefinition("M2M-135", "Order the source elements so that those sharing a partner are next to each other, make the property a 'ref' List, or mark the source domain 'unique' (see 'Unmatched targets and the deletion switch' in the m2m documentation).")
 
+    /** recheck5 D: check tried the most choices of partners it tries for one direction, none held, and others were not tried */
+    val M2M_136_CHECK_CHOICES_LIMIT = LanguageIssueDefinition("M2M-136", "The check result may be wrong: make the partners easier to tell apart (identities, 'idn' keys or more template values), so that fewer choices fit (see 'Checking relations' in the m2m documentation).")
+
     /** DP58e Z2 (2) (David 30 Dec 2026): several input objects would be the partner of a top binding by identity, each at its own place */
     val M2M_133_TOP_PARTNER_AMBIGUOUS = LanguageIssueDefinition("M2M-133", "Give the owner of the object in the rule's target template, so that only the objects in that owner are candidates (see 'Updating existing targets' in the m2m documentation).")
 }
