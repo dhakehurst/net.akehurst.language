@@ -79,6 +79,7 @@ import net.akehurst.language.m2mTransform.api.M2MTransformTable
 import net.akehurst.language.expressions.api.LiteralExpression
 import net.akehurst.language.expressions.api.CreateObjectExpression
 import net.akehurst.language.expressions.api.*
+import net.akehurst.language.expressions.asm.ExpressionExt.freeVariables
 import net.akehurst.language.expressions.asm.asWritten
 import net.akehurst.language.objectgraph.api.FunctionLib
 import net.akehurst.language.m2mTransform.api.PropertyTemplateExpression
@@ -538,6 +539,73 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
     }
 
     /**
+     * DP60a (David 30 Dec 2026), recheck6 F2/F3: what [rule] accepts for domain [dr] as the guide of a segment, decided from types and literals only.
+     *  - a template: its type (or the domain's type) and the property templates that are a literal or a string start ('p_' + n);
+     *    it is [SegmentGuard.decided] only when nothing else in it, or a 'when' of the rule, can restrict what it accepts
+     *    (each other property template is a variable that occurs once in the template).
+     *  - a construction (':=', a mapping's target): the constructed type (or a subtype) with the literal values it gives
+     *    to properties in the braces or to constructor parameters that are properties; '&p := ..' does not count; always decided.
+     *  - a mapping target that is no construction, or no template: the domain's type.
+     */
+    private fun segmentGuard(def: M2mTransformRuleSet, rule: M2mTransformRule, dr: DomainReference): SegmentGuard {
+        fun literalOrStart(e: Expression?): Pair<Any, Boolean>? = when {
+            e is LiteralExpression -> Pair(e.value, true)
+            e is InfixExpression && e.operators.firstOrNull() == "+" && (e.expressions.first() as? LiteralExpression)?.value is String ->
+                Pair((e.expressions.first() as LiteralExpression).value, false)
+
+            else -> null
+        }
+
+        val sigType = rule.findOwnedDomainSignatureOrNull(dr)?.variable?.type
+        val tpl = (rule as? M2mTransformPatternRule)?.findOwnedDomainTemplateOrNull(dr)?.rhs
+        val asg = if (null == tpl) rule.findOwnedDomainAssignmentOrNull(dr) else null
+        return when {
+            rule is M2MTransformTable -> SegmentGuard(sigType, emptyMap(), false)
+            null != asg -> when (val ex = asg.expression) {
+                is CreateObjectExpression -> {
+                    val preferred = def.domainParameterResolved[dr]
+                    val domains = (listOfNotNull(preferred) + def.domainParameterResolved.values).distinct()
+                    val td = _typeNames.getOrPut(def) { M2mTypeNames(def) }.candidates(ex.possiblyQualifiedTypeName, domains).singleOrNull()
+                    val t = td?.type() ?: sigType
+                    val value = mutableMapOf<String, Pair<Any, Boolean>>()
+                    ex.constructorArguments.forEach { a ->
+                        val lit = a.rhs as? LiteralExpression
+                        if (null != lit && a.isReference.not() && null != t?.findAllResolvedPropertyOrNull(PropertyName(a.variable.name))) value[a.variable.name] = Pair(lit.value, true)
+                    }
+                    ex.propertyAssignments.forEach { a ->
+                        val lit = a.rhs as? LiteralExpression
+                        if (null != lit && a.isReference.not()) value[a.variable.name] = Pair(lit.value, true)
+                    }
+                    SegmentGuard(t, value, null != td)
+                }
+
+                else -> SegmentGuard(sigType, emptyMap(), true)
+            }
+
+            tpl is ObjectTemplate -> {
+                val value = mutableMapOf<String, Pair<Any, Boolean>>()
+                val names = mutableListOf<String>()
+                tpl.propertyTemplate.forEach { pt -> ((pt.rhs as? PropertyTemplateExpression)?.expression)?.let { names.addAll(it.freeVariables) } }
+                var decided = (rule as? M2mTransformPatternRule)?.when_ == null
+                tpl.propertyTemplateByName.forEach { (pn, pt) ->
+                    val e = (pt.rhs as? PropertyTemplateExpression)?.expression
+                    val known = if (pt.isReference) null else literalOrStart(e)
+                    when {
+                        null != known -> value[pn.value] = known
+                        // a variable that occurs once in the template is bound by it and accepts every value
+                        e is RootExpression && !e.isSelf && !e.isNothing && null == pt.rhs.identifier && names.count { it == e.name } == 1 -> Unit
+                        else -> decided = false
+                    }
+                }
+                SegmentGuard(tpl.type ?: sigType, value, decided)
+            }
+
+            null == tpl -> SegmentGuard(sigType, emptyMap(), (rule as? M2mTransformPatternRule)?.when_ == null)
+            else -> SegmentGuard(sigType, emptyMap(), false)
+        }
+    }
+
+    /**
      * Collection templates whose parts are combined by ',', '&' or '|' (RL2-RL9, David 26 Dec 2026):
      * finds the 'where' call that gives each segment (its guide), and checks what can be checked statically.
      */
@@ -624,22 +692,18 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             }
 
             // TODO #94 also compare simple 'when' conditions (e.g. hasPrefix with different literals)
-            // two rule templates can match the same element unless their types are unrelated, or a property has values that cannot be equal
+            // DP60a (David 30 Dec 2026), recheck6 F2/F3: what a rule accepts for domain [dr] as a segment's guide, decided from types and literals only
+            fun guardOf(r: M2mTransformRule, dr: DomainReference): SegmentGuard = segmentGuard(def, r, dr)
+
+            // two guards can accept the same element unless their types are unrelated, or a property has values that cannot be equal
             fun canOverlap(ra: M2mTransformRule, rb: M2mTransformRule, dr: DomainReference): Boolean {
-                // only a template claims an element: a mapping that constructs this side claims none (David 27 Dec 2026)
-                if (listOf(ra, rb).any { it is M2MTransformMapping && null != it.findOwnedDomainAssignmentOrNull(dr) }) return false
-                val tplA = (ra as? M2mTransformPatternRule)?.findOwnedDomainTemplateOrNull(dr)?.rhs as? ObjectTemplate
-                val tplB = (rb as? M2mTransformPatternRule)?.findOwnedDomainTemplateOrNull(dr)?.rhs as? ObjectTemplate
-                val ta = tplA?.type ?: ra.findOwnedDomainSignatureOrNull(dr)?.variable?.type ?: return true
-                val tb = tplB?.type ?: rb.findOwnedDomainSignatureOrNull(dr)?.variable?.type ?: return true
+                val ga = guardOf(ra, dr)
+                val gb = guardOf(rb, dr)
+                val ta = ga.type ?: return true
+                val tb = gb.type ?: return true
                 if (null == ta.resolvedDefinitionOrNull || null == tb.resolvedDefinitionOrNull) return true
                 if (!ta.conformsTo(tb) && !tb.conformsTo(ta)) return false
-                if (null == tplA || null == tplB) return true
-                val differs = tplA.propertyTemplateByName.any { (pn, pta) ->
-                    val va = knownStringStart(pta.rhs)
-                    val vb = tplB.propertyTemplateByName[pn]?.let { knownStringStart(it.rhs) }
-                    null != va && null != vb && cannotBeEqual(va, vb)
-                }
+                val differs = ga.value.any { (pn, va) -> gb.value[pn]?.let { vb -> cannotBeEqual(va, vb) } ?: false }
                 return !differs
             }
 
@@ -648,15 +712,27 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                 return appliedRules(a).any { ra -> appliedRules(b).any { rb -> canOverlap(ra, rb, dr) } }
             }
 
-            // David 27 Dec 2026: a segment that only constructing mappings give has no template to claim its elements:
-            // enforcing fills it, but checking that direction then finds them in no part
-            ct.gaps.forEach { g ->
-                if (null == g?.guide || null == g.guideDomain) return@forEach
-                val rules = appliedRules(g)
-                if (rules.isNotEmpty() && rules.all { it is M2MTransformMapping && null != it.findOwnedDomainAssignmentOrNull(dr) }) _issues.warn(
-                    loc, M2mTransformIssues.M2M_049_SEGMENT_ONLY_CONSTRUCTED,
-                    "$where, segment '${g.name?.value}' is given by rule '${g.guide?.ruleName?.value}', whose rules all construct domain '${dr.value}': no template claims its elements, so checking towards '${dr.value}' finds them in no part."
-                )
+            // a value known for b implies the value known for a: the same literal, or a string that starts with a's start
+            fun implies(vb: Pair<Any, Boolean>, va: Pair<Any, Boolean>): Boolean = when {
+                va.second -> vb.second && vb.first == va.first
+                else -> (va.first as? String)?.let { sa -> (vb.first as? String)?.startsWith(sa) } ?: false
+            }
+
+            // guard a accepts everything guard b accepts, decided from types and literals (false when it cannot be decided that way)
+            fun accepts(ga: SegmentGuard, gb: SegmentGuard): Boolean {
+                val ta = ga.type ?: return false
+                val tb = gb.type ?: return false
+                if (!ga.decided || null == ta.resolvedDefinitionOrNull || null == tb.resolvedDefinitionOrNull) return false
+                return tb.conformsTo(ta) && ga.value.all { (pn, va) -> gb.value[pn]?.let { vb -> implies(vb, va) } ?: false }
+            }
+
+            // segment a accepts every element that segment b accepts: each rule b's call can apply is accepted by one that a's call can apply
+            fun segmentAccepts(a: CollectionTemplateGap, b: CollectionTemplateGap): Boolean {
+                val dr = a.guideDomain ?: return false
+                if (b.guideDomain != dr) return false
+                val ra = appliedRules(a)
+                val rb = appliedRules(b)
+                return ra.isNotEmpty() && rb.isNotEmpty() && rb.all { r -> ra.any { accepts(guardOf(it, dr), guardOf(r, dr)) } }
             }
 
             // C3a (David 28 Dec 2026): two member templates can match the same element unless their types are unrelated, or a property has values that cannot be equal
@@ -684,13 +760,22 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                 }
             }
 
+            // DP60a, recheck6 F2: any two guided segments of one ',' or '&' group, constructing or not
             fun warnOverlaps(parts: List<CollectionPart>) {
                 for (i in parts.indices) for (j in i + 1 until parts.size) {
                     for (a in guidedSegments(parts[i])) for (b in guidedSegments(parts[j])) {
-                        if (canOverlap(a, b)) _issues.warn(
-                            loc, M2mTransformIssues.M2M_045_PARTS_MAY_OVERLAP,
-                            "$where, segments '${a.name?.value}' and '${b.name?.value}' are given by rules '${a.guide?.ruleName?.value}' and '${b.guide?.ruleName?.value}' whose templates can match the same element."
-                        )
+                        when {
+                            segmentAccepts(a, b) || segmentAccepts(b, a) -> _issues.error(
+                                loc, M2mTransformIssues.M2M_127_SEGMENTS_NOT_SPLITTABLE,
+                                "$where, segments '${a.name?.value}' and '${b.name?.value}' are given by rules '${a.guide?.ruleName?.value}' and '${b.guide?.ruleName?.value}': " +
+                                        "'${(if (segmentAccepts(a, b)) a else b).name?.value}' accepts every element the other accepts, so where one ends and the other starts cannot be decided."
+                            )
+
+                            canOverlap(a, b) -> _issues.warn(
+                                loc, M2mTransformIssues.M2M_045_PARTS_MAY_OVERLAP,
+                                "$where, segments '${a.name?.value}' and '${b.name?.value}' are given by rules '${a.guide?.ruleName?.value}' and '${b.guide?.ruleName?.value}' whose templates can match the same element."
+                            )
+                        }
                     }
                 }
             }
@@ -702,8 +787,8 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                         if (!ordered && p.part.size > 1) _issues.error(loc, M2mTransformIssues.M2M_042_CONCATENATION_UNORDERED, "$where, ',' joins parts of a '${rd?.name?.value}', which has no order.")
                         p.part.zipWithNext().forEach { (a, b) ->
                             if (hasRemainder(a) && hasRemainder(b)) _issues.error(loc, M2mTransformIssues.M2M_043_UNDETERMINED_SPLIT, "$where, where one part ends and the next starts cannot be determined.")
-                            else if (a !is CollectionPartElement && b !is CollectionPartElement) warnOverlaps(listOf(a, b))
                         }
+                        warnOverlaps(p.part)
                     }
 
                     CollectionCombinationKind.INTERLEAVE -> {
@@ -1627,3 +1712,6 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         else -> "'${rhs.asString().replace(Regex("\\s+"), " ").trim()}'"
     }
 }
+
+/** DP60a: what a segment's rule accepts, as a type and the known values of properties (a literal: true; a string start: false) */
+private class SegmentGuard(val type: TypeInstance?, val value: Map<String, Pair<Any, Boolean>>, val decided: Boolean)

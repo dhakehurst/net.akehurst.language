@@ -422,12 +422,14 @@ Hint: Make the called rules' templates exclusive (e.g. different literal values 
 ```agl
 relation SquareDisc {
   domain s q:Square { name == n }
-  domain d disc:Disc { label == n  size == 1 }
+  domain d disc:Disc { label == 'sq_' + n }
 }
 ```
 
-The templates of `CircleDisc` and `SquareDisc` now both match a `Disc` of size 1. If an element is matched by both when the transform runs, that is [M2M-107](#m2m-107).
-Templates are exclusive when they have different types that are not subtypes of each other, or give values for the same property that cannot be equal: different literals, or strings that start with different literals (`'p_' + n` and `'r_' + t`). For an abstract rule, the rules that extend it are compared. A mapping that constructs this side (`:=`) claims no element, so it never overlaps.
+The templates of `CircleDisc` and `SquareDisc` now both match a `Disc` of size 1 whose label starts with `sq_`, but neither accepts every disc the other accepts
+(that would be [M2M-127](#m2m-127)). If an element is matched by both when the transform runs, that is [M2M-107](#m2m-107).
+Templates are exclusive when they have different types that are not subtypes of each other, or give values for the same property that cannot be equal: different literals, or strings that start with different literals (`'p_' + n` and `'r_' + t`). For an abstract rule, the rules that extend it are compared.
+A side that only constructs (`:=`) is compared by its constructed type and the literal values it gives (DP60a).
 
 ### M2M-046
 
@@ -471,28 +473,11 @@ template is seen from the namespace of the domain variable's type (its own types
 
 ### M2M-049
 
-**A segment is given only by mappings that construct that side (warning).**
-Hint: Add a rule the other way, with a template for this side, that extends the called rule; or accept that this direction cannot be checked.
+**No longer reported.**
 
-```agl
-top relation PictureSheet {
-  domain s p:Picture { circle == cs  square == sq }
-  domain d sh:Sheet { disc == [ cd:... & sd:... ] }
-  where {
-    map all CircleDiscMake { s := cs  d := cd }
-    relate all SquareDisc { s := sq  d := sd }
-  }
-}
-mapping CircleDiscMake {
-  domain s c:Circle { name == n }
-  domain d disc:Disc := Disc() { label := n  size := 1 }
-}
-```
-
-Only a template claims an element for a part (see [Combining parts](../dsl/m2m-transform.md#combining-parts-of-a-collection)).
-Enforcing towards `d` puts the discs `CircleDiscMake` makes into `cd`, but checking towards `d` finds no rule whose template
-accepts them, so they are in no part and the relation does not hold. Make `CircleDiscMake` extend an abstract rule, call that rule, and add
-a rule extending it with a template for `d` (e.g. `domain d disc:Disc { label == n  size == 1 }`).
+It warned that a segment was given only by mappings that construct that side. Since 30 December 2026 a side that only constructs
+accepts the objects of the constructed type with the literal values it gives (see [Combining parts](../dsl/m2m-transform.md#combining-parts-of-a-collection)),
+so its elements are found in its part when checking. Two segments that cannot be told apart are now [M2M-127](#m2m-127).
 
 ### M2M-050
 
@@ -908,3 +893,20 @@ Hint: Make the rules agree on the object: use a membership template [ ... x ... 
 Enforce matches the target template of every binding it applied again on the final target model, and names the bindings that set or added to the object.
 E.g. one rule's template describes a list exactly, `disc == [ Disc { label == 'a' } ]`, and another rule adds to the same list with
 `disc == [ ... Disc { label == n } ... ]`. See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets).
+
+### M2M-127
+
+**One of two segments of a `,` or `&` accepts every element the other accepts, so no split is possible (error).**
+Hint: Make the called rules accept different elements (a different type, or a different literal value of a property), or use '|' if an element may be in both parts (see 'Combining parts of a collection' in the m2m documentation).
+
+```agl
+relation SquareDisc {
+  domain s q:Square { name == n }
+  domain d disc:Disc { label == n  size == 1 }
+}
+```
+
+`CircleDisc` and `SquareDisc` now accept the same discs, those of size 1, so which of `cd` and `sd` a disc is in cannot be decided.
+This is decided from types and literal values only, for templates and for sides that only construct (`:=`): `Disc() { label := n }` accepts every `Disc`.
+Where it cannot be decided that way (e.g. a nested template, a `when`, a variable used twice), the warning [M2M-045](#m2m-045) is given instead.
+See [Combining parts](../dsl/m2m-transform.md#combining-parts-of-a-collection).

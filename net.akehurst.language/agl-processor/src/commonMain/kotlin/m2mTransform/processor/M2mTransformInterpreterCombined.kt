@@ -30,6 +30,7 @@ import net.akehurst.language.agl.m2mTransform.processor.interpreter.M2mPatternEx
 import net.akehurst.language.agl.m2mTransform.processor.interpreter.TargetValueCheck
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.expressions.api.CreateObjectExpression
+import net.akehurst.language.expressions.api.LiteralExpression
 import net.akehurst.language.agl.m2mTransform.processor.interpreter.PartnerAnswer
 import net.akehurst.language.expressions.processor.AglValueEquality
 import net.akehurst.language.expressions.asm.ExpressionExt.freeVariables
@@ -3128,12 +3129,13 @@ class M2mTransformInterpreterCombined(
      * whether the template of [rule] for domain [dr] accepts [el], as the guide of a segment: its type, its property templates,
      * and each expression whose variables that template binds itself (e.g. name == 'p_' + n with value == n), and the rule's 'when'
      * if its variables are all bound by that template; an expression or 'when' over variables that only the rule's other domains bind
-     * is not compared here. Only a template claims an element (David 27 Dec 2026): a mapping whose side for [dr] is a construction
-     * (':=') claims none.
+     * is not compared here. A side that only constructs (':=', a mapping's target) accepts the objects of the constructed type
+     * (or a subtype) with the literal values the construction gives (DP60a, David 30 Dec 2026, see [constructionAccepts]).
      */
     private fun guideTemplateAccepts(m2mExecution: M2mTransformExecution, accessorMutator: ObjectGraphAccessorMutator, rule: M2mTransformRule, dr: DomainReference, el: TypedObject): Boolean {
-        if (rule is M2MTransformMapping && null != rule.findOwnedDomainAssignmentOrNull(dr)) return false
         val tpl = (rule as? M2mTransformPatternRule)?.findOwnedDomainTemplateOrNull(dr)?.rhs
+        val asg = if (null == tpl) rule.findOwnedDomainAssignmentOrNull(dr) else null
+        if (null != asg) return constructionAccepts(m2mExecution, accessorMutator, rule, dr, asg.expression, el)
         val variable = rule.findOwnedDomainSignatureOrNull(dr)?.variable
         val type = variable?.type
         val w = (rule as? M2mTransformPatternRule)?.when_
@@ -3149,6 +3151,28 @@ class M2mTransformInterpreterCombined(
             null == tpl -> whenHolds(emptyMap())
             else -> deferringUnbound(m2mExecution) { matchVariablesFromRhs(m2mExecution, EvaluationContext.of(emptyMap()), accessorMutator, el, tpl) }.alternatives
                 .any { alt -> alt.isMatch && deferredHoldWhereBound(alt) { og, e, ex -> evaluate(m2mExecution, og, e, ex) } && whenHolds(alt.matchedVariables) }
+        }
+    }
+
+    /**
+     * DP60a (David 30 Dec 2026), recheck6 F3: the guard of a constructing side [expression] of [rule] for domain [dr]:
+     * an object of the constructed type (or a subtype) whose properties have the literal values the construction gives,
+     * in the braces or to constructor parameters that are properties ('&p := ..' does not count); every other value is not evaluated
+     * and accepts. A target that is no construction accepts the objects of the domain's type.
+     */
+    private fun constructionAccepts(m2mExecution: M2mTransformExecution, accessorMutator: ObjectGraphAccessorMutator, rule: M2mTransformRule, dr: DomainReference, expression: Expression, el: TypedObject): Boolean {
+        if (el.isNothing) return false
+        val sigType = rule.findOwnedDomainSignatureOrNull(dr)?.variable?.type
+        if (expression !is CreateObjectExpression) return null == sigType || el.type.conformsTo(sigType)
+        val others = domainAccessorMutatorByDomainName.values.filter { it.typesDomain !== accessorMutator.typesDomain }.map { it.typesDomain }
+        val td = m2mExecution.typeNames.lookup(expression.possiblyQualifiedTypeName, (listOf(accessorMutator.typesDomain) + others).distinct())
+        val type = td?.type() ?: sigType
+        if (null != type && el.type.conformsTo(type).not()) return false
+        val literals = expression.constructorArguments.filter { a -> a.isReference.not() && a.rhs is LiteralExpression && null != type?.findAllResolvedPropertyOrNull(PropertyName(a.variable.name)) } +
+                expression.propertyAssignments.filter { a -> a.isReference.not() && a.rhs is LiteralExpression }
+        return literals.all { a ->
+            val expected = evaluate(m2mExecution, accessorMutator, EvaluationContext.of(emptyMap()), a.rhs)
+            accessorMutator.equalTo(el.getProperty(a.variable.name), expected)
         }
     }
 

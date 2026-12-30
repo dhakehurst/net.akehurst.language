@@ -287,10 +287,26 @@ class test_M2mTransform_collectionPartCombination {
 
     @Test
     fun static_overlapping_parts_warning() {
-        val res = process(transform("[ ac:... & bc:... ]").replace("kind == 'B'", "kind == 'A'"))
+        // DP60a: B2C (names starting 'p_') and A2C (kind 'A') can both match some elements, neither all the other matches
+        val res = process(transform("[ ac:... & bc:... ]").replace("domain t c: C { n == n  kind == 'B' }", "domain t c: C { n == 'p_' + n }"))
         assertTrue(res.allIssues.warnings.any { it.code?.value == "M2M-045" }, res.allIssues.toString())
+        assertTrue(res.allIssues.errors.none { it.code?.value == "M2M-127" }, res.allIssues.toString())
         val ok = process(transform("[ ac:... & bc:... ]"))
         assertTrue(ok.allIssues.none { it.code?.value == "M2M-045" }, ok.allIssues.toString())
+    }
+
+    @Test
+    fun static_same_guards_is_error() {
+        // DP60a, recheck6 F2: both rules accept every C of kind 'A': no split is possible
+        val res = process(transform("[ ac:... & bc:... ]").replace("kind == 'B'", "kind == 'A'"))
+        assertTrue(res.allIssues.errors.any { it.code?.value == "M2M-127" }, res.allIssues.toString())
+        assertTrue(res.allIssues.none { it.code?.value == "M2M-045" }, res.allIssues.toString())
+        // also in a ',' group
+        val conc = process(transform("[ ac:..., bc:... ]").replace("kind == 'B'", "kind == 'A'"))
+        assertTrue(conc.allIssues.errors.any { it.code?.value == "M2M-127" }, conc.allIssues.toString())
+        // one accepts every element the other accepts (all C, and C of kind 'A')
+        val wider = process(transform("[ ac:... & bc:... ]").replace("domain t c: C { n == n  kind == 'B' }", "domain t c: C { n == n }"))
+        assertTrue(wider.allIssues.errors.any { it.code?.value == "M2M-127" }, wider.allIssues.toString())
     }
 
     @Test
@@ -429,17 +445,29 @@ class test_M2mTransform_collectionPartCombination {
     }
 
     @Test
-    fun one_way_part_without_reverse_rule_claims_nothing() {
+    fun one_way_part_claimed_by_construction_guard() {
         val sx = s(listOf("a"), listOf("x"))
         val tx = t(c("A2Row_a", "A"), c("r_x", "x"))
-        // saving works; the element the mapping made is in no part when checking, so the relation does not hold (no M2M-107)
-        runTest(transformOneWay(withReverse = false), testCases(save("Save", sx, tx), notHolds("Holds", sx, tx)))
-        // no overlap warning: the constructing mapping claims nothing
+        // DP60a (David 30 Dec 2026): the constructing side accepts every C whose kind is the literal 'A' (n is not a literal and accepts),
+        // so checking finds the element the mapping made in its part, and the relation holds
+        runTest(transformOneWay(withReverse = false), testCases(save("Save", sx, tx), holds("Holds", sx, tx)))
+        // an element of kind 'A' whose name starts 'r_' would be accepted by both: not decidable from literals, so a warning; M2M-049 is gone
         val res = process(transformOneWay(withReverse = false))
-        assertTrue(res.allIssues.none { it.code?.value == "M2M-045" }, res.allIssues.toString())
-        // ... and a warning that checking that direction cannot claim them
-        assertTrue(res.allIssues.warnings.any { it.code?.value == "M2M-049" }, res.allIssues.toString())
-        val withReverse = process(transformOneWay(withReverse = true))
-        assertTrue(withReverse.allIssues.none { it.code?.value == "M2M-049" }, withReverse.allIssues.toString())
+        assertTrue(res.allIssues.warnings.any { it.code?.value == "M2M-045" }, res.allIssues.toString())
+        assertTrue(res.allIssues.none { it.code?.value == "M2M-049" || it.code?.value == "M2M-127" }, res.allIssues.toString())
+    }
+
+    @Test
+    fun construction_guard_type_and_literals() {
+        // a constructing side whose literal differs from the other part's literal is exclusive (no warning) and is split by it
+        val tr = transformOneWay(withReverse = false).replace("domain t c: C { n == 'r_' + n  kind == n }", "domain t c: C { n == n  kind == 'B' }")
+        val res = process(tr)
+        assertTrue(res.allIssues.none { it.code?.value == "M2M-045" || it.code?.value == "M2M-127" }, res.allIssues.toString())
+        val sx = s(listOf("a"), listOf("x"))
+        val tx = t(c("A2Row_a", "A"), c("x", "B"))
+        runTest(tr, testCases(save("Save", sx, tx), holds("Holds", sx, tx), notHolds("NotHolds", sx, t(c("A2Row_a", "C"), c("x", "B")))))
+        // a construction without literals accepts every C: it accepts all the other part accepts
+        val all = process(tr.replace("C(n := 'A2Row_' + n, kind := 'A')", "C(n := 'A2Row_' + n, kind := n)"))
+        assertTrue(all.allIssues.errors.any { it.code?.value == "M2M-127" }, all.allIssues.toString())
     }
 }

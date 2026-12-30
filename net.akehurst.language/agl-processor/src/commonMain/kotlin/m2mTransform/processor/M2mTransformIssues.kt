@@ -169,7 +169,7 @@ object M2mTransformIssues {
     /** A simple type name is the name of types in more than one namespace (those named by 'import-types', else those of the types domain). */
     val M2M_048_AMBIGUOUS_TYPE_NAME = LanguageIssueDefinition("M2M-048", "Write the qualified name of the type, or name only one of its namespaces with 'import-types'.")
 
-    /** A segment is given by a call whose rules all construct that side (':='): no template claims its elements, so checking that direction fails. */
+    /** No longer reported (DP60a, David 30 Dec 2026): a constructing side now accepts its type with its literal values. The number is not reused. */
     val M2M_049_SEGMENT_ONLY_CONSTRUCTED = LanguageIssueDefinition("M2M-049", "Add a rule the other way, with a template for this side, that extends the called rule; or accept that this direction cannot be checked.")
 
     /** R3d: the bounds of an 'all[min..max]' call are not valid (min below 0, max below min or 0). */
@@ -287,4 +287,7 @@ object M2mTransformIssues {
 
     /** DP52a (David 30 Dec 2026): at the end of enforce, the target of an applied binding no longer matches its target template */
     val M2M_121_BINDING_NO_LONGER_MATCHES = LanguageIssueDefinition("M2M-121", "Make the rules agree on the object: use a membership template [ ... x ... ] where other rules add elements, or give the property one value (see 'Updating existing targets' in the m2m documentation).")
+
+    /** DP60a (David 30 Dec 2026), recheck6 F2: one of two guided segments of a ',' or '&' group accepts every element the other accepts, so no split is possible */
+    val M2M_127_SEGMENTS_NOT_SPLITTABLE = LanguageIssueDefinition("M2M-127", "Make the called rules accept different elements (a different type, or a different literal value of a property), or use '|' if an element may be in both parts (see 'Combining parts of a collection' in the m2m documentation).")
 }

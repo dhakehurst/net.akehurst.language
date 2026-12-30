@@ -260,25 +260,16 @@ class test_Doc_M2mTransformIssues {
     fun M2M_044() = assertRaises(M2mTransformIssues.M2M_044_SEVERAL_REMAINDERS, pictureRules(discs = "disc == [ cd:... & sd:... & x:... & ... ]"))
 
     @Test
-    fun M2M_045() = assertRaises(M2mTransformIssues.M2M_045_PARTS_MAY_OVERLAP, pictureRules(squareSize = "1"))
+    fun M2M_045() = assertRaises(
+        M2mTransformIssues.M2M_045_PARTS_MAY_OVERLAP,
+        pictureRules().replace("domain d disc:Disc { label == n  size == 2 }", "domain d disc:Disc { label == 'sq_' + n }")
+    )
 
     @Test
     fun M2M_046() = assertRaises(M2mTransformIssues.M2M_046_SEGMENT_ELEMENT_TYPE, pictureRules(squareCall = "relate all SquareLabel { s := sq  d := sd }"))
 
     @Test
     fun M2M_047() = assertRaises(M2mTransformIssues.M2M_047_SEGMENT_CALL_NOT_ALL, pictureRules(squareCall = "relate SquareDisc { s := sq  d := sd }"))
-
-    @Test
-    fun M2M_049() = assertRaises(
-        M2mTransformIssues.M2M_049_SEGMENT_ONLY_CONSTRUCTED, pictureRules(
-            squareCall = "relate all SquareDisc { s := sq  d := sd }"
-        ).replace("relate all CircleDisc { s := cs  d := cd }", "map all CircleDiscMake { s := cs  d := cd }") + """
-        mapping CircleDiscMake {
-          domain s c:Circle { name == n }
-          domain d disc:Disc := Disc() { label := n  size := 1 }
-        }
-        """
-    )
 
     @Test
     fun M2M_050() = assertRaises(
@@ -424,4 +415,7 @@ class test_Doc_M2mTransformIssues {
         }
     """
     )
+
+    @Test
+    fun M2M_127() = assertRaises(M2mTransformIssues.M2M_127_SEGMENTS_NOT_SPLITTABLE, pictureRules(squareSize = "1"))
 }

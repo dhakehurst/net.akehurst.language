@@ -639,8 +639,11 @@ This follows the notation of RELAX NG compact syntax (`,` sequence, `&` interlea
 
 A segment that is the target of a `where` call is given by that call: it holds the elements that the called rule's template for that domain matches.
 That includes expressions over variables the same template binds (`name == 'p_' + n  value == n`); an expression over a variable that only another domain binds is not used to choose the part. When the called rule is abstract, or other rules extend it, the segment holds the elements that any of the rules the call can apply matches.
-Only a template claims an element, together with the rule's `when` where the template binds its variables: a mapping that constructs this side (`domain t c:C := C(...)`) claims none.
-So a part that a mapping fills in one direction needs a rule the other way, with a template, to be checked or enforced back (for example a mapping `domain t c:C { n == m } ... when { m.hasPrefix('A2Row_') }` that extends the same abstract rule).
+A template claims an element together with the rule's `when` where the template binds its variables. A side that only constructs
+(`domain t c:C := C(...)`, a mapping's target) claims the objects of the constructed type (or a subtype) whose properties have the
+*literal* values the construction gives, in the braces or to constructor parameters that are properties; every other value (from variables,
+other expressions, a name given with `&p := 'x'`) is not evaluated and accepts. So `Disc() { label := n }` claims every `Disc`, and
+`Column() { kind := 'data' }` every `Column` whose `kind` is `'data'`. A mapping target that is no construction claims the objects of the domain's type.
 So two lists related to one are written:
 
 ```
@@ -664,8 +667,11 @@ relation SquareDisc { domain s q:Square { name == n }  domain d disc:Disc { labe
 
 An element that no guided segment accepts goes to the remainder `...`; an element that a guided segment accepts is never in the remainder.
 Each segment must be given by at most one `relate all` or `map all` call. A group of `&` or `|` can have at most one part that can hold
-the remaining elements. If the templates of two calls in a `,` or `&` can match the same element, a warning is given, and when an element
-is matched by both, an error ([M2M-041 to M2M-047, M2M-107](../issues/m2m-transform.md#collection-templates-with-combined-parts)).
+the remaining elements. Any two guided segments of one `,` or `&` group, constructing or not, must differ in type or in a literal value:
+if one accepts every element the other accepts (decided from types and literals), no split is possible and it is an error (M2M-127);
+`Column() { name := n }` accepts every `Column`, so also all that `Column { kind == 'key' }` accepts. Where it cannot be decided that way,
+or they can match only some of the same elements, a warning is given (M2M-045), and when an element is matched by both, an error (M2M-107)
+([M2M-041 to M2M-047, M2M-107, M2M-127](../issues/m2m-transform.md#collection-templates-with-combined-parts)).
 
 #### Members in `&` and `|`
 
