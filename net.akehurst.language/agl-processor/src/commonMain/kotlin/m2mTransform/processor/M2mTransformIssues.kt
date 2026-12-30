@@ -290,4 +290,16 @@ object M2mTransformIssues {
 
     /** DP60a (David 30 Dec 2026), recheck6 F2: one of two guided segments of a ',' or '&' group accepts every element the other accepts, so no split is possible */
     val M2M_127_SEGMENTS_NOT_SPLITTABLE = LanguageIssueDefinition("M2M-127", "Make the called rules accept different elements (a different type, or a different literal value of a property), or use '|' if an element may be in both parts (see 'Combining parts of a collection' in the m2m documentation).")
+
+    /** J3 (a), deletion switch on (David 30 Dec 2026): an object with no source contains an object that is related, so it is not deleted */
+    val M2M_128_EXTRA_CONTAINS_PARTNER = LanguageIssueDefinition("M2M-128", "Relate the containing object too, or move the related object out of it, if the container is not wanted (see 'Unmatched targets and the deletion switch' in the m2m documentation).")
+
+    /** references (c), deletion switch on (David 30 Dec 2026): an object with no source is referred to by an object that is kept, so it is not deleted */
+    val M2M_129_EXTRA_REFERRED_TO = LanguageIssueDefinition("M2M-129", "Remove the reference from the kept object if the referred object is not wanted (see 'Unmatched targets and the deletion switch' in the m2m documentation).")
+
+    /** recheck4 A6, deletion switch on: an object with no source is held in a 'val' or non-nullable property of a kept object, so it is not deleted */
+    val M2M_130_EXTRA_HELD_BY_VAL = LanguageIssueDefinition("M2M-130", "Make the property 'var' and nullable, or relate the object (see 'Unmatched targets and the deletion switch' in the m2m documentation).")
+
+    /** DP68a, recheck6 H3, deletion switch on: an entry with no source in a related 'ref' collection that cannot be changed ('val', 'idn' or of a value type) stays */
+    val M2M_131_ENTRY_NOT_REMOVABLE = LanguageIssueDefinition("M2M-131", "Make the collection property 'var', or relate the entry (see 'Unmatched targets and the deletion switch' in the m2m documentation).")
 }

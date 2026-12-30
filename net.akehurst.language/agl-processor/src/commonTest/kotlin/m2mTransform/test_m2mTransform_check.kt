@@ -634,7 +634,8 @@ class test_m2mTransform_check {
         )
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         val reason = res.ruleCheckFor(SimpleName("GroupStack")).single().notHeld.single().reason!!
-        assertTrue(reason.contains("relate all CircleDisc") && reason.contains("does not hold for element 0"), reason)
+        // the partners must be in source order (David 30 Dec 2026: a subsequence, extras anywhere)
+        assertTrue(reason.contains("relate all CircleDisc") && reason.contains("cannot be related (in source order)"), reason)
     }
 
     @Test
@@ -645,7 +646,7 @@ class test_m2mTransform_check {
         )
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         val reason = res.ruleCheckFor(SimpleName("GroupStack")).single().notHeld.single().reason!!
-        assertTrue(reason.contains("relate all CircleDisc") && reason.contains("has no partner of its own"), reason)
+        assertTrue(reason.contains("relate all CircleDisc") && reason.contains("cannot be related"), reason)
     }
 
     @Test
@@ -713,11 +714,11 @@ class test_m2mTransform_check {
             }
             """
 
-    private fun checkGroupStackWhen(stackList: String, stackSet: String, directions: Set<DomainReference>): M2mCheckResult {
+    private fun checkGroupStackWhen(stackList: String, stackSet: String, directions: Set<DomainReference>, deleteUnmatched: Boolean = false): M2mCheckResult {
         val su = Setup(GROUP_STACK_WHEN)
         val group = su.objS("Group(name := 'g') { list := List(Circle(name := 'a') {}, Circle(name := 'x') {}, Circle(name := 'b') {})  set := Set(Circle(name := 'x') {}, Circle(name := 'a') {}, Circle(name := 'b') {}) }")
         val stack = su.objD("Stack(label := 'g') { list := $stackList  set := $stackSet }")
-        return su.interpreter.check(su.ruleSet, mapOf(S to listOf(group), D to listOf(stack)), directions = directions)
+        return su.interpreter.check(su.ruleSet, mapOf(S to listOf(group), D to listOf(stack)), directions = directions, deleteUnmatched = deleteUnmatched)
     }
 
     @Test
@@ -740,31 +741,48 @@ class test_m2mTransform_check {
         )
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         val reason = res.ruleCheckFor(SimpleName("GroupStack")).single().notHeld.single().reason!!
-        assertTrue(reason.contains("relate all CircleDisc") && reason.contains("does not hold for element 0"), reason)
+        assertTrue(reason.contains("relate all CircleDisc") && reason.contains("cannot be related (in source order)"), reason)
     }
 
     @Test
     fun relate_all_skipped_element_must_not_be_in_the_target() {
-        // towards d the circle 'x' is skipped, so a disc 'x' has no partner
-        val res = checkGroupStackWhen(
+        // towards d the circle 'x' is skipped, so a disc 'x' has no partner: with the deletion switch off (default) it is an extra, allowed;
+        // with it on, check is two-directional and the extra makes it fail (David 30 Dec 2026)
+        val off = checkGroupStackWhen(
             "List(Disc(label := 'a') {}, Disc(label := 'x') {}, Disc(label := 'b') {})",
             "Set(Disc(label := 'b') {}, Disc(label := 'a') {})",
             setOf(D)
         )
-        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
-        assertFalse(res.holds, res.asString())
+        assertTrue(off.issues.errors.isEmpty(), off.issues.toString())
+        assertTrue(off.holds, off.asString())
+        val on = checkGroupStackWhen(
+            "List(Disc(label := 'a') {}, Disc(label := 'x') {}, Disc(label := 'b') {})",
+            "Set(Disc(label := 'b') {}, Disc(label := 'a') {})",
+            setOf(D), deleteUnmatched = true
+        )
+        // here 'list' is a 'val' property, so the extra cannot be deleted: it stays, with a warning (recheck4 A6)
+        assertTrue(on.holds, on.asString())
+        assertTrue(on.issues.warnings.any { it.code?.value == "M2M-130" }, on.issues.toString())
     }
 
     @Test
     fun relate_all_skipping_depends_on_the_direction() {
-        // towards s the discs are the source: none is skipped, and enforcing towards s would not create circle 'x'
-        val res = checkGroupStackWhen(
+        // towards s the discs are the source: none is skipped, and circle 'x' has no source disc: allowed with the switch off, not with it on
+        val off = checkGroupStackWhen(
             "List(Disc(label := 'a') {}, Disc(label := 'b') {})",
             "Set(Disc(label := 'b') {}, Disc(label := 'a') {})",
             setOf(S)
         )
-        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
-        assertFalse(res.holds, res.asString())
+        assertTrue(off.issues.errors.isEmpty(), off.issues.toString())
+        assertTrue(off.holds, off.asString())
+        val on = checkGroupStackWhen(
+            "List(Disc(label := 'a') {}, Disc(label := 'b') {})",
+            "Set(Disc(label := 'b') {}, Disc(label := 'a') {})",
+            setOf(S), deleteUnmatched = true
+        )
+        // 'list' is a 'val' property: the extra stays, with a warning (recheck4 A6)
+        assertTrue(on.holds, on.asString())
+        assertTrue(on.issues.warnings.any { it.code?.value == "M2M-130" }, on.issues.toString())
     }
 
     @Test

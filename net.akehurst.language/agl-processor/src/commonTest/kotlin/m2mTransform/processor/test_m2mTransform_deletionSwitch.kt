@@ -1,0 +1,240 @@
+/*
+ * Copyright (C) 2026 Dr. David H. Akehurst (http://dr.david.h.akehurst.net)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *          http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+package net.akehurst.language.m2mTransform.processor
+
+import net.akehurst.language.agl.Agl
+import net.akehurst.language.agl.simple.SentenceContextAny
+import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
+import net.akehurst.language.api.processor.M2mTransformString
+import net.akehurst.language.api.processor.TypesString
+import net.akehurst.language.asm.api.AsmStructure
+import net.akehurst.language.asm.api.PropertyValueName
+import net.akehurst.language.base.api.SimpleName
+import net.akehurst.language.documentation.test_Doc_GettingStarted.Companion.shapesProcessor
+import net.akehurst.language.expressions.processor.objectGraphSimpleAsm
+import net.akehurst.language.issues.api.LanguageProcessorPhase
+import net.akehurst.language.issues.ram.IssueHolder
+import net.akehurst.language.m2mTransform.api.DomainReference
+import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator
+import net.akehurst.language.objectgraph.api.TypedObject
+import net.akehurst.language.reference.api.CrossReferenceDomain
+import net.akehurst.language.reference.builder.crossReferenceDomain
+import net.akehurst.language.types.asm.StdLibDefault
+import net.akehurst.language.types.asm.TypesDomainSimple
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * The deletion switch (#93 Q10, J1-J3, List order (c), references (c), David 30 Dec 2026): one parameter of check and enforce, default off.
+ * Off: extras are kept (M2M-119), check is one-directional, a List keeps its extras in blocks. On: extras matching a template are deleted, check is two-directional.
+ */
+class test_m2mTransform_deletionSwitch {
+
+    private companion object {
+        val DRAWING_TYPES = """
+            namespace drawing
+              import std
+              data Disc {
+                constructor(val label: String)
+                var size: String?
+              }
+              data Schema {
+                constructor(val name: String)
+                cmp var table: List<Table>
+                cmp var key: List<Key>
+              }
+              data Table {
+                constructor(val name: String)
+                var size: String?
+              }
+              data Key {
+                constructor(val name: String)
+                ref var table: Table?
+              }
+        """.trimIndent()
+
+        val shapes by lazy { shapesProcessor.typesDomain }
+        val drawing by lazy {
+            val res = TypesDomainSimple.fromString(SimpleName("Drawing"), SentenceContextAny(), TypesString(DRAWING_TYPES))
+            assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
+            res.asm!!
+        }
+        val discByLabel by lazy { crossReferenceDomain("Drawing") { declarationsFor("drawing") { identify("Disc", "label") } } }
+        val tableInSchema by lazy {
+            crossReferenceDomain("Drawing") {
+                declarationsFor("drawing") {
+                    identify("Schema", "name")
+                    scope("Schema") { identify("Table", "name") }
+                }
+            }
+        }
+
+        const val CIRCLE_TO_DISC = """
+            top relation CircleToDisc {
+              domain s c: Circle { name == n  radius == Radius { number == r } }
+              domain d t: Disc { label == n  size == r }
+            }
+        """
+
+        const val SCHEMA_RULES = """
+            top relation SquareToSchema {
+              domain s sq: Square { name == n  point == ps }
+              domain d sc: Schema { name == n  table == ts }
+              where { relate all PointToTable { s := ps  d := ts } }
+            }
+            relation PointToTable {
+              domain s p: Point { number == x  number2 == y }
+              domain d t: Table { name == x  size == y }
+            }
+        """
+
+        fun header(rules: String) = "namespace example\ntransform ShapesToDrawing(s:${shapes.name.value}, d:${drawing.name.value}) {\n$rules\n}"
+
+        fun input(sentence: String): List<TypedObject> {
+            val ogS = objectGraphSimpleAsm(shapes, null, IssueHolder(LanguageProcessorPhase.INTERPRET), LocationMapDefault())
+            val u = shapesProcessor.process(sentence).asm!!.root.first() as AsmStructure
+            @Suppress("UNCHECKED_CAST")
+            return (u.getProperty(PropertyValueName("itemList")) as List<Any>).map { ogS.toTypedObject(it, StdLibDefault.AnyType) }
+        }
+
+        fun targetGraph(refs: CrossReferenceDomain?): ObjectGraphAccessorMutator =
+            objectGraphSimpleAsm(drawing, refs, IssueHolder(LanguageProcessorPhase.INTERPRET), LocationMapDefault())
+
+        fun run(ogD: ObjectGraphAccessorMutator, rules: String, source: String, existing: List<TypedObject> = emptyList(), delete: Boolean = false): M2MTransformResult {
+            val ogS = objectGraphSimpleAsm(shapes, null, IssueHolder(LanguageProcessorPhase.INTERPRET), LocationMapDefault())
+            return Agl.transform(
+                M2mTransformString(header(rules)),
+                typeDomains = mapOf(DomainReference("s") to shapes, DomainReference("d") to drawing),
+                accessorMutators = mapOf(shapes.name to ogS, drawing.name to ogD),
+                domains = mapOf(DomainReference("s") to input(source), DomainReference("d") to existing),
+                ruleArguments = emptyMap(),
+                targetDomainReference = DomainReference("d"),
+                deleteUnmatched = delete
+            )
+        }
+
+        fun check(ogD: ObjectGraphAccessorMutator, rules: String, source: String, targets: List<TypedObject>, delete: Boolean): M2mCheckResult {
+            val ogS = objectGraphSimpleAsm(shapes, null, IssueHolder(LanguageProcessorPhase.INTERPRET), LocationMapDefault())
+            val m2m = Agl.m2mTransformDomain(M2mTransformString(header(rules)), mapOf(DomainReference("s") to shapes, DomainReference("d") to drawing)).let {
+                assertTrue(it.allIssues.errors.isEmpty(), it.allIssues.toString())
+                it.asm!!
+            }
+            return Agl.checkDomain(
+                m2m, mapOf(shapes.name to ogS, drawing.name to ogD),
+                mapOf(DomainReference("s") to input(source), DomainReference("d") to targets),
+                directions = setOf(DomainReference("d")),
+                deleteUnmatched = delete
+            )
+        }
+
+        fun codes(res: M2MTransformResult) = res.issues.all.mapNotNull { it.code?.value }
+
+        fun props(obj: Any?, name: String): Any? = (obj as AsmStructure).getProperty(PropertyValueName(name))
+
+        fun names(objs: Any?): List<String> = (objs as List<*>).map { props(it, "name").toString() }
+    }
+
+    @Test
+    fun top_level_extra_kept_with_switch_off() {
+        val ogD = targetGraph(discByLabel)
+        val first = run(ogD, CIRCLE_TO_DISC, "circle a r 5 circle b r 6")
+        val second = run(ogD, CIRCLE_TO_DISC, "circle a r 5", first.targets)
+        assertTrue(second.issues.errors.isEmpty(), second.issues.toString())
+        assertEquals(2, second.targets.size)
+        assertEquals(listOf("M2M-119"), codes(second))
+    }
+
+    @Test
+    fun top_level_extra_deleted_with_switch_on() {
+        val ogD = targetGraph(discByLabel)
+        val first = run(ogD, CIRCLE_TO_DISC, "circle a r 5 circle b r 6")
+        val second = run(ogD, CIRCLE_TO_DISC, "circle a r 5", first.targets, delete = true)
+        assertTrue(second.issues.all.isEmpty(), second.issues.toString())
+        assertEquals(1, second.targets.size)
+        assertEquals("a", props(second.targets[0].untyped, "label").toString())
+    }
+
+    @Test
+    fun list_extra_kept_in_its_block_with_switch_off() {
+        val ogD = targetGraph(tableInSchema)
+        val first = run(ogD, SCHEMA_RULES, "square s { 1 2, 5 6, 3 4 }")
+        assertTrue(first.issues.errors.isEmpty(), first.issues.toString())
+        assertEquals(listOf("1", "5", "3"), names(props(first.targets[0].untyped, "table")))
+        // relate-all with an extra: the extra stays after its partner (it was dropped before), and a warning
+        val second = run(ogD, SCHEMA_RULES, "square s { 1 2, 3 4 }", first.targets)
+        assertTrue(second.issues.errors.isEmpty(), second.issues.toString())
+        assertEquals(listOf("1", "5", "3"), names(props(second.targets[0].untyped, "table")))
+        assertTrue(codes(second).contains("M2M-119"), second.issues.toString())
+    }
+
+    @Test
+    fun list_blocks_written_in_source_order() {
+        val ogD = targetGraph(tableInSchema)
+        val first = run(ogD, SCHEMA_RULES, "square s { 1 2, 5 6, 3 4 }")
+        // List order (c): the blocks [1, 5] and [3] are written in source order 3, 1
+        val second = run(ogD, SCHEMA_RULES, "square s { 3 4, 1 2 }", first.targets)
+        assertTrue(second.issues.errors.isEmpty(), second.issues.toString())
+        assertEquals(listOf("3", "1", "5"), names(props(second.targets[0].untyped, "table")))
+    }
+
+    @Test
+    fun list_extra_deleted_with_switch_on() {
+        val ogD = targetGraph(tableInSchema)
+        val first = run(ogD, SCHEMA_RULES, "square s { 1 2, 5 6, 3 4 }")
+        val second = run(ogD, SCHEMA_RULES, "square s { 1 2, 3 4 }", first.targets, delete = true)
+        assertTrue(second.issues.all.isEmpty(), second.issues.toString())
+        assertEquals(listOf("1", "3"), names(props(second.targets[0].untyped, "table")))
+    }
+
+    @Test
+    fun check_one_directional_with_switch_off_two_directional_with_it_on() {
+        val ogD = targetGraph(tableInSchema)
+        val model = run(ogD, SCHEMA_RULES, "square s { 1 2, 5 6, 3 4 }").targets
+        // the source relates 1 and 3; 5 is an extra between them
+        val off = check(ogD, SCHEMA_RULES, "square s { 1 2, 3 4 }", model, delete = false)
+        assertTrue(off.holds, off.asString())
+        val on = check(ogD, SCHEMA_RULES, "square s { 1 2, 3 4 }", model, delete = true)
+        assertFalse(on.holds, on.asString())
+        assertEquals(1, on.unmatched.size, on.asString())
+        // partners out of source order do not hold, in either setting
+        val order = check(ogD, SCHEMA_RULES, "square s { 3 4, 1 2 }", model, delete = false)
+        assertFalse(order.holds, order.asString())
+    }
+
+    @Test
+    fun check_after_enforce_holds_in_the_same_setting() {
+        listOf(false, true).forEach { delete ->
+            val ogD = targetGraph(tableInSchema)
+            val first = run(ogD, SCHEMA_RULES, "square s { 1 2, 5 6, 3 4 }")
+            val second = run(ogD, SCHEMA_RULES, "square s { 3 4, 1 2 }", first.targets, delete = delete)
+            assertTrue(second.issues.errors.isEmpty(), second.issues.toString())
+            val res = check(ogD, SCHEMA_RULES, "square s { 3 4, 1 2 }", second.targets, delete)
+            assertTrue(res.holds, "delete=$delete: ${res.asString()}")
+        }
+    }
+
+    @Test
+    fun top_level_extra_makes_check_fail_with_switch_on() {
+        val ogD = targetGraph(discByLabel)
+        val model = run(ogD, CIRCLE_TO_DISC, "circle a r 5 circle b r 6").targets
+        assertTrue(check(ogD, CIRCLE_TO_DISC, "circle a r 5", model, delete = false).holds)
+        val on = check(ogD, CIRCLE_TO_DISC, "circle a r 5", model, delete = true)
+        assertFalse(on.holds, on.asString())
+    }
+}

@@ -167,8 +167,8 @@ At the end, enforce matches the target template of every binding it applied agai
 so that it no longer matches is an error naming both bindings (M2M-121), e.g. a rule that adds an element to a list another rule's template describes
 exactly. Adding with a template that keeps the existing elements (`[ ... x ... ]`) does not change what such templates match.
 
-Existing objects that are the partner of no binding are kept, with a warning (M2M-119); deleting them is not supported yet.
-Two bindings that give the same identity get one object.
+Two bindings that give the same identity get one object. What happens to existing objects that are the partner of no binding is
+decided by the deletion switch, see [Unmatched targets and the deletion switch](#unmatched-targets-and-the-deletion-switch).
 
 ```agl
 top relation CircleToDisc {
@@ -179,6 +179,34 @@ top relation CircleToDisc {
 
 Run on `circle c r 5` this builds `Disc(label := 'c') { size := '5' }`. Run again on `circle c r 7`, with that result given as the target domain's objects,
 it sets `size` of the same Disc to `'7'`.
+
+### Unmatched targets and the deletion switch
+
+`Agl.transform`, `Agl.transformDomain` and `Agl.checkDomain` (and their suspending forms) take `deleteUnmatched` (default `false`).
+Give the same value to check and enforce: enforce with no error then gives a model that check with that value accepts.
+
+* **Off** (default): existing target objects that no source relates to are kept, with a warning (M2M-119), at the top level and in the collections
+  that `relate all` / `map all` calls fill. Check is one-directional: each related source element needs *a* partner; several source elements
+  may share one (unless a `unique` domain forbids it, see [Unique domains](#unique-domains)), and further target elements are allowed.
+* **On**: target objects that match a rule's target template and have no source are deleted, at the top level and in related collections,
+  and check is two-directional: such an object makes check fail (it is listed in `result.unmatched`). Objects outside every template are never touched.
+
+In a related collection the source elements are paired with target elements: each related source element with one, in source order for a `List` or
+`OrderedSet` (the partners are a subsequence, other elements may be anywhere between them). A partner that is a value (a primitive, an enum, a
+`value` object, a tuple or a collection of values) in a `List` or `Bag` is never shared: each source element gets a place of its own, so
+`map all` of `[1, 1, 2]` into an empty `List<Integer>` gives `[1, 1, 2]`. When enforce writes a `List` of an existing object, the old list is cut
+into blocks, a front block of the elements before the first partner and one block for each partner with the elements after it, and the front block,
+then the blocks in source order are written, each new partner as a block of its own; so an element no source relates to keeps its neighbour.
+
+With the switch on, an element or object with no source is not deleted (and gets a warning) when
+
+* it contains an object that is related (M2M-128), e.g. a schema that no package relates to but that holds a table which is related;
+* an object that is kept refers to it (M2M-129), so that no reference is left dangling;
+* a kept object holds it in a `val` property, or in a single-valued property that is not nullable (M2M-130).
+
+An element of a related `ref` collection that no source relates to is removed from the collection (the object itself is deleted only if it has no
+source at its own place); in a collection that cannot be changed (a `val` or `idn` property, or a property of a `value` type) it stays (M2M-131).
+Nothing is deleted when the run has an error.
 
 ## Checking relations
 

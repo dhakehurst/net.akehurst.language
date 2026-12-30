@@ -832,7 +832,7 @@ the Disc `c`, one with size `5`, the other with size `6`. The later binding is n
 **An object of the given target model corresponds to no binding of the transform (warning).**
 Hint: Remove the object from the target model if it is not wanted (see 'Updating existing targets' in the m2m documentation).
 
-The object is kept. See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets).
+The object is kept (the deletion switch is off, the default). See [Unmatched targets and the deletion switch](../dsl/m2m-transform.md#unmatched-targets-and-the-deletion-switch).
 
 ### M2M-120
 
@@ -910,3 +910,31 @@ relation SquareDisc {
 This is decided from types and literal values only, for templates and for sides that only construct (`:=`): `Disc() { label := n }` accepts every `Disc`.
 Where it cannot be decided that way (e.g. a nested template, a `when`, a variable used twice), the warning [M2M-045](#m2m-045) is given instead.
 See [Combining parts](../dsl/m2m-transform.md#combining-parts-of-a-collection).
+
+### M2M-128
+
+**With the deletion switch on, an object with no source contains an object that is related, so it is kept (warning).**
+Hint: Relate the containing object too, or move the related object out of it, if the container is not wanted (see 'Unmatched targets and the deletion switch' in the m2m documentation).
+
+E.g. a schema that no package relates to but that holds a table which a class relates to. See [Unmatched targets and the deletion switch](../dsl/m2m-transform.md#unmatched-targets-and-the-deletion-switch).
+
+### M2M-129
+
+**With the deletion switch on, an object with no source is referred to by an object that is kept, so it is kept (warning).**
+Hint: Remove the reference from the kept object if the referred object is not wanted (see 'Unmatched targets and the deletion switch' in the m2m documentation).
+
+Deleting it would leave a dangling reference, e.g. a kept foreign key that refers to a column with no source. See [Unmatched targets and the deletion switch](../dsl/m2m-transform.md#unmatched-targets-and-the-deletion-switch).
+
+### M2M-130
+
+**With the deletion switch on, an object with no source is held in a `val` or non-nullable property of a kept object, so it is kept (warning).**
+Hint: Make the property 'var' and nullable, or relate the object (see 'Unmatched targets and the deletion switch' in the m2m documentation).
+
+Deleting it would leave the kept object without a required value, or change a `val`. See [Unmatched targets and the deletion switch](../dsl/m2m-transform.md#unmatched-targets-and-the-deletion-switch).
+
+### M2M-131
+
+**With the deletion switch on, an entry with no source in a related `ref` collection cannot be removed, so it stays (warning).**
+Hint: Make the collection property 'var', or relate the entry (see 'Unmatched targets and the deletion switch' in the m2m documentation).
+
+The collection is a `val` or `idn` property, or a property of a `value` type, so it cannot be changed. See [Unmatched targets and the deletion switch](../dsl/m2m-transform.md#unmatched-targets-and-the-deletion-switch).

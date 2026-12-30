@@ -283,9 +283,20 @@ class M2mTransformExecution(
      * if not null, the execution only checks (QVT 'checkonly'): nothing is created or changed,
      * and these are the objects of every domain (the objects of [targetDomainRef] are the candidates a binding must match)
      */
-    val checkDomainGraphs: Map<DomainReference, List<TypedObject>>? = null
+    val checkDomainGraphs: Map<DomainReference, List<TypedObject>>? = null,
+    /**
+     * the deletion switch (#93 Q10, David 30 Dec 2026), the same value for check and enforce: off, target objects with no source are kept
+     * (WARNING M2M-119) and check is one-directional; on, those matching a rule's target template are deleted and check is two-directional
+     */
+    val deleteUnmatched: Boolean = false
 ) {
     val checkOnly: Boolean get() = null != checkDomainGraphs
+
+    /** the deletion switch on (J2): an element of a related collection ([collection] null: the top level) left in no pair, judged at the end */
+    class ExtraCandidate(val collection: TypedObject?, val position: Int, val element: TypedObject)
+
+    /** check mode, the deletion switch on: the extras found in related collections */
+    val checkExtraCandidates = mutableListOf<ExtraCandidate>()
 
     /** how type names of the transform are resolved, as by the semantic analyser (m2m 'import-types') */
     val typeNames: M2mTypeNames by lazy { M2mTypeNames(targetTransform) }

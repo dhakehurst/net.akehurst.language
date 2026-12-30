@@ -558,7 +558,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
 
         val sigType = rule.findOwnedDomainSignatureOrNull(dr)?.variable?.type
         val tpl = (rule as? M2mTransformPatternRule)?.findOwnedDomainTemplateOrNull(dr)?.rhs
-        val asg = if (null == tpl) rule.findOwnedDomainAssignmentOrNull(dr) else null
+        val asg = if (null == tpl) (rule as? M2MTransformMapping)?.findOwnedDomainAssignmentOrNull(dr) else null
         return when {
             rule is M2MTransformTable -> SegmentGuard(sigType, emptyMap(), false)
             null != asg -> when (val ex = asg.expression) {

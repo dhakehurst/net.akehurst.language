@@ -138,8 +138,30 @@ internal class M2mTargetPartners(
     var onBuilt: ((TypedObject) -> Unit)? = null
 
     override fun built(obj: TypedObject, container: TypedObject?) {
+        if (null == container && _builtTop.none { og.untyped(it) === og.untyped(obj) }) _builtTop.add(obj)
         walk(obj, container?.let { og.untyped(it) }, null, existing = false)
         onBuilt?.invoke(obj)
+    }
+
+    private val _builtTop = mutableListOf<TypedObject>()
+
+    /** the objects built in this run without a container (top-level objects of the target model, or not placed yet) */
+    fun builtTop(): List<TypedObject> = _builtTop.toList()
+
+    /** the deletion switch: an object that a binding matched (partner of an object template), or that was built in this run, is never an extra */
+    fun isMatchedOrBuilt(obj: TypedObject): Boolean = key(obj).let { k -> k in _matched || k !in _existing }
+
+    /** the deletion switch (#93 Q10): the extras of related collections, as told by the bindings that wrote them */
+    class RelatedExtra(val owner: TypedObject, val property: String, val calledRule: Any, val position: Int, val element: TypedObject)
+
+    private val _relatedExtras = mutableListOf<RelatedExtra>()
+
+    fun relatedExtrasList(): List<RelatedExtra> = _relatedExtras.toList()
+
+    override fun relatedExtras(owner: TypedObject, property: String, calledRule: Any, extras: List<Pair<Int, TypedObject>>) {
+        // a later write of the same property replaces what an earlier one told
+        _relatedExtras.removeAll { og.untyped(it.owner) === og.untyped(owner) && it.property == property }
+        extras.forEach { (pos, el) -> _relatedExtras.add(RelatedExtra(owner, property, calledRule, pos, el)) }
     }
 
     /** the existing objects that were never the partner of an object template (Q10) */

@@ -78,7 +78,9 @@ class M2mPatternExecutorCombined(
     val rootTopCandidates: List<TypedObject>? = null,
     /** DP59a: the variables a 'relate all'/'map all' call of the rule binds (their elements must stay apart in a Set) */
     /** the target variables of the 'relate all'/'map all' calls of the rule, each with whether the called rule's source side is 'unique' (DP59a, DP67a) */
-    val forAllTargetNames: Map<String, Boolean> = emptyMap()
+    val forAllTargetNames: Map<String, Boolean> = emptyMap(),
+    /** the target variables of the 'relate all'/'map all' calls of the rule, each with the called rule (its extras are judged by the deletion switch) */
+    val forAllTargetRule: Map<String, M2mTransformRule> = emptyMap()
 ) {
 
     companion object {
@@ -141,6 +143,9 @@ class M2mPatternExecutorCombined(
 
     /** #93: the full lhs names of collection templates that keep the existing elements (membership, R5d): each binding adds, so they do not conflict (F13) */
     private val _membershipLhs = mutableSetOf<String>()
+
+    /** the properties given the elements of a 'relate all'/'map all' call (lhs full name -> the call's target variable) */
+    private val _forAllLhs = mutableMapOf<String, String>()
 
     /** #93: for a collection template set in a property, the variable of the object that owns the collection and the property */
     private val _collectionOwner = mutableMapOf<String, Pair<String, String>>()
@@ -397,6 +402,7 @@ class M2mPatternExecutorCombined(
             // DP59a, DP67a: the elements a 'relate all'/'map all' call relates, put into a Set: with a 'unique' source side they must not merge,
             // otherwise source elements share one element (J1 (a)), which the Set holds once
             val forAllUnique = if (setLhs && !canBeHarvested && isSetKind(lhsType) && null != rootExprName) forAllTargetNames[rootExprName] else null
+            if (setLhs && !canBeHarvested && null != rootExprName && forAllTargetRule.containsKey(rootExprName)) _forAllLhs[lhsFullName] = rootExprName
             createStep(description, inputs, outputs, { evc ->
                 propertyTemplateExpressionBody(evc, canBeHarvested, parentName, lhsName, lhsFullName, targetVarName, rootExprName, expressionVarName, bindTargetInEnforce) { o, n ->
                     if (asReference) accessorMutator.getPropertyAsReference(o, n) else o.getProperty(n)
@@ -777,10 +783,12 @@ class M2mPatternExecutorCombined(
         getProperty: (obj: TypedObject, name: String) -> TypedObject,
         setProperty: (obj: TypedObject, name: String, value: TypedObject) -> Unit
     ) {
-        val value = evc.getOrInParent(lhsFullName) ?: error("$lhsFullName not found")
+        var value = evc.getOrInParent(lhsFullName) ?: error("$lhsFullName not found")
         val parent = evc.getOrInParent(parentName) ?: error("$parentName not found")
         targetValueCheck?.check(value, null) { "property '$lhsName' of '${parent.type.typeName.value}'" }
         if (null != partners) {
+            // the elements of a 'relate all'/'map all' into a collection of an existing object: the elements no source relates to stay
+            _forAllLhs[lhsFullName]?.let { v -> if (partners.isExisting(parent)) value = keepExtras(parent, lhsName, value, forAllTargetRule[v]!!, getProperty) }
             val parentType = accessorMutator.typeFor(accessorMutator.untyped(parent), parent.type)
             // F13: another binding of the run gave this property of this object a different value
             if (lhsFullName !in _membershipLhs) partners.conflictingSet(parent, lhsName, value, bindingText)?.let { other ->
@@ -801,6 +809,76 @@ class M2mPatternExecutorCombined(
             partners.touched(parent, lhsName, bindingText)
         }
         setProperty(parent, lhsName, value)
+    }
+
+    /**
+     * the deletion switch (#93 Q10) and List order (c) (David 30 Dec 2026): [related] are the partners of the source elements of a 'relate all'/'map all',
+     * in source order; the elements of the existing collection that are none of them (the extras of the call) are kept: for a List or OrderedSet
+     * the old list is cut into blocks, a front block of the elements before the first partner and one block for each partner with the extras after it,
+     * and the front block, then the blocks in source order are written, each new partner as a block of its own; for another kind the extras are added.
+     * The extras are told to [partners] (with the switch on, those that stay extras are deleted at the end).
+     */
+    private inline fun keepExtras(parent: TypedObject, lhsName: String, related: TypedObject, calledRule: M2mTransformRule, getProperty: (obj: TypedObject, name: String) -> TypedObject): TypedObject {
+        val current = harvestRead(parent, lhsName, getProperty)
+        if (accessorMutator.isNothing(current) || current.type.isCollection.not() || accessorMutator.isNothing(related) || related.type.isCollection.not()) return related
+        val old = mutableListOf<TypedObject>()
+        accessorMutator.forEachIndexed(current) { _, el -> old.add(el) }
+        val new = mutableListOf<TypedObject>()
+        accessorMutator.forEachIndexed(related) { _, el -> new.add(el) }
+        // which old element each new element is (the same object; a value: an equal one not taken yet)
+        val oldOfNew = IntArray(new.size) { -1 }
+        val taken = BooleanArray(old.size)
+        new.forEachIndexed { i, n ->
+            val u = accessorMutator.untyped(n)
+            val isObject = old.indices.any { accessorMutator.untyped(old[it]) === u }
+            val j = when {
+                isObject -> old.indices.firstOrNull { accessorMutator.untyped(old[it]) === u }
+                else -> old.indices.firstOrNull { taken[it].not() && AglValueEquality.equalIn(accessorMutator, accessorMutator.untyped(old[it]), u) }
+            }
+            if (null != j) {
+                oldOfNew[i] = j
+                taken[j] = true
+            }
+        }
+        val isPartner = BooleanArray(old.size) { taken[it] }
+        val extras = old.indices.filter { isPartner[it].not() }
+        if (extras.isEmpty()) return related
+        val ordered = current.type.resolvedDefinitionOrNull?.let { it.conformsTo(StdLibDefault.List) || it.conformsTo(StdLibDefault.OrderedSet) } ?: false
+        val result = mutableListOf<TypedObject>()
+        val resultPositionOfExtra = mutableMapOf<Int, Int>()
+        if (ordered) {
+            val firstPartner = old.indices.firstOrNull { isPartner[it] } ?: old.size
+            for (j in 0 until firstPartner) {
+                resultPositionOfExtra[j] = result.size
+                result.add(old[j])
+            }
+            val written = BooleanArray(old.size)
+            new.forEachIndexed { i, n ->
+                val j = oldOfNew[i]
+                when {
+                    j < 0 -> result.add(n)
+                    written[j] -> Unit // a partner shared by several source elements is written once
+                    else -> {
+                        written[j] = true
+                        result.add(old[j])
+                        var e = j + 1
+                        while (e < old.size && isPartner[e].not()) {
+                            resultPositionOfExtra[e] = result.size
+                            result.add(old[e])
+                            e++
+                        }
+                    }
+                }
+            }
+        } else {
+            result.addAll(new)
+            extras.forEach { j ->
+                resultPositionOfExtra[j] = result.size
+                result.add(old[j])
+            }
+        }
+        partners?.relatedExtras(parent, lhsName, calledRule, extras.map { Pair(resultPositionOfExtra[it] ?: -1, old[it]) })
+        return accessorMutator.createCollection(current.type, result)
     }
 
     private inline fun objectTemplateBody(
