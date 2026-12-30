@@ -453,7 +453,7 @@ domain a class may relate to several tables, but no table relates to two classes
 partner (two classes with one name give one table).
 Check and enforce test it on the pairs they choose, for all the top bindings and calls of the rule together (a pair also counts for the rules the
 rule extends), independent of the deletion switch: a pair against it makes check fail, and in enforce it is an error for the second binding,
-which is not applied (M2M-132).
+which is not applied (M2M-132). The marker works the same on a mapping.
 
 ## Calling rules
 

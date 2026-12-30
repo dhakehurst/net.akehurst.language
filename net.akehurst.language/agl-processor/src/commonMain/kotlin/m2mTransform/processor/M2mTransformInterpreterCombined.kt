@@ -1583,8 +1583,15 @@ class M2mTransformInterpreterCombined(
 
                 else -> {
                     val objects = srcObjects + Pair(td, found)
-                    m2mExecution.addRecord(rule, objects, args)
-                    outcome.held.add(M2mCheckBinding(objects, allVars.matchedVariables))
+                    // 'unique domain' (3), (4) on the chosen pairs of the rule (top bindings and calls together), for a mapping as for a relation
+                    when (val notUnique = m2mExecution.chooseUniquePair(rule, objects)) {
+                        null -> {
+                            m2mExecution.addRecord(rule, objects, args)
+                            outcome.held.add(M2mCheckBinding(objects, allVars.matchedVariables))
+                        }
+
+                        else -> outcome.notHeld.add(M2mCheckBinding(srcObjects, allVars.matchedVariables, "the partner found is not allowed: $notUnique"))
+                    }
                 }
             }
         }
@@ -2926,6 +2933,14 @@ class M2mTransformInterpreterCombined(
                                                             ?: error("No variable found for '${ds.variable.name.value}' of domain '$dr'.") // should never be error!
                                                     }
                                                     Pair(dr, v)
+                                                }
+                                                // 'unique domain' (3), (4): a pair against a marker is an ERROR for this binding, nothing more is applied for it (as for a relation)
+                                                val notUnique = m2mExecution.chooseUniquePair(rule, mapping)
+                                                if (null != notUnique) {
+                                                    val bindingText = mappingBindingText(m2mExecution, rule, unitKey.second)
+                                                    m2mExecution.issues.error(null, M2mTransformIssues.M2M_132_NOT_UNIQUE, "${bindingText.replaceFirstChar { it.uppercase() }} is not applied: $notUnique.")
+                                                    m2mExecution.targetPartners?.aborted(bindingText)
+                                                    return@map Unit
                                                 }
                                                 m2mExecution.addRecord(rule, mapping, parameterArguments(rule) { ruleArguments[it] })
                                             }

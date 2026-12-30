@@ -261,6 +261,27 @@ class test_m2mTransform_deletionSwitch {
         assertFalse(chk.holds, chk.asString())
     }
 
+    // 'unique domain' on a mapping (its target written as a construction finds its partner as a relation's does): tested by enforce and check alike
+    private val UNIQUE_CIRCLE_MAPPING = """
+        top mapping CircleToDisc {
+          unique domain s c: Circle { name == n  radius == Radius { number == r } }
+          domain d t: Disc := Disc(label := n) { size := r }
+        }
+    """
+
+    @Test
+    fun second_source_for_one_mapping_partner_is_an_error_with_unique() {
+        val ogD = targetGraph(discByLabel)
+        val res = run(ogD, UNIQUE_CIRCLE_MAPPING, "circle a r 5 circle a r 5")
+        assertTrue(codes(res).contains("M2M-132"), res.issues.toString())
+        val shared = run(targetGraph(discByLabel), UNIQUE_CIRCLE_MAPPING.replace("unique ", ""), "circle a r 5 circle a r 5")
+        assertTrue(shared.issues.errors.isEmpty(), shared.issues.toString())
+        assertEquals(1, shared.targets.size, shared.targets.toString())
+        val chk = check(ogD, UNIQUE_CIRCLE_MAPPING, "circle a r 5 circle a r 5", shared.targets, delete = false)
+        assertFalse(chk.holds, chk.asString())
+        assertTrue(check(ogD, UNIQUE_CIRCLE_MAPPING, "circle a r 5", shared.targets, delete = false).holds)
+    }
+
     // recheck3 E3, recheck6 H1: deleting can make a new extra, so deletion is repeated: the two Tables (inputs, also contained in the Schema) have no
     // source; once they are deleted the Schema matches the empty pattern of a top rule and has no source, so it is deleted in the next round
     @Test
