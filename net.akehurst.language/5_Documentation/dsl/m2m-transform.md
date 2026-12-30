@@ -146,6 +146,9 @@ The partner of an object template is found by, in this order:
   have their values; of several such objects, the one that already matches the whole template is the partner, and nothing changes;
 * otherwise, in a single-valued property the object already there; in a collection an element that already matches the whole template, as check matches it (otherwise a new element is added).
 
+A mapping whose target is written as an object construction, `domain d t: Disc := Disc(label := n) { size := r }`, finds its partner by the same rules,
+with the constructor arguments in place of the template's; the partner gets the `:=` values. Any other target expression of a mapping builds a new value.
+
 A partner's properties are set to the values the template gives them; one that already has the value is not changed.
 A template whose collection keeps the existing elements (`[ ... x ... ]`) adds an element to the existing collection only if none matches.
 These are errors for the binding, and nothing more is applied for it:

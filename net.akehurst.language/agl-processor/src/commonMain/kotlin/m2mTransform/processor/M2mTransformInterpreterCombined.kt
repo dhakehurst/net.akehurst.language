@@ -30,6 +30,8 @@ import net.akehurst.language.agl.m2mTransform.processor.interpreter.M2mPatternEx
 import net.akehurst.language.agl.m2mTransform.processor.interpreter.TargetValueCheck
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.expressions.api.CreateObjectExpression
+import net.akehurst.language.agl.m2mTransform.processor.interpreter.PartnerAnswer
+import net.akehurst.language.expressions.processor.AglValueEquality
 import net.akehurst.language.expressions.asm.ExpressionExt.freeVariables
 import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.api.InfixExpression
@@ -2272,6 +2274,12 @@ class M2mTransformInterpreterCombined(
                                     postponeOrReport(m2mExecution, rule, unitKey.second, ruleArguments)
                                     return@map Unit
                                 }
+                                // #93 (David 30 Dec 2026, mapping targets as relation targets): a top binding that another binding can place waits
+                                if (whenResult.first && expression is CreateObjectExpression && waitsForPlace(m2mExecution, rule) && m2mExecution.placeWaitEnded.not()) {
+                                    m2mExecution.evaluationTrace("mapping '${rule.name.value}' waits for the binding that places its target, it is applied later.")
+                                    m2mExecution.placeWaitingUnits.add(M2mTransformExecution.PostponedUnit(rule, unitKey.second.mapValues { listOf(it.value) }, ruleArguments))
+                                    return@map Unit
+                                }
                                 if (whenResult.first) {
                                     markApplied(m2mExecution, rule, allVars, parameterArguments(rule) { ruleArguments[it] })
                                     enterUnitBinding(m2mExecution, rule, unitKey)
@@ -2313,10 +2321,17 @@ class M2mTransformInterpreterCombined(
                                     }
                                     var evc = varsAfterWhen.child()
                                     var tgtObj: TypedObject? = null
+                                    var isPartner = false
                                     for (step in orderedSteps) {
                                         when (step.kind) {
                                             MappingStepKind.CREATE -> {
-                                                val obj = createFromExpression(m2mExecution, evc, lhsType, tgtExpr)
+                                                val built = createFromExpression(m2mExecution, evc, lhsType, tgtExpr)
+                                                // #93 (David 30 Dec 2026): a target written as 'T(..) { .. }' finds and updates its existing partner, as a relation's target
+                                                val obj = when (val found = mappingPartner(m2mExecution, rule, unitKey.second, tgtExpr, built, evc)) {
+                                                    null -> return@map Unit // an ERROR for the binding
+                                                    else -> found
+                                                }
+                                                isPartner = obj !== built
                                                 tgtObj = obj
                                                 evc.setNamedValue(tgtName, obj)
                                             }
@@ -2335,11 +2350,14 @@ class M2mTransformInterpreterCombined(
 
                                             MappingStepKind.WHERE -> evc = executeWhere(m2mExecution, rule, step.where!!, evc)
 
-                                            MappingStepKind.SET_PROPERTIES -> setPropertiesFromExpression(
-                                                m2mExecution,
-                                                tgtObj ?: error("Target not created before setting properties of mapping '${rule.name.value}'"), // should never happen, CREATE is before SET_PROPERTIES
-                                                evc, tgtExpr
-                                            )
+                                            MappingStepKind.SET_PROPERTIES -> when {
+                                                isPartner -> if (updateMappingPartner(m2mExecution, rule, unitKey.second, tgtObj!!, (tgtExpr as CreateObjectExpression).propertyAssignments, evc).not()) return@map Unit
+                                                else -> setPropertiesFromExpression(
+                                                    m2mExecution,
+                                                    tgtObj ?: error("Target not created before setting properties of mapping '${rule.name.value}'"), // should never happen, CREATE is before SET_PROPERTIES
+                                                    evc, tgtExpr
+                                                )
+                                            }
                                         }
                                     }
                                     } finally {
@@ -2525,7 +2543,7 @@ class M2mTransformInterpreterCombined(
      * a 'where' call to [rule] (or to a rule it extends) whose caller sets a property of its target template to the call's target,
      * unless the target template itself gives the owner through an opposite end
      */
-    private fun waitsForPlace(m2mExecution: M2mTransformExecution, rule: M2MTransformRelation): Boolean {
+    private fun waitsForPlace(m2mExecution: M2mTransformExecution, rule: M2mTransformPatternRule): Boolean {
         if (m2mExecution.checkOnly || null == m2mExecution.targetPartners) return false
         if (m2mExecution.unitStack.isNotEmpty() || null != m2mExecution.placeStack.lastOrNull()) return false
         return m2mExecution.placedByAnotherBinding.getOrPut(rule) {
@@ -2544,6 +2562,101 @@ class M2mTransformInterpreterCombined(
                 }
             }
         }
+    }
+
+    private fun mappingBindingText(m2mExecution: M2mTransformExecution, rule: M2mTransformRule, source: Map<DomainReference, TypedObject>): String =
+        "the binding of '${rule.name.value}' for " + source.entries.joinToString { (d, v) -> valueText(m2mExecution.domainAccessorMutator[d] ?: m2mExecution.targetAccessorMutator, v) }
+
+    /**
+     * #93 (David 30 Dec 2026): the target of a mapping written as 'T(..) { .. }' finds its existing partner by the rules of a relation's target
+     * (references identity at its place, 'idn' key, pivots; after a wait for a place, an object anywhere that already has the values).
+     * The object [built] by the expression is the candidate: its identity is computed from its constructor arguments, and it is dropped if a partner is found.
+     * Gives the partner (its constructor arguments updated), or [built] if there is none, or null after an ERROR for the binding.
+     */
+    private fun mappingPartner(
+        m2mExecution: M2mTransformExecution, rule: M2mTransformPatternRule, source: Map<DomainReference, TypedObject>,
+        tgtExpr: Expression, built: TypedObject, evc: EvaluationContext
+    ): TypedObject? {
+        val partners = m2mExecution.targetPartners
+        val og = m2mExecution.targetAccessorMutator
+        if (null == partners || m2mExecution.checkOnly || tgtExpr !is CreateObjectExpression || og.isNothing(built)) return built
+        val bindingText = mappingBindingText(m2mExecution, rule, source)
+        val type = og.typeFor(og.untyped(built), built.type)
+        val args = quietly(og) { tgtExpr.constructorArguments.associate { a -> Pair(a.variable.name, og.getProperty(built, a.variable.name)) } }
+        val pivotNames = rule.pivot.map { it.name.value }.toSet()
+        val pivotValues = (tgtExpr.constructorArguments + tgtExpr.propertyAssignments).mapNotNull { a ->
+            (a.rhs as? RootExpression)?.name?.takeIf { it in pivotNames }?.let { n -> evc.getOrInParent(n)?.let { Pair(a.variable.name, it) } }
+        }.toMap()
+        // whether an object already has the values the expression gives (the expression read as a template, R2)
+        val fullMatch = { o: TypedObject ->
+            quietly(og) {
+                tgtExpr.constructorArguments.all { a -> AglValueEquality.equalIn(og, og.untyped(og.getProperty(o, a.variable.name)), og.untyped(args[a.variable.name]!!)) } &&
+                        tgtExpr.propertyAssignments.all { a -> AglValueEquality.equalIn(og, og.untyped(og.getProperty(o, a.variable.name)), og.untyped(evaluate(m2mExecution, og, evc, a.rhs))) }
+            }
+        }
+        val place = m2mExecution.placeStack.lastOrNull()
+        if (null == place && m2mExecution.placeWaitEnded && waitsForPlace(m2mExecution, rule)) {
+            partners.allObjects().firstOrNull { o -> og.typeFor(og.untyped(o), o.type).conformsTo(type) && fullMatch(o) }?.let { o ->
+                partners.matched(o)
+                return o
+            }
+        }
+        return when (val answer = partners.find(type, args, place?.first, place?.second, pivotValues, fullMatch)) {
+            is PartnerAnswer.Found -> {
+                partners.matched(answer.partner)
+                val ok = updateMappingPartnerValues(m2mExecution, answer.partner, args, bindingText)
+                if (ok) answer.partner else null
+            }
+
+            is PartnerAnswer.None -> {
+                partners.built(built, place?.first)
+                built
+            }
+
+            is PartnerAnswer.Failed -> {
+                m2mExecution.issues.error(null, answer.code, answer.message)
+                partners.aborted(bindingText)
+                null
+            }
+        }
+    }
+
+    /** #93: sets the property assignments of a mapping's target on its existing partner (see [updateMappingPartnerValues]); false after an ERROR */
+    private fun updateMappingPartner(
+        m2mExecution: M2mTransformExecution, rule: M2mTransformRule, source: Map<DomainReference, TypedObject>,
+        partner: TypedObject, assignments: List<net.akehurst.language.expressions.api.VariableAssignmentStatement>, evc: EvaluationContext
+    ): Boolean {
+        val og = m2mExecution.targetAccessorMutator
+        val values = assignments.associate { a -> Pair(a.variable.name, evaluate(m2mExecution, og, evc, a.rhs)) }
+        return updateMappingPartnerValues(m2mExecution, partner, values, mappingBindingText(m2mExecution, rule, source))
+    }
+
+    /**
+     * #93: gives the existing [partner] the [values]: one it already has is not changed; a differing 'val' is the Q11 ERROR (M2M-117);
+     * another binding's different value is the F13 ERROR (M2M-118). False after an ERROR (nothing more is set).
+     */
+    private fun updateMappingPartnerValues(m2mExecution: M2mTransformExecution, partner: TypedObject, values: Map<String, TypedObject>, bindingText: String): Boolean {
+        val partners = m2mExecution.targetPartners ?: return true
+        val og = m2mExecution.targetAccessorMutator
+        val type = og.typeFor(og.untyped(partner), partner.type)
+        for ((name, value) in values) {
+            partners.conflictingSet(partner, name, value, bindingText)?.let { other ->
+                m2mExecution.issues.error(null, M2mTransformIssues.M2M_118_CONFLICTING_VALUES, "Property '$name' of '${type.typeName.value}' is given a different value by $bindingText than by $other.")
+                partners.aborted(bindingText)
+                return false
+            }
+            val current = quietly(og) { og.getProperty(partner, name) }
+            if (AglValueEquality.equalIn(og, og.untyped(current), og.untyped(value))) continue
+            val prop = type.findAllResolvedPropertyOrNull(net.akehurst.language.types.api.PropertyName(name))
+            if (null != prop && prop.isReadOnly && og.isNothing(current).not()) {
+                m2mExecution.issues.error(null, M2mTransformIssues.M2M_117_VAL_DIFFERS, "Property '$name' of the existing '${type.typeName.value}' is 'val' and has another value than $bindingText gives it; the object is left unchanged.")
+                partners.aborted(bindingText)
+                return false
+            }
+            partners.touched(partner, name, bindingText)
+            og.setProperty(partner, name, value)
+        }
+        return true
     }
 
     /**

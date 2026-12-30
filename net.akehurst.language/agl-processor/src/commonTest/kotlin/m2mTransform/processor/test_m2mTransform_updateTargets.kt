@@ -519,4 +519,26 @@ class test_m2mTransform_updateTargets {
         assertEquals("7", props(parts[0], "size").toString())
     }
 
+
+    @Test
+    fun mapping_target_finds_and_updates_its_partner() {
+        val ogD = targetGraph(discByLabel)
+        val rules = """
+            top mapping CircleToDisc {
+              domain s c: Circle { name == n  radius == Radius { number == r } }
+              domain d t: Disc := Disc(label := n) { size := r }
+            }
+        """
+        val first = run(ogD, rules, "circle c r 5")
+        assertTrue(first.issues.errors.isEmpty(), first.issues.toString())
+        // David 30 Dec 2026: a mapping target 'T(..) { .. }' finds its partner as a relation target does
+        val second = run(ogD, rules, "circle c r 7", first.targets)
+        assertTrue(second.issues.all.isEmpty(), second.issues.toString())
+        assertEquals(1, second.targets.size, text(second).toString())
+        assertSame(first.targets[0].untyped, second.targets[0].untyped)
+        assertEquals("7", props(first.targets[0].untyped, "size").toString())
+        val third = run(ogD, rules, "circle c r 7", second.targets)
+        assertTrue(third.issues.all.isEmpty(), third.issues.toString())
+        assertEquals(text(second), text(third))
+    }
 }
