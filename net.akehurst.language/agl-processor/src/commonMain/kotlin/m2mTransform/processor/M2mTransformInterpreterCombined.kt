@@ -946,7 +946,9 @@ class M2mTransformInterpreterCombined(
             if (null != notUnique) {
                 executorRef?.abortBinding(M2mTransformIssues.M2M_132_NOT_UNIQUE, "The binding of '${rule.name.value}' for ${srcs.entries.joinToString { (d, v) -> valueText(m2mExecution.domainAccessorMutator[d] ?: m2mExecution.targetAccessorMutator, v) }} is not applied: $notUnique.")
             } else {
-                m2mExecution.addRecord(rule, mapping, parameterArguments(rule) { varsAfterWhen.getOrInParent(it) })
+                // DP58e Z7: the entry of a binding applied as 'top' has the owned place its own template gives (or none)
+                val top = null != executorRef?.rootTopCandidates
+                m2mExecution.addRecord(rule, mapping, parameterArguments(rule) { varsAfterWhen.getOrInParent(it) }, top, if (top) executorRef?.rootOwnPlace else null)
             }
         })
         val initVars = varsAfterWhen.namedValues.keys + whereSteps.flatMap { it.outputs }.toSet()
@@ -980,7 +982,15 @@ class M2mTransformInterpreterCombined(
                 .mapNotNull { c -> (c.findOwnedDomainArgumentOrNull(m2mExecution.targetDomainRef)?.expression as? RootExpression)?.name?.let { Pair(it, hasUniqueSourceSide(m2mExecution, c)) } }.toMap(),
             // the deletion switch (#93 Q10): the elements of an existing collection that no source element relates to are kept (List order (c))
             rule.where.filterIsInstance<RuleWhereForAll>()
-                .mapNotNull { c -> (c.findOwnedDomainArgumentOrNull(m2mExecution.targetDomainRef)?.expression as? RootExpression)?.name?.let { n -> m2mExecution.ruleFor(c)?.let { Pair(n, it) } } }.toMap()
+                .mapNotNull { c -> (c.findOwnedDomainArgumentOrNull(m2mExecution.targetDomainRef)?.expression as? RootExpression)?.name?.let { n -> m2mExecution.ruleFor(c)?.let { Pair(n, it) } } }.toMap(),
+            // DP58e Z7: the trace key of a binding applied as 'top' includes the owned place its own template gives
+            { owner: TypedObject, property: String ->
+                val args = parameterArguments(rule) { varsAfterWhen.getOrInParent(it) }
+                m2mExecution.entryAt(rule, srcs, args, owner, property)?.let { i ->
+                    m2mExecution.markTopEntry(rule, i)
+                    m2mExecution.records[rule]?.alternatives?.get(i)?.get(m2mExecution.targetDomainRef)
+                }
+            }
         )
         executorRef = executor
         executor.build(tgtName, template, lhsType)
@@ -1368,7 +1378,7 @@ class M2mTransformInterpreterCombined(
                         val held = holds?.let { h -> indices.filter { i -> record.alternatives[i][td]?.let { M2mTraceKey.same(it, h) } ?: false } } ?: emptyList()
                         when {
                             held.isNotEmpty() -> held.take(1)
-                            else -> indices.filter { i -> null == record.places.getOrNull(i) }.ifEmpty { indices }
+                            else -> indices.filter { i -> null == record.places.getOrNull(i) || record.tops.getOrNull(i) == true }.ifEmpty { indices }
                         }
                     }
                 }.map { record.alternatives[it] }

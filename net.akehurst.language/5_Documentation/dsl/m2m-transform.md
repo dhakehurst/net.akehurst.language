@@ -496,6 +496,8 @@ the call's target is put into, if there is one (`p == y`, or an element of a col
 for those values (the `top` one, or the only one at a place); with several such results it is an error. So a `top` rule that is also called from
 `where` for a `ref` property gives no duplicate targets, but a `top` rule that is also called for a `cmp` property builds two objects, one at the
 top level and one in that property, with a warning (M2M-125); give the type an identity or an `idn` key if one object is meant.
+For a binding applied as `top`, the place is the owner and property its own template gives (`owner == o` through a composite opposite end), or none:
+a `top` binding and a call that puts the same source values at that same place are one application, and build one object.
 A rule that comes back to the same source values with a target object that its own earlier application built, and would build again, is an
 error (M2M-126): otherwise the calls would not end. Give the rule a parameter with a source value that changes, e.g. a depth `n + 1`.
 

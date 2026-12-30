@@ -834,4 +834,45 @@ class test_m2mTransform_updateTargets {
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         assertTrue(res.targets.none { it.type.typeName.value == "Plain" }, text(res).toString())
     }
+
+    // DP58e Z7 (David 30 Dec 2026): the trace key of a binding applied as top includes the owned place its own template gives ('owner == o' through the
+    // composite opposite end 'part'); a call that puts the same source at that same place has the same entry, so one Part is built, also for a type
+    // without identity, whichever comes first
+    private fun ownerCallsPartRules(callFirst: Boolean): String {
+        val owner = """
+            top relation CircleToOwner {
+              domain s c: Circle { name == n }
+              domain d o: Owner { name == n }
+            }
+        """
+        val part = """
+            top relation CircleToPart {
+              domain s c: Circle { name == n  radius == Radius { number == r } }
+              domain d p: Part { name == 'p'  size == r  owner == o }
+              when { related CircleToOwner { s := c  d := o } }
+            }
+        """
+        val call = """
+            top relation CircleToOwnerParts {
+              domain s c: Circle { name == n }
+              domain d o: Owner { part == [ p ] }
+              when { related CircleToOwner { s := c  d := o } }
+              where { relate CircleToPart { s := c  d := p } }
+            }
+        """
+        return if (callFirst) owner + call + part else owner + part + call
+    }
+
+    @Test
+    fun top_binding_and_call_at_the_same_place_have_one_entry() {
+        for (callFirst in listOf(true, false)) {
+            val ogD = targetGraph(null)
+            val res = run(ogD, ownerCallsPartRules(callFirst), "circle a r 5")
+            assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+            assertTrue(codes(res).contains("M2M-125").not(), res.issues.toString())
+            val owner = res.targets.single { it.type.typeName.value == "Owner" }
+            val parts = mutableListOf<Any?>().also { l -> ogD.forEachIndexed(ogD.getProperty(owner, "part")) { _, el -> l.add(el.untyped) } }
+            assertEquals(1, parts.size, "callFirst=$callFirst " + text(res).toString())
+        }
+    }
 }

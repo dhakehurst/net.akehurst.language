@@ -84,7 +84,12 @@ class M2mPatternExecutorCombined(
     /** the target variables of the 'relate all'/'map all' calls of the rule, each with whether the called rule's source side is 'unique' (DP59a, DP67a) */
     val forAllTargetNames: Map<String, Boolean> = emptyMap(),
     /** the target variables of the 'relate all'/'map all' calls of the rule, each with the called rule (its extras are judged by the deletion switch) */
-    val forAllTargetRule: Map<String, M2mTransformRule> = emptyMap()
+    val forAllTargetRule: Map<String, M2mTransformRule> = emptyMap(),
+    /**
+     * DP58e Z7 (David 30 Dec 2026): for a binding applied as 'top', the target of the trace entry of its rule and source binding at an owned place
+     * (owner, property), null if there is none: the place its own template gives is part of its trace key
+     */
+    val rootTraceEntryAt: ((owner: TypedObject, property: String) -> TypedObject?)? = null
 ) {
 
     companion object {
@@ -135,6 +140,20 @@ class M2mPatternExecutorCombined(
      * the steps after the one that set it are not run, so nothing more is applied for the binding
      */
     var aborted: Pair<LanguageIssueDefinition, String>? = null
+        private set
+
+    /**
+     * DP58e Z7: the owned place (owner, property) the template of a binding applied as 'top' gives its root object, once that object is resolved;
+     * null if it gives none
+     */
+    var rootOwnPlace: Pair<TypedObject, String>? = null
+        private set
+
+    /**
+     * DP58e Z7: the binding's trace key (with the place its own template gives) already has an entry, so the binding is not applied again:
+     * the steps after the one that found it are not run (no issue)
+     */
+    var alreadyApplied: Boolean = false
         private set
 
     /** an ERROR found outside the steps (e.g. 'unique domain'): nothing more is applied for the binding */
@@ -208,7 +227,7 @@ class M2mPatternExecutorCombined(
         val sorted = executionPlan
         val evcExecution = evc.child()
         for (count in 0 until sorted.size) {
-            if (null != aborted) break
+            if (null != aborted || alreadyApplied) break
             val pe = sorted[count]
             pe.execution.invoke(evcExecution)
         }
@@ -220,7 +239,7 @@ class M2mPatternExecutorCombined(
         val sorted = executionPlan
         val evcExecution = evc.child()
         for (count in 0 until sorted.size) {
-            if (null != aborted) break
+            if (null != aborted || alreadyApplied) break
             val pe = sorted[count]
             pe.executionSuspend.invoke(evcExecution)
         }
@@ -917,6 +936,17 @@ class M2mPatternExecutorCombined(
         val placeProperty = fromCaller?.second ?: placeOwner?.second
         var identified = false
         val isTopRoot = isRootObject && null != rootTopCandidates && null == fromCaller
+        if (isTopRoot && null == boundVar && null != placeContainer && null != placeProperty) {
+            rootOwnPlace = Pair(placeContainer, placeProperty)
+            // DP58e Z7: the trace key of a binding applied as 'top' includes the owned place its own template gives; an entry there (made by a
+            // call that gives the same place) is this binding's entry: the rule is not applied again
+            rootTraceEntryAt?.invoke(placeContainer, placeProperty)?.let { entry ->
+                evc.setNamedValue(objVarName, entry)
+                evc.setNamedValue(lhsFullName, entry)
+                alreadyApplied = true
+                return
+            }
+        }
         val partner: TypedObject? = when {
             null == partners || boundVar != null -> null
             isRootObject.not() && null == placeContainer -> null
