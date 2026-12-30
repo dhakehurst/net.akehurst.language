@@ -638,6 +638,29 @@ class test_m2mTransform_updateTargets {
         assertTrue(t.any { it.contains("Drawing") && it.contains("main") && it.contains("Disc") }, t.toString())
     }
 
+    // DP56a (David 30 Dec 2026): a 'where' call whose target is an element of a collection template ('disc == [ m ]') is placed in that 'cmp' property,
+    // so its entry is an owned entry, as for a bare variable: a top rule also called for it builds two objects, with the DP62a WARNING
+    @Test
+    fun call_for_an_element_of_a_collection_template_gives_an_owned_place() {
+        val rules = """
+            top relation CircleToDisc {
+              domain s c: Circle { name == n  radius == Radius { number == r } }
+              domain d t: Disc { label == n  size == r }
+            }
+            top relation CircleToDrawing {
+              domain s c: Circle { name == n }
+              domain d dr: Drawing { name == n  disc == [ m ] }
+              where { relate CircleToDisc { s := c  d := m } }
+            }
+        """
+        val res = run(targetGraph(null), rules, "circle c r 5")
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertTrue(codes(res).contains("M2M-125"), res.issues.toString())
+        val t = text(res)
+        assertEquals(2, t.size, t.toString())
+        assertTrue(t.any { it.contains("Drawing") && it.contains("disc") && it.contains("Disc") }, t.toString())
+    }
+
     // DP56a "Rule inside itself" (D7, recheck2 D8): a rule called again for the same source with a target object its running application built is an ERROR
     @Test
     fun rule_called_inside_itself_with_an_object_it_built_is_an_error() {

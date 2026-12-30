@@ -883,6 +883,11 @@ class M2mTransformInterpreterCombined(
         }
     }
 
+    /** whether an element of the collection template [ct] is the bare variable [y] ('disc == [ d2 ]') */
+    private fun elementNames(ct: CollectionTemplate, y: String): Boolean = ct.elements.any { e ->
+        e is PropertyTemplateExpression && ((e.expression as? RootExpression)?.name == y || e.identifier?.value == y)
+    }
+
     /**
      * #93: the variable of the object of [rule]'s target template whose property (not a constructor argument) is set to the variable [y], and that property;
      * the root object's variable is named as the pattern executor names it
@@ -897,11 +902,13 @@ class M2mTransformInterpreterCombined(
                 val rhs = pt.rhs
                 val namesY = when (rhs) {
                     is PropertyTemplateExpression -> (rhs.expression as? RootExpression)?.name == y || rhs.identifier?.value == y
-                    is CollectionTemplate -> rhs.identifier?.value == y
+                    // an element of a collection template ('disc == [ d2 ]') is placed in the property the collection is set in
+                    is CollectionTemplate -> rhs.identifier?.value == y || elementNames(rhs, y)
                     else -> false
                 }
                 if (namesY && name !in conArgs) return Pair(objVar, name)
                 if (rhs is ObjectTemplate) rhs.identifier?.value?.let { v -> search(rhs, v)?.let { return it } }
+                if (rhs is CollectionTemplate) rhs.elements.forEach { e -> if (e is ObjectTemplate) e.identifier?.value?.let { v -> search(e, v)?.let { return it } } }
             }
             return null
         }
@@ -1281,7 +1288,7 @@ class M2mTransformInterpreterCombined(
                 val rhs = pt.rhs
                 val namesY = when (rhs) {
                     is PropertyTemplateExpression -> (rhs.expression as? RootExpression)?.name == y || rhs.identifier?.value == y
-                    is CollectionTemplate -> rhs.identifier?.value == y
+                    is CollectionTemplate -> rhs.identifier?.value == y || elementNames(rhs, y)
                     else -> false
                 }
                 if (namesY && name !in conArgs) {
@@ -1289,6 +1296,7 @@ class M2mTransformInterpreterCombined(
                     if (null != p && p.isComposite) return true
                 }
                 if (rhs is ObjectTemplate && search(rhs)) return true
+                if (rhs is CollectionTemplate && rhs.elements.any { e -> e is ObjectTemplate && search(e) }) return true
             }
             return false
         }
