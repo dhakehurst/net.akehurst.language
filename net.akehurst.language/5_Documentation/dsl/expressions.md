@@ -353,9 +353,9 @@ like this only while the run that made its object is still building it; expressi
 
 * An `idn` property, and every property of a `value` type, is set only by the constructor: setting one in a block, a modify rule
   or a modify clause is an error (EXP-043, ATR-030). Give it as a constructor argument, `T(p := e)`.
-* Each value is checked against the type of the property in the object's own (run-time) type before it is stored (the store check).
-  It matters when the object's type is a subtype of the one the assignment was checked against: a subtype may redefine a `val`
-  with a narrower type. With `data A { val p: Any }` and `data B : A { val p: String }`, the asm-transform clause
+* In a modify rule or clause, each value is checked against the type of the property in the object's own (run-time) type before
+  it is stored (the store check): the object may be of a subtype of the type the assignment was checked against, and a subtype
+  may redefine a `val` with a narrower type. (The block of a new object is checked statically against the type it creates.) With `data A { val p: Any }` and `data B : A { val p: String }`, the asm-transform clause
   `modify ($result.item) { u: A -> p := 1 }` cannot set `p` of a `B`: that is an error (EXP-150), and the property is not set.
 * A modify rule or clause is also checked on the property as the object's own type declares it: if that type makes it derived
   or `idn`, or is a `value` type, the property cannot be set (EXP-149).
