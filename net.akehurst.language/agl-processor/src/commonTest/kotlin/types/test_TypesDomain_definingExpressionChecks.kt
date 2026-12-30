@@ -212,4 +212,26 @@ class test_TypesDomain_definingExpressionChecks {
     fun key_through_nullable_ref_allowed() = assertNoErrors(
         "data Package {\n  constructor(val name: String, ref val parent: Package?)\n  drv idn id: String? = when { parent == \$nothing -> name else -> parent.id + name }\n}"
     )
+
+    @Test
+    fun initialised_val_set_in_creation_block() = assertRaisesCode(
+        "EXP-154", "data A {\n  constructor(n: Integer)\n  val a: Integer = n\n}\ndata B {\n  constructor()\n  cmp val x: A = A(n := 1) { a := 2 }\n}"
+    )
+
+    @Test
+    fun initialised_var_set_in_creation_block() = assertNoErrors(
+        "data A {\n  constructor(n: Integer)\n  var a: Integer = n\n}\ndata B {\n  constructor()\n  cmp val x: A = A(n := 1) { a := 2 }\n}"
+    )
+
+    @Test
+    fun plain_parameter_read_by_initialiser_is_used() {
+        val issues = issuesOf("data A {\n  constructor(n: Integer)\n  val a: Integer = n\n}")
+        assertTrue(issues.none { it.code?.value == "TYP-034" }, issues.joinToString("\n"))
+    }
+
+    @Test
+    fun plain_parameter_read_by_inherited_initialiser_is_used() {
+        val issues = issuesOf("interface Base {\n  val a: Integer = n\n}\ndata A : Base {\n  constructor(n: Integer)\n}")
+        assertTrue(issues.none { it.code?.value == "TYP-034" }, issues.joinToString("\n"))
+    }
 }

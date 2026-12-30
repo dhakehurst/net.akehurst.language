@@ -387,7 +387,7 @@ the tuple's type to be clear (see [Tuples](../dsl/expressions.md#tuples)). The n
 ### TYP-034
 
 **A constructor parameter that is not used (warning).**
-Hint: Mark it 'val' or 'var' to set the property of that name, or remove it: a plain parameter is used only by a Kotlin constructor.
+Hint: Mark it 'val' or 'var' to set the property of that name, read it in an initialiser, or remove it: a plain parameter is used only by initialisers and Kotlin constructors.
 
 ```
 data Person {
@@ -395,7 +395,8 @@ data Person {
 }
 ```
 
-A parameter without `val` or `var` sets no property (see [Syntax](../dsl/types.md#syntax)). Only the constructor of a Kotlin class could use it,
+A parameter without `val` or `var` sets no property (see [Syntax](../dsl/types.md#syntax)). Only an initialiser (`val n: String = nickname`, see
+[Defining expressions](../dsl/types.md#defining-expressions)) or the constructor of a Kotlin class could use it,
 and `Person` has none here (its objects are AsmStructures), so `nickname` is given and then dropped. Reported for a language's written types
 definition; code that builds its own object mapping reports it with `ObjectMappingPolicy.checkImplementations`.
 

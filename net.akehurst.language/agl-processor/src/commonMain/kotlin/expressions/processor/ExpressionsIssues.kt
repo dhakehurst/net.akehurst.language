@@ -309,4 +309,7 @@ object ExpressionsIssues {
 
     /** Issue #84 (TE6, TE10a): reading a derived property (or calling a method without parameters) of an object again while it is being read. */
     val EXP_153_MEMBER_REENTERED = LanguageIssueDefinition("EXP-153", "The derivation leads back to itself on the same object, so it would never end: compute it from other properties (see 'Defining expressions' in the types documentation).")
+
+    /** Issue #84 (TE5, W15 iv): a 'val' that has an initialiser is assigned in a creation block, an asm-transform or an m2m rule. */
+    val EXP_154_INITIALISED_VAL_SET = LanguageIssueDefinition("EXP-154", "Remove the assignment: the initialiser sets the property. To set it from outside, make it a 'var', or a constructor parameter without an initialiser (see 'Defining expressions' in the types documentation).")
 }

@@ -1728,6 +1728,11 @@ class ExpressionTypeResolver(
                 val rhsType = ass.rhs.typeOfExpressionAgainst(self, if (ass.isReference) null else pd?.typeInstance)
                 when {
                     null == pd -> issues.error(_location, ExpressionsIssues.EXP_001_NO_PROPERTY, "Type '${created.signature(contextNamespace, 0)}' has no property '$name'")
+                    // issue #84 (TE5, W15 iv): an initialised 'val' is set by its initialiser only
+                    pd.isReadOnly && null != net.akehurst.language.types.processor.TypesDefiningExpressions.initialiserOf(pd) -> issues.error(
+                        _location, ExpressionsIssues.EXP_154_INITIALISED_VAL_SET,
+                        "Property '$name' of '${created.signature(contextNamespace, 0)}' is a 'val' with an initialiser, so it cannot be set here"
+                    )
                     // the value could not be typed, already reported
                     issues.hasIssuesRaisedSince(LanguageIssueKind.ERROR, before) -> Unit
                     // an unresolved property type is a problem of the types definition, the value cannot be checked against it (as EP45)

@@ -816,3 +816,15 @@ data Node {
 When `other` refers back to the same node, reading `x` reads `x` of the same node again. A cycle within one type is found
 before evaluation ([TYP-045](types.md#typ-045)); one through other objects is found here. The read gives `$nothing`.
 See [Defining expressions](../dsl/types.md#defining-expressions).
+
+### EXP-154
+
+**A `val` that has an initialiser is assigned (error).**
+Hint: Remove the assignment: the initialiser sets the property. To set it from outside, make it a 'var', or a constructor parameter without an initialiser (see 'Defining expressions' in the types documentation).
+
+```
+data A { constructor(n: Integer)  val a: Integer = n }
+```
+
+`A(n := 1) { a := 2 }` is an error: `a` is set only by its initialiser. An initialised `var` may be assigned afterwards.
+See [Defining expressions](../dsl/types.md#defining-expressions).
