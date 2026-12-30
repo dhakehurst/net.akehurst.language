@@ -761,7 +761,7 @@ internal class Grammar2TransformRuleSet(
     }
 
     /** whether the type of rule [gr] is one it hands on (see handOnRuleTypeOrNull), not a data type of its own */
-    private fun isHandOnRule(gr: GrammarRule): Boolean = when (gr.rhs) {
+    internal fun isHandOnRule(gr: GrammarRule): Boolean = when (gr.rhs) {
         is Embedded, is OptionalItem -> !(gr.isLeaf || (gr is OverrideRule && gr.overrideKind != OverrideKind.REPLACE))
         else -> false
     }
@@ -945,6 +945,9 @@ internal class Grammar2TransformRuleSet(
         if (rule !is OverrideRule || (rule.overrideKind != OverrideKind.REPLACE && rule.overrideKind != OverrideKind.APPEND_ALTERNATIVE)) return null
         val superRule = grammar.extendsResolved.firstNotNullOfOrNull { it.findAllGrammarRuleOrNull(rule.name) } ?: return null
         val owner = grm2Ns[superRule.grammar.qualifiedName]?.g2rs ?: return null
+        // rule types (Part IV, rule-types review Q5): only a data type generated for the rule itself; an optional rule or a rule of one
+        // embedded item ('R = G::x') has the type of another rule, which a new alternative must not become a subtype of
+        if (owner.isHandOnRule(superRule)) return null
         return owner.findTypeForRuleName(superRule.name)?.resolvedDefinition as? DataType
     }
 
@@ -2560,11 +2563,7 @@ internal class Grammar2TransformRuleSet(
         return when (pd) {
             null -> VariableAssignmentStatementDefault(variable = variable, rhs = rhsExpression)
             // the references definition may change the property into a 'ref' property (EP36/EP37), then the rule sets its reference: '&p := child[i]'
-            else -> object : VariableAssignmentStatement by VariableAssignmentStatementDefault(variable = variable, rhs = rhsExpression) {
-                override val isReference: Boolean get() = pd.isReference
-                override fun asString(indent: Indent, imports: List<Import>): String = VariableAssignmentStatementDefault(variable, rhsExpression, isReference).asString(indent, imports)
-                override fun toString(): String = VariableAssignmentStatementDefault(variable, rhsExpression, isReference).toString()
-            }
+            else -> GeneratedPropertyAssignment(variable, rhsExpression, pd, et.qualifiedName)
         }
     }
 
@@ -2580,4 +2579,51 @@ internal class Grammar2TransformRuleSet(
         }
         return uniqueName
     }
+}
+
+/**
+ * an assignment of a generated transform rule to a property derived from the grammar: the references definition may change the property
+ * into a 'ref' property (EP36/EP37), then the rule sets its reference, '&p := child[i]' (DP32.7, David 30 Dec 2026).
+ * The processor works on a copy of the generated types, so it sets [setsReference] once the references definition is known
+ * (see [markGeneratedReferenceAssignments]).
+ */
+internal class GeneratedPropertyAssignment(
+    variableDefinition: VariableDefinition,
+    rhs: Expression,
+    private val property: PropertyDeclaration,
+    val ownerQualifiedName: QualifiedName
+) : VariableAssignmentStatement by VariableAssignmentStatementDefault(variable = variableDefinition, rhs = rhs) {
+    var setsReference: Boolean = false
+    val propertyName: PropertyName get() = property.name
+    override val isReference: Boolean get() = setsReference || property.isReference
+    override fun asString(indent: Indent, imports: List<Import>): String = VariableAssignmentStatementDefault(variable, rhs, isReference).asString(indent, imports)
+    override fun toString(): String = VariableAssignmentStatementDefault(variable, rhs, isReference).toString()
+}
+
+/**
+ * DP32.7 (David 30 Dec 2026): each assignment of a generated rule in [rules] to a property that is a 'ref' property in [types]
+ * (changed by the references definition, EP36) sets its reference, '&p := e'
+ */
+internal fun markGeneratedReferenceAssignments(rules: List<AsmTransformationRule>, types: TypesDomain) {
+    fun walk(e: Expression?) {
+        when (e) {
+            null -> Unit
+            is CreateObjectExpression -> {
+                (e.constructorArguments + e.propertyAssignments).forEach { a ->
+                    if (a is GeneratedPropertyAssignment) {
+                        val owner = types.findTypeByQualifiedNameOrNull(a.ownerQualifiedName) as? StructuredType
+                        if (true == owner?.findAllPropertyOrNull(a.propertyName)?.isReference) a.setsReference = true
+                    }
+                    walk(a.rhs)
+                }
+            }
+            is CreateTupleExpression -> e.propertyAssignments.forEach { walk(it.rhs) }
+            is WithExpression -> { walk(e.withContext); walk(e.expression) }
+            is WhenExpression -> { walk(e.subject); e.options.forEach { walk(it.condition); walk(it.expression) }; walk(e.elseOption.expression) }
+            is GroupExpression -> walk(e.expression)
+            is CastExpression -> walk(e.expression)
+            else -> Unit
+        }
+    }
+    rules.forEach { walk(it.expression) }
 }

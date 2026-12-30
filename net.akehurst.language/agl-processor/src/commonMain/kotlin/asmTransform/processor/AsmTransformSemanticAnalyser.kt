@@ -793,9 +793,12 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                     }
                     continue
                 }
-                val ok = ass.isReference || null == vt.resolvedDefinitionOrNull || isFullyResolved(pd.typeInstance).not() || ExpressionTypeResolver.fitsStore(vt, pd.typeInstance)
-                        // a property derived from the grammar or created, changed into a 'ref' property later by the references definition (EP36/EP43)
-                        || ("true" == pd.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR] && isNameOrReferenceType(vt))
+                val fits = ass.isReference || null == vt.resolvedDefinitionOrNull || isFullyResolved(pd.typeInstance).not() || ExpressionTypeResolver.fitsStore(vt, pd.typeInstance)
+                // a property derived from the grammar or created, changed into a 'ref' property later by the references definition (EP36/EP43):
+                // then 'p := name' is an ERROR (DP32.7), given once the references definition is known
+                val nameToInferred = ass.isReference.not() && "true" == pd.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR] && isNameOrReferenceType(vt)
+                if (nameToInferred) recordNameGivenToInferredProperty(typeDecl, ass.variable.name, _locationMap?.get(ass) ?: locationOfRuleName(trr), "the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}'")
+                val ok = fits || nameToInferred
                 if (!ok) {
                     _issues.error(
                         _locationMap?.get(ass) ?: locationOfRuleName(trr), AsmTransformIssues.ATR_014_VALUE_TYPE,
@@ -804,6 +807,10 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                 }
             }
         }
+    }
+
+    private fun recordNameGivenToInferredProperty(owner: TypeDefinition, propertyName: String, location: InputLocation?, where: String) {
+        (_asm as? AsmTransformDomainDefault)?.namesGivenToInferredProperties?.add(AsmTransformDomainDefault.NameGivenToInferredProperty(owner, propertyName, location, where))
     }
 
     /**
@@ -1021,8 +1028,11 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                         }
                         continue
                     }
-                    val ok = ass.isReference || null == vt.resolvedDefinitionOrNull || ExpressionTypeResolver.fitsStore(vt, pd.typeInstance)
-                            || ("true" == pd.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR] && isNameOrReferenceType(vt))
+                    val fits = ass.isReference || null == vt.resolvedDefinitionOrNull || ExpressionTypeResolver.fitsStore(vt, pd.typeInstance)
+                    // see the same check in the rules above (EP36/EP43, DP32.7)
+                    val nameToInferred = ass.isReference.not() && "true" == pd.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR] && isNameOrReferenceType(vt)
+                    if (nameToInferred) recordNameGivenToInferredProperty(typeDef, ass.variable.name, _locationMap?.get(ass) ?: loc, rule)
+                    val ok = fits || nameToInferred
                     if (!ok) {
                         _issues.error(
                             _locationMap?.get(ass) ?: loc, AsmTransformIssues.ATR_014_VALUE_TYPE,

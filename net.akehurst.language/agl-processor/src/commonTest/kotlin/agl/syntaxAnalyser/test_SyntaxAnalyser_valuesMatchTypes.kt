@@ -17,7 +17,9 @@
 package net.akehurst.language.agl.syntaxAnalyser
 
 import net.akehurst.language.agl.Agl
+import net.akehurst.language.agl.simple.contextAsmSimple
 import net.akehurst.language.api.processor.AsmTransformString
+import net.akehurst.language.api.processor.CrossReferenceString
 import net.akehurst.language.api.processor.GrammarString
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.types.api.DataType
@@ -189,5 +191,109 @@ class test_SyntaxAnalyser_valuesMatchTypes {
         val r = res.processor!!.process("entity E ;")
         assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
         assertEquals("List(test.All.Wrap() { inner := test.Struct.Ent() { name := 'E' } })", r.asm!!.asString().trim())
+    }
+
+    private val refGrammar = """
+        namespace test
+        grammar Test {
+            skip leaf WS = "\s+" ;
+            unit = element* ;
+            element = def | ref ;
+            ref = 'ref' typeRef ;
+            def = 'def' ID ;
+            typeRef = ID ;
+            leaf ID = "[A-Za-z]+" ;
+        }
+    """.trimIndent()
+
+    private val refReferences = """
+        namespace test.Test
+            identify Def by id
+            references {
+                in TypeRef { property id refers-to Def }
+            }
+    """.trimIndent()
+
+    @Test
+    fun generated_rule__sets_the_reference_of_a_property_made_ref_by_the_references() {
+        // DP32.7 (David 30 Dec 2026): the generated rule for 'typeRef' gives a name to 'id', a 'ref' property: '&id := child[0]'
+        val res = Agl.processorFromStringSimple(GrammarString(refGrammar), referenceStr = CrossReferenceString(refReferences))
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        val proc = res.processor!!
+        proc.typesDomain // the references definition is analysed
+        val tr = proc.transformDomain.asString()
+        assertTrue(tr.contains("&id := child[0]"), tr)
+        val r = proc.process("def A ref A", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+        assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
+    }
+
+    private fun writtenRefRuleIssues(assignment: String) = Agl.processorFromStringSimple(
+        GrammarString(refGrammar),
+        transformStr = AsmTransformString("""
+            #override-default-transform
+            #create-missing-types
+            namespace test
+            asm-transform Test {
+                typeRef: TypeRef() { $assignment }
+            }
+        """.trimIndent()),
+        referenceStr = CrossReferenceString(refReferences)
+    ).let { res -> (res.issues.errors + (res.processor?.let { p -> p.typesDomain; p.process("def A ref A").allIssues.errors } ?: emptyList())) }
+
+    @Test
+    fun written_rule__giving_a_name_to_a_property_made_ref__is_an_error() {
+        // DP32.7: 'p := name' on a 'ref' property is a static ERROR, hint '&p := ...'
+        val errors = writtenRefRuleIssues("id := child[0]")
+        assertTrue(errors.any { it.code?.value == "ATR-015" && it.message.contains("&id := ...") }, errors.toString())
+    }
+
+    @Test
+    fun written_rule__setting_the_reference_of_a_property_made_ref__is_fine() {
+        val errors = writtenRefRuleIssues("&id := child[0]")
+        assertTrue(errors.none { it.code?.value == "ATR-015" }, errors.toString())
+    }
+
+    @Test
+    fun append_to_a_rule_of_one_embedded_item__gives_a_union() {
+        // rule types review Q5: 'r = Struct::stmt' has the type Stmt of another grammar; an appended alternative does not become its subtype
+        val grammar = """
+            namespace test
+            grammar Struct {
+                skip leaf WS = "\s+" ;
+                stmt = ent | use ;
+                ent = 'entity' NAME ;
+                use = 'use' NAME ;
+                leaf NAME = "[A-Za-z]+" ;
+            }
+            grammar Base {
+                skip leaf WS = "\s+" ;
+                unit = r* ;
+                r = Struct::stmt ;
+            }
+            grammar Ext : Base {
+                override r +=| ent ;
+                ent = 'entity' NAME ;
+                leaf NAME = "[A-Za-z]+" ;
+            }
+        """.trimIndent()
+        val res = Agl.processorFromStringSimple(GrammarString(grammar))
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        val proc = res.processor!!
+        val ent = proc.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("test.Ext.Ent")) as DataType
+        assertTrue(ent.allSuperTypes.none { it.resolvedDefinitionOrNull?.qualifiedName == QualifiedName("test.Struct.Stmt") }, ent.allSuperTypes.toString())
+        assertEquals(null, proc.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("test.Ext.RBase")), "no RBase")
+        val r = proc.process("entity A")
+        assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
+    }
+
+    @Test
+    fun naming_the_type_of_a_rule_without_its_own_type__says_so() {
+        // rule types review Q7: 's = x?' has no type S; a references definition naming S is an ERROR that says why
+        val res = Agl.processorFromStringSimple(
+            GrammarString(optionalRuleGrammar),
+            referenceStr = CrossReferenceString("namespace test.Test\n    identify S by name")
+        )
+        val issue = res.issues.errors.firstOrNull { it.code?.value == "REF-011" }
+        assertTrue(null != issue && issue.message.contains("rule 's' has no type of its own; its values have type 'X?'"), res.issues.toString())
     }
 }
