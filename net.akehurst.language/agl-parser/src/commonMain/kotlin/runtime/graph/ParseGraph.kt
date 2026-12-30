@@ -617,6 +617,8 @@ internal class ParseGraph(
         if (path.any { it.sameTreeNode(n) }) return false
         val rule = n.rule as RuntimeRule
         if (rule.isTerminal || rule.isEmbedded) return true
+        // a streamed node: its tree was chosen when it was sent (cycleResolve), and its children are no longer stored
+        if ((this.treeData.complete as? TreeDataComplete2)?.isSent(n) == true) return true
         val onCycle = rule.isOnSameSpanCycle
         // a node of a rule on no same-span cycle is not on the path, and no node below it of its span can be
         if (onCycle.not() && _contextual.not()) return true
@@ -1035,6 +1037,9 @@ internal class ParseGraph(
         _materialising = false
         // the chains chosen while the versions were made did not check the children's trees (see kwBestGroupMember)
         _kwChainBest.clear()
+        // answers of the repetition check given before the versions had their trees (e.g. by the keyword key during the parse)
+        _rfTree.clear()
+        _cycleAlternatives.keys.removeAll { (it as? CompleteTreeDataNode)?.versionOf != null }
     }
 
     // the version nodes are being made (see materialiseVersions)

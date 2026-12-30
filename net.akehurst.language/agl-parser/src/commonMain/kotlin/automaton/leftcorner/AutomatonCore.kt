@@ -91,12 +91,12 @@ class AutomatonCore(
      * (A is a list without maximum and minimum at most 1 whose item derives A by unit steps, or X0 and A derive each other by unit steps).
      * (ii) The graft of a child at a recording position of the option.
      * The incomplete nodes of these options record their context too, so the children made in one context are not used in another.
-     * Without filters the set is empty. Value: the options of a rule tagged (null: every option of a list rule).
+     * The drops are filters too, so a grammar without preference rules and without self-nesting lists can still need tags
+     * (for (N2), break-it B2). Value: the options of a rule tagged (null: every option of a list rule).
      */
     internal val contextTaggedOptions: Map<RuntimeRule, Set<OptionNum>?> by lazy {
         val rrs = this.runtimeRuleSet
         val res = HashMap<RuntimeRule, Set<OptionNum>?>()
-        if (rrs.precedenceRules.isEmpty() && rrs.runtimeRules.none { isSelfNestingCandidate(it) }) return@lazy res
         for (r in rrs.runtimeRules) {
             if (r.isNonTerminal.not() || r.isGoal || r.isEmbedded) continue
             val rhs = r.rhs
