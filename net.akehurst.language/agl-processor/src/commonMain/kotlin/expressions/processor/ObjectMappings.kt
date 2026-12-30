@@ -183,7 +183,8 @@ private fun nonNullableElementTypeHoldingNothing(declaredType: TypeInstance, val
     val args = declaredType.typeArguments.map { it.type }
     val element = { t: TypeInstance, v: Any? ->
         when (v) {
-            Unit -> if (t.isNullable) null else t
+            // as for the type itself (DP32.8): a type parameter's type argument is not known here, the static check has decided it
+            Unit -> if (t.isNullable || t is net.akehurst.language.types.asm.TypeParameterReference) null else t
             else -> nonNullableElementTypeHoldingNothing(t, v)
         }
     }
