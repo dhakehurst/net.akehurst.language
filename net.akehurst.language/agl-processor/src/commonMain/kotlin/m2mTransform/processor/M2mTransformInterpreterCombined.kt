@@ -2377,27 +2377,55 @@ class M2mTransformInterpreterCombined(
      * match the target template of a top rule and elements of related collections that no source relates to, each matching the called rule's pattern)
      * are worked out as check does ([M2mUnmatchedTargets]); the largest set that nothing kept refers into is deleted with its contents, extra entries of
      * 'ref' collections are removed, the others stay with a WARNING. The applied targets are then matched again on the changed model (DP52a).
+     * Deleting can make a new extra, so this is repeated, each round on the model as the previous ones left it, until nothing more is removed
+     * (recheck3 E3, recheck6 H1). The end re-check (the used 'when's and the applied targets) is then made on the model after all deletions,
+     * and the deletions are kept only if it reports no ERROR; otherwise they are undone (D4) and its ERRORs stand.
      * Returns the deleted top-level input objects.
-     * Not yet: further rounds (an object that becomes an extra by a deletion), and judging the end re-check before deleting (D4).
      */
     private fun deleteUnmatchedTargets(m2mExecution: M2mTransformExecution, partners: M2mTargetPartners, unowned: List<TypedObject>): List<TypedObject> {
         if (m2mExecution.issues.errors.isNotEmpty()) return emptyList() // W2: nothing is deleted when the run has an ERROR
         val og = m2mExecution.targetAccessorMutator
         val tgt = m2mExecution.targetDomainRef
         val topRules = m2mExecution.targetTransform.topRule
-        val model = M2mUnmatchedTargets(og, partners.existingRoots + partners.builtTop() + unowned) { partners.isMatchedOrBuilt(it) }
-        val top = partners.existingRoots.filter { o -> partners.isMatchedOrBuilt(o).not() && topRules.any { r -> targetMatchesCalledRule(m2mExecution, r, tgt, og, o) } }
-            .map { M2mUnmatchedTargets.Candidate(it, null, null, -1) }
-        val inCollections = partners.relatedExtrasList().filter { e ->
-            partners.isMatchedOrBuilt(e.element).not() && (e.calledRule as? M2mTransformRule)?.let { targetMatchesCalledRule(m2mExecution, it, tgt, og, e.element) } == true
-        }.map { M2mUnmatchedTargets.Candidate(it.element, it.owner, it.property, it.position) }
-        val outcome = model.outcome(top + inCollections)
-        warnKeptExtras(m2mExecution, og, outcome.kept)
-        if (outcome.isEmpty) return emptyList()
-        model.apply(outcome)
-        outcome.deleted.forEach { c -> m2mExecution.evaluationTrace("deleted (deletion switch on): ${placeText(og, c)}") }
+        val undo = mutableListOf<Triple<TypedObject, String, TypedObject>>()
+        val deletedTop = mutableListOf<TypedObject>()
+        val deletedAny = mutableListOf<M2mUnmatchedTargets.Candidate>()
+        var kept = emptyList<M2mUnmatchedTargets.Kept>()
+        fun isDeletedTop(o: TypedObject) = deletedTop.any { og.untyped(it) === og.untyped(o) }
+        var rounds = 0
+        while (rounds++ < 1000) {
+            val roots = (partners.existingRoots + partners.builtTop() + unowned).filterNot { isDeletedTop(it) }
+            val model = M2mUnmatchedTargets(og, roots) { partners.isMatchedOrBuilt(it) }
+            val top = partners.existingRoots.filter { o -> isDeletedTop(o).not() && partners.isMatchedOrBuilt(o).not() && topRules.any { r -> targetMatchesCalledRule(m2mExecution, r, tgt, og, o) } }
+                .map { M2mUnmatchedTargets.Candidate(it, null, null, -1) }
+            // the extras of related collections still in their collection, at their position now
+            val inCollections = partners.relatedExtrasList().mapNotNull { e ->
+                if (partners.isMatchedOrBuilt(e.element) || (e.calledRule as? M2mTransformRule)?.let { targetMatchesCalledRule(m2mExecution, it, tgt, og, e.element) } != true) return@mapNotNull null
+                val col = quietly(og) { og.getProperty(e.owner, e.property) }
+                var pos = -1
+                if (og.isNothing(col).not() && col.type.isCollection) og.forEachIndexed(col) { i, el -> if (pos < 0 && og.untyped(el) === og.untyped(e.element)) pos = i }
+                if (pos < 0) null else M2mUnmatchedTargets.Candidate(e.element, e.owner, e.property, pos)
+            }
+            val outcome = model.outcome(top + inCollections)
+            kept = outcome.kept
+            if (outcome.isEmpty) break
+            model.apply(outcome, undo)
+            deletedAny.addAll(outcome.deleted)
+            deletedTop.addAll(outcome.deleted.filter { null == it.owner }.map { it.obj })
+        }
+        warnKeptExtras(m2mExecution, og, kept)
+        if (undo.isEmpty() && deletedTop.isEmpty()) return emptyList()
+        // D4: the end re-check on the model as it is after all deletions; they are carried out only if it reports nothing
+        val errorsBefore = m2mExecution.issues.errors.size
+        recheckUsedWhens(m2mExecution)
         recheckAppliedTargets(m2mExecution, partners)
-        return outcome.deleted.filter { null == it.owner }.map { it.obj }
+        if (m2mExecution.issues.errors.size > errorsBefore) {
+            undo.asReversed().forEach { (owner, property, value) -> og.setProperty(owner, property, value) }
+            m2mExecution.evaluationTrace("deletions undone (deletion switch on): the end re-check reports ERRORs on the model after them")
+            return emptyList()
+        }
+        deletedAny.forEach { c -> m2mExecution.evaluationTrace("deleted (deletion switch on): ${placeText(og, c)}") }
+        return deletedTop
     }
 
     /** DP71a: a value has no identity of its own: a primitive, an enum, a value type, a tuple or a collection of values */

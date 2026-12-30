@@ -224,20 +224,29 @@ internal class M2mUnmatchedTargets(
     }
 
     /** removes the entries and deletes the objects of [outcome] from the model (top-level ones are dropped from [roots] by the caller) */
-    fun apply(outcome: Outcome) {
-        val byCollection = (outcome.removedEntry + outcome.deleted.filter { null != it.owner })
+    fun apply(outcome: Outcome, undo: MutableList<Triple<TypedObject, String, TypedObject>>? = null) {
+        // an input object that is also contained in another object (Part III, Model) is taken out of its container too
+        val containedInputs = outcome.deleted.filter { null == it.owner }.mapNotNull { c ->
+            _place[key(c.obj)]?.takeIf { null != it.owner && null != it.property }?.let { pl -> Candidate(c.obj, pl.owner, pl.property, -1) }
+        }
+        val byCollection = (outcome.removedEntry + outcome.deleted.filter { null != it.owner } + containedInputs)
             .groupBy { Pair(key(it.owner!!), it.property!!) }
         byCollection.forEach { (_, cs) ->
             val owner = cs.first().owner!!
             val property = cs.first().property!!
             val v = quietGet(owner, property)
+            undo?.add(Triple(owner, property, v))
             when {
                 og.isNothing(v) -> Unit
                 v.type.isCollection -> {
                     val positions = cs.map { it.position }.toSet()
+                    val anyPosition = cs.filter { it.position < 0 }.map { og.untyped(it.obj) }
                     val removedObjects = cs.map { og.untyped(it.obj) }
                     val els = mutableListOf<TypedObject>()
-                    og.forEachIndexed(v) { i, el -> if (i !in positions || removedObjects.none { it === og.untyped(el) }) els.add(el) }
+                    og.forEachIndexed(v) { i, el ->
+                        val u = og.untyped(el)
+                        if (anyPosition.none { it === u } && (i !in positions || removedObjects.none { it === u })) els.add(el)
+                    }
                     og.setProperty(owner, property, og.createCollection(v.type, els))
                 }
 
