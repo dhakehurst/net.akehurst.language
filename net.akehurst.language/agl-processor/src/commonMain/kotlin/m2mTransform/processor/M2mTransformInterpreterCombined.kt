@@ -1497,7 +1497,7 @@ class M2mTransformInterpreterCombined(
                     // relations and tables in every direction, a mapping only in its own direction
                     val topRules = ruleSet.topRule.filter { r ->
                         when (r) {
-                            is M2MTransformRelation, is M2MTransformTable -> true
+                            is M2MTransformRelation, is M2MTransformTable, is M2mTransformAbstractRule -> true
                             is M2MTransformMapping -> mappingTarget(r)?.first == direction
                             else -> false
                         }
