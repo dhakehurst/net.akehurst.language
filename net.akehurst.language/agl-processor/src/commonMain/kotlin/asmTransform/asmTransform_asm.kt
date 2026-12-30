@@ -33,6 +33,7 @@ import net.akehurst.language.agl.processor.ProcessResultDefault
 import net.akehurst.language.agl.simple.Grammar2TransformRuleSet
 import net.akehurst.language.agl.simple.Grammar2TypesDomainMapping
 import net.akehurst.language.agl.simple.GrammarDomain2TransformDomain
+import net.akehurst.language.api.syntaxAnalyser.LocationMap
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.api.processor.*
 import net.akehurst.language.asmTransform.api.*
@@ -84,9 +85,11 @@ class AsmTransformDomainDefault(
         fun fromGrammarDomain(
             grammarDomain: GrammarDomain,
             typesDomain: TypesDomain = TypesDomainSimple(grammarDomain.allDefinitions.last().name),
-            configuration: Grammar2TypesDomainMapping? = Grammar2TransformRuleSet.defaultConfiguration
+            configuration: Grammar2TypesDomainMapping? = Grammar2TransformRuleSet.defaultConfiguration,
+            /** where the grammar rules were written, if known: issues about the transformation rule generated for a rule are located there */
+            grammarLocationMap: LocationMap? = null
         ): ProcessResult<AsmTransformDomain> {
-            val atfg = GrammarDomain2TransformDomain.build(typesDomain, grammarDomain, configuration)
+            val atfg = GrammarDomain2TransformDomain.build(typesDomain, grammarDomain, configuration, grammarLocationMap)
             val trDomain = atfg.transDomain
             return ProcessResultDefault<AsmTransformDomain>(trDomain, processIssues=atfg.issues)
         }

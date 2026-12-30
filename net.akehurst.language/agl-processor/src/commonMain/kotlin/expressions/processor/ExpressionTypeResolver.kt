@@ -47,6 +47,7 @@ const val METHOD_GROUP_BY = "groupBy"
 const val METHOD_COUNT = "count"
 const val METHOD_FILTER = "filter"
 const val METHOD_RESOLVED = "resolved"
+const val METHOD_FILTER_NOT_NOTHING = "filterNotNothing"
 const val METHOD_SUM = "sum"
 const val METHOD_AVERAGE = "average"
 const val METHOD_MIN = "min"
@@ -611,6 +612,14 @@ class ExpressionTypeResolver(
         var i = 0
         while (i < parts.size) {
             val part = parts[i]
+            if (acc is TypeInstanceWithIndexedProperties && part is IndexOperation) {
+                val it = literalIndexOrNull(part)?.let { acc.indexTypeOrNull(it) }
+                if (null != it) {
+                    acc = if (acc.isNullable) it.nullableIfResolved() else it
+                    i++
+                    continue
+                }
+            }
             if (acc is TypeInstanceWithIndexedProperties && part is PropertyCall && part.asReference.not()) {
                 val (pt, consumed) = indexedPropertyTypeOrNull(acc, part.propertyName, parts.getOrNull(i + 1))
                 if (null != pt) {
@@ -1041,6 +1050,11 @@ class ExpressionTypeResolver(
             METHOD_PLUS == this.methodName && 1 == argTypes.size && self.resolvedDefinitionOrNull is CollectionType -> typeOfInfixOperator(self, "+", argTypes[0])
             this.methodName in AGGREGATE_METHODS && self.resolvedDefinitionOrNull is CollectionType -> typeOfAggregate(meth.returnType, elementType, lambdaType, errorsBefore)
             METHOD_RESOLVED == this.methodName && self.resolvedDefinitionOrNull is CollectionType -> typeOfResolved(self) ?: meth.returnType
+            // DP49: C<E?>.filterNotNothing() is C<E>; on a Map nothing changes
+            METHOD_FILTER_NOT_NOTHING == this.methodName && self.resolvedDefinitionOrNull is CollectionType -> when {
+                (self.resolvedDefinitionOrNull as CollectionType).conformsTo(StdLibDefault.Map) -> self.notNullable()
+                else -> self.resolvedDefinitionOrNull!!.type(self.typeArguments.map { a -> a.type.notNullable().asTypeArgument })
+            }
             else -> meth.returnType
         }
     }
@@ -2184,4 +2198,7 @@ interface TypeInstanceWithIndexedProperties : TypeInstance {
 
     /** EP52: this parse node where it holds alternative [k] of its choice, null if not known */
     fun alternativeOrNull(k: Int): TypeInstanceWithIndexedProperties? = null
+
+    /** DP49: the type of 'x[i]' (i an integer literal) for a value 'x' of this type, e.g. a place '\$ambiguity[k]'; null if not typed by index */
+    fun indexTypeOrNull(index: Int): TypeInstance? = null
 }

@@ -25,15 +25,18 @@ supertype gets a union, e.g. `List<String> | X` for `('z'+ | x)`. A choice with 
 ## Giving a processor your own types
 
 Pass a types string as `typeStr`. A namespace named after the grammar's qualified name (`example.Shapes`)
-is used by the default transform: the properties you declare are kept, the missing ones are generated.
+is used by the default transform: a data type with the name of a rule's type (`Circle` for rule `circle`) is the type of that rule.
+It is used exactly as you wrote it and never changed: every property the generated rule sets must be declared, with a type that the
+generated value conforms to (other types it names, such as `Radius`, are those generated from the grammar). A property it lacks is an
+error ([ATR-013](../issues/asm-transform.md#atr-013)); write a transform rule for the rule if the type is meant to differ.
 
 ```kotlin
 val types = """
     namespace example.Shapes
-      data Circle { val name: String  val colour: String? }
+      data Circle { val name: String  val radius: Radius?  val colour: String? }
 """
 val processor = Agl.processorFromStringSimple(GrammarString(grammar), typeStr = TypesString(types)).processor!!
-// Circle has the properties name, colour and (generated) radius
+// Circle has the properties name, radius and colour, as written; colour is never set by the generated rule
 ```
 
 ## Example

@@ -63,6 +63,8 @@ class AsmTransformInterpreter(
         val CHILD = PropertyName("child")
         val CHILDREN = PropertyName("children")
         val MATCHED_TEXT = PropertyName("\$matchedText")
+        /** DP49: in a rule for an '||' rule, the place of each written alternative: what 'child' is in that alternative, or \$nothing if it has no reading */
+        val AMBIGUITY = PropertyName("\$ambiguity")
         val LIST_OF_ANY = StdLibDefault.List.type(listOf(StdLibDefault.AnyType.nullable().asTypeArgument))
         val SLIST_OF_ANY = StdLibDefault.ListSeparated.type(listOf(StdLibDefault.AnyType.asTypeArgument, StdLibDefault.AnyType.asTypeArgument, StdLibDefault.AnyType.asTypeArgument))
         val CMP_STR_MEM = setOf(PropertyCharacteristic.COMPOSITE, PropertyCharacteristic.READ_WRITE, PropertyCharacteristic.STORED)
@@ -72,7 +74,7 @@ class AsmTransformInterpreter(
         val parseNodeTypesDomain = typesDomain("ParseNodes", true) {
             namespace("parse") {
                 data("Node") {
-                    subtypes("BranchSeparated","Branch", "Leaf")
+                    subtypes("BranchSeparated","Branch", "BranchAmbiguous", "Leaf")
                     property(PATH.value, StdLibDefault.AnyType)
                     property(ALTERNATIVE.value, StdLibDefault.Integer)
                     property(MATCHED_TEXT.value, StdLibDefault.String)
@@ -85,6 +87,10 @@ class AsmTransformInterpreter(
                     supertypes("Node")
                     propertyListTypeOf(CHILDREN.value, StdLibDefault.AnyType.qualifiedTypeName.value, false) //TODO: typeArgument ?
                     propertyListTypeOf(CHILD.value, StdLibDefault.AnyType.qualifiedTypeName.value, false)
+                }
+                data("BranchAmbiguous") {
+                    supertypes("Node")
+                    propertyListTypeOf(AMBIGUITY.value, StdLibDefault.AnyType.qualifiedTypeName.value, true)
                 }
                 data("BranchSeparated") {
                     supertypes("Node")

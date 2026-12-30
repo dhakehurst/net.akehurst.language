@@ -155,6 +155,8 @@ data class CreateTupleExpressionDefault(
     internal object ExpectedTupleTypeConflict
 
     override fun asString(indent: Indent, imports: List<Import>): String {
+        // the empty tuple (DP48d) as an object with no assignments: 'tuple { }'
+        if (propertyAssignments.isEmpty()) return "tuple { }"
         val sb = StringBuilder()
         sb.append("tuple {\n")
         val ni = indent.inc

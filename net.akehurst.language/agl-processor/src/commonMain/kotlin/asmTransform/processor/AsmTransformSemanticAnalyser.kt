@@ -149,6 +149,9 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
             _issues.warn(null, AsmTransformIssues.ATR_003_NO_CONTEXT, "No sentence context provided, semantic analysis cannot be performed")
         } else {
             (asm as AsmTransformDomainDefault).typesDomain = _typesDomain
+            // M6 (David 29 Dec 2026): the given (supplied) types, never altered: '#create-missing-types' only creates new types
+            _suppliedTypes.clear()
+            _typesDomain.namespace.filter { it !is StdLibDefault }.forEach { ns -> ns.ownedTypes.forEach { _suppliedTypes.add(it) } }
             for (trns in asm.namespace) {
                 for (trs in trns.definition) {
                     checkRulesNameGrammarRules(trs)
@@ -188,6 +191,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                     checkAssignedValueTypes(trs)
                     checkModifyClauses(trs)
                     checkRuleExpressionsStrict(trs)
+                    checkAmbiguityNames(trs)
                 }
             }
             for (trns in asm.namespace) {
@@ -506,18 +510,29 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
      * as for a modify rule (see [resolveModifyRules])
      */
     private fun checkCreatedObjectProperties(trs: AsmTransformRuleSet) {
-        if (trs.options.createTypes) return
         for (trr in trs.rule) {
             val expr = trr.expression
             if (expr !is CreateObjectExpression || trr.isResolved.not()) continue
             val typeDecl = trr.resolvedType.resolvedDefinitionOrNull as? StructuredType ?: continue // type not found: error given in typeFor
+            // '#create-missing-types' adds the properties to a type the transform creates, never to a supplied type (M6, David 29 Dec 2026)
+            if (trs.options.createTypes && isSupplied(typeDecl).not()) continue
+            val grn = trr.grammarRule.key.asGrammarRuleName.value
             expr.propertyAssignments.forEach { ass ->
                 val propName = PropertyName(ass.variable.name)
                 if (null == typeDecl.findAllPropertyOrNull(propName)) {
-                    _issues.error(
-                        _locationMap?.get(ass) ?: locationOfRuleName(trr), AsmTransformIssues.ATR_013_PROPERTY_NOT_FOUND,
-                        "Type '${typeDecl.qualifiedName.value}' has no property '${propName.value}' (set in the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}')"
-                    )
+                    when {
+                        // a default rule copied by '#override-default-transform': located at the rule set (M6, as Part IV section F)
+                        trr in _copiedDefaultRules -> _issues.error(
+                            _locationMap?.get(trs), AsmTransformIssues.ATR_013_PROPERTY_NOT_FOUND.code,
+                            "Type '${typeDecl.qualifiedName.value}' has no property '${propName.value}' (set by the default transformation rule for '$grn', '${trs.qualifiedName.value}' has no rule for it), a supplied type is not changed",
+                            AsmTransformIssues.generatedRuleSuppliedTypeHint(grn)
+                        )
+
+                        else -> _issues.error(
+                            _locationMap?.get(ass) ?: locationOfRuleName(trr), AsmTransformIssues.ATR_013_PROPERTY_NOT_FOUND,
+                            "Type '${typeDecl.qualifiedName.value}' has no property '${propName.value}' (set in the transformation rule for '$grn')"
+                        )
+                    }
                 }
             }
         }
@@ -553,6 +568,14 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
             }
             is net.akehurst.language.grammar.api.OptionalItem -> types.valueType(rhs.item)?.let { t ->
                 res.indexedRootTypes = mapOf(AsmTransformInterpreter.CHILD.value to { i: Int -> if (0 == i) t.nullable() else null })
+            }
+            // DP49: '\$ambiguity[k]' is the place of alternative k, what 'child' is in that alternative, \$nothing if it has no reading
+            is net.akehurst.language.grammar.api.ChoiceAmbiguous -> {
+                val places = rhs.alternative.map { alt ->
+                    val itemTypes = types.alternativeItemTypes(alt)
+                    ParseNodeType(AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE, { i -> itemTypes.getOrNull(i) }, null, indexable = true).nullable()
+                }
+                res.indexedRootTypes = mapOf(AsmTransformInterpreter.AMBIGUITY.value to { k: Int -> places.getOrNull(k) })
             }
             is net.akehurst.language.grammar.api.Choice -> {
                 val childType = types.choiceChildType(rhs)
@@ -663,11 +686,14 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         val childType: (Int) -> TypeInstance?,
         val childrenType: TypeInstance?,
         /** the parse node for each alternative, where this is the parse node of a choice (EP52) */
-        val alternatives: List<ParseNodeType>? = null
+        val alternatives: List<ParseNodeType>? = null,
+        /** DP49: a place '\$ambiguity[k]', whose items are read by index ('\$ambiguity[k][i]') */
+        val indexable: Boolean = false
     ) : TypeInstanceWithIndexedProperties, TypeInstance by base {
         override val asTypeArgument: TypeArgument get() = TypeArgumentSimple(this)
-        override fun nullable(): TypeInstance = if (isNullable) this else ParseNodeType(base.nullable(), childType, childrenType, alternatives)
-        override fun notNullable(): TypeInstance = if (isNullable) ParseNodeType(base.notNullable(), childType, childrenType, alternatives) else this
+        override fun nullable(): TypeInstance = if (isNullable) this else ParseNodeType(base.nullable(), childType, childrenType, alternatives, indexable)
+        override fun notNullable(): TypeInstance = if (isNullable) ParseNodeType(base.notNullable(), childType, childrenType, alternatives, indexable) else this
+        override fun indexTypeOrNull(index: Int): TypeInstance? = if (indexable) childType(index) else null
         override val alternativeCount: Int? get() = alternatives?.size
         override fun alternativeOrNull(k: Int): TypeInstanceWithIndexedProperties? = alternatives?.getOrNull(k)
         override fun propertyTypeOrNull(name: String): TypeInstance? = when (name) {
@@ -809,6 +835,98 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                     "The value of '$propertyName' is always \$nothing, but property '$typeName.${pd.name.value}' of type '${pd.typeInstance.signature(null, 0)}' is not nullable ($where)"
                 )
             }
+        }
+    }
+
+    /**
+     * DP49 (Part IV 'A rule for an || rule' (1), (2)), static ERRORs: in a rule for an '||' rule 'child', 'children' and '\$alternative'
+     * (ATR-029, use '\$ambiguity[k]'); '\$ambiguity' in any other rule, or not indexed by a literal number of an alternative (ATR-030);
+     * 'X.\$alternative' for a child X that is an inline '||' choice (ATR-029). The body of a 'with' and of a lambda is about another value.
+     */
+    private fun checkAmbiguityNames(trs: AsmTransformRuleSet) {
+        val grammar = _grammarDomain.findDefinitionByQualifiedNameOrNull(trs.qualifiedName) ?: return
+        for (trr in trs.rule) {
+            if (trr in _copiedDefaultRules) continue
+            val gr = grammar.findAllGrammarRuleOrNull(trr.grammarRule.key.asGrammarRuleName) ?: continue
+            val rhs = gr.rhs
+            val numAlternatives = (rhs as? net.akehurst.language.grammar.api.ChoiceAmbiguous)?.alternative?.size
+            val rule = "in the transformation rule for '${gr.name.value}'"
+            val loc = locationOfRuleName(trr)
+            fun ambiguousItem(index: Int): Boolean {
+                val items = (rhs as? net.akehurst.language.grammar.api.Concatenation)?.items ?: listOf(rhs)
+                var item = items.getOrNull(index)
+                while (item is net.akehurst.language.grammar.api.Group) item = item.groupedContent
+                return item is net.akehurst.language.grammar.api.ChoiceAmbiguous
+            }
+            fun literalIndex(p: NavigationPart?): Long? = (((p as? IndexOperation)?.indices?.singleOrNull() as? LiteralExpression)?.value as? Long)
+            fun visit(e: Expression?) {
+                fun visitPart(p: NavigationPart) {
+                    when (p) {
+                        is MethodCall -> p.arguments.forEach { visit(it) }
+                        is IndexOperation -> p.indices.forEach { visit(it) }
+                        else -> Unit
+                    }
+                }
+                when (e) {
+                    null -> Unit
+                    is RootExpression -> when {
+                        e.name == AsmTransformInterpreter.AMBIGUITY.value -> _issues.error(
+                            loc, AsmTransformIssues.ATR_030_AMBIGUITY_PLACE,
+                            if (null == numAlternatives) "'${e.name}' is only in a rule for an '||' rule ($rule)" else "'${e.name}' must be indexed by the number of an alternative, '${e.name}[k]' ($rule)"
+                        )
+                        null != numAlternatives && e.name in setOf(AsmTransformInterpreter.CHILD.value, AsmTransformInterpreter.CHILDREN.value, AsmTransformInterpreter.ALTERNATIVE.value) ->
+                            _issues.error(loc, AsmTransformIssues.ATR_029_NO_SINGLE_ALTERNATIVE, "'${e.name}' is not there in a rule for the '||' rule '${gr.name.value}', it has a place for each alternative ($rule)")
+                    }
+                    is NavigationExpression -> {
+                        val st = e.start
+                        if (st is RootExpression && st.name == AsmTransformInterpreter.AMBIGUITY.value) {
+                            val k = literalIndex(e.parts.firstOrNull())
+                            when {
+                                null == numAlternatives -> _issues.error(loc, AsmTransformIssues.ATR_030_AMBIGUITY_PLACE, "'${st.name}' is only in a rule for an '||' rule ($rule)")
+                                null == k -> _issues.error(loc, AsmTransformIssues.ATR_030_AMBIGUITY_PLACE, "'${st.name}' must be indexed by a literal number of an alternative, '${st.name}[k]' ($rule)")
+                                k < 0 || k >= numAlternatives -> _issues.error(
+                                    loc, AsmTransformIssues.ATR_030_AMBIGUITY_PLACE,
+                                    "'${st.name}[$k]': '${gr.name.value}' has $numAlternatives alternatives, '${st.name}[0]' to '${st.name}[${numAlternatives - 1}]' ($rule)"
+                                )
+                            }
+                            e.parts.drop(1).forEach { visitPart(it) }
+                        } else {
+                            // 'child[i].\$alternative' where item i is an inline '||' choice
+                            if (null == numAlternatives && st is RootExpression && st.name == AsmTransformInterpreter.CHILD.value && 2 == e.parts.size
+                                && (e.parts[1] as? PropertyCall)?.propertyName == AsmTransformInterpreter.ALTERNATIVE.value
+                            ) {
+                                val i = literalIndex(e.parts[0])
+                                if (null != i && ambiguousItem(i.toInt())) _issues.error(
+                                    loc, AsmTransformIssues.ATR_029_NO_SINGLE_ALTERNATIVE,
+                                    "'child[$i].${AsmTransformInterpreter.ALTERNATIVE.value}': item $i of '${gr.name.value}' is an '||' choice, its value holds all its readings ($rule)"
+                                )
+                            }
+                            visit(st)
+                            e.parts.forEach { visitPart(it) }
+                        }
+                    }
+                    is WithExpression -> visit(e.withContext)
+                    is WhenExpression -> {
+                        visit(e.subject); e.options.forEach { visit(it.condition); visit(it.expression) }; visit(e.elseOption.expression)
+                    }
+                    is CreateObjectExpression -> {
+                        e.constructorArguments.forEach { visit(it.rhs) }; e.propertyAssignments.forEach { visit(it.rhs) }
+                    }
+                    is CreateTupleExpression -> e.propertyAssignments.forEach { visit(it.rhs) }
+                    is InfixExpression -> e.expressions.forEach { visit(it) }
+                    is FunctionCall -> e.arguments.forEach { visit(it) }
+                    is CastExpression -> visit(e.expression)
+                    is PrefixExpression -> visit(e.expression)
+                    is GroupExpression -> visit(e.expression)
+                    is TernaryConditionExpression -> {
+                        visit(e.condition); visit(e.trueExpression); visit(e.falseExpression)
+                    }
+                    else -> Unit
+                }
+            }
+            visit(trr.expression)
+            (trr as? ModifyObjectRule)?.modifyStatements?.forEach { visit(it.rhs) }
+            trr.modifyClauses.forEach { c -> c.modifyStatements.forEach { visit(it.rhs) } }
         }
     }
 
@@ -1340,6 +1458,10 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
     // default rules copied into rule sets by '#override-default-transform' (not written by the user)
     private val _copiedDefaultRules = mutableSetOf<AsmTransformationRule>()
 
+    /** M6: the types given to the transform (a types definition), before any is created or cloned from the default transform; never altered */
+    private val _suppliedTypes = mutableListOf<TypeDefinition>()
+    private fun isSupplied(t: TypeDefinition?): Boolean = null != t && _suppliedTypes.any { it === t }
+
     /** a rule set that 'trs' extends (transitively) has a rule, written by the user (not a copied default), for grammar rule 'name' */
     private fun isWrittenInExtended(trs: AsmTransformRuleSet, name: GrammarRuleName, visited: MutableSet<AsmTransformRuleSet> = mutableSetOf()): Boolean =
         trs.extends.mapNotNull { _asm.resolveReference(it) }.any { ext ->
@@ -1371,6 +1493,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                                 grmRl.grammarRule.key.asGrammarRuleName !in ownRuleNames && isWrittenInExtended(trs, grmRl.grammarRule.key.asGrammarRuleName) -> Unit
                                 else -> {
                                     // rule not overridden so use default rule
+                                    checkCopiedDefaultRuleCreatesDataType(trs, grmRl)
                                     _copiedDefaultRules.add(grmRl)
                                     trs.setRule(grmRl)
                                     // and its type, which is in the types of the default transform
@@ -1382,6 +1505,77 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                 }
             }
         }
+    }
+
+    /**
+     * Part IV section F (David 29 Dec 2026): the default rule copied for a grammar rule with no written rule ('#override-default-transform')
+     * creates an object of the rule's type; if the types of this transform have a type of that name that is not a data type
+     * (e.g. an interface), that is ATR-024 for the default rule, located at the written rule set (which has no rule for the grammar rule)
+     */
+    private fun checkCopiedDefaultRuleCreatesDataType(trs: AsmTransformRuleSet, grmRl: AsmTransformationRule) {
+        val expr = grmRl.expression as? CreateObjectExpression ?: return
+        val existing = findOrCreateGrammarTypeNamespace(trs.qualifiedName).findOwnedTypeOrNull(expr.possiblyQualifiedTypeName.simpleName) ?: return
+        val grn = grmRl.grammarRule.key.asGrammarRuleName.value
+        if (existing is DataType) {
+            if (isSupplied(existing)) checkCopiedDefaultRuleAgainstSuppliedType(trs, grmRl, expr, existing, grn)
+            return
+        }
+        _issues.error(
+            _locationMap?.get(trs), AsmTransformIssues.ATR_024_CANNOT_CREATE.code,
+            "Cannot create an object of '${existing.qualifiedName.value}' (in the default transformation rule for '$grn', '${trs.qualifiedName.value}' has no rule for it): ${if (existing is InterfaceType) "it is an interface" else "it is not a data type"}",
+            AsmTransformIssues.generatedRuleCannotCreateHint(grn, expr.possiblyQualifiedTypeName.simpleName.value)
+        )
+    }
+
+    /**
+     * M6 (David 29 Dec 2026): a supplied data type with the name of the type of a copied default rule is used as written, not changed;
+     * each property the default rule sets must be declared and its (default) type conform, and some constructor must need only what the
+     * rule gives; otherwise errors about that rule, located at the written rule set
+     */
+    private fun checkCopiedDefaultRuleAgainstSuppliedType(trs: AsmTransformRuleSet, grmRl: AsmTransformationRule, expr: CreateObjectExpression, supplied: DataType, grn: String) {
+        val hint = AsmTransformIssues.generatedRuleSuppliedTypeHint(grn)
+        val loc = _locationMap?.get(trs)
+        val defaultType = grmRl.resolvedType.resolvedDefinitionOrNull as? StructuredType
+        val given = mutableSetOf<String>()
+        for (ass in expr.propertyAssignments) {
+            val pn = PropertyName(ass.variable.name)
+            given.add(pn.value)
+            val pd = supplied.findAllPropertyOrNull(pn)
+            val defaultPropType = defaultType?.findAllPropertyOrNull(pn)?.typeInstance
+            when {
+                null == pd -> _issues.error(
+                    loc, AsmTransformIssues.ATR_013_PROPERTY_NOT_FOUND.code,
+                    "Type '${supplied.qualifiedName.value}' has no property '${pn.value}' (set by the default transformation rule for '$grn', '${trs.qualifiedName.value}' has no rule for it), a supplied type is not changed", hint
+                )
+                null == defaultPropType || null == pd.typeInstance.resolvedDefinitionOrNull || null == defaultPropType.resolvedDefinitionOrNull -> Unit
+                // EP27: a written name stored in a 'ref' property
+                pd.isReference && (defaultPropType.conformsTo(StdLibDefault.String.nullable()) || defaultPropType.isListOrListSeparatedType()) -> Unit
+                // compare by qualified names: the default type is in the types of the default transform, the supplied one in these types
+                conformsByName(defaultPropType, pd.typeInstance).not() -> _issues.error(
+                    loc, AsmTransformIssues.ATR_014_VALUE_TYPE.code,
+                    "Property '${pn.value}' of supplied type '${supplied.qualifiedName.value}' has type '${displayName(pd.typeInstance)}' but the default transformation rule for '$grn' gives it a value of type '${displayName(defaultPropType)}'", hint
+                )
+            }
+        }
+        val ctors = supplied.constructors
+        if (ctors.isNotEmpty() && ctors.none { c -> c.parameters.all { p -> null != p.defaultValue || (null != p.property && p.name.value in given) } }) {
+            val missing = ctors.first().parameters.filter { p -> null == p.defaultValue && (null == p.property || p.name.value !in given) }.map { it.name.value }
+            _issues.error(
+                loc, AsmTransformIssues.ATR_024_CANNOT_CREATE.code,
+                "Cannot create an object of supplied type '${supplied.qualifiedName.value}' in the default transformation rule for '$grn': it does not give constructor parameter(s) ${missing.joinToString { "'$it'" }}", hint
+            )
+        }
+    }
+
+    private fun TypeInstance.isListOrListSeparatedType(): Boolean =
+        this.resolvedDefinitionOrNull == StdLibDefault.List || this.resolvedDefinitionOrNull == StdLibDefault.ListSeparated
+
+    /** [actual] conforms to [declared], the type names looked up in these types (the default transform's types are another domain) */
+    private fun conformsByName(actual: TypeInstance, declared: TypeInstance): Boolean {
+        if (actual.isNullable && declared.isNullable.not()) return false
+        val a = _typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(actual.qualifiedTypeName) ?: return true
+        val d = declared.resolvedDefinitionOrNull ?: return true
+        return a == d || a.conformsTo(d)
     }
 
     /** a type with the name of the created object exists in the namespace, but it is not a data type (e.g. an interface), so no object of it can be created */
@@ -1442,6 +1636,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                             val isNew = null == gtns.findOwnedTypeOrNull(expr.possiblyQualifiedTypeName.simpleName)
                             val t = gtns.findOwnedDataTypeOrCreate(expr.possiblyQualifiedTypeName.simpleName)
                             if (isNew) addSupertypesFromDefault(t, trs, trr)
+                            // M6: a supplied type is never altered, the properties the rule sets are checked (checkCreatedObjectProperties)
+                            if (isSupplied(t).not()) {
 
                             val params = expr.constructorArguments.map { ass ->
                                 val pName = TmParameterName(ass.variable.name)
@@ -1497,6 +1693,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                                         )
                                     }
                                 }
+                            }
                             }
                             expr.possiblyQualifiedTypeName
                         }
