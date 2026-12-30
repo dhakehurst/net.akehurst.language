@@ -758,12 +758,12 @@ class test_AllDefault {
             grammarTypeNamespace("test.Test") {
                 unionFor("S","S") {
                     tupleType {
-                        typeRef("a", "A", false, setOf(net.akehurst.language.types.api.PropertyCharacteristic.COMPOSITE))
-                        typeRef("b", "B", false, setOf(net.akehurst.language.types.api.PropertyCharacteristic.COMPOSITE))
+                        typeRef("a", "A", false, setOf(CMP))
+                        typeRef("b", "B", false, setOf(CMP))
                     }
                     tupleType {
-                        typeRef("c", "C", false, setOf(net.akehurst.language.types.api.PropertyCharacteristic.COMPOSITE))
-                        typeRef("d", "D", false, setOf(net.akehurst.language.types.api.PropertyCharacteristic.COMPOSITE))
+                        typeRef("c", "C", false, setOf(CMP))
+                        typeRef("d", "D", false, setOf(CMP))
                     }
                 }
                 dataFor("A", "A") {
@@ -6127,12 +6127,12 @@ class test_AllDefault {
                 unionFor("B","B") {
                     tupleType {
                         typeRef("b", "String", false)
-                        typeRef("s", "test.Inner.S", false, setOf(net.akehurst.language.types.api.PropertyCharacteristic.COMPOSITE))
+                        typeRef("s", "test.Inner.S", false, setOf(CMP))
                         typeRef("b2", "String", false)
                     }
                     tupleType {
                         typeRef("c", "String", false)
-                        typeRef("s", "test.Inner.S", false, setOf(net.akehurst.language.types.api.PropertyCharacteristic.COMPOSITE))
+                        typeRef("s", "test.Inner.S", false, setOf(CMP))
                         typeRef("c2", "String", false)
                     }
                 }
@@ -6608,8 +6608,8 @@ class test_AllDefault {
                 unionFor("S", "S") {
                     typeRef("B")
                     tupleType {
-                        typeRef("s", "test.O.S", false, setOf(net.akehurst.language.types.api.PropertyCharacteristic.COMPOSITE))
-                        typeRef("bc", "test.O.BC", false, setOf(net.akehurst.language.types.api.PropertyCharacteristic.COMPOSITE))
+                        typeRef("s", "test.O.S", false, setOf(CMP))
+                        typeRef("bc", "test.O.BC", false, setOf(CMP))
                     }
                 }
                 dataFor("BC", "BC") {
@@ -7640,7 +7640,7 @@ class test_AllDefault {
                 dataFor("exprList", "ExprList") {
                     propertyDataTypeOf("expr", "Expr", false)
                     propertyListOfTupleType("\$list", false) {
-                        typeRef("expr", "Expr", false, setOf(net.akehurst.language.types.api.PropertyCharacteristic.COMPOSITE))
+                        typeRef("expr", "Expr", false, setOf(CMP))
                     }
                 }
                 // no property is common to root, mul and add

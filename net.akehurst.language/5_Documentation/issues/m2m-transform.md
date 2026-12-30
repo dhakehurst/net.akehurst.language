@@ -734,7 +734,8 @@ the result no longer supports. See [Waiting](../dsl/m2m-transform.md#waiting).
 Hint: Remove the duplicates from the target model, or make the identity of the type more specific (see 'Updating existing targets' in the m2m documentation).
 
 Two objects of the target model have the identity, the `idn` values or the pivot values of the binding's target, so enforce cannot choose which to update;
-nothing is applied for the binding. See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets).
+nothing is applied for the binding. Of several objects with the pivot values, one that already matches the whole template is the partner (nothing changes);
+the error is given when none or more than one of them does. See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets).
 
 ### M2M-114
 
@@ -788,8 +789,19 @@ The object is kept. See [Updating existing targets](../dsl/m2m-transform.md#upda
 
 ### M2M-120
 
-**Two different data objects equal by their `idn` properties are built into one `Set` (error).**
+**Two data objects equal by their `idn` properties, or the same object twice, are built into one `Set` (error).**
 Hint: Build one object for the two, or use a List (see 'Updating existing targets' in the m2m documentation).
 
 One of them would be lost, and checking the relation afterwards would fail. Equal Strings, numbers and values are merged as usual.
 See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets).
+E.g. two element templates `Keyed { label == 'x' }` in one `Set`: the second finds the object the first built, and the `Set` would hold one element
+where the template describes two.
+
+### M2M-121
+
+**At the end of an enforce, the target of a binding no longer matches its template, because another binding changed it (error).**
+Hint: Make the rules agree on the object: use a membership template [ ... x ... ] where other rules add elements, or give the property one value (see 'Updating existing targets' in the m2m documentation).
+
+Enforce matches the target template of every binding it applied again on the final target model, and names the bindings that set or added to the object.
+E.g. one rule's template describes a list exactly, `disc == [ Disc { label == 'a' } ]`, and another rule adds to the same list with
+`disc == [ ... Disc { label == n } ... ]`. See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets).

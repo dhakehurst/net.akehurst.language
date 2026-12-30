@@ -45,9 +45,10 @@ interface TargetPartners {
     /**
      * the partner of an object of type [type], made with [constructorArgs], to be placed in property [property] of [container]
      * ([container] null: a top-level object, in the root scope); [pivotValues] are the values the template gives to properties by pivot variables
-     * (used only for the root object of a relation)
+     * (used only for the root object of a relation); [fullMatch], if given, says whether an object already matches the whole template
+     * (DP53b: among several pivot matches, the one that does is the partner)
      */
-    fun find(type: TypeInstance, constructorArgs: Map<String, TypedObject>, container: TypedObject?, property: String?, pivotValues: Map<String, TypedObject>): PartnerAnswer
+    fun find(type: TypeInstance, constructorArgs: Map<String, TypedObject>, container: TypedObject?, property: String?, pivotValues: Map<String, TypedObject>, fullMatch: ((TypedObject) -> Boolean)? = null): PartnerAnswer
 
     /** true if [obj] was in the target model before the run (its properties are updated, not initialised) */
     fun isExisting(obj: TypedObject): Boolean
@@ -63,4 +64,13 @@ interface TargetPartners {
      * the description of another binding of the run that set it to a different value, else null
      */
     fun conflictingSet(obj: TypedObject, property: String, value: TypedObject, binding: String): String?
+
+    /** DP52a (David 30 Dec 2026): property [property] of [obj] is set, or added to, by the binding described by [binding] */
+    fun touched(obj: TypedObject, property: String, binding: String)
+
+    /** DP58e Z2, Z3: the candidates for the partner of a top binding without an owner (the input objects as the list was before the run) */
+    fun topCandidates(): List<TypedObject>
+
+    /** the binding described by [binding] reported an ERROR and was not applied (it is not matched again at the end, DP52a) */
+    fun aborted(binding: String)
 }

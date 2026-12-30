@@ -150,6 +150,12 @@ interface ObjectMapping {
      */
     fun existingGraph(roots: List<Any>): Mapped<Unit> = Mapped.NotMine
 
+    /**
+     * #93 (David 30 Dec 2026): [obj] is held by [container] through a composite association end (a link held outside the objects, so not seen
+     * by walking the objects' properties): a mapping may record it as [obj]'s owner for [identityOf], as [existingGraph] does. Every mapping is told.
+     */
+    fun containedIn(obj: Any, container: Any): Mapped<Unit> = Mapped.NotMine
+
     /** #93: the identity of the existing object [obj] (see [TargetIdentity]) */
     fun identityOf(obj: Any): Mapped<TargetIdentity> = Mapped.NotMine
 
