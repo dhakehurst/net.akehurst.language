@@ -91,12 +91,14 @@ internal class ChildChain<CN> private constructor(
 /**
  * Order independent choice between two child lists of the same node (same rule, start and end).
  * > 0 prefers [a], < 0 prefers [b].
- * Rule: at the first child that differs, the longer child wins, then (same rule) the higher option,
- * then a fixed order on rule number and option so that the result never depends on the order of the parse.
+ * Rule (formal definition Def treeorder, criterion 3): at the first child that differs in its original symbol or span, the longer child
+ * wins; children are compared by their original symbol and span, not by their version or context. For a node of a list ([isList],
+ * criterion 1 (f)) at the same span the item that is not self-nested wins. When all children have the same symbol and span, the result is 0:
+ * the children's own selected trees decide, when the tree is read out (see ParseGraph.compareSelectedTrees).
  * Used both when two derivations meet at the same growing node and when they give the same complete node
  * that the merge decision can not decide (see ParseGraph).
  */
-internal fun compareChildAlternatives(a: List<SpptDataNode>, b: List<SpptDataNode>): Int {
+internal fun compareChildAlternatives(a: List<SpptDataNode>, b: List<SpptDataNode>, isList: Boolean = false): Int {
     for (i in 0 until minOf(a.size, b.size)) {
         val x = a[i]
         val y = b[i]
@@ -105,12 +107,13 @@ internal fun compareChildAlternatives(a: List<SpptDataNode>, b: List<SpptDataNod
         val ly = y.nextInputPosition - y.startPosition
         if (lx != ly) return lx.compareTo(ly)
         // at the same span, the item that is not self-nested (for an empty text: does not hold an empty list), Def treeorder 1 (f)
-        val vx = (x as? CompleteTreeDataNode)?.versionIs ?: false
-        val vy = (y as? CompleteTreeDataNode)?.versionIs ?: false
-        if (x.rule == y.rule && vx != vy) return if (vx) -1 else 1
-        if (x.rule == y.rule && x.option != y.option) return x.option.asIndex.compareTo(y.option.asIndex)
+        if (isList) {
+            val vx = (x as? CompleteTreeDataNode)?.versionIs ?: false
+            val vy = (y as? CompleteTreeDataNode)?.versionIs ?: false
+            if (x.rule == y.rule && vx != vy) return if (vx) -1 else 1
+        }
+        // two children of one option at one index have the same symbol (a choice of the parent is decided by its option)
         if (x.rule.number != y.rule.number) return -x.rule.number.compareTo(y.rule.number)
-        if (x.option != y.option) return x.option.asIndex.compareTo(y.option.asIndex)
     }
     return a.size.compareTo(b.size)
 }
@@ -146,7 +149,7 @@ internal fun compareGrowingAlternatives(a: List<SpptDataNode>, b: List<SpptDataN
         if (ca.items != cb.items) return ca.items.compareTo(cb.items)
         if (ca.holdingEmpty != cb.holdingEmpty) return cb.holdingEmpty.compareTo(ca.holdingEmpty)
     }
-    return compareChildAlternatives(a, b)
+    return compareChildAlternatives(a, b, NOT_A_LIST != listKind)
 }
 
 private class ListCounts(val items: Int, val emptyChildren: Int, val emptyItems: Int, val selfNested: Int, val holdingEmpty: Int)
