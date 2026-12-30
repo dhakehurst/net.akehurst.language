@@ -356,6 +356,7 @@ class M2mTransformExecution(
      */
     internal val placeStack = mutableListOf<Pair<TypedObject, String>?>()
 
+
     /** enforce: set by the evaluation of a 'when' that could not be answered yet (it gave false and must wait) */
     var whenWaited = false
 
