@@ -300,4 +300,13 @@ object ExpressionsIssues {
 
     /** D9a: a tuple value whose type marks a field 'ref' but which does not hold it as a marked field (e.g. a tuple from Kotlin in another form). */
     val EXP_148_TUPLE_WITHOUT_MARKS = LanguageIssueDefinition("EXP-148", "Give the tuple its marks: a tuple from Kotlin holds a kotlinx Reference at each field marked 'ref' and records the marks (see 'Tuples' in the expressions documentation).")
+
+    /** Issue #84 (TE9, round-4 B6): a method without a body called on an object created by agl (not a Kotlin object). */
+    val EXP_151_METHOD_WITHOUT_BODY = LanguageIssueDefinition("EXP-151", "Give the method a body ('fun m(x: T): R = e'), or create the object from a Kotlin class that implements it (see 'Defining expressions' in the types documentation).")
+
+    /** Issue #84 (TE8): a derived property without a derivation read on an object created by agl (not a Kotlin object). */
+    val EXP_152_DERIVED_WITHOUT_DERIVATION = LanguageIssueDefinition("EXP-152", "Give the property a derivation ('drv p: T = e'), or create the object from a Kotlin class that implements it (see 'Defining expressions' in the types documentation).")
+
+    /** Issue #84 (TE6, TE10a): reading a derived property (or calling a method without parameters) of an object again while it is being read. */
+    val EXP_153_MEMBER_REENTERED = LanguageIssueDefinition("EXP-153", "The derivation leads back to itself on the same object, so it would never end: compute it from other properties (see 'Defining expressions' in the types documentation).")
 }
