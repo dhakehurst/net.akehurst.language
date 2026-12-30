@@ -142,7 +142,7 @@ The partner of an object template is found by, in this order:
   being set, a top-level one in the whole model;
 * then, for the target object of a relation, the relation's `pivot` variables: the object of the template's type whose properties set to pivot variables
   have their values; of several such objects, the one that already matches the whole template is the partner, and nothing changes;
-* otherwise, in a single-valued property the object already there; in a collection an element that already matches the template's constructor arguments.
+* otherwise, in a single-valued property the object already there; in a collection an element that already matches the whole template, as check matches it (otherwise a new element is added).
 
 A partner's properties are set to the values the template gives them; one that already has the value is not changed.
 A template whose collection keeps the existing elements (`[ ... x ... ]`) adds an element to the existing collection only if none matches.

@@ -67,6 +67,7 @@ class test_m2mTransform_updateTargets {
                 cmp var disc: List<Disc>
                 cmp var main: Disc?
                 cmp var keyed: Set<Keyed>
+                cmp var plain: List<Plain>
               }
               data Schema {
                 constructor(val name: String)
@@ -455,5 +456,26 @@ class test_m2mTransform_updateTargets {
         // DP52a (David 30 Dec 2026): CircleToMore adds 'b' to the list that CircleToDrawing describes exactly
         val res = run(ogD, rules, "circle a r 1 circle b r 2")
         assertTrue(codes(res).contains("M2M-121"), res.issues.toString())
+    }
+
+    @Test
+    fun element_without_identity_is_used_only_if_it_matches_the_whole_template() {
+        val ogD = targetGraph(null)
+        val rules = """
+            top relation CircleToPlain {
+              domain s c: Circle { name == n  radius == Radius { number == r } }
+              domain d dr: Drawing { name == 'main'  plain == [ ... Plain { label == n  size == r } ... ] }
+            }
+        """
+        val first = run(ogD, rules, "circle a r 5")
+        assertTrue(first.issues.errors.isEmpty(), first.issues.toString())
+        val a = (props(first.targets[0].untyped, "plain") as List<*>)[0]
+        // David 30 Dec 2026: 'Plain' has no identity, so the existing element is used only for the binding whose template it matches; 'b' is added
+        val second = run(ogD, rules, "circle a r 5 circle b r 6", first.targets)
+        assertTrue(second.issues.errors.isEmpty(), second.issues.toString())
+        val plains = props(second.targets[0].untyped, "plain") as List<*>
+        assertEquals(listOf("a", "b"), plains.map { props(it, "label").toString() })
+        assertSame(a, plains[0])
+        assertEquals("5", props(a, "size").toString())
     }
 }

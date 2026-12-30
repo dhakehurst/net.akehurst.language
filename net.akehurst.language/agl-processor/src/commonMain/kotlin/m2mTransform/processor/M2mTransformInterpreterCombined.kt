@@ -900,6 +900,9 @@ class M2mTransformInterpreterCombined(
             m2mExecution.placeStack.lastOrNull(),
             (template as? ObjectTemplate)?.let { tpl ->
                 { o: TypedObject -> quietly(m2mExecution.targetAccessorMutator) { matchVariablesFromObjectTemplate(m2mExecution, varsAfterWhen, tpl, m2mExecution.targetAccessorMutator, o).isMatch } }
+            },
+            { tpl: ObjectTemplate, o: TypedObject, evc: EvaluationContext ->
+                deferringUnbound(m2mExecution) { quietly(m2mExecution.targetAccessorMutator) { matchVariablesFromObjectTemplate(m2mExecution, evc, tpl, m2mExecution.targetAccessorMutator, o).isMatch } }
             }
         )
         executor.build(tgtName, template, lhsType)

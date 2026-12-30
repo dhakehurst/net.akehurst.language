@@ -70,7 +70,9 @@ class M2mPatternExecutorCombined(
     /** #93 (repaired step 1): the place a calling rule gives the root object (its object and property), null: top-level, in the root scope */
     val rootPlace: Pair<TypedObject, String>? = null,
     /** #93 (DP53b, David 30 Dec 2026): whether an existing object already matches the whole target template under the binding (to choose among pivot matches) */
-    val rootFullMatch: ((TypedObject) -> Boolean)? = null
+    val rootFullMatch: ((TypedObject) -> Boolean)? = null,
+    /** #93 (David 30 Dec 2026): whether an existing object matches a whole object template, as check matches it (an element of an existing collection is used only then) */
+    val templateMatch: ((template: ObjectTemplate, obj: TypedObject, evc: EvaluationContext) -> Boolean)? = null
 ) {
 
     companion object {
@@ -852,10 +854,11 @@ class M2mPatternExecutorCombined(
                     identified.not() && isExistingObjectFor(col, tplType) -> elements.add(col)
                 }
                 if (col.type.isCollection.not()) elements.firstOrNull() else elements.firstOrNull { el ->
-                    isExistingObjectFor(el, tplType) && conArgTemplates.all {
+                    // an element that matches the whole template (David 30 Dec 2026), as check matches it
+                    isExistingObjectFor(el, tplType) && (templateMatch?.invoke(template, el, evc) ?: conArgTemplates.all {
                         val argVal = evc.getOrInParent("$objVarName$${it.propertyName.value}") ?: error("$objVarName$${it.propertyName.value} not found")
                         AglValueEquality.equalIn(accessorMutator, accessorMutator.untyped(getProperty(el, it.propertyName.value)), accessorMutator.untyped(argVal))
-                    }
+                    })
                 }
             }
         }
