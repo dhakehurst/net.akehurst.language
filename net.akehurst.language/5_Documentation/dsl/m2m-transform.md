@@ -264,6 +264,10 @@ result.ruleCheck   // for each top rule and direction: held, notHeld (each with 
   (e.g. with a `unique` domain, circle `a` takes the disc that circle `b` needs, while another disc would do for `a`), the next choices are tried, in
   order, until one holds. The reasons reported are those of the first choice. Check stops after 1000 choices for one direction, with a warning
   (M2M-136); the result may then be wrong.
+* Enforce, on a target that already has objects, takes the choice that check finds: a binding applied as `top` that has several fitting objects
+  takes the one of the first choice for which check holds (or, if there is none, of the first that holds except for unmatched targets). So in the
+  example above enforce gives `a` the other disc instead of reporting M2M-132 for `b`. An abstract `top` rule is checked through the rules that
+  extend it.
 * A `top mapping` is checked only towards its own target domain. A `top table` is checked in every direction:
   each combination of the other domains' objects that a row has must have an object equal to the row's value in the checked domain
   (a combination that no row has is not a binding). A `where` call of a table holds if the first row that has the source values

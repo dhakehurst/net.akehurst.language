@@ -321,6 +321,35 @@ class test_m2mTransform_deletionSwitch {
         assertFalse(none.holds, none.asString())
     }
 
+    // enforce's choice of P (i) (recheck3 E1, recheck4 A1): a choice that check accepts on the target before the run is taken. Circle a fits the
+    // discs x and y, circle b only x, and the circle side is 'unique' for both rules (they extend one rule); call by call, a would take x first and
+    // b would then be the 'unique' ERROR; the choice that check accepts gives a y and b x
+    private val CHOICE_BY_RULES = """
+        abstract top rule CircleToDisc {
+          unique domain s c: Circle
+          domain d t: Disc
+        }
+        relation AToDisc : CircleToDisc {
+          domain s c: Circle { name == 'a'  radius == Radius { number == r } }
+          domain d t: Disc { size == r }
+        }
+        relation BToX : CircleToDisc {
+          domain s c: Circle { name == 'b' }
+          domain d t: Disc { label == 'x' }
+        }
+    """
+
+    @Test
+    fun enforce_takes_the_choice_of_partners_that_check_accepts() {
+        val ogD = targetGraph(discByLabel)
+        val model = run(ogD, CIRCLE_TO_DISC, "circle x r 5 circle y r 5").targets
+        assertTrue(check(ogD, CHOICE_BY_RULES, "circle a r 5 circle b r 5", model, delete = false).holds)
+        val res = run(ogD, CHOICE_BY_RULES, "circle a r 5 circle b r 5", model)
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertTrue(codes(res).contains("M2M-119").not(), res.issues.toString())
+        assertEquals(listOf("x/5", "y/5"), res.targets.map { o -> props(o.untyped, "label").toString() + "/" + props(o.untyped, "size").toString() })
+    }
+
     // recheck3 E3, recheck6 H1: deleting can make a new extra, so deletion is repeated: the two Tables (inputs, also contained in the Schema) have no
     // source; once they are deleted the Schema matches the empty pattern of a top rule and has no source, so it is deleted in the next round
     @Test

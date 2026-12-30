@@ -988,8 +988,12 @@ class M2mTransformInterpreterCombined(
             (template as? ObjectTemplate)?.let { tpl ->
                 { o: TypedObject -> m2mExecution.asBeforeRun { quietly(m2mExecution.targetAccessorMutator) { matchVariablesFromObjectTemplate(m2mExecution, varsAfterWhen, tpl, m2mExecution.targetAccessorMutator, o).isMatch } } }
             },
-            // DP57a: of several matches, one whose 'where' calls already hold (judged before the run)
-            { o: TypedObject -> whereHoldsFor(m2mExecution, rule, varsAfterWhen, o) },
+            // DP57a: of several matches, one whose 'where' calls already hold (judged before the run); enforce's choice of P (i), (ii): the partner
+            // of the choice that check accepts on the target before the run, if there is one
+            when (val preferred = m2mExecution.preferredTopPartner(rule, srcs)) {
+                null -> { o: TypedObject -> whereHoldsFor(m2mExecution, rule, varsAfterWhen, o) }
+                else -> { o: TypedObject -> m2mExecution.targetAccessorMutator.untyped(o) === m2mExecution.targetAccessorMutator.untyped(preferred) }
+            },
             // DP59a narrowed by DP67a (David 30 Dec 2026): equal elements of a 'relate all'/'map all' into a set kind are an ERROR only when the called rule's source side is 'unique'
             rule.where.filterIsInstance<RuleWhereForAll>()
                 .mapNotNull { c -> (c.findOwnedDomainArgumentOrNull(m2mExecution.targetDomainRef)?.expression as? RootExpression)?.name?.let { Pair(it, hasUniqueSourceSide(m2mExecution, c)) } }.toMap(),
@@ -1439,6 +1443,9 @@ class M2mTransformInterpreterCombined(
         /** what the holders of this call hold now */
         fun marks(): List<net.akehurst.language.issues.ram.IssueMark> = listOf(issues.mark()) + holders.map { it.mark() }
 
+        /** the number of ERROR issues the holders of this call hold now */
+        fun errorCount(): Int = (listOf(issues) + holders).sumOf { it.errors.size }
+
         /** removes every issue raised to the holders of this call since [marks] (a choice of check that is not kept) */
         fun dropSince(marks: List<net.akehurst.language.issues.ram.IssueMark>) {
             (listOf(issues) + holders).forEachIndexed { i, h -> LanguageIssueKind.entries.forEach { k -> h.dropIssuesRaisedSince(k, marks[i]) } }
@@ -1503,44 +1510,8 @@ class M2mTransformInterpreterCombined(
                         }
                     }
                     val dirUnmatched = mutableListOf<M2mCheckBinding>()
-                    // recheck4 A1, recheck5 D (4'): check holds when some choice of partners for the whole transform holds; the choices are tried in order
-                    // (the first fitting candidate at each point, then the next one at the last point that has one, and so on). If none holds, the result
-                    // of the first choice is reported.
-                    val marks = call.marks()
-                    var preset = emptyList<Int>()
-                    var tries = 0
-                    var finalRun = false
-                    var limitReached = false
-                    var m2mExecution: M2mTransformExecution
-                    while (true) {
-                        m2mExecution = M2mTransformExecution(ruleSet, direction, domainAccessorMutator, issues, traceListener, allGraphs, deleteUnmatched)
-                        m2mExecution.choicePreset = preset
-                        dirUnmatched.clear()
-                        m2mExecution.evaluationStep(TraceStepKind.TRANSFORM, ruleSet, ruleArguments, { "check '${ruleSet.qualifiedName.value}' direction '${direction.value}'" }) {
-                            call.allFronts.withTypeCache {
-                                warnSourcesOnlyContained(m2mExecution, topRules, allGraphs)
-                                topRules.forEach { rule -> executeRule(m2mExecution, rule, allGraphs, ruleArguments) }
-                                // the deletion switch on: check is two-directional, nothing that enforce would delete or remove may be left (J2, (2))
-                                if (deleteUnmatched) unmatchedInCheck(m2mExecution, topRules, allGraphs[direction] ?: emptyList()).forEach { dirUnmatched.add(it) }
-                            }
-                        }
-                        tries++
-                        val failed = m2mExecution.choiceExhausted || dirUnmatched.isNotEmpty() || topRules.any { r -> m2mExecution.checkOutcome[r]?.notHeld?.isNotEmpty() == true }
-                        if (finalRun || failed.not()) break
-                        val next = nextChoicePreset(m2mExecution)
-                        when {
-                            null == next && 1 == tries -> break // the first choice is the only one
-                            null == next || tries >= MAX_CHECK_CHOICES -> {
-                                limitReached = null != next
-                                finalRun = true
-                                preset = emptyList()
-                            }
-
-                            else -> preset = next
-                        }
-                        call.dropSince(marks)
-                    }
-                    if (limitReached) issues.warn(
+                    val (m2mExecution, search) = searchCheckChoice(call, ruleSet, direction, domainAccessorMutator, issues, allGraphs, ruleArguments, deleteUnmatched, topRules, dirUnmatched, false, executeRule)
+                    if (search == CheckChoiceSearch.LIMIT) issues.warn(
                         null, M2mTransformIssues.M2M_136_CHECK_CHOICES_LIMIT,
                         "Check of direction '${direction.value}' tried $MAX_CHECK_CHOICES choices of partners and none held; other choices were not tried, so the transform may hold for one of them."
                     )
@@ -1560,6 +1531,119 @@ class M2mTransformInterpreterCombined(
             }
         }
         return M2mCheckResult(call.finish(), ruleChecks, unmatched)
+    }
+
+    /**
+     * enforce's choice of P, steps (i) and (ii) (recheck3 E1, E5, recheck4 A1): if a choice of partners for the whole transform that check accepts
+     * exists on the target before the run, enforce takes it; otherwise one that meets everything except (2) (unmatched targets). Check is run
+     * towards [targetDomainRef] on the models as given and its issues are dropped; the result is the partner of each top binding in that choice.
+     * Empty if the target has no objects (there is nothing to choose), or if no such choice exists or check reports an ERROR (step (iii): call by call).
+     */
+    private inline fun preferredTopPartners(
+        call: CallIssues,
+        ruleSet: M2mTransformRuleSet,
+        targetDomainRef: DomainReference,
+        domainAccessorMutator: Map<DomainReference, ObjectGraphAccessorMutator>,
+        issues: IssueHolder,
+        domainGraphs: Map<DomainReference, List<TypedObject>>,
+        ruleArguments: Map<String, TypedObject>,
+        deleteUnmatched: Boolean,
+        executeRule: (m2mExecution: M2mTransformExecution, rule: M2mTransformRule, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) -> Unit
+    ): Map<M2mTransformRule, List<Pair<Map<DomainReference, TypedObject>, TypedObject>>> {
+        if (domainGraphs[targetDomainRef].isNullOrEmpty() || ruleSet.domainParameterByName.containsKey(targetDomainRef).not()) return emptyMap()
+        val topRules = ruleSet.topRule.filter { r ->
+            when (r) {
+                is M2MTransformRelation, is M2MTransformTable, is M2mTransformAbstractRule -> true
+                is M2MTransformMapping -> mappingTarget(r)?.first == targetDomainRef
+                else -> false
+            }
+        }
+        val allGraphs = ruleSet.domainParameter.map { it.name }.toSet().associateWith { domainGraphs[it] ?: emptyList() }
+        val marks = call.marks()
+        val errorsBefore = call.errorCount()
+        val (x, search) = searchCheckChoice(call, ruleSet, targetDomainRef, domainAccessorMutator, issues, allGraphs, ruleArguments, deleteUnmatched, topRules, mutableListOf(), true, executeRule)
+        val accepted = (search == CheckChoiceSearch.HELD || search == CheckChoiceSearch.HELD_EXCEPT_UNMATCHED) && call.errorCount() == errorsBefore
+        call.dropSince(marks)
+        if (accepted.not()) return emptyMap()
+        return x.checkOutcome.mapValues { (_, oc) ->
+            oc.held.mapNotNull { b -> b.objects[targetDomainRef]?.let { t -> Pair(b.objects.filterKeys { it != targetDomainRef }, t) } }
+        }
+    }
+
+    /** how [searchCheckChoice] ended */
+    private enum class CheckChoiceSearch { HELD, HELD_EXCEPT_UNMATCHED, NONE, LIMIT }
+
+    /**
+     * recheck4 A1, recheck5 D (4'): check of [direction] holds when some choice of partners for the whole transform holds; the choices are tried in
+     * order (the first fitting candidate at each point, then the next one at the last point that has one, and so on). The execution returned is that
+     * of the first choice that holds; else, if [exceptUnmatched], that of the first choice that holds except for unmatched targets (2) (enforce's
+     * choice of P, step (ii)); else that of the first choice. [dirUnmatched] holds the unmatched targets of the execution returned.
+     */
+    private inline fun searchCheckChoice(
+        call: CallIssues,
+        ruleSet: M2mTransformRuleSet,
+        direction: DomainReference,
+        domainAccessorMutator: Map<DomainReference, ObjectGraphAccessorMutator>,
+        issues: IssueHolder,
+        allGraphs: Map<DomainReference, List<TypedObject>>,
+        ruleArguments: Map<String, TypedObject>,
+        deleteUnmatched: Boolean,
+        topRules: List<M2mTransformRule>,
+        dirUnmatched: MutableList<M2mCheckBinding>,
+        exceptUnmatched: Boolean,
+        executeRule: (m2mExecution: M2mTransformExecution, rule: M2mTransformRule, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) -> Unit
+    ): Pair<M2mTransformExecution, CheckChoiceSearch> {
+        val marks = call.marks()
+        var preset = emptyList<Int>()
+        var tries = 0
+        var finalRun = false
+        var result = CheckChoiceSearch.NONE
+        var exceptUnmatchedPreset: List<Int>? = null
+        var m2mExecution: M2mTransformExecution
+        while (true) {
+            m2mExecution = M2mTransformExecution(ruleSet, direction, domainAccessorMutator, issues, traceListener, allGraphs, deleteUnmatched)
+            m2mExecution.choicePreset = preset
+            dirUnmatched.clear()
+            m2mExecution.evaluationStep(TraceStepKind.TRANSFORM, ruleSet, ruleArguments, { "check '${ruleSet.qualifiedName.value}' direction '${direction.value}'" }) {
+                call.allFronts.withTypeCache {
+                    warnSourcesOnlyContained(m2mExecution, topRules, allGraphs)
+                    topRules.forEach { rule -> executeRule(m2mExecution, rule, allGraphs, ruleArguments) }
+                    // the deletion switch on: check is two-directional, nothing that enforce would delete or remove may be left (J2, (2))
+                    if (deleteUnmatched) unmatchedInCheck(m2mExecution, topRules, allGraphs[direction] ?: emptyList()).forEach { dirUnmatched.add(it) }
+                }
+            }
+            tries++
+            val failedExceptUnmatched = m2mExecution.choiceExhausted || topRules.any { r -> m2mExecution.checkOutcome[r]?.notHeld?.isNotEmpty() == true }
+            val failed = failedExceptUnmatched || dirUnmatched.isNotEmpty()
+            if (finalRun) break
+            if (failed.not()) {
+                result = CheckChoiceSearch.HELD
+                break
+            }
+            if (exceptUnmatched && failedExceptUnmatched.not() && null == exceptUnmatchedPreset) exceptUnmatchedPreset = preset
+            val next = nextChoicePreset(m2mExecution)
+            when {
+                // the first choice is the only one
+                null == next && 1 == tries -> {
+                    if (null != exceptUnmatchedPreset) result = CheckChoiceSearch.HELD_EXCEPT_UNMATCHED
+                    break
+                }
+
+                null == next || tries >= MAX_CHECK_CHOICES -> {
+                    result = when {
+                        null != exceptUnmatchedPreset -> CheckChoiceSearch.HELD_EXCEPT_UNMATCHED
+                        null != next -> CheckChoiceSearch.LIMIT
+                        else -> CheckChoiceSearch.NONE
+                    }
+                    finalRun = true
+                    preset = exceptUnmatchedPreset ?: emptyList()
+                }
+
+                else -> preset = next
+            }
+            call.dropSince(marks)
+        }
+        return Pair(m2mExecution, result)
     }
 
     /**
@@ -2755,6 +2839,7 @@ class M2mTransformInterpreterCombined(
         @Suppress("NAME_SHADOWING") val domainGraphs = call.retyped(domainGraphs)
         @Suppress("NAME_SHADOWING") val ruleArguments = ruleArguments.mapValues { (_, v) -> call.retyped(v) }
         val m2mExecution = M2mTransformExecution(targetTransform, targetDomainRef, domainAccessorMutator, issues, traceListener, deleteUnmatched = deleteUnmatched)
+        m2mExecution.preferredTopPartners = preferredTopPartners(call, targetTransform, targetDomainRef, domainAccessorMutator, issues, domainGraphs, ruleArguments, deleteUnmatched, executeRule)
         var unowned = emptyList<TypedObject>()
         var deletedTop = emptyList<TypedObject>()
         m2mExecution.evaluationStep(TraceStepKind.TRANSFORM, targetTransform, ruleArguments, { "transform '${targetTransform.qualifiedName.value}' to domain '${targetDomainRef.value}'" }) {
@@ -3301,7 +3386,14 @@ class M2mTransformInterpreterCombined(
         // DP58e Z2-Z4: the partner of a binding applied as top
         val isTop = null == place && m2mExecution.unitStack.size <= 1
         val answer = when {
-            isTop -> partners.findTop(type, args, null, null, pivotValues, fullMatchBefore, { o -> og.typeFor(og.untyped(o), o.type).conformsTo(type) && fullMatch(o) })
+            isTop -> {
+                // enforce's choice of P (i), (ii): of several matches, the partner of the choice that check accepts
+                val preferred = m2mExecution.preferredTopPartner(rule, source.filterKeys { it != m2mExecution.targetDomainRef })
+                partners.findTop(
+                    type, args, null, null, pivotValues, fullMatchBefore, { o -> og.typeFor(og.untyped(o), o.type).conformsTo(type) && fullMatch(o) },
+                    preferred?.let { p -> { o: TypedObject -> og.untyped(o) === og.untyped(p) } }
+                )
+            }
             else -> partners.find(type, args, place?.first, place?.second, pivotValues, fullMatch)
         }
         return when (answer) {

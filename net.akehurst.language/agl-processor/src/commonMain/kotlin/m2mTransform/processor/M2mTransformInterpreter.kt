@@ -305,6 +305,22 @@ class M2mTransformExecution(
     val checkExtraCandidates = mutableListOf<ExtraCandidate>()
 
     /**
+     * enforce's choice of P, steps (i), (ii) (recheck3 E1, recheck4 A1): the partners of the top bindings in a choice that check accepts on the target
+     * before the run (for each rule, the source objects of a binding and its partner); a binding applied as 'top' takes its partner from here
+     * when it is one of its matches
+     */
+    var preferredTopPartners: Map<M2mTransformRule, List<Pair<Map<DomainReference, TypedObject>, TypedObject>>> = emptyMap()
+
+    /** the partner [preferredTopPartners] gives the binding of [rule] for [sources], null if none */
+    fun preferredTopPartner(rule: M2mTransformRule, sources: Map<DomainReference, TypedObject>): TypedObject? =
+        preferredTopPartners[rule]?.firstOrNull { (srcs, _) ->
+            srcs.size == sources.size && sources.all { (d, o) ->
+                val am = domainAccessorMutator[d]
+                srcs[d]?.let { s -> null != am && am.untyped(s) === am.untyped(o) } == true
+            }
+        }?.second
+
+    /**
      * recheck4 A1, recheck5 D (2'), (4'): check holds when some choice of partners for the whole transform holds. Check is run again with other
      * choices: [choicePreset] says, for each choice point in the order they are met, how many fitting candidates to pass over (0: the first);
      * [choiceTaken] and [choiceHasMore] tell what this run took at each point and whether a later candidate could still fit there;
