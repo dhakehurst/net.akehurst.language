@@ -81,6 +81,17 @@ class test_m2mTransform_updateTargets {
                 var label: String?
                 var size: String?
               }
+              data Owner {
+                constructor(val name: String)
+              }
+              data Part {
+                constructor(val name: String)
+                var size: String?
+              }
+              association {
+                end owned cmp var part: List<Part>
+                end owned ref var owner: Owner?
+              }
         """.trimIndent()
 
         val shapes by lazy { shapesProcessor.typesDomain }
@@ -107,6 +118,30 @@ class test_m2mTransform_updateTargets {
                 }
             }
         }
+
+        val discInDrawing by lazy {
+            crossReferenceDomain("Drawing") {
+                declarationsFor("drawing") {
+                    identify("Drawing", "name")
+                    scope("Drawing") {
+                        identify("Disc", "label")
+                    }
+                }
+            }
+        }
+
+        // CircleToDisc is a top rule, and CircleToDrawing places its target in 'main': the top binding of CircleToDisc waits for that
+        fun placedDiscRules(drawingSource: String) = """
+            top relation CircleToDisc {
+              domain s c: Circle { name == n  radius == Radius { number == r } }
+              domain d t: Disc { label == n  size == r }
+            }
+            top relation CircleToDrawing {
+              domain s c: $drawingSource
+              domain d dr: Drawing { name == n  main == m }
+              where { relate CircleToDisc { s := c  d := m } }
+            }
+        """
 
         fun schemaRules(prop: String) = """
             top relation SquareToSchema {
@@ -311,7 +346,7 @@ class test_m2mTransform_updateTargets {
         assertEquals("7", props(disc, "size").toString())
     }
     @Test
-    fun two_templates_giving_the_same_idn_key_get_one_object() {
+    fun two_templates_giving_the_same_idn_key_in_a_set_are_an_error() {
         val ogD = targetGraph(null)
         val rules = """
             top relation CircleToDrawing {
@@ -320,9 +355,9 @@ class test_m2mTransform_updateTargets {
             }
         """
         val res = run(ogD, rules, "circle a r 5")
-        // the second template finds the object the first built (same 'idn' key, in the property being set), so the Set has one element and R9 does not apply
-        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
-        assertEquals(1, (props(res.targets[0].untyped, "keyed") as Collection<*>).size)
+        // the second template finds the object the first built (same 'idn' key, in the property being set): the Set would have one element,
+        // which does not match the template of two (R9, DP52a)
+        assertTrue(codes(res).contains("M2M-120"), res.issues.toString())
     }
     @Test
     fun object_placed_by_the_caller_is_found_in_its_scope() {
@@ -347,5 +382,78 @@ class test_m2mTransform_updateTargets {
         val second = run(ogD, schemaRules("table"), "square s { 1 2 }", first.targets)
         assertTrue(codes(second).contains("M2M-114"), second.issues.toString())
         assertEquals(1, (props(second.targets[0].untyped, "archived") as List<*>).size)
+    }
+
+    @Test
+    fun top_binding_waits_for_the_binding_that_places_it() {
+        val ogD = targetGraph(discInDrawing)
+        val rules = placedDiscRules("Circle { name == n }")
+        val first = run(ogD, rules, "circle a r 5")
+        assertTrue(first.issues.errors.isEmpty(), first.issues.toString())
+        val drawing = first.targets.first { it.type.typeName.value == "Drawing" }.untyped
+        val disc = props(drawing, "main")
+        assertEquals("a", props(disc, "label").toString())
+        // the Disc's identity is the one it has in the Drawing: without the wait it would be looked for as a top-level object (M2M-114)
+        val second = run(ogD, rules, "circle a r 7", listOf(first.targets.first { it.type.typeName.value == "Drawing" }))
+        assertTrue(second.issues.all.isEmpty(), second.issues.toString())
+        assertSame(drawing, second.targets[0].untyped)
+        assertSame(disc, props(drawing, "main"))
+        assertEquals("7", props(disc, "size").toString())
+    }
+
+    @Test
+    fun after_the_wait_an_object_anywhere_that_matches_means_nothing_to_do() {
+        val ogD = targetGraph(discInDrawing)
+        val first = run(ogD, placedDiscRules("Circle { name == n }"), "circle a r 5")
+        assertTrue(first.issues.errors.isEmpty(), first.issues.toString())
+        val drawing = first.targets.first { it.type.typeName.value == "Drawing" }
+        // now no binding places the Disc (the source template of CircleToDrawing does not match): the one in the Drawing matches, so nothing is built
+        val second = run(ogD, placedDiscRules("Circle { name == n  radius == Radius { number == '99' } }"), "circle a r 5", listOf(drawing))
+        assertTrue(second.issues.errors.isEmpty(), second.issues.toString())
+        assertSame(props(drawing.untyped, "main"), second.record.values.first { it.rule.name.value == "CircleToDisc" }.alternatives[0][DomainReference("d")]!!.untyped)
+        // only the Drawing corresponds to no binding
+        assertEquals(listOf("M2M-119"), codes(second))
+    }
+
+    @Test
+    fun of_several_pivot_matches_the_one_that_already_matches_is_the_partner() {
+        val ogD = targetGraph(null)
+        val rules = """
+            top relation CircleToPlain {
+              pivot n: String
+              domain s c: Circle { name == n  radius == Radius { number == r } }
+              domain d t: Plain { label == n  size == r }
+            }
+        """
+        val five = run(ogD, rules, "circle c r 5").targets[0]
+        val nine = run(ogD, rules, "circle c r 9").targets[0]
+        // DP53b (David 30 Dec 2026): the Plain with size 5 already matches the whole template, so it is the partner and nothing changes
+        val same = run(ogD, rules, "circle c r 5", listOf(five, nine))
+        assertTrue(same.issues.errors.isEmpty(), same.issues.toString())
+        assertEquals(listOf("M2M-119"), codes(same))
+        assertEquals("5", props(five.untyped, "size").toString())
+        // neither matches the whole template: ambiguous
+        val other = run(ogD, rules, "circle c r 7", listOf(five, nine))
+        assertTrue(codes(other).contains("M2M-113"), other.issues.toString())
+        assertEquals("5", props(five.untyped, "size").toString())
+        assertEquals("9", props(nine.untyped, "size").toString())
+    }
+
+    @Test
+    fun a_binding_whose_target_stops_matching_is_an_error_at_the_end() {
+        val ogD = targetGraph(null)
+        val rules = """
+            top relation CircleToDrawing {
+              domain s c: Circle { name == 'a' }
+              domain d dr: Drawing { name == 'main'  disc == [ Disc { label == 'a' } ] }
+            }
+            top relation CircleToMore {
+              domain s c: Circle { name == n }
+              domain d dr: Drawing { name == 'main'  disc == [ ... Disc { label == n } ... ] }
+            }
+        """
+        // DP52a (David 30 Dec 2026): CircleToMore adds 'b' to the list that CircleToDrawing describes exactly
+        val res = run(ogD, rules, "circle a r 1 circle b r 2")
+        assertTrue(codes(res).contains("M2M-121"), res.issues.toString())
     }
 }

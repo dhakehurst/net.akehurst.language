@@ -43,6 +43,7 @@ import net.akehurst.language.objectgraph.api.TypedLambda
 import net.akehurst.language.m2mTransform.asm.DomainAssignmentDefault
 import net.akehurst.language.m2mTransform.asm.CallBoundsDefault
 import net.akehurst.language.issues.api.LanguageIssueKind
+import net.akehurst.language.types.api.PropertyDeclarationResolved
 import net.akehurst.language.m2mTransform.asm.RuleWhenRelationHoldsDefault
 import net.akehurst.language.m2mTransform.api.*
 import net.akehurst.language.m2mTransform.processor.M2mTransformInterpreterHelpers.RESULT
@@ -313,6 +314,24 @@ class M2mTransformInterpreterCombined(
                 .also { recordUsedWhen(m2mExecution, owningRule, when_, evc, it) }
                 .also { m2mExecution.evaluationTrace(if (it.first) "when holds" else "when does not hold") }
         }
+
+    /** B2 (David 28 Dec 2026): the units that waited are tried again while that answers some of them */
+    private fun retryWaitingUnits(m2mExecution: M2mTransformExecution) {
+        while (m2mExecution.postponedUnits.isNotEmpty()) {
+            val waiting = m2mExecution.postponedUnits.toList()
+            m2mExecution.postponedUnits.clear()
+            retry(m2mExecution, waiting)
+            if (m2mExecution.postponedUnits.size >= waiting.size) {
+                // B2 point 4: the units left wait only for each other: a wait not under 'not' is false, under 'not' an ERROR
+                val left = m2mExecution.postponedUnits.toList()
+                m2mExecution.postponedUnits.clear()
+                m2mExecution.finalRound = true
+                retry(m2mExecution, left)
+                m2mExecution.finalRound = false
+                m2mExecution.postponedUnits.clear()
+            }
+        }
+    }
 
     /** tries the units that waited again; a unit not yet tried in this round (in the final round: every unit left) still counts as one that could build a partner */
     private fun retry(m2mExecution: M2mTransformExecution, units: List<M2mTransformExecution.PostponedUnit>) {
@@ -878,7 +897,10 @@ class M2mTransformInterpreterCombined(
             m2mExecution.targetPartners,
             rule.pivot.map { it.name.value }.toSet(),
             bindingText,
-            m2mExecution.placeStack.lastOrNull()
+            m2mExecution.placeStack.lastOrNull(),
+            (template as? ObjectTemplate)?.let { tpl ->
+                { o: TypedObject -> quietly(m2mExecution.targetAccessorMutator) { matchVariablesFromObjectTemplate(m2mExecution, varsAfterWhen, tpl, m2mExecution.targetAccessorMutator, o).isMatch } }
+            }
         )
         executor.build(tgtName, template, lhsType)
         return Pair(executor, tgtName)
@@ -2041,22 +2063,17 @@ class M2mTransformInterpreterCombined(
                             executeRule(m2mExecution, topRule, domainGraphs, ruleArguments)
                             m2mExecution.pendingTopRules.removeAll { it === topRule }
                         }
-                        // B2 (David 28 Dec 2026): the units that waited are tried again while that answers some of them
-                        while (m2mExecution.postponedUnits.isNotEmpty()) {
-                            val waiting = m2mExecution.postponedUnits.toList()
-                            m2mExecution.postponedUnits.clear()
-                            retry(m2mExecution, waiting)
-                            if (m2mExecution.postponedUnits.size >= waiting.size) {
-                                // B2 point 4: the units left wait only for each other: a wait not under 'not' is false, under 'not' an ERROR
-                                val left = m2mExecution.postponedUnits.toList()
-                                m2mExecution.postponedUnits.clear()
-                                m2mExecution.finalRound = true
-                                retry(m2mExecution, left)
-                                m2mExecution.finalRound = false
-                                m2mExecution.postponedUnits.clear()
-                            }
+                        retryWaitingUnits(m2mExecution)
+                        // #93 (repaired step 1): no binding of the run can place the bindings that waited for a place any more: they are applied without a caller
+                        if (m2mExecution.placeWaitingUnits.isNotEmpty()) {
+                            m2mExecution.placeWaitEnded = true
+                            val placeWaiting = m2mExecution.placeWaitingUnits.toList()
+                            m2mExecution.placeWaitingUnits.clear()
+                            retry(m2mExecution, placeWaiting)
+                            retryWaitingUnits(m2mExecution)
                         }
                         recheckUsedWhens(m2mExecution)
+                        recheckAppliedTargets(m2mExecution, partners)
                         // Q10: the existing objects that no binding corresponds to are kept, with a WARNING
                         partners.unmatched().forEach { o ->
                             m2mExecution.issues.warn(null, M2mTransformIssues.M2M_119_UNMATCHED_TARGET, "The existing '${o.type.typeName.value}' ${valueText(m2mExecution.targetAccessorMutator, o)} corresponds to no binding of the transform; it is kept.")
@@ -2365,6 +2382,60 @@ class M2mTransformInterpreterCombined(
         }
     }
 
+    /**
+     * DP52a (David 30 Dec 2026), enforce: the target template of every binding of a relation that enforce applied is matched again on the final target model;
+     * a target that no longer matches is an ERROR naming the binding and the bindings whose steps changed the object.
+     * An entry recorded for several rules (an extended rule) is matched with the rule that was applied, the one that extends the others.
+     */
+    private fun recheckAppliedTargets(m2mExecution: M2mTransformExecution, partners: M2mTargetPartners) {
+        val td = m2mExecution.targetDomainRef
+        val tgtOg = m2mExecution.targetAccessorMutator
+        val byId = mutableMapOf<Int, MutableList<Pair<M2mTransformRule, Int>>>()
+        val noId = mutableListOf<Pair<M2mTransformRule, Int>>()
+        m2mExecution.records.forEach { (rule, rec) ->
+            rec.alternatives.indices.forEach { i ->
+                val id = rec.entryIds[i]
+                if (MappingRecord.NO_ID == id) noId.add(Pair(rule, i)) else byId.getOrPut(id) { mutableListOf() }.add(Pair(rule, i))
+            }
+        }
+        val entries = byId.values.map { group ->
+            group.firstOrNull { (r, _) -> group.none { (o, _) -> o !== r && o.extendsRule(r) { m2mExecution.ruleNamed(it) } } } ?: group.first()
+        } + noId
+        for ((rule, i) in entries) {
+            val relation = rule as? M2MTransformRelation ?: continue
+            val rec = m2mExecution.records[rule] ?: continue
+            val alt = rec.alternatives[i]
+            val target = alt[td] ?: continue
+            if (tgtOg.isNothing(target)) continue
+            val tgtTemplate = relation.findOwnedDomainTemplateOrNull(td)?.rhs as? ObjectTemplate ?: continue
+            val bindingText = "the binding of '${relation.name.value}' for " + alt.filterKeys { it != td }.entries.joinToString { (d, v) -> valueText(m2mExecution.domainAccessorMutator[d] ?: tgtOg, v) }
+            if (partners.isAborted(bindingText)) continue
+            // only another binding's step can change what this binding matched (a template that never matched, e.g. a part only a mapping constructs, is not re-checked here)
+            val others = partners.touchedBy(target).filter { it.second != bindingText }
+            if (others.isEmpty()) continue
+            val params = rec.arguments.getOrNull(i) ?: emptyMap()
+            val stillMatches = deferringUnbound(m2mExecution) {
+                // the source variables of the binding, from its source objects, then the target template on the final target object
+                var vars: List<Map<String, TypedObject>> = listOf(params)
+                for ((dr, srcObj) in alt) {
+                    if (dr == td) continue
+                    val og = m2mExecution.domainAccessorMutator[dr] ?: continue
+                    val tpl = relation.findOwnedDomainTemplateOrNull(dr)?.rhs as? ObjectTemplate ?: continue
+                    vars = vars.flatMap { v ->
+                        quietly(og) { matchVariablesFromObjectTemplate(m2mExecution, EvaluationContext.of(v), tpl, og, srcObj) }.alternatives.filter { it.isMatch }.map { v + it.matchedVariables }
+                    }
+                }
+                vars.isEmpty() || vars.any { v -> quietly(tgtOg) { matchVariablesFromObjectTemplate(m2mExecution, EvaluationContext.of(v), tgtTemplate, tgtOg, target).isMatch } }
+            }
+            if (stillMatches) continue
+            val by = others.groupBy { it.second }.entries.joinToString("; ") { (b, ps) -> "$b set ${ps.joinToString { "'${it.first}'" }}" }
+            m2mExecution.issues.error(
+                null, M2mTransformIssues.M2M_121_BINDING_NO_LONGER_MATCHES,
+                "The target '${target.type.typeName.value}' of $bindingText no longer matches its template at the end of enforce: $by."
+            )
+        }
+    }
+
     /** the source objects of a binding of 'rule': the value of each source domain's variable */
     private fun bindingSourceObjects(m2mExecution: M2mTransformExecution, rule: M2mTransformRule, vars: TemplateMatchResult): Map<DomainReference, TypedObject> =
         rule.domainSignature.filter { it.domainRef != m2mExecution.targetDomainRef }
@@ -2444,6 +2515,59 @@ class M2mTransformInterpreterCombined(
             null, M2mTransformIssues.M2M_111_WHEN_CALL_INSIDE_OWN_UNIT,
             "A 'when' asks whether rule '${rule.name.value}' holds for ${source.entries.joinToString { (dr, v) -> "${dr.value}: ${valueText(m2mExecution.domainAccessorMutator[dr]!!, v)}" }}, a binding that the same unit of rule '$top' builds beside it or later, not one of its callers: the answer would depend on the order inside the unit."
         )
+    }
+
+    /**
+     * #93 (Part III, repaired step 1): a top binding of [rule], applied without a caller in enforce, whose target another binding places:
+     * a 'where' call to [rule] (or to a rule it extends) whose caller sets a property of its target template to the call's target,
+     * unless the target template itself gives the owner through an opposite end
+     */
+    private fun waitsForPlace(m2mExecution: M2mTransformExecution, rule: M2MTransformRelation): Boolean {
+        if (m2mExecution.checkOnly || null == m2mExecution.targetPartners) return false
+        if (m2mExecution.unitStack.isNotEmpty() || null != m2mExecution.placeStack.lastOrNull()) return false
+        return m2mExecution.placedByAnotherBinding.getOrPut(rule) {
+            val td = m2mExecution.targetDomainRef
+            val ownTemplate = rule.findOwnedDomainTemplateOrNull(td)?.rhs as? ObjectTemplate
+            val givesOwner = null != ownTemplate && ownTemplate.propertyTemplate.any { pt ->
+                ((pt.rhs as? PropertyTemplateExpression)?.expression is RootExpression) &&
+                        ownTemplate.type?.allResolvedProperty?.firstOrNull { it.name.value == pt.propertyName.value }
+                            ?.let { p -> p.isComposite.not() && (p.opposite.ifEmpty { (p as? PropertyDeclarationResolved)?.original?.opposite ?: emptyList() }).any { it.isComposite } } == true
+            }
+            givesOwner.not() && m2mExecution.targetTransform.allRule.filterIsInstance<M2MTransformRelation>().any { caller ->
+                caller.where.any { w ->
+                    val called = m2mExecution.ruleFor(w)
+                    val y = (w.domainArgumentByDomain[td] as? RootExpression)?.name
+                    null != called && null != y && (called === rule || rule.extendsRule(called) { m2mExecution.ruleNamed(it) }) && null != targetPlaceOf(caller, td, y)
+                }
+            }
+        }
+    }
+
+    /**
+     * #93 (Part III, repaired step 1): after the wait for a place, an existing object anywhere in the target model that already matches [rule]'s target template
+     * under the binding means nothing to do: it is recorded as the binding's target
+     */
+    private fun matchedAnywhere(m2mExecution: M2mTransformExecution, rule: M2MTransformRelation, source: Map<DomainReference, TypedObject>, evc: EvaluationContext, parameters: Map<String, TypedObject>): Boolean {
+        val partners = m2mExecution.targetPartners ?: return false
+        val template = rule.findOwnedDomainTemplateOrNull(m2mExecution.targetDomainRef)?.rhs as? ObjectTemplate ?: return false
+        val type = template.type ?: return false
+        val og = m2mExecution.targetAccessorMutator
+        val found = partners.allObjects().firstOrNull { o ->
+            og.typeFor(og.untyped(o), o.type).conformsTo(type) && quietly(og) { matchVariablesFromObjectTemplate(m2mExecution, evc, template, og, o).isMatch }
+        } ?: return false
+        partners.matched(found)
+        m2mExecution.addRecord(rule, source + Pair(m2mExecution.targetDomainRef, found), parameters)
+        return true
+    }
+
+    /** runs [body] as a look only: the issues it raises are dropped */
+    private inline fun <T> quietly(og: ObjectGraphAccessorMutator, body: () -> T): T {
+        val before = og.issues.all
+        try {
+            return body()
+        } finally {
+            LanguageIssueKind.entries.forEach { k -> og.issues.dropIssuesRaisedSince(k, before) }
+        }
     }
 
     /** a top binding that waits is applied later; a binding reached through 'where' that waits asks about a binding of its own unit that is not an ancestor: an ERROR */
@@ -2543,6 +2667,15 @@ class M2mTransformInterpreterCombined(
                         when {
                             // B2 / nested waits (1'): the binding (a unit, with the bindings its 'where' calls reach) waits for an answer
                             waitsForAnswer(m2mExecution, rule, unitKey.second, whenResult) -> postponeOrReport(m2mExecution, rule, unitKey.second, ruleArguments)
+                            // #93 (repaired step 1): a top binding that another binding can place waits until no binding of the run can still place it
+                            whenResult.first && waitsForPlace(m2mExecution, rule) && m2mExecution.placeWaitEnded.not() -> {
+                                m2mExecution.evaluationTrace("rule '${rule.name.value}' waits for the binding that places its target, it is applied later.")
+                                m2mExecution.placeWaitingUnits.add(M2mTransformExecution.PostponedUnit(rule, unitKey.second.mapValues { listOf(it.value) }, ruleArguments))
+                            }
+                            // after the wait: an object anywhere in the model that already matches the template means nothing to do
+                            whenResult.first && waitsForPlace(m2mExecution, rule) && matchedAnywhere(m2mExecution, rule, unitKey.second, whenResult.second, parameterArguments(rule) { ruleArguments[it] }) -> {
+                                markApplied(m2mExecution, rule, allVars, parameterArguments(rule) { ruleArguments[it] })
+                            }
                             whenResult.first -> {
                                 markApplied(m2mExecution, rule, allVars, parameterArguments(rule) { ruleArguments[it] })
                                 val whereClauseSteps = compileRelationWhereClause(m2mExecution, rule, whenResult.second)

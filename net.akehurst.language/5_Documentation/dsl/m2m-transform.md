@@ -131,24 +131,33 @@ only when there is none. Running a transform again on its own result changes not
 The partner of an object template is found by, in this order:
 
 * its identity from the references definition of the target domain (`identify`, with scopes, or `globally-identify`), computed from the
-  template's constructor arguments as if the object were already at its place (its place: the property of the object that contains it; the root scope
-  for the target of a top relation; for the target of a `where` call, the property the calling rule's template sets to it).
+  template's constructor arguments as if the object were already at its place (its place: the property of the object that contains it;
+  for the target of a `where` call, the property the calling rule's template sets to it; the object a template gives through an association end
+  whose opposite end is composite, e.g. `owner == o`; otherwise the root scope).
+  A top binding whose target another rule places (a `where` call with the target set to a property of the caller's template) waits until no binding
+  of the run can still place it; if none did, an object anywhere in the model that already matches the template means there is nothing to do,
+  and otherwise the target is top-level.
   Two identities are the same when they have the same scope names from the same unnamed scope owner (or the root), and the same name in that scope;
 * if its type has no such identity, its `idn` properties (see [Equality](expressions.md#equality)): an owned object is looked for in the property
   being set, a top-level one in the whole model;
 * then, for the target object of a relation, the relation's `pivot` variables: the object of the template's type whose properties set to pivot variables
-  have their values;
+  have their values; of several such objects, the one that already matches the whole template is the partner, and nothing changes;
 * otherwise, in a single-valued property the object already there; in a collection an element that already matches the template's constructor arguments.
 
 A partner's properties are set to the values the template gives them; one that already has the value is not changed.
 A template whose collection keeps the existing elements (`[ ... x ... ]`) adds an element to the existing collection only if none matches.
 These are errors for the binding, and nothing more is applied for it:
 
-* more than one partner (M2M-113), or the object with the identity is in another place (M2M-114): enforce does not move objects or add a second one;
+* more than one partner (M2M-113; for pivots: none or more than one of the matching objects already matches the whole template),
+  or the object with the identity is in another place (M2M-114): enforce does not move objects or add a second one;
 * the identity cannot be computed (M2M-115), or an object with the identity or `idn` values does not fit the template (M2M-116);
 * a partner differs in a `val` property (M2M-117): the object is left unchanged;
 * two bindings want different values for one property of the same object (M2M-118);
-* two different objects equal by their `idn` properties are built into one `Set` (M2M-120).
+* two objects equal by their `idn` properties, or the same object twice, are built into one `Set` (M2M-120).
+
+At the end, enforce matches the target template of every binding it applied again on the final model. A binding whose target another binding changed
+so that it no longer matches is an error naming both bindings (M2M-121), e.g. a rule that adds an element to a list another rule's template describes
+exactly. Adding with a template that keeps the existing elements (`[ ... x ... ]`) does not change what such templates match.
 
 Existing objects that are the partner of no binding are kept, with a warning (M2M-119); deleting them is not supported yet.
 Two bindings that give the same identity get one object.
