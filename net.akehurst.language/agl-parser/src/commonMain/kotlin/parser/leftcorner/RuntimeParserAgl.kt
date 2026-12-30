@@ -120,7 +120,7 @@ internal class RuntimeParserAgl(
     val graph = ParseGraph(
         sentence, scanner, this.stateSet.number, this.stateSet.runtimeRuleSet.family?.let { Pair(this.stateSet.runtimeRuleSet.number, it.canonical.number) },
         this.stateSet.core.checksRepetitionFree
-    )
+    ).also { it.checkInterrupt = { this.checkForTerminationRequest() } }
 
     // memo of matchedLookahead's resolved sets, a pure function of the lookahead sets (one parse)
     private val _matchedLookaheadByTransition = ResolvedLookaheadMemo<Transition, Pair<ParseGraph.ResolvedLookahead, LookaheadSetPart>>()

@@ -257,6 +257,8 @@ internal class ParseGraph(
     private fun keywordKey(nodes: List<SpptDataNode>, raw: Boolean): List<Pair<Int, Int>> {
         val out = mutableListOf<Pair<Int, Int>>()
         val onPath = mutableSetOf<SpptDataNode>()
+        // an explicit stack, trees can be deep (break-it B12): a node to walk, or the end of the walk of a node (KwWalkExit)
+        val stack = ArrayDeque<Any>()
         fun walk(n: SpptDataNode) {
             val r = n.rule as RuntimeRule
             if (r.isTerminal) {
@@ -266,6 +268,7 @@ internal class ParseGraph(
             }
             if (r.isEmbedded) return
             if (onPath.add(n).not()) return
+            stack.addLast(KwWalkExit(n))
             kwResolve(n)
             val alts = this.treeData.complete.childrenFor(n)
             if (alts.isNotEmpty()) {
@@ -280,13 +283,20 @@ internal class ParseGraph(
                         if (rf(first)) first else cycleAlternatives(n).map { it.second }.firstOrNull { rf(it) } ?: first
                     }
                 }
-                children.forEach { walk(it) }
+                for (i in children.indices.reversed()) stack.addLast(children[i])
             }
-            onPath.remove(n)
         }
-        nodes.forEach { walk(it) }
+        for (i in nodes.indices.reversed()) stack.addLast(nodes[i])
+        while (stack.isNotEmpty()) {
+            when (val x = stack.removeLast()) {
+                is KwWalkExit -> onPath.remove(x.node)
+                else -> walk(x as SpptDataNode)
+            }
+        }
         return out
     }
+
+    private class KwWalkExit(val node: SpptDataNode)
 
     /** > 0 prefers [ka]: at the first interval (start ascending, longer first) in only one key, that key wins */
     private fun compareKeywordKeys(ka: List<Pair<Int, Int>>, kb: List<Pair<Int, Int>>): Int {
@@ -412,7 +422,9 @@ internal class ParseGraph(
         _contextual = null != root && checksRepetitionFree
         materialiseVersions()
         if (_kwCandidates.isEmpty() && _cycleLoops.isEmpty() && _contextual.not()) return true
-        for (k in _kwCandidates.keys.toList()) kwResolve(k)
+        // shorter nodes first: a node's choice needs the choices below it, so each kwResolve then finds them made (no deep recursion,
+        // break-it B12); nodes of different spans do not depend on each other's order, the order among equal spans is kept
+        for (k in _kwCandidates.keys.toList().sortedBy { it.nextInputPosition - it.startPosition }) kwResolve(k)
         // with a filter, the sentence is accepted only if the root has a repetition-free tree (Theorem exact (b), F2)
         var accepted = null == root || _contextual.not() || cycleHasTree(root, emptyList())
         // an inner parse (embedded text, skip) may end at any of its goals: the longest whose root has a repetition-free tree
@@ -440,6 +452,13 @@ internal class ParseGraph(
     // the forest of this parse is contextual: every node is checked for a repetition-free tree (see cycleHasTree)
     private var _contextual = false
 
+    /** set by the parser: throws when the parse is asked to stop, so a long read-out stops too (break-it B14) */
+    internal var checkInterrupt: () -> Unit = {}
+    private var _interruptCount = 0
+    private fun interruptPoint() {
+        if (0 == (++_interruptCount and 0x3FF)) checkInterrupt()
+    }
+
     // whether a node has a repetition-free tree, for a node whose answer does not depend on the path (see cycleHasTree)
     private val _rfTree = hashMapOf<SpptDataNode, Boolean>()
 
@@ -450,6 +469,7 @@ internal class ParseGraph(
         if (_kwCandidates.isEmpty()) return
         val cands = _kwCandidates[node] ?: return
         if (_kwResolved.add(node).not()) return
+        interruptPoint()
         val stored = this.treeData.complete.childrenFor(node)
         if (stored.isEmpty()) return
         val onlineChildren = cands.map { it.online }
@@ -614,6 +634,7 @@ internal class ParseGraph(
      * repetition (its other trees were made in another context, F2), so every child is checked.
      */
     private fun cycleHasTree(n: SpptDataNode, path: List<SpptDataNode>): Boolean {
+        interruptPoint()
         if (path.any { it.sameTreeNode(n) }) return false
         val rule = n.rule as RuntimeRule
         if (rule.isTerminal || rule.isEmbedded) return true
@@ -753,11 +774,54 @@ internal class ParseGraph(
             // a group reached again inside its own choice (e.g. empty list items with a capped list size, so a chain
             // and its extension are at the same growing node): no choice inside the cycle, the chain as parsed
             _kwGroupsInProgress.any { it === c.group } -> return c.toList() + tail
-            else -> _kwChainBest[c] ?: kwBestGroupMember(c)
+            else -> _kwChainBest[c] ?: run {
+                if (_kwGroupsInProgress.isEmpty()) kwPreResolveGroups(c)
+                _kwChainBest[c] ?: kwBestGroupMember(c)
+            }
         }
         val res = prefix + tail
         _kwChainBest[chain] = res
         return res
+    }
+
+    /**
+     * Makes the choices of the groups below [start] first, deepest first, so that [kwBestGroupMember] then finds them made (a long list
+     * gives a long line of groups, break-it B12). Only when the groups below form no cycle: then the choice of a group does not depend
+     * on the order. With a cycle nothing is done here, and the recursion handles it as before.
+     */
+    private fun kwPreResolveGroups(start: ChildChain<SpptDataNode>) {
+        fun groupChain(x: ChildChain<SpptDataNode>?): ChildChain<SpptDataNode>? {
+            var c = x
+            while (null != c && null == c.group) c = c.prev
+            return c
+        }
+        fun key(c: ChildChain<SpptDataNode>) = c.group!![0]
+        val onStack = HashSet<ChildChain<SpptDataNode>>()
+        val done = HashSet<ChildChain<SpptDataNode>>()
+        val order = ArrayList<ChildChain<SpptDataNode>>()
+        val stack = ArrayDeque<Pair<ChildChain<SpptDataNode>, Iterator<ChildChain<SpptDataNode>>>>()
+        fun push(c: ChildChain<SpptDataNode>) {
+            onStack.add(key(c))
+            stack.addLast(Pair(c, c.group!!.iterator()))
+        }
+        push(start)
+        while (stack.isNotEmpty()) {
+            val (c, members) = stack.last()
+            if (members.hasNext()) {
+                val g = groupChain(members.next().prev) ?: continue
+                val k = key(g)
+                if (onStack.contains(k)) return
+                if (done.contains(k) || null != _kwChainBest[g]) continue
+                push(g)
+            } else {
+                stack.removeLast()
+                onStack.remove(key(c))
+                done.add(key(c))
+                order.add(c)
+            }
+        }
+        order.removeAt(order.lastIndex) // start itself: made by the caller
+        for (c in order) if (null == _kwChainBest[c]) kwBestGroupMember(c)
     }
 
     private fun kwBestGroupMember(c: ChildChain<SpptDataNode>): List<SpptDataNode> {
@@ -1005,6 +1069,7 @@ internal class ParseGraph(
             changed = false
             val itr = exists.iterator()
             while (itr.hasNext()) {
+                interruptPoint()
                 val v = itr.next()
                 val ok = _versionCands[v]!!.any { vc -> raw[vc]!!.any { ch -> versionChildren(v, vc.pathText, ch, exists).isNotEmpty() } }
                 if (ok.not()) {

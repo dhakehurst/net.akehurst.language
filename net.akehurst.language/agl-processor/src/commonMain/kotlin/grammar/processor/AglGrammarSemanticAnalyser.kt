@@ -877,6 +877,11 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
 
     private fun checkPreferenceRules(grammar: Grammar) {
         for (pr in grammar.preferenceRule) {
+            val forItem = pr.forItem
+            if (forItem is NonTerminal && null == grammar.findAllGrammarRuleOrNull(forItem.ruleReference)) {
+                // break-it B13: the builder needs the rule, so a name that is not found is reported here
+                issueError(pr, AglGrammarIssues.GRM_017_RULE_NOT_FOUND, "Preference rule: rule '${forItem.ruleReference.value}' after 'preference' is not found in grammar '${grammar.name}'")
+            }
             for (po in pr.optionList) {
                 checkPreferenceOnTerminals(grammar, po)
                 if (po.spine.parts.size > 2) {
