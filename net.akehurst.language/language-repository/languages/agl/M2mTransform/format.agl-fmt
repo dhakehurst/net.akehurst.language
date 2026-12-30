@@ -93,7 +93,7 @@ namespace net.akehurst.language.repository
     M2MTransformRelation -> "${$self via RuleHead}relation ${name.value} { $[domainTemplate sep ' ' via TemplateEntry] }"
     M2MTransformMapping -> "${$self via RuleHead}mapping ${name.value} { $[domainTemplate sep ' ' via TemplateEntry] }"
     M2MTransformTable -> "${$self via RuleHead}table ${name.value} { $[domainSignature sep ' '] }"
-    DomainSignature -> "domain ${domainRef.value} ${variable.name.value}: ${variable.typeRef}"
+    DomainSignature -> "${when { isUnique -> 'unique ' else -> '' }}domain ${domainRef.value} ${variable.name.value}: ${variable.typeRef}"
     ObjectTemplateDefault -> "${when { identifier == $nothing -> '' else -> identifier.value + ': ' }}$typeRef { $[propertyTemplate sep ' '] }"
     CollectionTemplate -> "${when { identifier == $nothing -> '' else -> identifier.value + ': ' }}[ ${part via CollectionParts} ]"
     CollectionPartCombination -> "( ${$self via CollectionParts} )"

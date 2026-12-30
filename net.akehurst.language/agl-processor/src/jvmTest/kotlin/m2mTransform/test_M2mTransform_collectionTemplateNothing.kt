@@ -308,7 +308,8 @@ class test_M2mTransform_collectionTemplateNothing {
         // enforcing towards m skips 'skip' (no rule that extends Child2T applies to it), so check mode does too
         assertTestCase(t, "domain ed := ${ed(listOf("a", "skip", "b"))}  expect target m := ${m(listOf("a", "b"))}")
         assertTestCase(t, "domain ed := ${ed(listOf("a", "skip", "b"))}  domain m := ${m(listOf("a", "b"))}  expect holds direction m")
-        assertTestCase(t, "domain ed := ${ed(listOf("a", "skip", "b"))}  domain m := ${m(listOf("a", "skip", "b"))}  expect not holds direction m")
+        // a target element 'skip' with no source is an extra: allowed with the deletion switch off, the default of a transform test (David 30 Dec 2026)
+        assertTestCase(t, "domain ed := ${ed(listOf("a", "skip", "b"))}  domain m := ${m(listOf("a", "skip", "b"))}  expect holds direction m")
         // every element related: both directions
         assertTestCase(t, holds(listOf("a", "b")))
         assertTestCase(t, toEd(listOf("a", "b")))

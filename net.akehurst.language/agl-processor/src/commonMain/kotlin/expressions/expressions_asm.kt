@@ -355,6 +355,16 @@ data class NavigationExpressionDefault(
     override val parts: List<NavigationPart>
 ) : ExpressionAbstract(), NavigationExpression {
 
+    /**
+     * the text ([asString]) of each prefix of this navigation with at least one part, shortest first, the last being the whole navigation:
+     * the keys of kept values (Part II K4, DP49.3), computed once
+     */
+    internal val prefixKeys: List<String> by lazy {
+        val indent = Indent("", "  ")
+        val sb = StringBuilder(start.asString(indent, emptyList()))
+        parts.map { sb.append(it.asString(indent, emptyList())); sb.toString() }
+    }
+
     override fun asString(indent: Indent, imports: List<Import>): String {
         val sb = StringBuilder()
         sb.append(start.asString(indent, imports))
