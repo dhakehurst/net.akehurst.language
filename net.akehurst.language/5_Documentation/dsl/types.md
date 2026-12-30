@@ -82,7 +82,11 @@ a parameter without characteristics is only an argument of the constructor and i
 (2_architecture/references-and-keys.md RQ2), e.g. `constructor(ref val str typeDefinition: TypeDefinition, ...)`.
 Only the constructor of a Kotlin class can use such a parameter; for a type without one it is a warning ([TYP-034](../issues/types.md#typ-034)).
 When an object is created without an argument for a parameter that has a default value (by an expression such as `Thing(name := 'a') { }`, or by an m2m object template),
-the default value is used. It is evaluated with no variables and no `$self`, each time it is used.
+the default value is used. It is evaluated with no variables and no `$self`, each time it is used, as part of that creation: after the given arguments,
+in parameter order, and with the parameters of the constructor that the creation chose. A type parameter in a default stands for the creation's type argument:
+with `data Box<T> { constructor(val v: T? = 1 as T?) }`, `Box<Integer>() { }` gives `v` the value `1`, and `Box<String>() { }` gives `$nothing` with an error.
+If a default fails (e.g. `= List().last`), the failure is caught where the parameter's type (with the type arguments put in) is nullable, and the parameter
+gets `$nothing`; otherwise the creation fails as a whole, and the failure goes on to the enclosing expression, like a failing written argument.
 Defaults must not depend on each other in a cycle: a default that creates an object or calls a method and leaves out a parameter that has a default
 uses that default, and if that leads back to the first default it is an error ([TYP-032](../issues/types.md#typ-032)), e.g. `data A { constructor(x: A = A() { }) }`.
 `data Node { constructor(val depth: Integer = 0, cmp val child: Node? = Node(child := $nothing) { }) }` is fine: the default of `child` gives `child`
