@@ -340,6 +340,11 @@ class ListAsmElementSimpleBuilder(
         _list.add(AsmPrimitiveSimple.stdString(value))
     }
 
+    /** the item $nothing, e.g. a separator of a separated list that is an optional with no value */
+    fun nothing() {
+        _list.add(AsmNothingSimple)
+    }
+
     fun list(init: ListAsmElementSimpleBuilder.() -> Unit) {
         val newPath = _asmPath + (_list.size).toString()
         val b = ListAsmElementSimpleBuilder(_typesDomain, _defaultNamespace, _crossReferenceDomain, _context, _scopeMap, _asm, newPath, _parentScope, _identifyingValueInFor)

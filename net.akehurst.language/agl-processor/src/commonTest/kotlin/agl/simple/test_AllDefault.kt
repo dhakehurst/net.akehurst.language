@@ -8173,7 +8173,7 @@ class test_AllDefault {
         }
     }
 
-    @Test
+    @Test // B = 'b' x 'b' | 'c' 'd' x 'c' ;
     fun _914_choice_same_tuple_from_different_children() {
         // both alternatives give tuple { x }, so B's type is that tuple (TF2),
         // but x is child[1] in the first alternative and child[2] in the second
@@ -8184,24 +8184,64 @@ class test_AllDefault {
                 leaf x = "[x-z]" ;
             }
         """.trimIndent()
-        val proc = Agl.processorFromStringSimple(GrammarString(grammarStr)).let {
-            assertTrue(it.issues.errors.isEmpty(), it.issues.toString())
-            it.processor!!
+        val expectedRrs = ruleSet("test.Test") {
+            choiceLongest("B") {
+                concatenation { literal("b"); ref("x"); literal("b") }
+                concatenation { literal("c"); literal("d"); ref("x"); literal("c") }
+            }
+            pattern("x", "[x-z]")
         }
-        assertEquals(null, proc.typesDomain.findFirstDefinitionOrNull(SimpleName("B")), "no type named B, B's type is a tuple")
-        for ((sentence, expected) in listOf("bxb" to "x", "cdzc" to "z")) {
-            val result = proc.process(sentence)
-            assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
-            val expectedAsm = asmSimple {
-                tuple {
-                    propertyString("x", expected)
+        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
+            grammarTypeNamespace("test.Test") {
+                // no type named B, B's type is a tuple
+                tupleTypeFor("B") {
+                    typeRef("x", "String", false)
+                }
+                stringTypeFor("x")
+            }
+        }
+        val expectedTr = asmGrammarTransform(
+            "Test",
+            "test.Test",
+            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
+                grammarTypeNamespace("test.Test") {}
+            }.also { it.resolveImports() },
+            true
+        ) {
+            tupleRule(
+                "B", $$"""
+                when {
+                  0 == $alternative -> tuple { x := child[1] }
+                  else -> tuple { x := child[2] }
+                }
+            """
+            ) {
+                typeRef("x", "String", false)
+            }
+            leafStringRule("x")
+        }
+        test(
+            grammarStr = grammarStr,
+            expectedRrs = expectedRrs,
+            expectedTm = expectedTm,
+            expectedTr = expectedTr
+        ) {
+            for ((sentence, sppt, x) in listOf(
+                Triple("bxb", "B { 'b' x:'x' 'b' }", "x"),
+                Triple("cdzc", "B { 'c' 'd' x:'z' 'c' }", "z")
+            )) {
+                define(sentence = sentence, sppt = sppt) {
+                    asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
+                        tuple {
+                            propertyString("x", x)
+                        }
+                    }
                 }
             }
-            assertEquals(expectedAsm.asString(), result.asm!!.asString(), sentence)
         }
     }
 
-    @Test
+    @Test // S = '[' [ (ID '=' ID) / (sep?) ]* ']' ;
     fun _915_sepList_group_item_and_separator() {
         // the group items and the group separators of a separated list are each transformed by their own transform (TF5)
         // a group of one item is transparent: the separator (sep?) gives String?
@@ -8214,48 +8254,109 @@ class test_AllDefault {
                 leaf ID = "[a-z][a-z0-9]*" ;
             }
         """.trimIndent()
-        val proc = Agl.processorFromStringSimple(GrammarString(grammarStr)).let {
-            assertTrue(it.issues.errors.isEmpty(), it.issues.toString())
-            it.processor!!
+        val expectedRrs = ruleSet("test.Test") {
+            pattern("WS", "\\s+", isSkip = true)
+            concatenation("S") { literal("["); ref("§S§sepList1"); literal("]") }
+            sList("§S§sepList1", 0, -1, "§S§group1", "§S§group2", isPseudo = true)
+            concatenation("§S§group1", isPseudo = true) { ref("ID"); literal("="); ref("ID") }
+            optional("§S§group2", "sep", isPseudo = true)
+            pattern("sep", "(?:;)|(?:,)")
+            pattern("ID", "[a-z][a-z0-9]*")
         }
-        val expectedTypes = """
-            namespace test.Test
-              import std
-              data S {
-                var str ${'$'}list: ListSeparated<(String | TupleType<id:String, id2:String>)?, TupleType<id:String, id2:String>, String?>
-              }
-        """.trimIndent()
-        assertEquals(expectedTypes, proc.typesDomain.findNamespaceOrNull(QualifiedName("test.Test"))!!.asString())
-        val expected = listOf(
-            "[]" to "test.Test.S() { ${'$'}list := ListSeparated() }",
-            "[a=b]" to "test.Test.S() { ${'$'}list := ListSeparated(tuple {\n  id := 'a'\n  id2 := 'b'\n}) }",
-            "[a=b, c=d e=f]" to """
-                test.Test.S() { ${'$'}list := ListSeparated(
-                  tuple {
-                    id := 'a'
-                    id2 := 'b'
-                  },
-                  ',',
-                  tuple {
-                    id := 'c'
-                    id2 := 'd'
-                  },
-                  ${'$'}nothing,
-                  tuple {
-                    id := 'e'
-                    id2 := 'f'
-                  }
-                ) }
-            """.trimIndent()
-        )
-        for ((sentence, expectedAsm) in expected) {
-            val result = proc.process(sentence)
-            assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
-            assertEquals(expectedAsm, result.asm!!.asString(), sentence)
+        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
+            grammarTypeNamespace("test.Test") {
+                dataFor("S", "S") {
+                    // ListSeparated<I | S, I, S> with I the group's tuple and S = String?
+                    propertyListSeparatedType(Grammar2TransformRuleSet.UNNAMED_LIST_PROPERTY_NAME.value, false) {
+                        unionType(true) {
+                            typeRef("String")
+                            tupleType {
+                                typeRef("id", "String", false)
+                                typeRef("id2", "String", false)
+                            }
+                        }
+                        tupleType {
+                            typeRef("id", "String", false)
+                            typeRef("id2", "String", false)
+                        }
+                        ref("String", true)
+                    }
+                }
+                stringTypeFor("sep")
+                stringTypeFor("ID")
+            }
+        }
+        val expectedTr = asmGrammarTransform(
+            "Test",
+            "test.Test",
+            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
+                grammarTypeNamespace("test.Test") {}
+            }.also { it.resolveImports() },
+            true
+        ) {
+            leafStringRule("ID")
+            createObject("S", "S") {
+                assignment(
+                    Grammar2TransformRuleSet.UNNAMED_LIST_PROPERTY_NAME.value,
+                    "with(child[1]) children.mapSeparated({ it -> with(it) tuple { id := child[0] id2 := child[2] } }, { it -> with(it) with(child[0]) \$self })"
+                )
+            }
+            leafStringRule("sep")
+        }
+        test(
+            grammarStr = grammarStr,
+            expectedRrs = expectedRrs,
+            expectedTm = expectedTm,
+            expectedTr = expectedTr
+        ) {
+            define(sentence = "[]", sppt = "S { '[' §S§sepList1 { <EMPTY_LIST> } ']' }") {
+                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
+                    element("S") {
+                        propertyListSeparatedOfElement(Grammar2TransformRuleSet.UNNAMED_LIST_PROPERTY_NAME.value) { }
+                    }
+                }
+            }
+            define(sentence = "[a=b]", sppt = "S { '[' §S§sepList1 { §S§group1 { ID:'a' '=' ID:'b' } } ']' }") {
+                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
+                    element("S") {
+                        propertyListSeparatedOfElement(Grammar2TransformRuleSet.UNNAMED_LIST_PROPERTY_NAME.value) {
+                            tuple {
+                                propertyString("id", "a")
+                                propertyString("id2", "b")
+                            }
+                        }
+                    }
+                }
+            }
+            define(
+                sentence = "[a=b, c=d e=f]",
+                sppt = "S { '[' §S§sepList1 { §S§group1 { ID:'a' '=' ID:'b' } §S§group2 { sep:',' WS:' ' } §S§group1 { ID:'c' '=' ID:'d' WS:' ' } §S§group2 { <EMPTY> } §S§group1 { ID:'e' '=' ID:'f' } } ']' }"
+            ) {
+                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
+                    element("S") {
+                        propertyListSeparatedOfElement(Grammar2TransformRuleSet.UNNAMED_LIST_PROPERTY_NAME.value) {
+                            tuple {
+                                propertyString("id", "a")
+                                propertyString("id2", "b")
+                            }
+                            string(",")
+                            tuple {
+                                propertyString("id", "c")
+                                propertyString("id2", "d")
+                            }
+                            nothing()
+                            tuple {
+                                propertyString("id", "e")
+                                propertyString("id2", "f")
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
-    @Test
+    @Test // S = '[' [ (ID '=' ID) / ',' ]* ']' ;
     fun _916_sepList_group_item_literal_separator() {
         // the group items of a separated list are transformed by their own transform (TF5), literal separators give no value
         val grammarStr = """
@@ -8266,33 +8367,64 @@ class test_AllDefault {
                 leaf ID = "[a-z][a-z0-9]*" ;
             }
         """.trimIndent()
-        val proc = Agl.processorFromStringSimple(GrammarString(grammarStr)).let {
-            assertTrue(it.issues.errors.isEmpty(), it.issues.toString())
-            it.processor!!
+        val expectedRrs = ruleSet("test.Test") {
+            pattern("WS", "\\s+", isSkip = true)
+            concatenation("S") { literal("["); ref("§S§sepList1"); literal("]") }
+            sList("§S§sepList1", 0, -1, "§S§group1", "','", isPseudo = true)
+            concatenation("§S§group1", isPseudo = true) { ref("ID"); literal("="); ref("ID") }
+            pattern("ID", "[a-z][a-z0-9]*")
+            literal(",")
         }
-        val expectedTypes = """
-            namespace test.Test
-              import std
-              data S {
-                var str ${'$'}list: List<TupleType<id:String, id2:String>>
-              }
-        """.trimIndent()
-        assertEquals(expectedTypes, proc.typesDomain.findNamespaceOrNull(QualifiedName("test.Test"))!!.asString())
-        val result = proc.process("[a=b, c=d]")
-        assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
-        val expectedAsm = """
-            test.Test.S() { ${'$'}list := List(
-              tuple {
-                id := 'a'
-                id2 := 'b'
-              },
-              tuple {
-                id := 'c'
-                id2 := 'd'
-              }
-            ) }
-        """.trimIndent()
-        assertEquals(expectedAsm, result.asm!!.asString())
+        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
+            grammarTypeNamespace("test.Test") {
+                dataFor("S", "S") {
+                    propertyListOfTupleType(Grammar2TransformRuleSet.UNNAMED_LIST_PROPERTY_NAME.value, false) {
+                        typeRef("id", "String", false)
+                        typeRef("id2", "String", false)
+                    }
+                }
+                stringTypeFor("ID")
+            }
+        }
+        val expectedTr = asmGrammarTransform(
+            "Test",
+            "test.Test",
+            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
+                grammarTypeNamespace("test.Test") {}
+            }.also { it.resolveImports() },
+            true
+        ) {
+            leafStringRule("ID")
+            createObject("S", "S") {
+                assignment(
+                    Grammar2TransformRuleSet.UNNAMED_LIST_PROPERTY_NAME.value,
+                    "with(child[1]) children.items.map({ it -> with(it) tuple { id := child[0] id2 := child[2] } })"
+                )
+            }
+        }
+        test(
+            grammarStr = grammarStr,
+            expectedRrs = expectedRrs,
+            expectedTm = expectedTm,
+            expectedTr = expectedTr
+        ) {
+            define(sentence = "[a=b, c=d]", sppt = "S { '[' §S§sepList1 { §S§group1 { ID:'a' '=' ID:'b' } ',' WS:' ' §S§group1 { ID:'c' '=' ID:'d' } } ']' }") {
+                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
+                    element("S") {
+                        propertyListOfElement(Grammar2TransformRuleSet.UNNAMED_LIST_PROPERTY_NAME.value) {
+                            tuple {
+                                propertyString("id", "a")
+                                propertyString("id2", "b")
+                            }
+                            tuple {
+                                propertyString("id", "c")
+                                propertyString("id2", "d")
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     @Test
