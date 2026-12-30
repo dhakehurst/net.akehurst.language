@@ -2557,8 +2557,6 @@ class M2mTransformInterpreterCombined(
         val td = m2mExecution.targetDomainRef
         val topTargets = M2MTransformResult(IssueHolder(LanguageProcessorPhase.INTERPRET), m2mExecution.records, td, existing).targets
         val model = M2mContainment(og, topTargets)
-        // without the whole model, whether an object is contained is not known: nothing is added
-        if (model.isComplete.not()) return emptyList()
         val result = mutableListOf<TypedObject>()
         m2mExecution.records.values.filter { it.rule.isTop.not() }.forEach { rec ->
             rec.alternatives.forEach { alt ->
