@@ -81,17 +81,54 @@ internal class M2mTargetPartners(
         if (existing) _existing.add(k)
         val type = og.typeFor(og.untyped(obj), obj.type)
         if (type.resolvedDefinitionOrNull !is StructuredType) return
-        type.allResolvedProperty.filter { it.isComposite && it.isStored }.forEach { p ->
+        // composite properties, and composite association ends the type owns (#93, David 30 Dec 2026)
+        val ownProperty = type.allResolvedProperty.map { it.name }.toSet()
+        AssociationEnds.allProperty(type).filter { it.isComposite && it.isStored }.forEach { p ->
             val v = quietGet(obj, p.name.value)
+            // an object held through an association end is not one of the object's children: the identities are told its owner
+            val isLink = p.name !in ownProperty
+            fun visit(el: TypedObject) {
+                if (isLink && og.isNothing(el).not()) og.containedIn(el, obj)
+                walk(el, k.obj, p.name.value, existing)
+            }
             when {
                 og.isNothing(v) -> Unit
-                v.type.isCollection -> og.forEachIndexed(v) { _, el -> walk(el, k.obj, p.name.value, existing) }
-                else -> walk(v, k.obj, p.name.value, existing)
+                v.type.isCollection -> og.forEachIndexed(v) { _, el -> visit(el) }
+                else -> visit(v)
             }
         }
     }
 
+    /** DP52a: for each object, the properties set or added to and the bindings that did it, in order */
+    private val _touched = mutableMapOf<Key, MutableList<Pair<String, String>>>()
+
+    override fun touched(obj: TypedObject, property: String, binding: String) {
+        val l = _touched.getOrPut(key(obj)) { mutableListOf() }
+        val e = Pair(property, binding)
+        if (e !in l) l.add(e)
+    }
+
+    private val _aborted = mutableSetOf<String>()
+
+    override fun aborted(binding: String) {
+        _aborted.add(binding)
+    }
+
+    fun isAborted(binding: String): Boolean = binding in _aborted
+
+    /** DP52a: the properties of [obj] set or added to during the run, with the bindings that did it */
+    fun touchedBy(obj: TypedObject): List<Pair<String, String>> = _touched[key(obj)] ?: emptyList()
+
     override fun isExisting(obj: TypedObject): Boolean = key(obj) in _existing
+
+    /** the objects of the target model so far: those given in the target domain, those they contain, and those built */
+    fun allObjects(): List<TypedObject> = _objects.toList()
+
+    /**
+     * DP58e Z2, Z3 (David 30 Dec 2026): the candidates for the partner of a top binding without an owner: the input objects as the list was before the run.
+     * Objects built in this run at the top level are not candidates yet: whether two top bindings with equal templates share one object (Z3 with DP54a) is open.
+     */
+    override fun topCandidates(): List<TypedObject> = existingRoots
 
     override fun matched(obj: TypedObject) {
         _matched.add(key(obj))
@@ -149,12 +186,12 @@ internal class M2mTargetPartners(
         }
     }
 
-    override fun find(type: TypeInstance, constructorArgs: Map<String, TypedObject>, container: TypedObject?, property: String?, pivotValues: Map<String, TypedObject>): PartnerAnswer {
+    override fun find(type: TypeInstance, constructorArgs: Map<String, TypedObject>, container: TypedObject?, property: String?, pivotValues: Map<String, TypedObject>, fullMatch: ((TypedObject) -> Boolean)?): PartnerAnswer {
         val typeText = type.typeName.value
         return when (val id = og.identityAsIfAt(type, constructorArgs, container)) {
             is TargetIdentity.NotKnown -> PartnerAnswer.Failed(M2mTransformIssues.M2M_115_PARTNER_IDENTITY_NOT_KNOWN, "The identity of the '$typeText' to enforce is not known (${id.reason}), so its existing partner cannot be found.")
             is TargetIdentity.Known -> byIdentity(type, typeText, id, constructorArgs, container, property)
-            TargetIdentity.None -> byIdnKey(type, typeText, constructorArgs, container, property) ?: byPivots(type, typeText, pivotValues)
+            TargetIdentity.None -> byIdnKey(type, typeText, constructorArgs, container, property) ?: byPivots(type, typeText, pivotValues, fullMatch)
                 ?: PartnerAnswer.None(null != idnValues(type, constructorArgs) || pivotValues.isNotEmpty())
         }
     }
@@ -227,13 +264,19 @@ internal class M2mTargetPartners(
         }
     }
 
-    private fun byPivots(type: TypeInstance, typeText: String, pivotValues: Map<String, TypedObject>): PartnerAnswer? {
+    private fun byPivots(type: TypeInstance, typeText: String, pivotValues: Map<String, TypedObject>, fullMatch: ((TypedObject) -> Boolean)?): PartnerAnswer? {
         if (pivotValues.isEmpty()) return null
         val candidates = _objects.filter { o ->
             typeOf(o).conformsTo(type) && pivotValues.all { (n, v) -> AglValueEquality.equalIn(og, og.untyped(quietGet(o, n)), og.untyped(v)) }
         }
+        // DP53b (David 30 Dec 2026): of several pivot matches, the one that already matches the whole template is the partner (nothing changes)
+        val full = if (candidates.size > 1 && null != fullMatch) candidates.filter { fullMatch(it) } else emptyList()
         return when {
-            candidates.size > 1 -> PartnerAnswer.Failed(M2mTransformIssues.M2M_113_PARTNER_AMBIGUOUS, "${candidates.size} objects have the pivot values of the '$typeText' to enforce, so its partner is ambiguous.")
+            full.size == 1 -> PartnerAnswer.Found(full[0])
+            candidates.size > 1 -> PartnerAnswer.Failed(
+                M2mTransformIssues.M2M_113_PARTNER_AMBIGUOUS,
+                "${candidates.size} objects have the pivot values of the '$typeText' to enforce, and ${if (full.isEmpty()) "none" else "${full.size}"} of them already match the whole template, so its partner is ambiguous."
+            )
             candidates.size == 1 -> PartnerAnswer.Found(candidates[0])
             else -> null
         }

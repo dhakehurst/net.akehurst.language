@@ -259,7 +259,8 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
      * (a constructor parameter that is not a property is given to the constructor when the object is created)
      */
     private fun templateNameTypes(t: TypeInstance): Map<PropertyName, TypeInstance> {
-        val props = t.allResolvedProperty.associate { Pair(it.name, it.typeInstance) }
+        // #93 (David 30 Dec 2026): association ends the type owns through associations can be named too
+        val props = AssociationEnds.allProperty(t).associate { Pair(it.name, it.typeInstance) }
         val ctorParams = when (val td = t.resolvedDefinitionOrNull) {
             is DataType -> td.constructors
             is ValueType -> td.constructors

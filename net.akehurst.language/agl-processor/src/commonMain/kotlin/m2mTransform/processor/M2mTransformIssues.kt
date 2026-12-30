@@ -257,4 +257,7 @@ object M2mTransformIssues {
 
     /** R9: two different data objects equal by 'idn' are built into one Set or OrderedSet. */
     val M2M_120_EQUAL_DATA_IN_SET = LanguageIssueDefinition("M2M-120", "Build one object for the two, or use a List (see 'Updating existing targets' in the m2m documentation).")
+
+    /** DP52a (David 30 Dec 2026): at the end of enforce, the target of an applied binding no longer matches its target template */
+    val M2M_121_BINDING_NO_LONGER_MATCHES = LanguageIssueDefinition("M2M-121", "Make the rules agree on the object: use a membership template [ ... x ... ] where other rules add elements, or give the property one value (see 'Updating existing targets' in the m2m documentation).")
 }
