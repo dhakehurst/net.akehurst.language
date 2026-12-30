@@ -351,7 +351,6 @@ internal class RuntimeParserAgl(
 
     private fun scClear() {
         _scFollowBelow.clear()
-        _scInProgress.clear()
         _scMl.clear(); _scMlPos = -1
         _scRemoved.clear()
         _scRemovedAt.clear()
@@ -378,26 +377,53 @@ internal class RuntimeParserAgl(
     // the follow of [rule] read in [node]'s state, going down the GSS while it reaches the end of the rules there.
     // Only asked for nodes before the current position, whose previous links are final, so it is kept for the parse.
     private val _scFollowBelow = hashMapOf<Pair<GrowingNodeIndex, RuntimeRule>, Set<RuntimeRule>>()
-    private val _scInProgress = hashSetOf<Pair<GrowingNodeIndex, RuntimeRule>>()
-    private var _scCycle = false
 
+    /**
+     * The least solution of the equations of the follow below (one set per (node, rule): what follows the rule in the node's items,
+     * and, where the items can end, the follow below of the node's rule in each previous), for every (node, rule) reachable from the one
+     * asked: all of them are computed together, so a cycle of previous links is walked once (break-it B11; walking every path through
+     * the cycle took exponential time).
+     */
     private fun scFollowBelow(node: GrowingNodeIndex, rule: RuntimeRule, possibleEndOfText: Set<LookaheadSet>): Set<RuntimeRule> {
         val key = Pair(node, rule)
         _scFollowBelow[key]?.let { return it }
-        if (_scInProgress.add(key).not()) {
-            // a cycle of previous links (within one position): the result found from the outer call covers it
-            _scCycle = true
-            return emptySet()
+        val eot = hashSetOf<RuntimeRule>()
+        possibleEndOfText.forEach { eot.addAll(it.content); if (it.includesEOT) eot.add(RuntimeRuleSet.END_OF_TEXT) }
+        val res = LinkedHashMap<Pair<GrowingNodeIndex, RuntimeRule>, MutableSet<RuntimeRule>>()
+        val deps = HashMap<Pair<GrowingNodeIndex, RuntimeRule>, MutableList<Pair<GrowingNodeIndex, RuntimeRule>>>()
+        val todo = ArrayDeque(listOf(key))
+        while (todo.isNotEmpty()) {
+            val k = todo.removeLast()
+            if (res.containsKey(k)) continue
+            val set = hashSetOf<RuntimeRule>()
+            val ds = mutableListOf<Pair<GrowingNodeIndex, RuntimeRule>>()
+            res[k] = set
+            deps[k] = ds
+            for (rp0 in k.first.state.rulePosition) {
+                val f = followInItem(rp0, k.second)
+                set.addAll(f.content)
+                if (f.includesEOT) set.addAll(eot)
+                if (f.includesRT) {
+                    val prevs = scPreviousOf(k.first)
+                    if (prevs.isEmpty()) set.addAll(eot)
+                    for (p in prevs) {
+                        val d = Pair(p, rp0.rule)
+                        val known = _scFollowBelow[d]
+                        if (null != known) set.addAll(known) else {
+                            ds.add(d)
+                            todo.addLast(d)
+                        }
+                    }
+                }
+            }
         }
-        val outer = _scInProgress.size == 1
-        if (outer) _scCycle = false
-        val res = hashSetOf<RuntimeRule>()
-        fun addEot() = possibleEndOfText.forEach { res.addAll(it.content); if (it.includesEOT) res.add(RuntimeRuleSet.END_OF_TEXT) }
-        for (rp0 in node.state.rulePosition) res.addAll(scFollowBelowRp(node, rp0, rule, possibleEndOfText))
-        _scInProgress.remove(key)
-        // a result found inside a cycle can miss what the cycle adds, so it is kept only for the outer call
-        if (_scCycle.not() || outer) _scFollowBelow[key] = res
-        return res
+        var changed = true
+        while (changed) {
+            changed = false
+            for ((k, set) in res) for (d in deps[k]!!) if (set.addAll(res[d]!!)) changed = true
+        }
+        res.forEach { (k, v) -> _scFollowBelow[k] = v }
+        return res[key]!!
     }
 
     /** the part of [scFollowBelow] for the one rule position [rp0] of [node]'s state */
@@ -838,6 +864,8 @@ internal class RuntimeParserAgl(
             else -> false
         }
         if (unbounded.not()) return false
+        // not for a head with a preference rule (formal definition: the drops need a head without one, as (N1) and (N2); break-it B3)
+        if (null != this.stateSet.precedenceRulesFor(head.state)) return false
         // not for an empty head (formal definition (N3), W8): an empty first item can be needed, e.g. S = 'b' 'b' 'a' | [S / 'a']* on 'a'
         if (head.startPosition == head.nextInputPositionBeforeSkip) return false
         return head.state.rulePosition.all { rp ->
@@ -1151,7 +1179,8 @@ internal class RuntimeParserAgl(
      * When the previous state is merged (it holds several rule positions with a common prefix),
      * the choice between transitions must be made separately for each of those rule positions,
      * just as it would be if each was its own (unmerged) previous state.
-     * A GRAFT belongs to the rule positions of previous that it continues; any other transition belongs to all of them.
+     * A GRAFT belongs to the rule positions of previous that it continues; a HEIGHT to those at which its rule can start
+     * (break-it B4: a height counts only for the members it can start from); any other transition belongs to all of them.
      */
     private fun transitionsByPreviousRulePosition(previous: ParserState, transitions: List<Transition>): List<List<Transition>> = when {
         2 > previous.rulePosition.size -> listOf(transitions)
@@ -1160,10 +1189,31 @@ internal class RuntimeParserAgl(
             transitions.filter { tr ->
                 when (tr.action) {
                     ParseAction.GRAFT -> tr.target.rulePosition.any { nextRps.contains(it) }
+                    ParseAction.HEIGHT -> startableAt(prevRp).let { st -> tr.target.runtimeRulesAsSet.any { st.contains(it) } }
                     else -> true
                 }
             }
         }.filter { it.isNotEmpty() }.distinct()
+    }
+
+    // the rules that can start at a rule position, by rule position (see startableAt)
+    private val _startableAt = HashMap<RulePositionRuntime, Set<RuntimeRule>>()
+    private val _nullableRules: Set<RuntimeRule> by lazy { RuntimeRuleSet.SameSpanCycles.nullableRulesOf(this.stateSet.usedRules) }
+
+    /** the rules whose derivation can start at [rp]: its items, the rules at their start, and so on, past items that can be empty */
+    private fun startableAt(rp: RulePositionRuntime): Set<RuntimeRule> = _startableAt.getOrPut(rp) {
+        val res = HashSet<RuntimeRule>()
+        val seen = HashSet<RulePositionRuntime>()
+        val todo = ArrayDeque(listOf(rp))
+        while (todo.isNotEmpty()) {
+            val p = todo.removeFirst()
+            if (seen.add(p).not() || p.isAtEnd) continue
+            for (item in p.items) {
+                if (res.add(item) && item.isNonTerminal) todo.addAll(item.rulePositionsAtStart)
+                if (_nullableRules.contains(item)) todo.addAll(p.next())
+            }
+        }
+        res
     }
 
     private fun resolveGrafts1(grafts: List<Pair<Transition, LookaheadSetPart>>): List<Transition> {

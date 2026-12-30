@@ -168,6 +168,13 @@ class test_FlatListOrder {
     }
 
     @Test
+    fun list_whose_item_is_the_list_itself() {
+        // every item of L is a node of L, so each item is self-nested and the flattest list is the one with the most items (break-it B6)
+        val e = "S { <EMPTY_LIST> }"
+        assertEquals("S { $e ${c()} $e ${c()} $e }", tree("S = [S / C]* ;", ",,"))
+    }
+
+    @Test
     fun bounded_separated_list_ends_with_an_empty_item_after_a_separator() {
         assertEquals("S { X { ${a("a")} } s { ${c()} } X { $z } }", tree("S = [X / s]2..3 ; X = A | Z ; s = C | Z ;", "a,"))
     }

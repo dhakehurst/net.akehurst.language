@@ -16,6 +16,9 @@
 
 package net.akehurst.language.sppt.treedata
 
+import net.akehurst.language.agl.runtime.structure.RuntimeRule
+import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsListSeparated
+import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsListSimple
 import net.akehurst.language.agl.util.Debug
 import net.akehurst.language.parser.api.Rule
 import net.akehurst.language.sppt.api.SpptDataNode
@@ -123,9 +126,12 @@ internal const val NOT_A_LIST = 0
 internal const val LIST_SIMPLE = 1
 internal const val LIST_SEPARATED = 2
 
+/** added to the kind of a list whose item is the list itself (`L = [L / s]*`), see [isOwnItem] */
+internal const val LIST_OWN_ITEM = 4
+
 internal fun listKindOf(rule: Rule): Int = when {
-    rule.isListSeparated -> LIST_SEPARATED
-    rule.isList -> LIST_SIMPLE
+    rule.isListSeparated -> LIST_SEPARATED + (if (isOwnItem(rule)) LIST_OWN_ITEM else 0)
+    rule.isList -> LIST_SIMPLE + (if (isOwnItem(rule)) LIST_OWN_ITEM else 0)
     else -> NOT_A_LIST
 }
 
@@ -154,8 +160,21 @@ internal fun compareGrowingAlternatives(a: List<SpptDataNode>, b: List<SpptDataN
 
 private class ListCounts(val items: Int, val emptyChildren: Int, val emptyItems: Int, val selfNested: Int, val holdingEmpty: Int)
 
+/**
+ * true if [rule] is a list whose item is the list itself (`L = [L / s]*`): every item of a node of such a list is a node of L, so it is
+ * L again over its text (self-nested, or for an empty text it holds an empty L), formal definition: X = L gives self-nested items
+ * (break-it B6)
+ */
+private fun isOwnItem(rule: Rule): Boolean = when (val rhs = (rule as? RuntimeRule)?.rhs) {
+    is RuntimeRuleRhsListSimple -> rhs.repeatedRhsItem == rule
+    is RuntimeRuleRhsListSeparated -> rhs.repeatedRhsItem == rule
+    else -> false
+}
+
 /** the counts of the children of a list node: an empty list (only the empty-list marker) has none; a separated list has an item at each even index */
-private fun listCounts(children: List<SpptDataNode>, listKind: Int): ListCounts {
+private fun listCounts(children: List<SpptDataNode>, kind: Int): ListCounts {
+    val listKind = kind and LIST_OWN_ITEM.inv()
+    val ownItem = 0 != (kind and LIST_OWN_ITEM)
     if (1 == children.size && children[0].rule.isEmptyListTerminal) return ListCounts(0, 0, 0, 0, 0)
     var emptyChildren = 0
     var emptyItems = 0
@@ -164,7 +183,7 @@ private fun listCounts(children: List<SpptDataNode>, listKind: Int): ListCounts 
     for (i in children.indices) {
         val c = children[i]
         val isItem = LIST_SIMPLE == listKind || 0 == i % 2
-        val isL = isItem && (c as? CompleteTreeDataNode)?.versionIs == true
+        val isL = isItem && ((c as? CompleteTreeDataNode)?.versionIs == true || ownItem)
         if (c.startPosition == c.nextInputNoSkip) {
             emptyChildren++
             if (isItem) emptyItems++
