@@ -959,6 +959,9 @@ class M2mTransformInterpreterCombined(
                 deferringUnbound(m2mExecution) { quietly(m2mExecution.targetAccessorMutator) { matchVariablesFromObjectTemplate(m2mExecution, evc, tpl, m2mExecution.targetAccessorMutator, o).isMatch } }
             },
             if (isTopSearch(m2mExecution, rule)) m2mExecution.targetPartners?.topCandidates() else null,
+            (template as? ObjectTemplate)?.let { tpl ->
+                { o: TypedObject -> m2mExecution.asBeforeRun { quietly(m2mExecution.targetAccessorMutator) { matchVariablesFromObjectTemplate(m2mExecution, varsAfterWhen, tpl, m2mExecution.targetAccessorMutator, o).isMatch } } }
+            },
             // DP59a narrowed by DP67a (David 30 Dec 2026): equal elements of a 'relate all'/'map all' into a set kind are an ERROR only when the called rule's source side is 'unique'
             rule.where.filterIsInstance<RuleWhereForAll>()
                 .mapNotNull { c -> (c.findOwnedDomainArgumentOrNull(m2mExecution.targetDomainRef)?.expression as? RootExpression)?.name?.let { Pair(it, hasUniqueSourceSide(m2mExecution, c)) } }.toMap(),
@@ -3022,21 +3025,21 @@ class M2mTransformInterpreterCombined(
             (a.rhs as? RootExpression)?.name?.takeIf { it in pivotNames }?.let { n -> evc.getOrInParent(n)?.let { Pair(a.variable.name, it) } }
         }.toMap()
         // whether an object already has the values the expression gives (the expression read as a template, R2)
-        val fullMatch = { o: TypedObject ->
-            quietly(og) {
-                tgtExpr.constructorArguments.all { a -> AglValueEquality.equalIn(og, og.untyped(og.getProperty(o, a.variable.name)), og.untyped(args[a.variable.name]!!)) } &&
-                        tgtExpr.propertyAssignments.all { a -> AglValueEquality.equalIn(og, og.untyped(og.getProperty(o, a.variable.name)), og.untyped(evaluate(m2mExecution, og, evc, a.rhs))) }
-            }
+        fun matches(o: TypedObject, read: (String) -> TypedObject) = quietly(og) {
+            tgtExpr.constructorArguments.all { a -> AglValueEquality.equalIn(og, og.untyped(read(a.variable.name)), og.untyped(args[a.variable.name]!!)) } &&
+                    tgtExpr.propertyAssignments.all { a -> AglValueEquality.equalIn(og, og.untyped(read(a.variable.name)), og.untyped(evaluate(m2mExecution, og, evc, a.rhs))) }
         }
+        val fullMatch = { o: TypedObject -> matches(o) { n -> og.getProperty(o, n) } }
+        // DP58e Z3: an input object judged as it was before the run
+        val fullMatchBefore = { o: TypedObject -> og.typeFor(og.untyped(o), o.type).conformsTo(type) && matches(o) { n -> partners.valueBefore(o, n, false) ?: og.getProperty(o, n) } }
         val place = m2mExecution.placeStack.lastOrNull()
-        // DP58e Z2 (1): the partner of a top binding is a candidate that already matches the target
-        if (null == place && m2mExecution.unitStack.size <= 1) {
-            partners.topCandidates().firstOrNull { o -> og.typeFor(og.untyped(o), o.type).conformsTo(type) && fullMatch(o) }?.let { o ->
-                partners.matched(o)
-                return o
-            }
+        // DP58e Z2-Z4: the partner of a binding applied as top
+        val isTop = null == place && m2mExecution.unitStack.size <= 1
+        val answer = when {
+            isTop -> partners.findTop(type, args, null, null, pivotValues, fullMatchBefore) { o -> og.typeFor(og.untyped(o), o.type).conformsTo(type) && fullMatch(o) }
+            else -> partners.find(type, args, place?.first, place?.second, pivotValues, fullMatch)
         }
-        return when (val answer = partners.find(type, args, place?.first, place?.second, pivotValues, fullMatch)) {
+        return when (answer) {
             is PartnerAnswer.Found -> {
                 partners.matched(answer.partner)
                 val ok = updateMappingPartnerValues(m2mExecution, answer.partner, args, bindingText)
@@ -3045,6 +3048,7 @@ class M2mTransformInterpreterCombined(
 
             is PartnerAnswer.None -> {
                 partners.built(built, place?.first)
+                if (isTop) partners.builtForTop(built, null, null)
                 built
             }
 
@@ -3095,19 +3099,16 @@ class M2mTransformInterpreterCombined(
     }
 
     /**
-     * DP58e Z1 (David 30 Dec 2026): a binding applied as top, in enforce, with a target template whose own template gives no owner through an opposite end:
-     * it never waits for another binding to place its object, and a candidate that already matches its target template is its partner (Z2 (1))
+     * DP58e Z1-Z4 (David 30 Dec 2026): a binding applied as top, in enforce (its unit alone on the stack, no place from a caller; an extending rule chosen
+     * in place of a top rule has the top role, X7): it never waits for another binding to place its object, and its partner is searched as Z2-Z4 say
+     * ([TargetPartners.findTop])
      */
     private fun isTopSearch(m2mExecution: M2mTransformExecution, rule: M2MTransformRelation): Boolean {
         if (m2mExecution.checkOnly || null == m2mExecution.targetPartners) return false
         // the binding's own unit is on the stack while its target is built: one entry means it is applied as top
         if (m2mExecution.unitStack.size > 1 || null != m2mExecution.placeStack.lastOrNull()) return false
-        val ownTemplate = rule.findOwnedDomainTemplateOrNull(m2mExecution.targetDomainRef)?.rhs as? ObjectTemplate ?: return false
-        return ownTemplate.propertyTemplate.none { pt ->
-            ((pt.rhs as? PropertyTemplateExpression)?.expression is RootExpression) &&
-                    ownTemplate.type?.let { AssociationEnds.allProperty(it) }?.firstOrNull { it.name.value == pt.propertyName.value }
-                        ?.let { p -> p.isComposite.not() && (p.opposite.ifEmpty { (p as? PropertyDeclarationResolved)?.original?.opposite ?: emptyList() }).any { it.isComposite } } == true
-        }
+        // DP58e Z2-Z4: also with an owner given by the template (then the candidates are the input objects in that owner)
+        return rule.findOwnedDomainTemplateOrNull(m2mExecution.targetDomainRef)?.rhs is ObjectTemplate
     }
 
     /** runs [body] as a look only: the issues it raises are dropped */

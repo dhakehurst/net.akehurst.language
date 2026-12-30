@@ -946,3 +946,12 @@ Hint: Make the source objects relate to different objects, or drop 'unique' if s
 
 E.g. with `unique domain s c: Circle` and discs identified by their label, two circles named `a` would both relate to the disc `a`.
 The second binding is not applied. See [Unique domains](../dsl/m2m-transform.md#unique-domains).
+
+### M2M-133
+
+**Several input objects could be the partner of a `top` binding, each by its identity at its own place (error).**
+Hint: Give the owner of the object in the rule's target template, so that only the objects in that owner are candidates (see 'Updating existing targets' in the m2m documentation).
+
+E.g. tables identified by their name within their schema, two schemas `S1` and `S2` each holding a table `c`, both given as inputs, and a `top` rule that makes a
+table `c` without saying in which schema: both tables would have the identity of the new table at their own place. Nothing is applied for the binding.
+See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets).

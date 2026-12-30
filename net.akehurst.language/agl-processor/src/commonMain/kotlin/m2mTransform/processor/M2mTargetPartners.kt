@@ -25,6 +25,7 @@ import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator
 import net.akehurst.language.objectgraph.api.TargetIdentity
 import net.akehurst.language.objectgraph.api.TypedObject
+import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.api.StructuredType
 import net.akehurst.language.types.api.TypeInstance
 
@@ -115,7 +116,20 @@ internal class M2mTargetPartners(
             }
             saveOpposite(quietGet(obj, property))
             saveOpposite(value)
+            // Z6: setting an owner through an opposite end adds to the owner's property: a change of that property by this binding (DP52a)
+            fun touchOpposite(v: TypedObject?) {
+                when {
+                    null == v || og.isNothing(v) -> Unit
+                    v.type.isCollection -> og.forEachIndexed(v) { _, el -> addTouched(el, opp, binding) }
+                    else -> addTouched(v, opp, binding)
+                }
+            }
+            touchOpposite(value)
         }
+        addTouched(obj, property, binding)
+    }
+
+    private fun addTouched(obj: TypedObject, property: String, binding: String) {
         val l = _touched.getOrPut(key(obj)) { mutableListOf() }
         val e = Pair(property, binding)
         if (e !in l) l.add(e)
@@ -186,6 +200,73 @@ internal class M2mTargetPartners(
      * Objects built in this run at the top level are not candidates yet: whether two top bindings with equal templates share one object (Z3 with DP54a) is open.
      */
     override fun topCandidates(): List<TypedObject> = existingRoots
+
+    /** DP58e Z3: the objects built by top bindings, with their own place (owner, property; null owner: none), in binding order */
+    private val _builtForTop = mutableListOf<Triple<TypedObject, Any?, String?>>()
+
+    override fun builtForTop(obj: TypedObject, owner: TypedObject?, ownerProperty: String?) {
+        if (_builtForTop.none { og.untyped(it.first) === og.untyped(obj) }) _builtForTop.add(Triple(obj, owner?.let { og.untyped(it) }, ownerProperty))
+    }
+
+    /** DP58e Z4: the objects that joined the input list as partners of top bindings (they were not input objects), in binding order */
+    private val _joined = mutableListOf<Triple<TypedObject, Any?, String?>>()
+
+    override fun findTop(
+        type: TypeInstance, constructorArgs: Map<String, TypedObject>, owner: TypedObject?, ownerProperty: String?, pivotValues: Map<String, TypedObject>,
+        matchesBefore: (TypedObject) -> Boolean, matchesNow: (TypedObject) -> Boolean
+    ): PartnerAnswer {
+        val typeText = type.typeName.value
+        val ownerU = owner?.let { og.untyped(it) }
+        fun samePlace(o: Any?, p: String?) = o === ownerU && (null == ownerU || null == p || null == ownerProperty || p == ownerProperty)
+        val id = og.identityAsIfAt(type, constructorArgs, owner)
+        val declared = id is TargetIdentity.Known && id.declared
+        val idn = idnValues(type, constructorArgs)
+        val keyed = id is TargetIdentity.Known || null != idn || pivotValues.isNotEmpty()
+        // Z3: the input objects as the list was before the run, as they were then; if the template gives the owner, only those in it
+        val before = existingRoots.filter { o -> typeOf(o).conformsTo(type) && (null == ownerU || containerBefore(o) === ownerU) }
+        // Z3: objects built in this run (or joined by Z4) only for the same own place, and never for a type without identity, key or pivots;
+        // a declared identity or an 'idn' key does not depend on the place
+        val built = (_builtForTop + _joined).filter { (o, ow, p) -> typeOf(o).conformsTo(type) && keyed && (declared || null != idn || samePlace(ow, p)) }.map { it.first }
+            .filter { b -> before.none { og.untyped(it) === og.untyped(b) } }
+        // Z2 (1): a candidate that already matches the whole template; several: the first in the order of the input list (DP57a)
+        (before.firstOrNull { matchesBefore(it) } ?: built.firstOrNull { matchesNow(it) })?.let { return PartnerAnswer.Found(it) }
+        // Z2 (2): by identity, a candidate whose identity the new object would have at that candidate's own place; then 'idn' key, pivots
+        val candidates = before + built
+        // the identity is computed at each candidate's own place (it may have none at the top level, e.g. a Table identified in its Schema)
+        var anyIdentity = id is TargetIdentity.Known
+        val byId = candidates.filter { c ->
+            val at = _place[key(c)]?.container?.let { og.toTypedObject(it, StdLibDefault.AnyType) }
+            val cid = identityOf(c)
+            val idAt = if (null == at) id else og.identityAsIfAt(type, constructorArgs, at)
+            if (idAt is TargetIdentity.Known) anyIdentity = true
+            cid is TargetIdentity.Known && (idAt as? TargetIdentity.Known)?.let { cid.sameAs(it) } == true
+        }
+        val found = byId.ifEmpty {
+            when {
+                anyIdentity -> emptyList()
+                null != idn -> candidates.filter { o -> idn.all { (n, v) -> AglValueEquality.equalIn(og, og.untyped(quietGet(o, n)), og.untyped(v)) } }
+                pivotValues.isNotEmpty() -> candidates.filter { o -> pivotValues.all { (n, v) -> AglValueEquality.equalIn(og, og.untyped(quietGet(o, n)), og.untyped(v)) } }
+                else -> emptyList()
+            }
+        }
+        return when {
+            // several with one identity at one place, or several by 'idn' key or pivots (DP53b's ERROR stays): ambiguous as for any partner
+            found.size > 1 && (byId.isEmpty() || found.map { _place[key(it)]?.container }.let { l -> l.all { it === l[0] } }) ->
+                PartnerAnswer.Failed(M2mTransformIssues.M2M_113_PARTNER_AMBIGUOUS, "${found.size} objects have the ${if (byId.isEmpty()) (if (null != idn) "'idn' key" else "pivot values") else "identity $id"} of the '$typeText' to enforce, so its partner is ambiguous.")
+
+            found.size > 1 -> PartnerAnswer.Failed(M2mTransformIssues.M2M_133_TOP_PARTNER_AMBIGUOUS, "${found.size} input objects could be the partner of the '$typeText' to enforce (each by its identity at its own place), so its partner is ambiguous.")
+            found.size == 1 -> PartnerAnswer.Found(found[0])
+            // Z4: an object at the owner the template gives, or found by a declared identity, that is not an input object is the partner
+            null != owner || declared -> find(type, constructorArgs, owner, ownerProperty, pivotValues, matchesNow).also { a ->
+                if (a is PartnerAnswer.Found && existingRoots.none { og.untyped(it) === og.untyped(a.partner) } && _joined.none { og.untyped(it.first) === og.untyped(a.partner) }) {
+                    _joined.add(Triple(a.partner, ownerU, ownerProperty))
+                }
+            }
+
+            id is TargetIdentity.NotKnown -> PartnerAnswer.Failed(M2mTransformIssues.M2M_115_PARTNER_IDENTITY_NOT_KNOWN, "The identity of the '$typeText' to enforce is not known (${id.reason}), so its existing partner cannot be found.")
+            else -> PartnerAnswer.None(keyed || anyIdentity)
+        }
+    }
 
     override fun matched(obj: TypedObject) {
         _matched.add(key(obj))

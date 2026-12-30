@@ -140,14 +140,25 @@ The partner of an object template is found by, in this order:
   template's constructor arguments as if the object were already at its place (its place: the property of the object that contains it;
   for the target of a `where` call, the property the calling rule's template sets to it; the object a template gives through an association end
   whose opposite end is composite, e.g. `owner == o`; otherwise the root scope).
-  A binding applied as `top` never waits for another binding to place its object: its place is the owner its own template gives through such an end,
-  otherwise none. Without an owner, an object given in the target domain that already matches the whole template is its partner, and nothing is changed.
   Two identities are the same when they have the same scope names from the same unnamed scope owner (or the root), and the same name in that scope;
 * if its type has no such identity, its `idn` properties (see [Equality](expressions.md#equality)): an owned object is looked for in the property
   being set, a top-level one in the whole model;
 * then, for the target object of a relation, the relation's `pivot` variables: the object of the template's type whose properties set to pivot variables
   have their values; of several such objects, the one that already matches the whole template is the partner, and nothing changes;
 * otherwise, in a single-valued property the object already there; in a collection an element that already matches the whole template, as check matches it (otherwise a new element is added).
+
+A binding applied as `top` (also an extending rule chosen in place of a `top` rule) never waits for another binding to place its object: its place is
+the owner its own template gives through an association end, otherwise none. Its partner is chosen among the objects given in the target domain, as
+that list and those objects were before the run (if the template gives the owner, only those in it):
+
+* one that already matches the whole template, wherever it is contained (the first of the list if several do); nothing is changed;
+* otherwise one whose identity the new object would have if it were at *that object's own place* (so a given Table inside its Schema is found by a
+  `top` rule that does not say which Schema); then by `idn` properties and pivots as above. Several such objects at different places are an error (M2M-133);
+* otherwise, if the template gives the owner, an object with the identity in that owner, also if it was not given (it is then part of the result);
+* otherwise a new object is built.
+
+An object built in this run is a candidate only for a `top` binding with the same own place, and only if its type has an identity, `idn` properties
+or the relation has pivots: two `top` bindings whose type has none build one object each.
 
 A mapping whose target is written as an object construction, `domain d t: Disc := Disc(label := n) { size := r }`, finds its partner by the same rules,
 with the constructor arguments in place of the template's; the partner gets the `:=` values. Any other target expression of a mapping builds a new value.

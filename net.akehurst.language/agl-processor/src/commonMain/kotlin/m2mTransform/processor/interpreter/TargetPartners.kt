@@ -74,6 +74,19 @@ interface TargetPartners {
     /** DP58e Z2, Z3: the candidates for the partner of a top binding without an owner (the input objects as the list was before the run) */
     fun topCandidates(): List<TypedObject>
 
+    /**
+     * DP58e Z2-Z4 (David 30 Dec 2026): the partner of the object of a binding applied as top, of type [type] made with [constructorArgs],
+     * whose own template gives the owner [owner] and property [ownerProperty] (null: none). [matchesBefore] says whether an input object, as it was
+     * before the run, matches the whole target template; [matchesNow] the same for an object built in this run.
+     */
+    fun findTop(
+        type: TypeInstance, constructorArgs: Map<String, TypedObject>, owner: TypedObject?, ownerProperty: String?, pivotValues: Map<String, TypedObject>,
+        matchesBefore: (TypedObject) -> Boolean, matchesNow: (TypedObject) -> Boolean
+    ): PartnerAnswer = find(type, constructorArgs, owner, ownerProperty, pivotValues, matchesNow)
+
+    /** DP58e Z3: [obj] was built by a binding applied as top whose own place is [owner], [ownerProperty] (null: none) */
+    fun builtForTop(obj: TypedObject, owner: TypedObject?, ownerProperty: String?) {}
+
     /** the binding described by [binding] reported an ERROR and was not applied (it is not matched again at the end, DP52a) */
     fun aborted(binding: String)
 

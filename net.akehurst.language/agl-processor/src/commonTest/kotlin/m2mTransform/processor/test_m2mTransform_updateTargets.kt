@@ -656,4 +656,78 @@ class test_m2mTransform_updateTargets {
         val res = run(targetGraph(null), rules, "circle c r 5")
         assertTrue(codes(res).contains("M2M-126"), res.issues.toString())
     }
+
+    // DP58e Z2 (2) (David 30 Dec 2026): an input object contained in another is the partner of a top binding if the new object, put at that
+    // object's own place, would have its identity (the Table's identity is given in its Schema)
+    @Test
+    fun contained_input_object_is_the_partner_by_its_identity_at_its_own_place() {
+        val ogD = targetGraph(tableInSchema)
+        val build = """
+            top relation CircleToSchema {
+              domain s c: Circle { name == n }
+              domain d sc: Schema { name == 'S'  table == [ t ] }
+              where { relate CircleToTable { s := c  d := t } }
+            }
+            relation CircleToTable {
+              domain s c: Circle { name == n  radius == Radius { number == r } }
+              domain d t: Table { name == n  size == r }
+            }
+        """
+        val first = run(ogD, build, "circle c r 5")
+        assertTrue(first.issues.errors.isEmpty(), first.issues.toString())
+        val schema = first.targets.single { it.type.typeName.value == "Schema" }
+        val table = mutableListOf<TypedObject>().also { l -> ogD.forEachIndexed(ogD.getProperty(schema, "table")) { _, el -> l.add(el) } }.single()
+        val topTable = """
+            top relation CircleToTable {
+              domain s c: Circle { name == n  radius == Radius { number == r } }
+              domain d t: Table { name == n  size == r }
+            }
+        """
+        val second = run(ogD, topTable, "circle c r 7", listOf(schema, table))
+        assertTrue(second.issues.errors.isEmpty(), second.issues.toString())
+        assertEquals("7", props(table.untyped, "size").toString())
+        assertEquals(1, mutableListOf<Any>().also { l -> ogD.forEachIndexed(ogD.getProperty(schema, "table")) { _, el -> l.add(el) } }.size)
+        assertEquals(2, second.targets.size, text(second).toString())
+    }
+
+    // DP58e Z3 with DP54a/DP64b: two top bindings whose target type has no identity, key or pivots each build their own object
+    @Test
+    fun top_bindings_without_identity_each_build_their_own_object() {
+        val rules = """
+            top relation CircleToPlainA {
+              domain s c: Circle { name == n }
+              domain d t: Plain { label == n }
+            }
+            top relation CircleToPlainB {
+              domain s c: Circle { name == n }
+              domain d t: Plain { label == n }
+            }
+        """
+        val res = run(targetGraph(null), rules, "circle c r 5")
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertEquals(2, res.targets.size, text(res).toString())
+    }
+
+    // DP58e X7: a rule that is not top but is chosen in place of a top rule has the top role: an input object that matches its template is its partner
+    @Test
+    fun extending_rule_chosen_for_a_top_rule_has_the_top_role() {
+        val ogD = targetGraph(null)
+        val rules = """
+            abstract top rule CircleToThing {
+              domain s c: Circle
+              domain d t: Plain
+            }
+            relation CircleToPlain : CircleToThing {
+              domain s c: Circle { name == n }
+              domain d t: Plain { label == n }
+            }
+        """
+        val first = run(ogD, rules, "circle c r 5")
+        assertTrue(first.issues.errors.isEmpty(), first.issues.toString())
+        assertEquals(1, first.targets.size, text(first).toString())
+        val second = run(ogD, rules, "circle c r 5", first.targets)
+        assertTrue(second.issues.all.isEmpty(), second.issues.toString())
+        assertEquals(1, second.targets.size, text(second).toString())
+        assertSame(first.targets[0].untyped, second.targets[0].untyped)
+    }
 }
