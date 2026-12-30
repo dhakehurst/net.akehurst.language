@@ -156,4 +156,8 @@ class test_ExpressionTypeResolver_reviewFixes {
 
     @Test
     fun list_get_removed__error() = error("l.get(0)", ExpressionsIssues.EXP_009_NO_METHOD.code)
+
+    // DP49: the generated rule of an '||' choice keeps the readings that are there
+    @Test
+    fun filterNotNothing_drops_nullability() = check("List(1, ${'$'}nothing).filterNotNothing()", StdLibDefault.List.type(listOf(StdLibDefault.Integer.asTypeArgument)))
 }

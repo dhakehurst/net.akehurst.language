@@ -146,6 +146,28 @@ r: R() {
 
 A condition in `when { child[1].$alternative == 0 -> ... }` does not narrow; use the subject form.
 
+#### Ambiguous choices `||`
+
+A rule whose right-hand side is an ambiguous choice, `expr = call || access ;`, keeps every reading of the text: its value is a std
+`Ambiguity<T>`, with `alternative: List<T>` holding one reading per alternative that has one, in the order written (never empty).
+`T` is the type the same choice written with `|` would have. It is an `Ambiguity` also when only one alternative was read, and it is
+not a `List`: read the readings with `.alternative`. An inline `( a || b )` gives an `Ambiguity` as the value of its item.
+
+In a rule for such a grammar rule, `$ambiguity[k]` is the place of alternative `k` (counting from 0): what `child` is for that
+alternative (`$ambiguity[k][i]` is its item `i`), or `$nothing` if that alternative has no reading. `child`, `children` and
+`$alternative` are errors there ([ATR-029](../issues/asm-transform.md#atr-029)), so is `$ambiguity` in any other rule or with an index that is not
+the number of an alternative ([ATR-030](../issues/asm-transform.md#atr-030)). The generated rule is
+
+```
+expr: Ambiguity(alternative := List(
+        when { $ambiguity[0] != $nothing -> $ambiguity[0][0]  else -> $nothing },
+        when { $ambiguity[1] != $nothing -> $ambiguity[1][0]  else -> $nothing }
+      ).filterNotNothing()) { }
+```
+
+A part of the text that two readings share (`e = x a || x b`) is transformed once for each reading, so each reading has its own objects,
+with their own identities.
+
 In `T() { p := e }` and in a modify rule, the type of `e` must conform to the type of property `p`, e.g. use `children.toOrderedSet()` for an `OrderedSet` property, `child[1].toEnum<Kind>()` for an enum property, or `as`.
 A value that does not conform is reported as an ERROR.
 
@@ -168,6 +190,6 @@ Options go before `namespace` (for the whole file) or at the start of an `asm-tr
 | Option | Meaning |
 |---|---|
 | `#override-default-transform` | start from the transform generated from the grammar: your rules replace those rules, all other rules stay as generated. Without it, the transform has only your rules, so every non-leaf, non-skip grammar rule needs one (a missing one is an error). |
-| `#create-missing-types` | create the types (and their properties) that your rules name. Without it, every type must already exist (generated, or from [types](types.md)). |
+| `#create-missing-types` | create the types (and their properties) that your rules name. Without it, every type must already exist (generated, or from [types](types.md)). A type given in a types definition is never changed: a property it lacks is an error ([ATR-013](../issues/asm-transform.md#atr-013)), also with this option. |
 
 `asm-transform B : A { }` extends transform `A`. `import-types ns` makes the types of namespace `ns` available.

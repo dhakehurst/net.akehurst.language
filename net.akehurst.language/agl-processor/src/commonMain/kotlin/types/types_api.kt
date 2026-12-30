@@ -366,7 +366,8 @@ interface TypeDefinition : Definition<TypeDefinition> {
 
     fun addSupertype(typeInstance: TypeInstance)
     fun appendPropertyPrimitive(name: PropertyName, typeInstance: TypeInstance, description: String): PropertyDeclaration
-    fun appendPropertyDerived(name: PropertyName, typeInstance: TypeInstance, description: String, expression: String): PropertyDeclaration
+    /** [isIdentity]: an 'idn' derived property (W9 b, c) */
+    fun appendPropertyDerived(name: PropertyName, typeInstance: TypeInstance, description: String, expression: String, isIdentity: Boolean = false): PropertyDeclaration
     fun appendMethodPrimitive(
         name: MethodName,
         parameters: List<ParameterDeclaration>,

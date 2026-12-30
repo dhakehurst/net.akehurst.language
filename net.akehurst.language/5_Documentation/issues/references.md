@@ -359,3 +359,41 @@ r := &{ 'a' : Item }      // the element named 'a' is an 'Other'
 
 A reference records the type it was made for (`&{ 'a' : Item }` records `Item`), and resolution accepts only an element of that type
 or a subtype of it. The reference is left unresolved. See [References](../dsl/expressions.md#references).
+
+### REF-050
+
+**A referring navigation ends at a field of a tuple that is not marked `ref` (error).**
+Hint: Mark the field 'ref' in the tuple type, e.g. 'TupleType<ref dest: Item>' (see 'Tuple fields' in the references documentation).
+
+```
+in Rule { property link.n refers-to Item }      // link: TupleType<ref dest: Item, n: Integer>
+```
+
+Only a field marked `ref` holds a reference. See [Tuple fields](../dsl/references.md#tuple-fields).
+
+### REF-051
+
+**The asm-transform gives a name to a field marked `ref` of a tuple, but no references rule covers that field (warning).**
+Hint: Add a 'property' line whose navigation ends at the field, e.g. 'in Rule { property link.dest refers-to Item }' (see 'Tuple fields' in the references documentation).
+
+```
+link := tuple { &dest := child[2]  n := 1 }      // in the transform, no 'property link.dest refers-to ...' for the type
+```
+
+Given where the tuple is built directly in a property assignment. A tuple built elsewhere (in a lambda, through a variable) is checked when the sentence is processed ([REF-052](#ref-052)).
+See [Tuple fields](../dsl/references.md#tuple-fields).
+
+### REF-052
+
+**A reference in a field marked `ref` of a tuple is not resolved, because no references rule covers the field (error).**
+Hint: Add a 'property' line whose navigation ends at the field, e.g. 'in Rule { property link.dest refers-to Item }' (see 'Tuple fields' in the references documentation).
+
+Reported after the references of a sentence are resolved, for each reference that is still unresolved. See [Tuple fields](../dsl/references.md#tuple-fields).
+
+### REF-053
+
+**The key of an object, set when references are resolved, cannot be set (error).**
+Hint: Resolve the object's references, or make its derived 'idn' readable once they are resolved (see 'Keys' in the types documentation).
+
+A derived `idn` implemented in Kotlin, on a type that holds references, is read when the references are resolved. If one of the object's
+references is not resolved, or reading the key fails, the object has no key and is equal only to itself. See [Keys](../dsl/types.md#keys).

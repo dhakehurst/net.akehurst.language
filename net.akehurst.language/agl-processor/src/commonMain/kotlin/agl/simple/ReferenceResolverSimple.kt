@@ -19,6 +19,7 @@ package net.akehurst.language.agl.simple
 
 import net.akehurst.language.issues.api.LanguageIssueDefinition
 import net.akehurst.language.reference.processor.ReferencesIssues
+import net.akehurst.language.types.processor.TypesSemanticAnalyser
 import net.akehurst.kotlinx.utils.ReferenceKey
 import kotlin.coroutines.cancellation.CancellationException
 import net.akehurst.language.expressions.processor.ReferenceToObject
@@ -113,6 +114,144 @@ class ReferenceResolverSimple(
 
     /** walks the elements reached from [roots] (the roots of a sentence): AsmStructures and other objects with a structured type (see [SemanticElements]) */
     fun walk(roots: List<Any>) = _elements.traverseDepthFirst(roots, this)
+
+    /**
+     * DP44a: after the walk, an ERROR for each unresolved reference in a field marked 'ref' of a tuple (held in a property of an element,
+     * directly, in a collection or in a nested tuple) that no references rule covers, so that it is never left unresolved silently
+     */
+    fun reportUncoveredTupleFieldReferences(roots: List<Any>) {
+        val paths = mutableMapOf<TypeDefinition, List<Pair<String, List<String>>>>()
+        val covered = mutableMapOf<TypeDefinition, Set<String>>()
+        _elements.traverseDepthFirst(roots, object : ElementWalker {
+            override fun beforeRoot(root: Any) {}
+            override fun afterRoot(root: Any) {}
+            override fun afterElement(element: Any) {}
+            override fun beforeElement(element: Any) {
+                if (element is AsmStructure && element.qualifiedTypeName == StdLibDefault.TupleType.qualifiedName) return
+                val type = _elements.typeOf(element)
+                val td = type.resolvedDefinitionOrNull ?: return
+                val own = paths.getOrPut(td) {
+                    _accessor.allResolvedPropertyOf(type).filter { it.isReference.not() && it.isDerived.not() }
+                        .flatMap { p -> TupleFieldCoverage.markedFieldPaths(p.typeInstance).map { fp -> Pair(p.name.value, fp) } }
+                }
+                if (own.isEmpty()) return
+                val cov = covered.getOrPut(td) { TupleFieldCoverage.coveredPaths(crossReferenceDomain, td) }
+                for ((pn, fp) in own) {
+                    val path = TupleFieldCoverage.pathString(pn, fp)
+                    if (path in cov) continue
+                    val value = when (element) {
+                        is AsmStructure -> element.property[PropertyValueName(pn)]?.value
+                        else -> _accessor.getPropertyAsReference(_accessor.typedAs(element, type), pn).self
+                    }
+                    TupleFieldCoverage.unresolvedAt(value, fp).forEach { r ->
+                        raiseError(
+                            element, ReferencesIssues.REF_052_TUPLE_FIELD_REFERENCE_NO_RULE,
+                            "Reference '${referenceNameOf(r)}' at '$path' of '${td.name.value}' is not resolved: no refers-to rule for '$path'"
+                        )
+                    }
+                }
+            }
+        })
+    }
+
+    /**
+     * DP45b, D7d (David 29 Dec 2026): after resolution, each object whose key is set at resolution gets it now; an ERROR naming the object
+     * where it can't: a reference it holds is not resolved, or reading the key fails (e.g. a Kotlin getter throws). Such an object has no key
+     * and equals only itself (see AglValueEquality).
+     */
+    fun reportKeysNotSet(roots: List<Any>) {
+        val pending = mutableMapOf<TypeDefinition, Boolean>()
+        _elements.traverseDepthFirst(roots, object : ElementWalker {
+            override fun beforeRoot(root: Any) {}
+            override fun afterRoot(root: Any) {}
+            override fun afterElement(element: Any) {}
+            override fun beforeElement(element: Any) {
+                val type = _elements.typeOf(element)
+                val td = type.resolvedDefinitionOrNull ?: return
+                val isPending = pending.getOrPut(td) {
+                    _accessor.allResolvedPropertyOf(type).any { it.isIdentity && it.isDerived } && TypesSemanticAnalyser.keyIsSetAtResolution(type)
+                }
+                if (isPending.not()) return
+                val name = (_elements.scopePathOf(element)?.joinToString("::") ?: "").let { if (it.isEmpty()) "a '${td.name.value}'" else "'$it' (a '${td.name.value}')" }
+                val tobj = _accessor.typedAs(element, type)
+                val unresolved = TupleFieldCoverage.unresolvedReferencesOf(_accessor, tobj, type)
+                when {
+                    unresolved.isNotEmpty() -> raiseError(
+                        element, ReferencesIssues.REF_053_KEY_NOT_SET,
+                        "The key of $name is not set: its reference${if (unresolved.size > 1) "s" else ""} ${unresolved.joinToString { "'${referenceNameOf(it)}'" }} ${if (unresolved.size > 1) "are" else "is"} not resolved, so it equals only itself"
+                    )
+
+                    else -> {
+                        // the accessor reports a getter that fails as an issue of its own (EXP-130), or it throws
+                        val mark = _accessor.issues.mark()
+                        val failure = runCatching {
+                            _accessor.allResolvedPropertyOf(type).filter { it.isIdentity }.forEach { _accessor.getProperty(tobj, it.name.value) }
+                        }.exceptionOrNull()
+                        val why = when {
+                            null != failure -> failure.message ?: failure::class.simpleName
+                            _accessor.issues.hasIssuesRaisedSince(LanguageIssueKind.ERROR, mark) -> _accessor.issues.issuesRaisedSince(mark).first { it.kind == LanguageIssueKind.ERROR }.message
+                            else -> null
+                        }
+                        if (null != why) raiseError(
+                            element, ReferencesIssues.REF_053_KEY_NOT_SET,
+                            "The key of $name is not set: reading it failed ($why), so it equals only itself"
+                        )
+                    }
+                }
+            }
+        })
+    }
+
+    /**
+     * L7 (D6b, D7d): after resolution, a Set or OrderedSet held in an AsmStructure (directly, or inside a List, a tuple or another Set)
+     * whose elements have become equal (references resolved to equal targets, keys set) is replaced by a new one: equal elements merge, the first is kept.
+     * Objects other than AsmStructures hold Kotlin collections, which agl checks when it reads them (K3, R1).
+     */
+    fun rebuildCollections(roots: List<Any>) {
+        _elements.traverseDepthFirst(roots, object : ElementWalker {
+            override fun beforeRoot(root: Any) {}
+            override fun afterRoot(root: Any) {}
+            override fun afterElement(element: Any) {}
+            override fun beforeElement(element: Any) {
+                if (element !is AsmStructure) return
+                element.propertyOrdered.forEach { p ->
+                    val v = p.value
+                    val nv = rebuilt(v)
+                    if (nv !== v) element.setProperty(p.name, nv)
+                }
+            }
+        })
+    }
+
+    /** [v] with each Set in it rebuilt where elements merge, or [v] itself if nothing changes */
+    private fun rebuilt(v: Any): Any = when (v) {
+        is Set<*> -> {
+            val inner = v.map { e -> if (null == e) e else rebuilt(e) }
+            val distinct = inner.aglDistinctIn(_accessor)
+            if (distinct.size == v.size && inner.indices.all { inner[it] === v.elementAt(it) }) v else distinct.toCollection(LinkedHashSet())
+        }
+
+        is List<*> -> {
+            val inner = v.map { e -> if (null == e) e else rebuilt(e) }
+            if (inner.indices.all { inner[it] === v[it] }) v else inner
+        }
+
+        // a tuple: its fields (a Set held in a marked field is rebuilt, a single reference is left as it is)
+        is AsmStructure -> v.also {
+            if (v.qualifiedTypeName == StdLibDefault.TupleType.qualifiedName) v.propertyOrdered.forEach { p ->
+                val nv = rebuilt(p.value)
+                if (nv !== p.value) v.setProperty(p.name, nv)
+            }
+        }
+
+        else -> v
+    }
+
+    private fun referenceNameOf(r: Any): String = when (r) {
+        is AsmReference -> r.referenceString
+        is Reference<*, *> -> r.reference.toString()
+        else -> r.toString()
+    }
 
     private val scopeStack = mutableStackOf(sentenceContext.getScopeForSentenceOrNull(sentenceIdentity) ?: sentenceContext.newScopeForSentence(sentenceIdentity))
     private val scopeForElement = IdentityMap<Any, Scope>()

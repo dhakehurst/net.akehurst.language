@@ -23,13 +23,14 @@ Names such as `$value` or `Rule$1` are made by the default transform created fro
 ### TYP-002
 
 **A property marked `cmp` or `ref` has a type that cannot hold an object with identity (error).**
-Hint: Remove the 'cmp' or 'ref': they are only for data and interface types, and collections or unions of them.
+Hint: Remove the 'cmp' or 'ref': 'cmp' is only for data and interface types, 'ref' also for value and singleton types, and collections or unions of them.
 
 ```
 data Person { cmp name: String }
 ```
 
 A `String` is a value: it has no identity, so it is neither owned nor referred to. Write `name: String`.
+A value object (of a `value` type) is not owned either, so `cmp` on it is an error, but `ref` may refer to one.
 
 ### TYP-003
 
@@ -326,15 +327,8 @@ A default is evaluated before the object exists, with no variables. See [Syntax]
 
 ### TYP-027
 
-**A `ref` property holds a `Pair` where a reference would be (error).**
-Hint: Use a tuple type with a 'ref' field instead of the Pair, e.g. '(ref a: Item, n: Integer)'.
-
-```
-data Item { }
-data A { ref val p: Pair<String, Item> }
-```
-
-See [Syntax](../dsl/types.md#syntax).
+No longer reported. It was given for `ref` on a type with a `Pair` where a reference would be held. A `Pair` that can hold an object with identity
+is now an error whatever its mark ([TYP-040](#typ-040)), and `ref` on a `Pair` of values is [TYP-002](#typ-002). The number is not reused.
 
 ### TYP-028
 
@@ -365,21 +359,13 @@ that no constructor parameter sets, or a derived property with no Kotlin impleme
 
 ### TYP-031
 
-**A `ref` property refers to a supertype of a value or singleton type (error).**
-Hint: Mark it 'cmp', or give it a type that only data types are below: a value or singleton has no identity to refer to.
-
-```
-interface I { }
-value V : I(val s: String)
-data A { ref val p: I }
-```
-
-See [Syntax](../dsl/types.md#syntax).
+No longer reported. It was given for a `ref` property whose type a value or singleton type is below; `ref` may now refer to value and singleton objects.
+The number is not reused.
 
 ### TYP-032
 
-**Parameter defaults create objects in a cycle (error).**
-Hint: Remove the creation from one default in the cycle, e.g. make the parameter nullable with the default '$nothing', or require the argument.
+**Parameter defaults depend on each other in a cycle (error).**
+Hint: Remove the creation from one default in the cycle, give the argument in it, e.g. make the parameter nullable and give '$nothing', or require the argument.
 
 ```
 data A {
@@ -387,21 +373,162 @@ data A {
 }
 ```
 
-Creating an `A` without `x` evaluates the default, which creates an `A` without `x`, and so on. The cycle may go through the defaults of other
-types; the message names it. The check counts every creation in a default, also one that gives the argument, or one inside a lambda.
-See [Syntax](../dsl/types.md#syntax).
+Creating an `A` without `x` evaluates the default, which creates an `A` without `x`, and so on. There is a step from a default to each parameter
+with a default that a creation or method call in it leaves out; the cycle may go through other types and methods, and the message names it.
+Giving the argument breaks the cycle: `constructor(x: A? = A(x := $nothing) { })` is fine. The check counts every creation and call in a default,
+also one inside a lambda or a branch that is not taken. See [Syntax](../dsl/types.md#syntax).
 
 ### TYP-033
 
-**A union of tuple types that differ only in their marks, or of a marked tuple type and Any (error).**
-Hint: Give the tuple types different field names, or the same marks; or use a named data type instead of the tuple type.
+No longer reported. It was given for a union of tuple types that differ only in their marks, or of a marked tuple type and `Any`.
+A tuple value now keeps its marks, so it is clear which alternative it belongs to; building a tuple against such a union needs
+the tuple's type to be clear (see [Tuples](../dsl/expressions.md#tuples)). The number is not reused.
+
+### TYP-034
+
+**A constructor parameter that is not used (warning).**
+Hint: Mark it 'val' or 'var' to set the property of that name, or remove it: a plain parameter is used only by a Kotlin constructor.
 
 ```
-data A {
-  t: TupleType<ref a: Item> | TupleType<cmp a: Item>
+data Person {
+  constructor(val name: String, nickname: String)
 }
 ```
 
-A tuple value has no marks, so it would fit both alternatives, and whether its field `a` is stored as a reference could not be told.
+A parameter without `val` or `var` sets no property (see [Syntax](../dsl/types.md#syntax)). Only the constructor of a Kotlin class could use it,
+and `Person` has none here (its objects are AsmStructures), so `nickname` is given and then dropped. Reported for a language's written types
+definition; code that builds its own object mapping reports it with `ObjectMappingPolicy.checkImplementations`.
+
+### TYP-035
+
+**A declared method that the type's Kotlin class does not implement (error).**
+Hint: Give the Kotlin class a function of that name whose parameters are exactly the declared ones (Integer is Long, Real is Double), or change the declaration.
+
+```
+data Greeter {
+  fun shout(n: Integer): String
+}
+```
+
+with the Kotlin class `class Greeter { fun shout(n: Int): String = ... }`: agl's `Integer` is a Kotlin `Long`, so no function fits.
+A method is called on a Kotlin object by name, so its declaration must match a function exactly. Found by
+`ObjectMappingPolicy.checkImplementations` (see [How objects are mapped to types](../dsl/expressions.md#how-objects-are-mapped-to-types)), which the code that builds a mapping for Kotlin
+objects calls once. On the JVM every class is checked; on other platforms only classes registered with kotlinx-reflect.
+
+### TYP-036
+
+**A property marked `cmp` has a type that holds singletons and no other objects with identity (error).**
+Hint: Remove the 'cmp' (or mark it 'ref'): a singleton exists once and is never owned.
+
+```
+singleton Hide
+data Action { cmp val kind: Hide }
+```
+
+Write `val kind: Hide` or `ref val kind: Hide`. A `cmp` property whose type can also hold data objects (e.g. `cmp val kind: Hide | Show`, with `data Show`)
+is fine: a singleton it holds is not owned. See [Syntax](../dsl/types.md#syntax).
+
+### TYP-037
+
+**A property of a value type can hold something other than values (error).**
+Hint: Give the property a type built only from values (primitives, enums, value types, and collections, tuples or Pairs of them), or make the owning type a data type.
+
+```
+data Person
+value Owner(val p: Person)
+```
+
+A value is compared by its properties, and it has no identity, so it must not hold objects with identity, references or marks.
+`value ReferenceKey(val part: List<String>)` is fine. See [Syntax](../dsl/types.md#syntax).
+
+### TYP-038
+
+**A method that redefines an inherited method gives a default (error).**
+Hint: Remove the default: the redefinition inherits the default of the method it redefines, and the parameter stays optional.
+
+```
+interface S { fun f(x: Integer = 0): Integer }
+data A : S { fun f(x: Integer = 1): Integer }
+```
+
+Only a first declaration gives a default, so a call through `S` and a call through `A` use the same one. Write `fun f(x: Integer): Integer` in `A`.
+See [Method defaults](../dsl/types.md#method-defaults).
+
+### TYP-039
+
+**A type inherits different defaults for one method parameter (error).**
+Hint: Give the default in only one first declaration, e.g. in a common supertype: redefining the method does not help, a redefinition cannot give a default.
+
+```
+interface A { fun f(x: Integer = 1): Integer }
+interface B { fun f(x: Integer = 2): Integer }
+data C : A, B { }
+```
+
+A call `c.f()` would not know which default to use. One first declaration reached on two paths (a diamond) is fine.
+See [Method defaults](../dsl/types.md#method-defaults).
+
+### TYP-040
+
+**A Pair whose type can hold an object with identity (error).**
+Hint: Use a tuple type with marked fields instead, e.g. 'TupleType<cmp first: Item, ref second: Other>', or a data type.
+
+```
+data Item { }
+data A { cmp val p: Pair<String, Item> }
+```
+
+A `Pair` can't say whether it owns or refers to the object it holds. Write `val p: TupleType<first: String, cmp second: Item>`.
 See [Syntax](../dsl/types.md#syntax).
 
+### TYP-041
+
+**A property marked `cmp` or `ref` as a whole whose tuple type also marks fields (error).**
+Hint: Mark either the property or the fields of its tuple type, not both.
+
+```
+data Item { }
+data A { cmp val t: TupleType<cmp a: Item, n: Integer> }
+```
+
+`cmp` (or `ref`) on the property marks every field that can hold an object with identity. Write `cmp val t: TupleType<a: Item, n: Integer>`
+or `val t: TupleType<cmp a: Item, n: Integer>`. See [Syntax](../dsl/types.md#syntax).
+
+### TYP-042
+
+**A Map key type holds a tuple field marked `ref` (error).**
+Hint: A Map key cannot hold a reference; key by the object.
+
+```
+data Item { }
+data A { val m: Map<TupleType<ref a: Item>, Integer> }
+```
+
+A reference is resolved later, so a key holding one would change when it is resolved. Elements of a `Set`, `OrderedSet` or `Bag`
+may hold references: elements that become equal at resolution are merged. See [Syntax](../dsl/types.md#syntax).
+
+### TYP-043
+
+**The type of an `idn` property holds a tuple field marked `ref` (error).**
+Hint: A key cannot hold a reference; read the referred object's identifying values through the 'ref' property instead.
+
+```
+data Item { }
+data A {
+  constructor(val idn t: TupleType<ref a: Item>)
+}
+```
+
+The identity of an object must not hold a reference. See [Syntax](../dsl/types.md#syntax).
+
+### TYP-044
+
+**A `Map` key type holds an object type whose key is set only when references are resolved (error).**
+Hint: Key the Map by the object's identifying values, e.g. a String, or use a List of Pairs (see 'Keys' in the types documentation).
+
+```
+data Link { ref var target: Node?  drv idn id: String }     // 'id' implemented in Kotlin
+data Model { ref var byLink: Map<Link, String> }
+```
+
+See [Keys](../dsl/types.md#keys).

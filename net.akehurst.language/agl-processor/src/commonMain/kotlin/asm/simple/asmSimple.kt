@@ -288,6 +288,8 @@ object AnyExt {
         is TypedObject -> this.self.asString(indent, imports)
         is Formatable -> this.asString(indent, imports)
         is Pair<*, *> -> "Pair(${(first ?: Unit).asString(indent, imports)}, ${(second ?: Unit).asString(indent, imports)})"
+        // DP49: the readings of an ambiguous choice
+        is net.akehurst.language.types.asm.Ambiguity<*> -> "Ambiguity(alternative := ${callAsString("List", this.alternative, indent, imports)}) { }"
         is ListSeparated<*, *, *> -> listSeparatedAsString(this, indent, imports)
         is OrderedSet<*> -> callAsString("OrderedSet", this.toList(), indent, imports)
         is Set<*> -> callAsString("Set", this.toList(), indent, imports)
@@ -427,6 +429,8 @@ class AsmReferenceSimple(
         ): AsmReferenceSimple = AsmReferenceSimple(ReferenceKey(emptyList()), target, emptyList<String>()).also {
             it.pathOfTarget = pathOfTarget
             it.locatorOfTarget = locatorOfTarget
+            // DP32.2a (David 29 Dec 2026): a reference made from an object records the object's own runtime type (a union has no order)
+            it.targetTypeName = target.qualifiedTypeName
         }
 
         /** I12: the locator of a generated reference by names, the absolute scope path of the target (without a 'global-prefix', the '/' says it) */
@@ -606,6 +610,12 @@ class AsmStructureSimple(
     override var semanticScopePath: List<String>? = null
 
     override val property: Map<PropertyValueName, AsmStructureProperty> = _properties
+
+    /**
+     * DP33a, D9a (David 29 Dec 2026): for a tuple, the fields marked 'ref', which hold a reference (or a collection of them) and are followed
+     * when read; a tuple value keeps its marks. Empty for other structures.
+     */
+    var markedFields: Set<PropertyValueName> = emptySet()
     // the order the properties were first set ('_properties' is a LinkedHashMap)
     override val propertyOrdered: List<AsmStructureProperty>
         get() = property.values.toList()

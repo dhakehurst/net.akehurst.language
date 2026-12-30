@@ -62,6 +62,13 @@ class test_ExpressionTypeResolver_referenceAssignment {
     }
 
     @Test
+    fun DP32_7_object_with_ampersand__error() {
+        val e = errors("Item() { &general := Item() { name := 'A' } }")
+        assertEquals(1, e.size, e.toString())
+        assertTrue(e[0].contains("use 'general := ...'"), e[0])
+    }
+
+    @Test
     fun ampersand_on_non_ref_property__error() {
         val e = errors("Item() { &name := 'A' }")
         assertEquals(1, e.size, e.toString())

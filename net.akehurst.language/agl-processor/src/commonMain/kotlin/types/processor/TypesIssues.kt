@@ -28,7 +28,7 @@ object TypesIssues {
     val TYP_001_GENERATED_NAME = LanguageIssueDefinition("TYP-001", "Rename it without '$': names with '$' are reserved for types generated from a grammar.")
 
     /** A property or parameter marked 'cmp' or 'ref' has a type that cannot hold an object with identity. */
-    val TYP_002_CHARACTERISTIC_ON_VALUE_TYPE = LanguageIssueDefinition("TYP-002", "Remove the 'cmp' or 'ref': they are only for data and interface types, and collections or unions of them.")
+    val TYP_002_CHARACTERISTIC_ON_VALUE_TYPE = LanguageIssueDefinition("TYP-002", "Remove the 'cmp' or 'ref': 'cmp' is only for data and interface types, 'ref' also for value and singleton types, and collections or unions of them.")
 
     /** A property or parameter marked 'cmp' or 'ref' has a type that can hold any value or object (such as Any). */
     val TYP_003_CHARACTERISTIC_ON_ANY = LanguageIssueDefinition("TYP-003", "Leave it unmarked: it is then treated as 'cmp'.")
@@ -102,21 +102,45 @@ object TypesIssues {
     /** A default of a constructor or method parameter is not an agl expression (DP19a). */
     val TYP_026_DEFAULT_NOT_AN_EXPRESSION = LanguageIssueDefinition("TYP-026", "Write the default as an agl expression with no variables and no '\$self', e.g. a literal or 'List()'.")
 
-    /** A 'ref' property or tuple field has a Pair at a referred position (DP15 C3). */
-    val TYP_027_REF_ON_PAIR = LanguageIssueDefinition("TYP-027", "Use a tuple type with a 'ref' field instead of the Pair, e.g. '(ref a: Item, n: Integer)'.")
-
     /** A 'ref' property or tuple field is (or holds) a ListSeparated (DP13a). */
     val TYP_028_REF_ON_LIST_SEPARATED = LanguageIssueDefinition("TYP-028", "Use a List of the referred type: the separators of a ListSeparated are tokens, not references.")
 
     /** An 'idn' property is not one that may be part of the identity (R4c): data types only, a constructor-set 'val' or a Kotlin-implemented derived property. */
     val TYP_030_IDN_PROPERTY = LanguageIssueDefinition("TYP-030", "Make it a 'val' set by the constructor (a constructor parameter 'val idn p: T'), or remove 'idn' (see 'Equality' in the expressions documentation).")
 
-    /** A 'ref' property refers to a type that a value or singleton type is below (DP21). */
-    val TYP_031_REF_ON_VALUE_SUPERTYPE = LanguageIssueDefinition("TYP-031", "Mark it 'cmp', or give it a type that only data types are below: a value or singleton has no identity to refer to.")
-
     /** Parameter defaults create objects in a cycle, e.g. 'data A(x: A = A())' (DP23a). */
-    val TYP_032_DEFAULT_CYCLE = LanguageIssueDefinition("TYP-032", "Remove the creation from one default in the cycle, e.g. make the parameter nullable with the default '\$nothing', or require the argument.")
+    val TYP_032_DEFAULT_CYCLE = LanguageIssueDefinition("TYP-032", "Remove the creation from one default in the cycle, give the argument in it, e.g. make the parameter nullable and give '\$nothing', or require the argument.")
 
-    /** A union of tuple types with the same field names and different marks, or a marked tuple type beside Any (DP22a). */
-    val TYP_033_TUPLE_MARKS_IN_UNION = LanguageIssueDefinition("TYP-033", "Give the tuple types different field names, or the same marks; or use a named data type instead of the tuple type.")
+    /** A constructor parameter without characteristics of a type with no Kotlin class: it is not used, as agl has no initialisers yet (DP12). */
+    val TYP_034_UNUSED_CONSTRUCTOR_PARAMETER = LanguageIssueDefinition("TYP-034", "Mark it 'val' or 'var' to set the property of that name, or remove it: a plain parameter is used only by a Kotlin constructor.")
+
+    /** The Kotlin class of a type has no function for a declared method, with the declared parameters (W12). */
+    val TYP_035_METHOD_NOT_IMPLEMENTED = LanguageIssueDefinition("TYP-035", "Give the Kotlin class a function of that name whose parameters are exactly the declared ones (Integer is Long, Real is Double), or change the declaration.")
+
+    /** A property or tuple field marked 'cmp' has a type that holds singletons and no other objects with identity: a singleton is never owned (DP36a). */
+    val TYP_036_CMP_ON_SINGLETON = LanguageIssueDefinition("TYP-036", "Remove the 'cmp' (or mark it 'ref'): a singleton exists once and is never owned.")
+
+    /** A property of a value type has a type that can hold something other than values (W14, DP32.5c). */
+    val TYP_037_VALUE_TYPE_HOLDS_OBJECT = LanguageIssueDefinition("TYP-037", "Give the property a type built only from values (primitives, enums, value types, and collections, tuples or Pairs of them), or make the owning type a data type.")
+
+    /** A parameter of a method that redefines an inherited method has a default; only a first declaration gives a default (DP32.10a). */
+    val TYP_038_DEFAULT_IN_REDEFINITION = LanguageIssueDefinition("TYP-038", "Remove the default: the redefinition inherits the default of the method it redefines, and the parameter stays optional.")
+
+    /** A type inherits defaults for one method parameter from different first declarations, or with different type arguments (DP32.10a). */
+    val TYP_039_INHERITED_DEFAULTS_DIFFER = LanguageIssueDefinition("TYP-039", "Give the default in only one first declaration, e.g. in a common supertype: redefining the method does not help, a redefinition cannot give a default.")
+
+    /** A Pair whose type can hold an object with identity: it can't say whether it owns or refers to it (DP40a). */
+    val TYP_040_PAIR_HOLDS_OBJECT = LanguageIssueDefinition("TYP-040", "Use a tuple type with marked fields instead, e.g. 'TupleType<cmp first: Item, ref second: Other>', or a data type.")
+
+    /** A property marked 'cmp' as a whole whose tuple type also marks fields (DP40a). */
+    val TYP_041_PROPERTY_AND_FIELD_MARKED = LanguageIssueDefinition("TYP-041", "Mark either the property or the fields of its tuple type, not both.")
+
+    /** A Map key type holds a tuple field marked 'ref' (D6b): a key would change when the reference is resolved. */
+    val TYP_042_REFERENCE_IN_MAP_KEY = LanguageIssueDefinition("TYP-042", "A Map key cannot hold a reference; key by the object.")
+
+    /** The type of an 'idn' property holds a tuple field marked 'ref' (D7d): a key holds no reference. */
+    val TYP_043_REFERENCE_IN_KEY = LanguageIssueDefinition("TYP-043", "A key cannot hold a reference; read the referred object's identifying values through the 'ref' property instead.")
+
+    /** DP45b: a Map key type holds an object type whose key is set at resolution (a derived 'idn' implemented in Kotlin on a type that holds references). */
+    val TYP_044_MAP_KEY_SET_AT_RESOLUTION = LanguageIssueDefinition("TYP-044", "Key the Map by the object's identifying values, e.g. a String, or use a List of Pairs (see 'Keys' in the types documentation).")
 }

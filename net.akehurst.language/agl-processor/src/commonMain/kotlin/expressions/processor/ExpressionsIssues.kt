@@ -138,6 +138,24 @@ object ExpressionsIssues {
     /** '\$self' (or a property of it, by a bare name) in the body of a file-level function or in a parameter default (DP19a). */
     val EXP_036_NO_SELF = LanguageIssueDefinition("EXP-036", "Pass the object as a parameter, e.g. 'fun f(o: T) = o.p' (see 'Functions' in the expressions documentation).")
 
+    /** DP32.10a: a call on a union receiver leaves out an argument whose default comes from different declarations in the alternatives. */
+    val EXP_037_UNION_CALL_DEFAULT = LanguageIssueDefinition("EXP-037", "Give the argument: the alternatives of the receiver take its default from different declarations (see 'Method defaults' in the types documentation).")
+
+    /** D8a: a tuple whose type has no 'ref' marks is given where a tuple type with 'ref' fields is expected (marks count, there is no conversion). */
+    val EXP_038_TUPLE_UNMARKED = LanguageIssueDefinition("EXP-038", "Declare the variable's type, e.g. 'x: TupleType<ref a: Item> := tuple { a := o }', or build the tuple where it is used, so that it takes the marks of the type it is given to (see 'Tuples' in the expressions documentation).")
+
+    /** DP33a: a field of a tuple literal given in the wrong form for its mark: 'a := name' at a 'ref' field, '&a := o' with an object, '&a := ...' at a field that is not marked. */
+    val EXP_039_TUPLE_FIELD_REFERENCE = LanguageIssueDefinition("EXP-039", "At a field marked 'ref', 'a := o' gives the object and '&a := e' a name, ReferenceKey or reference; a field that is not marked takes only 'a := e' (see 'Tuples' in the expressions documentation).")
+
+    /** DP33a: a tuple literal built against a union type fits more than one alternative, so its marks are not known. */
+    val EXP_040_TUPLE_FITS_SEVERAL = LanguageIssueDefinition("EXP-040", "Give the tuple types of the union different field names, or use a named data type for one of them (see 'Tuples' in the expressions documentation).")
+
+    /** DP43a: a named type argument (a tuple field) on a type other than TupleType, or a TupleType with unnamed type arguments. */
+    val EXP_041_TYPE_ARGUMENT_NAMED = LanguageIssueDefinition("EXP-041", "Name every type argument of 'TupleType' (its fields, 'TupleType<a: String>'), and no type argument of any other type (see 'Tuples' in the expressions documentation).")
+
+    /** DP43a, D5a: a field marked 'ref' of a tuple type written in an expression whose type cannot be referred to. */
+    val EXP_042_TUPLE_FIELD_REF_TYPE = LanguageIssueDefinition("EXP-042", "Mark 'ref' only a field whose type holds only objects to refer to: data, interface, value or singleton types, or collections or unions of them (see 'Tuples' in the expressions documentation).")
+
     // ---- evaluation ----
 
     /** 'as' on a value that is not of the target type. */
@@ -279,4 +297,7 @@ object ExpressionsIssues {
 
     /** A List index out of range when a List is read through its Kotlin object; the value is \$nothing. */
     val EXP_147_LIST_INDEX_OUT_OF_DOMAIN = LanguageIssueDefinition("EXP-147", null)
+
+    /** D9a: a tuple value whose type marks a field 'ref' but which does not hold it as a marked field (e.g. a tuple from Kotlin in another form). */
+    val EXP_148_TUPLE_WITHOUT_MARKS = LanguageIssueDefinition("EXP-148", "Give the tuple its marks: a tuple from Kotlin holds a kotlinx Reference at each field marked 'ref' and records the marks (see 'Tuples' in the expressions documentation).")
 }

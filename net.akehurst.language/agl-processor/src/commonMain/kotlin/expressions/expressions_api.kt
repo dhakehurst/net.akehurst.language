@@ -293,6 +293,25 @@ interface NamedTypeReference : TypeReference {
     val typeArguments: List<TypeReference>
 }
 
+/**
+ * DP43a (David 29 Dec 2026): a tuple type written with its fields, 'TupleType<ref dest: Item, n: Integer>' (also 'TupleType<>');
+ * the same syntax as in the types DSL
+ */
+interface TupleTypeReference : TypeReference {
+    /** the name of the tuple type as written, 'TupleType' or 'std.TupleType' */
+    val typeName: PossiblyQualifiedName
+
+    /** the fields, in the order written */
+    val field: List<TupleTypeFieldReference>
+}
+
+/** a field of a [TupleTypeReference]: its name, its mark ('cmp' or 'ref', none if empty) and its type */
+interface TupleTypeFieldReference {
+    val name: String
+    val characteristics: Set<net.akehurst.language.types.api.PropertyCharacteristic>
+    val typeRef: TypeReference
+}
+
 /** a union type written without a name ('A | B'); nullable if written '(A | B)?' or if an alternative is nullable */
 interface UnionTypeReference : TypeReference {
     /** the alternatives as written */

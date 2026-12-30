@@ -161,8 +161,9 @@ class test_AppendAlternative {
             """
         )
         assertEquals("Ext.R = A || B || C", rhs(proc, "R"))
-        assertEquals("t.Base.S() { r := t.Base.A() { } }", asm(proc, "a"))
-        assertEquals("t.Base.S() { r := t.Ext.C() { } }", asm(proc, "c"))
+        // DP49: an '||' rule gives an Ambiguity; its type is not a data type, so the append has its own type and S gets one too (DP29a cascade)
+        assertEquals("t.Ext.S() { r := Ambiguity(alternative := List(t.Base.A() { })) { } }", asm(proc, "a"))
+        assertEquals("t.Ext.S() { r := Ambiguity(alternative := List(t.Ext.C() { })) { } }", asm(proc, "c"))
     }
 
     @Test

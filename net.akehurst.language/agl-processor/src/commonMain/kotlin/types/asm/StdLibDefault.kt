@@ -161,6 +161,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
     private val Property_typeName = SimpleName("Property")
     private val Reference_typeName = SimpleName("Reference")
     private val ReferenceKey_typeName = SimpleName("ReferenceKey")
+    private val Ambiguity_typeName = SimpleName("Ambiguity")
 
     init {
         val nsb = TypeNamespaceBuilder(QualifiedName("std"), emptyList(), this)
@@ -275,6 +276,15 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                     execution { Pair(it[0], it[1]) }
                     parameter(setOf(VAL), "first", "F", accessor = kotlin.Pair<*, *>::first)
                     parameter(setOf(VAL), "second", "S", accessor = kotlin.Pair<*, *>::second)
+                }
+            }
+
+            // Q14, DP49, DP51a (David 29 Dec 2026): the value of an ambiguous choice 'a || b', one reading per alternative that has one; never empty
+            data(Ambiguity_typeName.value, net.akehurst.language.types.asm.Ambiguity::class) {
+                typeParameters("T")
+                constructor_ {
+                    execution { net.akehurst.language.types.asm.Ambiguity(it[0] as List<*>) }
+                    parameter(setOf(VAL), "alternative", "List", false, net.akehurst.language.types.asm.Ambiguity<*>::alternative) { typeArgument("T") }
                 }
             }
 
@@ -448,6 +458,13 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                         check(args.isEmpty()) { "Method '${methodName}' takes no arguments, received ${args.size}" }
                         Collection_resolved(self)
                     }
+                }
+                // DP49 (generated '||' rules): the elements that are not \$nothing, a Collection of the same kind with non-nullable element type
+                methodPrimitive("filterNotNothing", "Collection") {
+                    description("The elements of this Collection that are not \$nothing, a Collection of the same kind; the element type is not nullable.")
+                    returnTypeArgument("E")
+                    execution { self, args -> Collection_convert(methodName, self, args) { c -> Collection_filterNotNothing(self, c) } }
+                    executionSuspend { self, args -> Collection_convert(methodName, self, args) { c -> Collection_filterNotNothing(self, c) } }
                 }
                 methodPrimitive("toBag", "Bag") {
                     description("A Bag of the elements of this Collection, duplicates kept.")
@@ -786,6 +803,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
     val Exception by lazy { super.findOwnedPrimitiveTypeOrNull(SimpleName("Exception"))!!.type() }
 
     val Pair by lazy { super.findOwnedDataTypeOrNull(SimpleName("Pair"))!! }
+    val Ambiguity by lazy { super.findOwnedDataTypeOrNull(Ambiguity_typeName)!! }
     val Lambda by lazy { super.findOwnedSpecialTypeOrNull(LambdaType_typeName)!!.type() }
     val TupleType by lazy { TupleTypeSimple(this, TupleType_typeName) }
 
@@ -1127,6 +1145,17 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
         is Bag<*> -> self.mapNotNull { Collection_targetOrNull(it) }.toBag()
         is Collection<*> -> self.mapNotNull { Collection_targetOrNull(it) }
         else -> error("Expected a Collection, got '${self?.let { it::class.simpleName }}'")
+    }
+
+    private fun isNothingElement(e: Any?): Boolean = null == e || Unit == e || e is net.akehurst.language.asm.api.AsmNothing
+
+    /** 'filterNotNothing' (DP49): the elements that are not \$nothing, of the kind of [self] (a Map is not changed: its entries are Pairs) */
+    private fun Collection_filterNotNothing(self: Any, elements: Collection<*>): Collection<*> = when (self) {
+        is Map<*, *> -> elements
+        is OrderedSet<*> -> elements.filterNot { isNothingElement(it) }.toOrderedSet()
+        is Set<*> -> elements.filterNot { isNothingElement(it) }.toCollection(LinkedHashSet())
+        is Bag<*> -> elements.filterNot { isNothingElement(it) }.toBag()
+        else -> elements.filterNot { isNothingElement(it) }
     }
 
     private fun Collection_convert(methodName: String, self: Any, args: List<*>, convert: (Collection<*>) -> Collection<*>): Collection<*> {

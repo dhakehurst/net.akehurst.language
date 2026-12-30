@@ -31,9 +31,13 @@ namespace net.akehurst.language.base.asm
   import std
   import net.akehurst.language.base.api
   data OptionHolderDefault : OptionHolder { }
+namespace net.akehurst.language.types.api
+  import std
+  enum PropertyCharacteristic { REFERENCE, COMPOSITE, READ_ONLY, READ_WRITE, STORED, DERIVED, PRIMITIVE, CONSTRUCTOR, IDENTITY }
 namespace net.akehurst.language.expressions.api
   import std
   import net.akehurst.language.base.api
+  import net.akehurst.language.types.api
   data Expression : Formatable { }
   data ExpressionsDomain : Domain, Expression {
     cmp var namespace: List<ExpressionsNamespace>
@@ -160,6 +164,17 @@ namespace net.akehurst.language.expressions.api
     cmp var alternatives: List<TypeReference>
     var isNullable: Boolean
   }
+  // DP43a: a tuple type written with its fields
+  data TupleTypeReference : TypeReference {
+    var typeName: PossiblyQualifiedName
+    cmp var field: List<TupleTypeFieldReference>
+    var isNullable: Boolean
+  }
+  data TupleTypeFieldReference {
+    var name: String
+    var characteristics: Set<PropertyCharacteristic>
+    cmp var typeRef: TypeReference
+  }
   data GroupExpression : Expression {
     cmp var expression: Expression
   }
@@ -198,6 +213,8 @@ namespace net.akehurst.language.expressions.asm
   data TypeTestExpressionDefault : TypeTestExpression { }
   data TypeReferenceExpressionDefault : TypeReferenceExpression { }
   data NamedTypeReferenceDefault : NamedTypeReference { }
+  data TupleTypeReferenceDefault : TupleTypeReference { }
+  data TupleTypeFieldReferenceDefault : TupleTypeFieldReference { }
   data UnionTypeReferenceDefault : UnionTypeReference { }
   data GroupExpressionDefault : GroupExpression { }
 namespace net.akehurst.language.reference.api

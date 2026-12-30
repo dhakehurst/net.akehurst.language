@@ -25,15 +25,18 @@ supertype gets a union, e.g. `List<String> | X` for `('z'+ | x)`. A choice with 
 ## Giving a processor your own types
 
 Pass a types string as `typeStr`. A namespace named after the grammar's qualified name (`example.Shapes`)
-is used by the default transform: the properties you declare are kept, the missing ones are generated.
+is used by the default transform: a data type with the name of a rule's type (`Circle` for rule `circle`) is the type of that rule.
+It is used exactly as you wrote it and never changed: every property the generated rule sets must be declared, with a type that the
+generated value conforms to (other types it names, such as `Radius`, are those generated from the grammar). A property it lacks is an
+error ([ATR-013](../issues/asm-transform.md#atr-013)); write a transform rule for the rule if the type is meant to differ.
 
 ```kotlin
 val types = """
     namespace example.Shapes
-      data Circle { val name: String  val colour: String? }
+      data Circle { val name: String  val radius: Radius?  val colour: String? }
 """
 val processor = Agl.processorFromStringSimple(GrammarString(grammar), typeStr = TypesString(types)).processor!!
-// Circle has the properties name, colour and (generated) radius
+// Circle has the properties name, radius and colour, as written; colour is never set by the generated rule
 ```
 
 ## Example
@@ -77,13 +80,25 @@ e.g. `constructor(val name: String, val options: Options = Options() { }, val ta
 A constructor parameter with characteristics (`val`, `var`, `cmp`, `ref`, ...) defines the property of that name, which takes the value of the parameter, and so must say `val` or `var`;
 a parameter without characteristics is only an argument of the constructor and is not linked to a property of the same name
 (2_architecture/references-and-keys.md RQ2), e.g. `constructor(ref val str typeDefinition: TypeDefinition, ...)`.
+Only the constructor of a Kotlin class can use such a parameter; for a type without one it is a warning ([TYP-034](../issues/types.md#typ-034)).
 When an object is created without an argument for a parameter that has a default value (by an expression such as `Thing(name := 'a') { }`, or by an m2m object template),
 the default value is used. It is evaluated with no variables and no `$self`, each time it is used.
-A default must not create, directly or through the defaults of other types, an object of its own type: `data A { constructor(x: A = A() { }) }`
-is an error ([TYP-032](../issues/types.md#typ-032)). The check counts every creation in a default, also one that gives the argument.
+Defaults must not depend on each other in a cycle: a default that creates an object or calls a method and leaves out a parameter that has a default
+uses that default, and if that leads back to the first default it is an error ([TYP-032](../issues/types.md#typ-032)), e.g. `data A { constructor(x: A = A() { }) }`.
+`data Node { constructor(val depth: Integer = 0, cmp val child: Node? = Node(child := $nothing) { }) }` is fine: the default of `child` gives `child`
+and leaves out only `depth`. The check counts every creation and call in a default, also one inside a lambda or a branch that is not taken.
 
 A method is `fun name(p1: T1, p2: T2): ReturnType`. It declares only the method; its implementation comes from the Kotlin mapping of the type, given in code.
 A method must not change the state of its object or of its arguments: it computes a result (see [Type parameters and variance](#type-parameters-and-variance)).
+
+### Method defaults
+
+A method parameter may have a default, `fun f(x: Integer = 0): Integer`, used when a call leaves the argument out. Only a first declaration
+(one that redefines no inherited method) gives a default. A redefinition writes none ([TYP-038](../issues/types.md#typ-038)); it inherits the default,
+and the parameter stays optional: `fun f(x: Integer): Integer` is the correct redefinition of the method above. A type that inherits defaults for one
+parameter from two different first declarations is an error ([TYP-039](../issues/types.md#typ-039)), whether or not it redefines the method;
+a diamond, one first declaration reached on two paths, is fine. On a receiver whose type is a union, an argument may be left out only if every
+alternative takes its default from the same first declaration ([EXP-037](../issues/expressions.md#exp-037)).
 
 | Characteristic | Meaning |
 |---|---|
@@ -96,8 +111,16 @@ A method must not change the state of its object or of its arguments: it compute
 or a collection or union of such types (e.g. `List<Item>`, `Map<String, Item>`, `String | Item`).
 Such a stored property must say one of them: leaving both out is an error.
 In a union that also has value alternatives (e.g. `String | Item`), or a collection of one, only `cmp` is allowed: it applies to the objects it holds, and a `String` it holds is just a value. `ref` on such a type is an error, because there would be no reference to give when it holds a value (EP79).
-A property whose type is a primitive, enum, value, singleton or tuple type, or a collection of only those (e.g. `List<String>`), holds a value:
-a value has no identity, so it is neither owned nor referred to, and writing `cmp` or `ref` on such a property is an error.
+A property whose type is a primitive, enum, value or tuple type, or a collection of only those (e.g. `List<String>`), holds a value:
+a value has no identity, so it is not owned and `cmp` on such a property is an error. It may be left unmarked, or marked `ref` to refer to a value object (or to an object of a type that a value type is below)
+instead of holding a copy of it.
+A `singleton` has identity but exists once and is never owned. A property whose type can hold only singletons may be left unmarked or marked `ref`,
+and `cmp` on it is an error ([TYP-036](../issues/types.md#typ-036)). A `cmp` property whose type can also hold a singleton (e.g. a union with a singleton
+alternative) holds the singleton without owning it: it has no owner and is not contained.
+
+The properties of a `value` type hold only values: each property type is built from primitives, enums, value types, and collections, tuples or
+`Pair`s of them (`?` allowed). A `cmp` or `ref` mark, a `Reference`, a marked tuple field, or a data, interface or singleton type, `Any` or a type
+parameter anywhere in it is an error ([TYP-037](../issues/types.md#typ-037)). So comparing two values never follows a reference.
 A property whose type can hold anything, `Any` or a type parameter (or a collection of those, e.g. `Map<String, Any>`), may hold values or objects,
 so whether it owns or refers to them can't be checked: writing `cmp` or `ref` on it is an error, it is left unmarked and treated as `cmp`.
 
@@ -105,16 +128,35 @@ so whether it owns or refers to them can't be checked: writing `cmp` or `ref` on
 the same type and equal `idn` values (see [Equality](expressions.md#equality)). So an `idn` value must be known when the object has been
 constructed and must not change: an `idn` property is a stored `val` set by a constructor parameter, or a derived property implemented
 in Kotlin (it is then the Kotlin code's responsibility to compute the value only from such properties, the same way each time).
-An `idn` property that is a `var`, a `ref`, a stored property not set by a constructor, or a derived property of a type with no Kotlin implementation, is an error (TYP-030).
+An `idn` property that is a `var`, a `ref`, a stored property not set by a constructor, or a derived property of a type with no Kotlin implementation, is an error (TYP-030),
+and so is one whose type holds a tuple field marked `ref` ([TYP-043](../issues/types.md#typ-043)).
 Objects of a type without `idn` properties are equal only to themselves.
 
-A tuple is a value too, so a tuple-typed property has no `cmp` or `ref`; instead each field of the tuple that holds objects says it,
-e.g. `t: TupleType<cmp item: Item, ref link: Item, name: String>`.
-The marks belong to the declared type of the property and are used up when it is read: reading `t` gives a tuple without marks,
-`TupleType<item: Item, link: Item, name: String>`, in which `link` is the referred element (`$nothing` while the reference is not resolved,
-and typed `Item?` before and while references are resolved). Storing a tuple in `t` turns the object or name at `link` into a reference
-(`tuple { &link := 'x' ... }` gives the name). Two tuple types with the same field names and different marks are different types, and a union
-of such tuple types, or of a marked tuple type and `Any`, is an error ([TYP-033](../issues/types.md#typ-033)).
+### Keys
+
+The `idn` values of an object are its key. A key is known when the object has been constructed, except in one case:
+a derived `idn` implemented in Kotlin, on a type that has a `ref` property or a tuple field marked `ref` (own or inherited, at any depth),
+or whose `idn` values hold objects of such a type. agl cannot see what the Kotlin getter reads, so it takes it that the key reads the references:
+the key is set when the references are resolved. Until then the object has no key: it is equal only to itself, and its hash is that of the object.
+A key that cannot be set then (a reference it holds is not resolved, or the getter fails) is an error naming the object
+([REF-053](../issues/references.md#ref-053)); the object stays equal only to itself.
+Such a type can't be (or be held in) a `Map` key type ([TYP-044](../issues/types.md#typ-044)), because its objects have no key before resolution.
+
+A tuple is a value too, so each field of the tuple that holds objects says whether it owns or refers to them,
+e.g. `t: TupleType<cmp item: Item, ref link: Item, name: String>`. As a shorthand, `cmp` or `ref` on a property marks every field, of every tuple type in the property's type at any depth
+(also in collections, unions written in the type and nested tuples, but not inside a named `union` type), that can hold an object with identity:
+`cmp val t: TupleType<item: Item, name: String>` is `val t: TupleType<cmp item: Item, name: String>`, and `ref val t: TupleType<link: Item, name: String>`
+is `val t: TupleType<ref link: Item, name: String>` (the property is then not itself a `ref` property).
+Marking the property and also fields of its tuple type is an error ([TYP-041](../issues/types.md#typ-041)). A `cmp` mark is about ownership only:
+it is not part of the tuple's type, so `TupleType<cmp item: Item>` and `TupleType<item: Item>` are the same type.
+A `Pair` can't mark its parts, so a `Pair` whose type can hold an object with identity (e.g. `Pair<String, Item>`) is an error
+([TYP-040](../issues/types.md#typ-040)); use a tuple type with marked fields or a data type.
+A field marked `ref` works like a `ref` property, wherever the tuple type is written: it may refer to the same types (`TupleType<ref n: Integer>`
+is an error, [TYP-002](../issues/types.md#typ-002)), the tuple value holds a reference there, and reading the field gives the referred object
+(see [Tuples](expressions.md#tuples)). The `ref` marks are part of the tuple's type and of its values: `TupleType<ref link: Item>` and
+`TupleType<link: Item>` are different types. A `Map` key type must not hold a field marked `ref`, at any depth
+([TYP-042](../issues/types.md#typ-042)), as a key must not change when references are resolved; the elements of a `Set`, `OrderedSet` or `Bag` may,
+and elements that become equal at resolution are merged.
 
 The standard types (`String`, `Integer`, `Real`, `Boolean`, `Any`, `List`, `Set`, `Map`, ...) are in the namespace `std`.
 A type found by its simple name is searched for in the namespace's own types, then its imports, and in the other namespaces of the domain, with `std` always searched last,
@@ -184,7 +226,9 @@ A generic type `G<A>` conforms to `G<B>` when `A` conforms to `B` (the type para
 of the type itself or inherited from a supertype, is invariant: `G<A>` conforms to `G<B>` only when `A` and `B` are the same type,
 because a `Shape` could otherwise be written into a `G<Circle>` through a `G<Shape>`. So is one used, by any property (`val` and derived ones too),
 inside a type argument for an invariant type parameter, e.g. `val cell: Cell<T>`: a `var` of that `Cell` could otherwise be written through it.
-Other uses in `val` and derived properties, and method parameters, do not make a type parameter invariant (a method does not change the state of its object or its arguments).
+A type parameter used by a parameter type of a method (`fun put(x: T): Integer`, also `fun putAll(x: List<T>): Integer`), of the type itself
+or inherited, is invariant too: a method is chosen by the object's run-time type, so through a `Store<Any>` holding a `Store<Integer>` a `String`
+could otherwise reach a method that takes an `Integer`. Other uses in `val` and derived properties and in method results do not make a type parameter invariant.
 Collections, tuples and `Pair` are values, so their type parameters are always covariant.
 
 ```
