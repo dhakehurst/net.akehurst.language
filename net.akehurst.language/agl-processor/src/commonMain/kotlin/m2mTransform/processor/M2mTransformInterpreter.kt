@@ -426,6 +426,13 @@ class M2mTransformExecution(
     /** DP58e X4: whether a rule is called somewhere for a target placed in an owned property (cache) */
     internal val ownedCallSite = mutableMapOf<M2mTransformRule, Boolean>()
 
+    /** DP55a, DP66a: what a rule's target template reads, and what applying a rule can set (caches) */
+    /** the rules whose 'when' is being evaluated, outermost first (the first is the asking unit's rule when no unit is applied yet) */
+    internal val whenOwners = mutableListOf<M2mTransformRule>()
+
+    internal val readPairsCache = mutableMapOf<M2mTransformRule, List<Pair<TypeInstance, String>>>()
+    internal val setPairsCache = mutableMapOf<M2mTransformRule, List<Pair<TypeInstance, String>>>()
+
 
     /** enforce: set by the evaluation of a 'when' that could not be answered yet (it gave false and must wait) */
     var whenWaited = false

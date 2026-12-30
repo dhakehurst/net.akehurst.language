@@ -730,4 +730,32 @@ class test_m2mTransform_updateTargets {
         assertEquals(1, second.targets.size, text(second).toString())
         assertSame(first.targets[0].untyped, second.targets[0].untyped)
     }
+
+    // DP55a (David 30 Dec 2026): a 'when' call is true only when no unit that is not finished could still break the partner; here a later top rule
+    // changes the Disc so that it no longer matches, so the asking binding waits, and is then false (before: true, and an ERROR at the end re-check)
+    @Test
+    fun when_waits_while_a_later_unit_could_break_the_partner() {
+        val ogD = targetGraph(discByLabel)
+        val existing = run(ogD, CIRCLE_TO_DISC, "circle c r 5")
+        assertTrue(existing.issues.errors.isEmpty(), existing.issues.toString())
+        val rules = """
+            top relation AskFirst {
+              domain s c: Circle { name == n }
+              domain d p: Plain { label == n }
+              when { related CircleDisc5 { s := c  d := ${'$'}something } }
+            }
+            relation CircleDisc5 {
+              domain s c: Circle { name == n }
+              domain d t: Disc { label == n  size == '5' }
+            }
+            top relation Later {
+              domain s c: Circle { name == n }
+              domain d t: Disc { label == n  size == '9' }
+            }
+        """
+        val res = run(ogD, rules, "circle c r 5", existing.targets)
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertEquals("9", props(existing.targets[0].untyped, "size").toString())
+        assertTrue(res.targets.none { it.type.typeName.value == "Plain" }, text(res).toString())
+    }
 }

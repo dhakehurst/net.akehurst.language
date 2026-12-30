@@ -3669,6 +3669,8 @@ class M2mTransformInterpreterCombined(
         val stack = mutableListOf(WhenFrame(WhenNode.of(when_), evc))
         var result = WhenValue.TRUE
         var resultEvc = evc
+        m2mExecution.whenOwners.add(owningRule)
+        try {
         while (stack.isNotEmpty()) {
             val f = stack.last()
             when (val n = f.node) {
@@ -3742,6 +3744,9 @@ class M2mTransformInterpreterCombined(
                 }
             }
         }
+        } finally {
+            m2mExecution.whenOwners.removeLast()
+        }
         // B2 point 4: in the last round a wait not under 'not' is false
         if (WhenValue.WAIT == result && m2mExecution.finalRound.not()) m2mExecution.whenWaited = true
         if (WhenValue.UNKNOWN == result) m2mExecution.deferredCallMet = true
@@ -3788,6 +3793,7 @@ class M2mTransformInterpreterCombined(
         var anyWait = false
         var aboutAncestor = false
         var deferred = false
+        var breakWait = false
         for (combination in srcValues.cartesianProduct()) {
             // nested waits (1'): a call about an ancestor binding of the unit takes no part in the pre-evaluation of the unit
             if (m2mExecution.preEvaluationPath.any { sameKey(it, rule, combination) }) {
@@ -3844,7 +3850,13 @@ class M2mTransformInterpreterCombined(
 
                             else -> false
                         }
-                        if (matches) return Pair(WhenValue.TRUE, cand)
+                        if (matches) {
+                            // DP55a (David 30 Dec 2026): true only when no unit that is not finished could still break the partner
+                            // (set a property the asked template reads, or add to a list it describes exactly)
+                            if (m2mExecution.checkOnly.not() && m2mExecution.recheck.not() && m2mExecution.unitStack.none { sameKey(it, rule, combination) } && couldStillBreak(m2mExecution, chosen)) {
+                                breakWait = true
+                            } else return Pair(WhenValue.TRUE, cand)
+                        }
                     }
                 }
             } finally {
@@ -3856,11 +3868,106 @@ class M2mTransformInterpreterCombined(
             deferred && anyApplies.not() && anyWait.not() -> Pair(WhenValue.UNKNOWN, null)
             m2mExecution.checkOnly || m2mExecution.recheck -> Pair(WhenValue.FALSE, null)
             aboutAncestor -> Pair(WhenValue.FALSE, null) // answered in place by B2 points 1 and 2
-            anyWait -> Pair(WhenValue.WAIT, null)
+            anyWait || breakWait -> Pair(WhenValue.WAIT, null)
             anyApplies && m2mExecution.couldStillBuild(rule.findOwnedDomainSignatureOrNull(td)?.variable?.type) { r -> builtTypes(m2mExecution, r) } -> Pair(WhenValue.WAIT, null)
+            // DP55a: a unit that is not finished could still change an object so that it becomes a partner
+            anyApplies && couldStillChange(m2mExecution, readPairs(m2mExecution, rule)) -> Pair(WhenValue.WAIT, null)
             else -> Pair(WhenValue.FALSE, null)
         }
     }
+
+    /** DP55a: the (type, property) pairs the target template of [rule] reads (nested object templates with their own types); exact collection templates also */
+    private fun readPairs(m2mExecution: M2mTransformExecution, rule: M2mTransformRule): List<Pair<TypeInstance, String>> = m2mExecution.readPairsCache.getOrPut(rule) {
+        val pairs = mutableListOf<Pair<TypeInstance, String>>()
+        fun walk(t: PropertyTemplateRhs) {
+            when (t) {
+                is ObjectTemplate -> t.propertyTemplate.forEach { pt ->
+                    val rhs = pt.rhs
+                    // a membership template ('[ ... x ... ]') is not broken by adding to the list
+                    val membership = rhs is CollectionTemplate && rhs.isSubset
+                    t.type?.let { ty -> if (membership.not()) pairs.add(Pair(ty, pt.propertyName.value)) }
+                    walk(rhs)
+                }
+
+                is CollectionTemplate -> t.elements.forEach { walk(it) }
+                else -> Unit
+            }
+        }
+        (rule as? M2mTransformPatternRule)?.findOwnedDomainTemplateOrNull(m2mExecution.targetDomainRef)?.rhs?.let { walk(it) }
+        pairs
+    }
+
+    /**
+     * DP55a, DP66a: the (type, property) pairs that applying [rule] can set or add to towards the target: the property templates of its target template
+     * and nested ones, and of the rules its 'where' calls (and those extending them), transitively; setting an association end also changes its opposite end (Z6)
+     */
+    private fun setPairs(m2mExecution: M2mTransformExecution, rule: M2mTransformRule): List<Pair<TypeInstance, String>> = m2mExecution.setPairsCache.getOrPut(rule) {
+        val td = m2mExecution.targetDomainRef
+        val pairs = mutableListOf<Pair<TypeInstance, String>>()
+        val visited = mutableListOf<M2mTransformRule>()
+        val work = ArrayDeque(listOf(rule))
+        while (work.isNotEmpty()) {
+            val r = work.removeFirst()
+            if (visited.any { it === r }) continue
+            visited.add(r)
+            val tw = ArrayDeque<PropertyTemplateRhs>()
+            (r as? M2mTransformPatternRule)?.findOwnedDomainTemplateOrNull(td)?.rhs?.let { tw.add(it) }
+            while (tw.isNotEmpty()) {
+                when (val t = tw.removeFirst()) {
+                    is ObjectTemplate -> t.propertyTemplate.forEach { pt ->
+                        t.type?.let { ty ->
+                            pairs.add(Pair(ty, pt.propertyName.value))
+                            AssociationEnds.oppositeOf(ty, pt.propertyName.value)?.let { opp ->
+                                AssociationEnds.allProperty(ty).firstOrNull { it.name.value == pt.propertyName.value }?.typeInstance?.let { ot ->
+                                    val elType = if (ot.isCollection) ot.typeArguments.firstOrNull()?.type ?: ot else ot
+                                    pairs.add(Pair(elType, opp))
+                                }
+                            }
+                        }
+                        tw.add(pt.rhs)
+                    }
+
+                    is CollectionTemplate -> t.elements.forEach { tw.add(it) }
+                    else -> Unit
+                }
+            }
+            // a mapping's target construction sets its assignments
+            (r as? M2MTransformMapping)?.let { m -> mappingTarget(m)?.second?.let { e -> (e as? CreateObjectExpression)?.let { c ->
+                val ty = r.findOwnedDomainSignatureOrNull(td)?.variable?.type
+                if (null != ty) (c.constructorArguments + c.propertyAssignments).forEach { a -> pairs.add(Pair(ty, a.variable.name)) }
+            } } }
+            (r as? M2mTransformPatternRule)?.where?.forEach { w ->
+                m2mExecution.ruleFor(w)?.let { c ->
+                    work.add(c)
+                    m2mExecution.targetTransform.allRule.filter { e -> e !== c && e.extendsRule(c) { m2mExecution.ruleNamed(it) } }.forEach { work.add(it) }
+                }
+            }
+        }
+        pairs
+    }
+
+    /** the units not finished (B2): the top rules still to apply and the units that wait (in the last round only those that wait) */
+    private fun unfinishedRules(m2mExecution: M2mTransformExecution): List<M2mTransformRule> {
+        val waiting = m2mExecution.postponedUnits.map { it.rule } + m2mExecution.retryingUnits.map { it.rule }
+        return if (m2mExecution.finalRound) waiting else m2mExecution.pendingTopRules + waiting
+    }
+
+    private fun typesRelated(a: TypeInstance, b: TypeInstance) = a.conformsTo(b) || b.conformsTo(a)
+
+    /**
+     * DP55a, DP66a: a unit that is not finished could still set one of [read] (by type and property name). Judged by rule, so the rule of the asking unit
+     * is left out (otherwise, judged only by type, a rule that asks about objects of a type it also builds would always wait for itself);
+     * what the asking unit itself sets later is reported by the end re-check.
+     */
+    private fun couldStillChange(m2mExecution: M2mTransformExecution, read: List<Pair<TypeInstance, String>>): Boolean {
+        if (read.isEmpty()) return false
+        val asking = m2mExecution.unitStack.firstOrNull()?.first ?: m2mExecution.whenOwners.firstOrNull()
+        return unfinishedRules(m2mExecution).filter { r -> null == asking || (r !== asking && r.extendsRule(asking) { m2mExecution.ruleNamed(it) }.not() && asking.extendsRule(r) { m2mExecution.ruleNamed(it) }.not()) }
+            .any { r -> setPairs(m2mExecution, r).any { (t, p) -> read.any { (rt, rp) -> rp == p && typesRelated(t, rt) } } }
+    }
+
+    /** DP55a: a unit that is not finished could still break a partner of [rule]'s target template */
+    private fun couldStillBreak(m2mExecution: M2mTransformExecution, rule: M2mTransformRule): Boolean = couldStillChange(m2mExecution, readPairs(m2mExecution, rule))
 
     /**
      * the alternatives (variables) of 'r' that apply to 'source', one object per source domain: its templates match and its 'when' holds;
