@@ -87,6 +87,10 @@ result.targets   // the target model: the given target objects, then the created
 result.issues
 ```
 
+A `top` rule is matched against the input objects of its source domains only, not against the objects they contain. If no input object has the
+type of a `top` rule's source template, but the input objects contain objects of that type, enforcing and checking give a warning (M2M-122):
+give those objects as inputs, or call the rule from a `where` of a rule that matches their container.
+
 `Agl.transformSuspend` does the same, and uses the suspending functions of the accessors (`getPropertySuspend`, ...).
 
 The transform text is parsed on every call. To run the same transform many times, parse it once with
@@ -301,9 +305,11 @@ Result: only `:Disc { label = 'c' }`.
 
 A `when` can also ask whether another rule holds: `related R { ... }` for a relation, `mapped R { ... }` for a mapping.
 It holds if `R` applies to the given source values (its source templates match and its own `when` holds) and the target model
-has an object that matches `R`'s target template (for a mapping, its target expression). Give a value for each source domain and a
-variable for the target domain; the variable is bound to the object found. The target domain may be left out: the call then asks
-whether any object of the target model matches, and binds nothing. `related all` / `mapped all` ask it for every element of a collection.
+has an object that matches `R`'s target template (for a mapping, its target expression). Every call, in a `when` and in a `where`,
+gives every domain of the called rule (M2M-058). Give a value for each source domain and a variable for the target domain; the variable
+is bound to the object found. Write `$something` for the target domain to ask only whether some object of the target model matches,
+binding nothing; `$something` may stand only there, as the value of a domain in a call (M2M-060). A variable that the call binds and
+that is used nowhere else gives a warning, as it may be a typo (M2M-059). `related all` / `mapped all` ask it for every element of a collection.
 A call only asks: it never applies `R`.
 
 ```
@@ -394,6 +400,13 @@ A `table` has no `when` or `where` (that is an error).
 
 * `map Rule { s := x  d := y }` calls a mapping (or table), `relate Rule { ... }` calls a relation.
 * `map all Rule { s := xs  d := ys }` calls it for every element of the collection `xs`, and `ys` is the list of results.
+* A call gives every domain of the called rule (M2M-058). A variable that nothing else binds, given for a domain, is bound by the call
+  (for `relate all` / `map all` to the list of partners, one for each related source element, in source order); `$something` asks only that
+  partners exist and binds nothing: `relate all ClassToTable { uml := cs  rdbms := $something }`, where the called rule says where each table belongs.
+  A domain found this way cannot be a source domain in the direction the rule is used: towards such a direction a relation cannot be checked or
+  enforced (M2M-108, M2M-015), and in a mapping it is an error (M2M-061).
+* An object that a called rule builds and that, after the transform has run, no object of the target model contains (through a `cmp`
+  property) is a top-level object of the target model: it is listed in `result.targets` after the others, with a warning (M2M-123).
 * The `when` of a called rule is a precondition on its source values (as QVT): for an element whose `when` does not hold nothing is
   created and the call does not fail, so `relate all` / `map all` relate only the elements whose `when` holds (and `ys` has only their results).
 * A rule can have parameters, `mapping R(prefix:String) { ... }`, passed as `map R(prefix := 'disc-') { ... }`.

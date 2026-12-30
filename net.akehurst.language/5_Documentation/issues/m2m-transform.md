@@ -628,6 +628,66 @@ with `data Key { constructor(val idn code: String) var text: String? }`. Enforci
 by the `code` the template would give, which it does not give, so the partner may not be found and a second object may be built.
 See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets).
 
+### M2M-058
+
+**A rule call does not give every domain of the called rule (error).**
+Hint: Give every domain of the called rule; use a new variable to bind the partner, or '$something' if any partner will do (see 'Calling rules' in the m2m documentation).
+
+```agl
+top mapping CircleToCopy {
+  domain s c:Circle { name == n }
+  domain d disc:Disc := Disc() { label := 'copy'  size := 0 }
+  when { mapped CircleToDisc { s := c } }
+}
+```
+
+The call of `CircleToDisc` gives no value for domain `d`. Write `d := x` to bind the disc found, or `d := $something` to ask only whether
+there is one. See [when](../dsl/m2m-transform.md#when).
+
+### M2M-059
+
+**A variable given for a domain of a call is bound by the call and used nowhere else (warning).**
+Hint: Use the variable elsewhere, or write '$something' if any partner will do (see 'Calling rules' in the m2m documentation).
+
+```agl
+top mapping CircleToCopy {
+  domain s c:Circle { name == n }
+  domain d disc:Disc := Disc() { label := 'copy'  size := 0 }
+  when { mapped CircleToDisc { s := c  d := x } }
+}
+```
+
+`x` is used only here; it may be a typo for a variable used elsewhere. See [when](../dsl/m2m-transform.md#when).
+
+### M2M-060
+
+**`$something` is used other than as the value of a domain in a rule call (error).**
+Hint: Use '$something' only as the value of a domain in a rule call (see 'Calling rules' in the m2m documentation).
+
+```agl
+top mapping CircleToDisc {
+  domain s c:Circle { name == n }
+  domain d disc:Disc := Disc() { label := $something  size := 0 }
+}
+```
+
+See [Calling rules](../dsl/m2m-transform.md#calling-rules).
+
+### M2M-061
+
+**A call in a mapping would have to find a value for a source domain of the mapping (error).**
+Hint: Give a value for each source domain of the call; only the mapping's target domain may be found by the call (see 'Calling rules' in the m2m documentation).
+
+```agl
+top mapping CircleToCopy {
+  domain s c:Circle { name == n }
+  domain d disc:Disc := Disc() { label := 'copy'  size := 0 }
+  when { mapped CircleToDisc { s := $something  d := disc } }
+}
+```
+
+The mapping goes only towards `d`, so the value for `s` must be given, not found. See [Calling rules](../dsl/m2m-transform.md#calling-rules).
+
 ### M2M-101
 
 **The type of a domain of a rule is not resolved; the rule is not run (error).**
@@ -680,7 +740,9 @@ which part it is in cannot be decided, so the relation is not checked. [M2M-045]
 Hint: In the 'when', use only values of the other domains, or check only the directions where it can be evaluated.
 
 The `when` is evaluated before the checked domain is matched, so its variables must come from the other domains. The relation is
-skipped in that direction. See [A `when` that cannot be checked in a direction](../dsl/m2m-transform.md#a-when-that-cannot-be-checked-in-a-direction).
+skipped in that direction. The same holds for a call that would have to find a value for a domain that is a source in that direction
+(`$something`, or a variable nothing else binds, given for it; see [Calling rules](../dsl/m2m-transform.md#calling-rules)).
+See [A `when` that cannot be checked in a direction](../dsl/m2m-transform.md#a-when-that-cannot-be-checked-in-a-direction).
 
 ### M2M-109
 
@@ -796,6 +858,22 @@ One of them would be lost, and checking the relation afterwards would fail. Equa
 See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets).
 E.g. two element templates `Keyed { label == 'x' }` in one `Set`: the second finds the object the first built, and the `Set` would hold one element
 where the template describes two.
+
+### M2M-122
+
+**No input object of a source domain has the type of a `top` rule's source template, but the input objects contain such objects (warning).**
+Hint: Give these objects as inputs, or call the rule from a 'where' (see 'Running a transform' in the m2m documentation).
+
+E.g. a `top` rule over `Circle` run with the `Unit` that contains the circles as the only input: the rule matches no input object.
+See [Running a transform](../dsl/m2m-transform.md#running-a-transform).
+
+### M2M-123
+
+**An object built by a called rule is contained in no object of the target model; it is added at the top level (warning).**
+Hint: Put the object in a composite property of its partner's owner in the calling rule's template, or ignore this if a top-level object is meant (see 'Calling rules' in the m2m documentation).
+
+E.g. `relate all PointToTable { s := ps  d := $something }` where `PointToTable` gives its tables no owner: each table is a top-level object of the
+result. A property that is not `cmp` does not contain the object it holds. See [Calling rules](../dsl/m2m-transform.md#calling-rules).
 
 ### M2M-121
 

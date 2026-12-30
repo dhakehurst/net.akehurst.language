@@ -89,6 +89,9 @@ import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.asm.TypeParameterReference
 
+/** DP61: as a domain argument of a call, "some partner exists" */
+private const val SOMETHING = "\$something"
+
 class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, SentenceContext> {
 
     private val _issues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
@@ -218,6 +221,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                                 }
                                 combinationChecks += Pair(def, v)
                                 checkVariablesBound(def, v)
+                                checkCallDomainVariables(def, v)
                                 // IV1 (optional): the domains a relation cannot be enforced towards
                                 if (_checkEnforceDirections && v is M2MTransformRelation) checkEnforceDirections(def, v)
                                 if (v is M2MTransformMapping) checkAssignedTypes(def, v)
@@ -757,7 +761,10 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             is ObjectTemplate -> rhs.propertyTemplate.forEach { usesInTemplate(it.rhs, used) }
             is CollectionTemplate -> rhs.elements.forEach { usesInTemplate(it, used) }
             // a template that is only a variable binds it
-            is PropertyTemplateExpression -> if (rhs.expression !is RootExpression) usesIn(rhs.expression, emptySet(), used)
+            is PropertyTemplateExpression -> {
+                val e = rhs.expression
+                if (e !is RootExpression) usesIn(e, emptySet(), used) else if (SOMETHING == e.name) _somethingUses?.add(e)
+            }
             else -> Unit
         }
     }
@@ -774,7 +781,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
     private fun usesIn(expr: Expression, local: Set<String>, used: MutableList<String>) {
         fun u(e: Expression) = usesIn(e, local, used)
         when (expr) {
-            is RootExpression -> if (!expr.isSelf && !expr.isNothing && !expr.name.startsWith("$") && expr.name !in local && _unboundCallArgs.none { it === expr }) used.add(expr.name)
+            is RootExpression -> if (SOMETHING == expr.name) _somethingUses?.add(expr) else if (!expr.isSelf && !expr.isNothing && !expr.name.startsWith("$") && expr.name !in local && _unboundCallArgs.none { it === expr }) used.add(expr.name)
             is LiteralExpression -> Unit
             is NavigationExpression -> {
                 // 'E.x': 'E' may be an enum type, see checkVariablesBound
@@ -820,6 +827,9 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
     }
 
     private var _asm: M2mTransformDomain? = null
+
+    /** DP61: while [checkCallDomainVariables] runs, the uses of '\$something' found by [usesIn] */
+    private var _somethingUses: MutableList<RootExpression>? = null
 
     /** A2: the bare variables given to 'when' calls under 'not' or 'or' and bound nowhere else (see [checkVariablesBound]) */
     private val _unboundCallArgs = mutableListOf<RootExpression>()
@@ -867,6 +877,64 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         }
     }
 
+    /**
+     * DP61 (David 30 Dec 2026): a variable given as a domain argument of a call, that nothing else binds, is bound by the call;
+     * if it is used nowhere else that may be a typo: a WARNING (M2M-059). '\$something' as a domain argument means "some partner exists";
+     * anywhere else it is an ERROR (M2M-060). (That every domain is given is checked by [resolveRuleCall], M2M-058.)
+     */
+    private fun checkCallDomainVariables(def: M2mTransformRuleSet, rule: M2mTransformPatternRule) {
+        val bound = mutableSetOf<String>()
+        val visited = mutableSetOf<M2mTransformRule>()
+        fun bindAll(r: M2mTransformRule) {
+            if (!visited.add(r)) return
+            r.domainSignature.forEach { bound.add(it.variable.name.value) }
+            r.parameters.forEach { bound.add(it.name.value) }
+            if (r is M2mTransformPatternRule) {
+                r.pivot.forEach { bound.add(it.name.value) }
+                r.domainTemplate.map { it.rhs }.forEach { bindTemplate(it, bound) }
+            }
+            r.extends.forEach { e -> e.resolved?.let { bindAll(it) } }
+        }
+        bindAll(rule)
+        val used = mutableListOf<String>()
+        val somethingUses = mutableListOf<RootExpression>()
+        _somethingUses = somethingUses
+        try {
+            rule.domainTemplate.map { it.rhs }.forEach { usesInTemplate(it, used) }
+            if (rule is M2MTransformMapping) rule.domainAssignment.forEach { usesIn(it.expression, emptySet(), used) }
+            rule.when_?.let { usesIn(it, emptySet(), used) }
+            rule.where.forEach { callUses(it, used) }
+        } finally {
+            _somethingUses = null
+            _enumLiteralStarts.clear()
+        }
+        val calls = M2mWhenCalls.sites(rule.when_).map { it.call } + rule.where
+        val asDomainArgument = calls.flatMap { c -> c.domainArgument.map { it.expression }.filterIsInstance<RootExpression>().filter { SOMETHING == it.name } }
+        val inRule = "In rule '${rule.name.value}' of transform '${def.name.value}'"
+        somethingUses.filter { u -> asDomainArgument.none { it === u } }.forEach { _ ->
+            _issues.error(ruleLocation(def, rule.name), M2mTransformIssues.M2M_060_SOMETHING_NOT_A_DOMAIN_ARGUMENT, "$inRule, '$SOMETHING' is used, but it may only be the value of a domain in a rule call.")
+        }
+        // DP61: in a mapping (one direction), a call cannot find a value for a source domain (mode analysis; relations: M2M-108/M2M-015 when run)
+        if (rule is M2MTransformMapping) {
+            rule.domainAssignment.map { it.domainRef }.distinct().forEach { td ->
+                val args = M2mCheckDirection.unboundSourceArguments(rule, td)
+                if (args.isNotEmpty()) _issues.error(ruleLocation(def, rule.name), M2mTransformIssues.M2M_061_CALL_FINDS_SOURCE, M2mCheckDirection.unboundSourceArgumentsMessage(rule, td, args))
+            }
+        }
+        val warned = mutableSetOf<String>()
+        calls.forEach { c ->
+            c.domainArgument.forEach { da ->
+                val a = da.expression
+                if (a is RootExpression && !a.isSelf && !a.isNothing && !a.name.startsWith("$") && a.name !in bound && used.count { it == a.name } <= 1 && warned.add(a.name)) {
+                    _issues.warn(
+                        ruleLocation(def, rule.name), M2mTransformIssues.M2M_059_CALL_VARIABLE_NOT_USED,
+                        "$inRule, the variable '${a.name}' given for domain '${da.domainRef.value}' of the call of rule '${c.ruleName.value}' is bound by the call and used nowhere else."
+                    )
+                }
+            }
+        }
+    }
+
     private fun resolveRuleCall(def: M2mTransformRuleSet, callerName: SimpleName, clause: String, call: RuleCall, locationMap: LocationMap?) {
         val location = locationMap?.get(def)
         val called = def.findAllRuleOrNull(call.ruleName)
@@ -876,6 +944,10 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                 call.resolveAs(called)
                 call.domainArgumentByDomain.keys.filter { it !in called.domainRefs }.forEach { dr ->
                     _issues.error(location, M2mTransformIssues.M2M_017_CALLED_RULE_NO_DOMAIN, "In '$clause' clause of rule '${callerName.value}' in transform '${def.name.value}', the called rule '${call.ruleName.value}' has no domain '${dr.value}'.")
+                }
+                // DP61 (David 30 Dec 2026): every call names all domains of the called rule
+                called.domainRefs.distinct().filter { it !in call.domainArgumentByDomain.keys }.forEach { dr ->
+                    _issues.error(location, M2mTransformIssues.M2M_058_CALL_DOMAIN_MISSING, "In '$clause' clause of rule '${callerName.value}' in transform '${def.name.value}', the call of rule '${call.ruleName.value}' does not give domain '${dr.value}'.")
                 }
                 val paramNames = called.parameters.map { it.name }
                 call.ruleArgumentByName.keys.filter { it !in paramNames }.forEach { an ->

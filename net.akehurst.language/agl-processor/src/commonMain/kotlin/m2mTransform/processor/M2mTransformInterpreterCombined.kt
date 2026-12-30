@@ -45,6 +45,8 @@ import net.akehurst.language.objectgraph.api.TypedLambda
 import net.akehurst.language.m2mTransform.asm.DomainAssignmentDefault
 import net.akehurst.language.m2mTransform.asm.CallBoundsDefault
 import net.akehurst.language.issues.api.LanguageIssueKind
+import net.akehurst.language.agl.simple.identityHashCodeOf
+import net.akehurst.language.types.api.StructuredType
 import net.akehurst.language.types.api.PropertyDeclarationResolved
 import net.akehurst.language.m2mTransform.asm.RuleWhenRelationHoldsDefault
 import net.akehurst.language.m2mTransform.api.*
@@ -965,7 +967,8 @@ class M2mTransformInterpreterCombined(
                 evc
             }
 
-            is RootExpression -> evc.child(mapOf(targetArg.name to (tgtValue ?: m2mExecution.targetAccessorMutator.nothing())))
+            // DP61: '$something' asks only that some partner exists, it binds nothing
+            is RootExpression -> if ("\$something" == targetArg.name) evc else evc.child(mapOf(targetArg.name to (tgtValue ?: m2mExecution.targetAccessorMutator.nothing())))
 
             else -> {
                 m2mExecution.warnIssue(
@@ -1039,7 +1042,7 @@ class M2mTransformInterpreterCombined(
         val targetArg = domainArguments[m2mExecution.targetDomainRef]
         val tgtValue = found[m2mExecution.targetDomainRef]
         return when {
-            targetArg is RootExpression && null != tgtValue -> Pair(true, callerEvc.child(mapOf(targetArg.name to tgtValue)))
+            targetArg is RootExpression && null != tgtValue && "\$something" != targetArg.name -> Pair(true, callerEvc.child(mapOf(targetArg.name to tgtValue)))
             else -> Pair(true, callerEvc)
         }
     }
@@ -1142,6 +1145,7 @@ class M2mTransformInterpreterCombined(
                     }
                     m2mExecution.evaluationStep(TraceStepKind.TRANSFORM, ruleSet, ruleArguments, { "check '${ruleSet.qualifiedName.value}' direction '${direction.value}'" }) {
                         call.allFronts.withTypeCache {
+                            warnSourcesOnlyContained(m2mExecution, topRules, allGraphs)
                             topRules.forEach { rule -> executeRule(m2mExecution, rule, allGraphs, ruleArguments) }
                         }
                     }
@@ -1630,7 +1634,7 @@ class M2mTransformInterpreterCombined(
             when (diff) {
                 null -> {
                     val out = when {
-                        null == bound && tgtArg is RootExpression -> evc.child(mapOf(tgtArg.name to cand))
+                        null == bound && tgtArg is RootExpression && "\$something" != tgtArg.name -> evc.child(mapOf(tgtArg.name to cand))
                         else -> evc
                     }
                     return Pair(out, null)
@@ -2037,6 +2041,65 @@ class M2mTransformInterpreterCombined(
         }
     }
 
+    /**
+     * DP63a (David 30 Dec 2026): a rule applied as 'top' matches only the input objects of its source domains. If no input object of a source
+     * domain has the type of the rule's source template there, but objects of that type are contained in the input objects, a WARNING
+     * (check and enforce alike): the rule probably needs those objects as inputs, or to be called from a 'where'.
+     */
+    private fun warnSourcesOnlyContained(m2mExecution: M2mTransformExecution, topRules: List<M2mTransformRule>, domainGraphs: Map<DomainReference, List<TypedObject>>) {
+        val containedTypes = mutableMapOf<DomainReference, List<TypeInstance>>()
+        fun containedTypesOf(dr: DomainReference): List<TypeInstance> = containedTypes.getOrPut(dr) {
+            val og = m2mExecution.domainAccessorMutator[dr] ?: return@getOrPut emptyList()
+            M2mContainment(og, domainGraphs[dr] ?: emptyList()).contained.map { og.typeFor(og.untyped(it), it.type) }
+        }
+        topRules.filterIsInstance<M2mTransformPatternRule>().forEach { rule ->
+            rule.domainSignature.filter { it.domainRef != m2mExecution.targetDomainRef }.forEach { sig ->
+                val type = sig.variable.type ?: return@forEach
+                val inputs = domainGraphs[sig.domainRef] ?: emptyList()
+                val og = m2mExecution.domainAccessorMutator[sig.domainRef] ?: return@forEach
+                val anyInput = inputs.any { og.isNothing(it).not() && og.typeFor(og.untyped(it), it.type).conformsTo(type) }
+                if (anyInput.not() && containedTypesOf(sig.domainRef).any { it.conformsTo(type) }) {
+                    m2mExecution.issues.warn(
+                        null, M2mTransformIssues.M2M_122_SOURCES_ONLY_CONTAINED,
+                        "No input object of domain '${sig.domainRef.value}' is a '${type.typeName.value}', the source type of top rule '${rule.name.value}', but the input objects contain such objects; a top rule matches only input objects."
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * DP58e X6 (David 30 Dec 2026): the target of a called binding that no object of the target model contains (after every binding has run)
+     * is a top-level object of the model, added after the others, with a WARNING. Only data objects count: values (Strings, numbers, ...),
+     * objects of value types and collections are not objects of the model.
+     */
+    private fun unownedCalledTargets(m2mExecution: M2mTransformExecution, existing: List<TypedObject>): List<TypedObject> {
+        val og = m2mExecution.targetAccessorMutator
+        val td = m2mExecution.targetDomainRef
+        val topTargets = M2MTransformResult(IssueHolder(LanguageProcessorPhase.INTERPRET), m2mExecution.records, td, existing).targets
+        val model = M2mContainment(og, topTargets)
+        // without the whole model, whether an object is contained is not known: nothing is added
+        if (model.isComplete.not()) return emptyList()
+        val result = mutableListOf<TypedObject>()
+        m2mExecution.records.values.filter { it.rule.isTop.not() }.forEach { rec ->
+            rec.alternatives.forEach { alt ->
+                val t = alt[td] ?: return@forEach
+                if (og.isNothing(t)) return@forEach
+                val u = og.untyped(t)
+                // only data objects: not values, value-type objects or collections
+                if (t.type.isCollection || u is Collection<*> || u is Map<*, *>) return@forEach
+                if (og.typeFor(u, t.type).resolvedDefinitionOrNull !is DataType) return@forEach
+                if (model.isInModel(t) || result.any { og.untyped(it) === u }) return@forEach
+                result.add(t)
+                m2mExecution.issues.warn(
+                    null, M2mTransformIssues.M2M_123_CALLED_TARGET_NOT_OWNED,
+                    "The '${t.type.typeName.value}' ${valueText(og, t)} built by rule '${rec.rule.name.value}' is contained in no object of the target model; it is added at the top level."
+                )
+            }
+        }
+        return result
+    }
+
     private inline fun transformInternal(
         targetTransform: M2mTransformRuleSet,
         targetDomainRef: DomainReference,
@@ -2054,6 +2117,7 @@ class M2mTransformInterpreterCombined(
         @Suppress("NAME_SHADOWING") val domainGraphs = call.retyped(domainGraphs)
         @Suppress("NAME_SHADOWING") val ruleArguments = ruleArguments.mapValues { (_, v) -> call.retyped(v) }
         val m2mExecution = M2mTransformExecution(targetTransform, targetDomainRef, domainAccessorMutator, issues, traceListener)
+        var unowned = emptyList<TypedObject>()
         m2mExecution.evaluationStep(TraceStepKind.TRANSFORM, targetTransform, ruleArguments, { "transform '${targetTransform.qualifiedName.value}' to domain '${targetDomainRef.value}'" }) {
             // the types do not change during a transform, so type lookups are cached
             call.allFronts.withTypeCache {
@@ -2064,6 +2128,7 @@ class M2mTransformInterpreterCombined(
                         // #93 (Q1, David 29 Dec 2026): the objects given in the target domain are the existing target model
                         val partners = M2mTargetPartners(m2mExecution.targetAccessorMutator, domainGraphs[targetDomainRef] ?: emptyList())
                         m2mExecution.targetPartners = partners
+                        warnSourcesOnlyContained(m2mExecution, targetTransform.topRule, domainGraphs)
                         m2mExecution.pendingTopRules.addAll(targetTransform.topRule)
                         targetTransform.topRule.forEach { topRule ->
                             executeRule(m2mExecution, topRule, domainGraphs, ruleArguments)
@@ -2072,6 +2137,7 @@ class M2mTransformInterpreterCombined(
                         retryWaitingUnits(m2mExecution)
                         recheckUsedWhens(m2mExecution)
                         recheckAppliedTargets(m2mExecution, partners)
+                        unowned = unownedCalledTargets(m2mExecution, domainGraphs[targetDomainRef] ?: emptyList())
                         // Q10: the existing objects that no binding corresponds to are kept, with a WARNING
                         partners.unmatched().forEach { o ->
                             m2mExecution.issues.warn(null, M2mTransformIssues.M2M_119_UNMATCHED_TARGET, "The existing '${o.type.typeName.value}' ${valueText(m2mExecution.targetAccessorMutator, o)} corresponds to no binding of the transform; it is kept.")
@@ -2081,8 +2147,8 @@ class M2mTransformInterpreterCombined(
             }
         }
         // ID1: the created objects are complete, so what depends on the whole target graph is finished (e.g. identities given by scopes)
-        m2mExecution.targetAccessorMutator.objectGraphComplete(M2MTransformResult(IssueHolder(LanguageProcessorPhase.INTERPRET), m2mExecution.records, targetDomainRef, domainGraphs[targetDomainRef] ?: emptyList()).targets)
-        return M2MTransformResult(call.finish(), m2mExecution.records, targetDomainRef, domainGraphs[targetDomainRef] ?: emptyList())
+        m2mExecution.targetAccessorMutator.objectGraphComplete(M2MTransformResult(IssueHolder(LanguageProcessorPhase.INTERPRET), m2mExecution.records, targetDomainRef, domainGraphs[targetDomainRef] ?: emptyList(), unowned).targets)
+        return M2MTransformResult(call.finish(), m2mExecution.records, targetDomainRef, domainGraphs[targetDomainRef] ?: emptyList(), unowned)
     }
 
     /**

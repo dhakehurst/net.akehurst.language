@@ -65,7 +65,6 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
         super.register(this::tableRule)
         super.register(this::ruleParameters)
         super.register(this::pivot)
-        super.register(this::domainPrimitive)
         super.register(this::domainSignature)
         super.register(this::unnamedDomainSignature)
         super.register(this::domainTemplate)
@@ -300,11 +299,6 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
     private fun pivot(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): VariableDefinition {
         val vd = children[1] as VariableDefinition
         return vd
-    }
-
-    // domainPrimitive = 'primitive 'domain' variableDefinition ;
-    private fun domainPrimitive(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): VariableDefinition {
-        return children[2] as VariableDefinition
     }
 
     // domainSignature = 'domain' domainReference variableDefinition ;

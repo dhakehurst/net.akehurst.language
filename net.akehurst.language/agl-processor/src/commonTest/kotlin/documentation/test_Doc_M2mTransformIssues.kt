@@ -373,6 +373,49 @@ class test_Doc_M2mTransformIssues {
     )
 
     @Test
+    fun M2M_058() = assertRaises(
+        M2mTransformIssues.M2M_058_CALL_DOMAIN_MISSING, OK_RULE + """
+        top mapping CircleToCopy {
+          domain s c:Circle { name == n }
+          domain d disc:Disc := Disc() { label := 'copy'  size := 0 }
+          when { mapped CircleToDisc { s := c } }
+        }
+        """
+    )
+
+    @Test
+    fun M2M_059() = assertRaises(
+        M2mTransformIssues.M2M_059_CALL_VARIABLE_NOT_USED, OK_RULE + """
+        top mapping CircleToCopy {
+          domain s c:Circle { name == n }
+          domain d disc:Disc := Disc() { label := 'copy'  size := 0 }
+          when { mapped CircleToDisc { s := c  d := x } }
+        }
+        """
+    )
+
+    @Test
+    fun M2M_060() = assertRaises(
+        M2mTransformIssues.M2M_060_SOMETHING_NOT_A_DOMAIN_ARGUMENT, """
+        top mapping CircleToDisc {
+          domain s c:Circle { name == n }
+          domain d disc:Disc := Disc() { label := ${'$'}something  size := 0 }
+        }
+        """
+    )
+
+    @Test
+    fun M2M_061() = assertRaises(
+        M2mTransformIssues.M2M_061_CALL_FINDS_SOURCE, OK_RULE + """
+        top mapping CircleToCopy {
+          domain s c:Circle { name == n }
+          domain d disc:Disc := Disc() { label := 'copy'  size := 0 }
+          when { mapped CircleToDisc { s := ${'$'}something  d := disc } }
+        }
+        """
+    )
+
+    @Test
     fun M2M_057() = assertRaises(
         M2mTransformIssues.M2M_057_UPDATE_IDENTITY_NOT_SET, """
         top relation CircleToKey {

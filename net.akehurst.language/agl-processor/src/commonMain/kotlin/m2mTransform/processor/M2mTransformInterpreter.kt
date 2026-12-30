@@ -54,7 +54,9 @@ data class M2MTransformResult(
     val record: Map<M2mTransformRule, MappingRecord>,
     val targetDomainRef: DomainReference,
     /** #93: the objects given in the target domain (the existing target model), in their order */
-    val existingTargets: List<TypedObject> = emptyList()
+    val existingTargets: List<TypedObject> = emptyList(),
+    /** DP58e X6: targets of called bindings that no object of the target model contains; they are top-level objects of the model, after the others */
+    val unownedTargets: List<TypedObject> = emptyList()
 ) {
     /**
      * the target model after the transform: the objects given in the target domain ([existingTargets]), then the targets of the top rules that are not among them;
@@ -91,6 +93,12 @@ data class M2MTransformResult(
                 if (b.untyped is String || b.untyped is Number || b.untyped is Boolean || b.untyped is Char) {
                     res.add(b); return@forEach
                 }
+                val sameHash = seen.getOrPut(identityHashCodeOf(b.untyped)) { mutableListOf() }
+                if (sameHash.none { it.untyped === b.untyped }) {
+                    sameHash.add(b); res.add(b)
+                }
+            }
+            unownedTargets.forEach { b ->
                 val sameHash = seen.getOrPut(identityHashCodeOf(b.untyped)) { mutableListOf() }
                 if (sameHash.none { it.untyped === b.untyped }) {
                     sameHash.add(b); res.add(b)
@@ -290,7 +298,13 @@ class M2mTransformExecution(
     fun cannotEnforce(rule: M2MTransformRelation): Boolean {
         if (_notEnforceable.containsKey(rule).not()) {
             val problems = M2mEnforceDirection.problems(rule, targetDomainRef)
-            val reason = if (problems.isEmpty()) null else M2mEnforceDirection.message(rule, targetDomainRef, problems)
+            // DP61: a call cannot find a value for a domain that is a source in this direction
+            val callProblems = M2mCheckDirection.unboundSourceArguments(rule, targetDomainRef)
+            val reason = when {
+                problems.isNotEmpty() -> M2mEnforceDirection.message(rule, targetDomainRef, problems)
+                callProblems.isNotEmpty() -> M2mCheckDirection.unboundSourceArgumentsMessage(rule, targetDomainRef, callProblems)
+                else -> null
+            }
             _notEnforceable[rule] = reason
             reason?.let { issues.error(null, M2mTransformIssues.M2M_015_NOT_ENFORCEABLE, it) }
         }
@@ -309,7 +323,13 @@ class M2mTransformExecution(
         val key = Pair(rule, alsoBound)
         if (_notCheckable.containsKey(key).not()) {
             val problems = M2mCheckDirection.problems(rule, targetDomainRef, alsoBound)
-            val reason = if (problems.isEmpty()) null else M2mCheckDirection.message(rule, targetDomainRef, problems)
+            // DP61: a call cannot find a value for a domain that is a source in this direction
+            val callProblems = M2mCheckDirection.unboundSourceArguments(rule, targetDomainRef)
+            val reason = when {
+                problems.isNotEmpty() -> M2mCheckDirection.message(rule, targetDomainRef, problems)
+                callProblems.isNotEmpty() -> M2mCheckDirection.unboundSourceArgumentsMessage(rule, targetDomainRef, callProblems)
+                else -> null
+            }
             // reported once per relation and direction, even if called with different arguments
             if (null != reason && _notCheckable.none { it.key.first == rule && null != it.value }) issues.error(null, M2mTransformIssues.M2M_108_NOT_CHECKABLE, reason)
             _notCheckable[key] = reason

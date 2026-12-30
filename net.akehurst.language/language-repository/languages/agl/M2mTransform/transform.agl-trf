@@ -309,7 +309,6 @@ namespace net.akehurst.language.repository
     }) as M2MTransformTable
     ruleParameters: ((with(child[1]) children as ListSeparated<Any, VariableDefinition, String>).items) as List<VariableDefinition>
     pivot: child[1] as VariableDefinition
-    domainPrimitive: child[2] as VariableDefinition
     domainSignature: DomainSignature() {
       domainRef := DomainReference(value := child[1]) { }
       variable := child[2] as VariableDefinition

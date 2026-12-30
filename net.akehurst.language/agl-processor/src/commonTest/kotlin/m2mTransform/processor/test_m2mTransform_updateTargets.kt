@@ -528,4 +528,48 @@ class test_m2mTransform_updateTargets {
         assertTrue(third.issues.all.isEmpty(), third.issues.toString())
         assertEquals(text(second), text(third))
     }
+
+    // DP63a (David 30 Dec 2026): a top rule matches only input objects; if its source objects are only contained in the inputs, a WARNING
+    @Test
+    fun top_rule_whose_sources_are_only_contained_in_the_inputs_warns() {
+        val rules = """
+            top relation PointToTable {
+              domain s p: Point { number == x  number2 == y }
+              domain d t: Table { name == x  size == y }
+            }
+        """
+        val res = run(targetGraph(null), rules, "square s { 1 2 }")
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertEquals(listOf("M2M-122"), codes(res), res.issues.toString())
+        assertEquals(emptyList(), text(res))
+        // a rule whose source objects are nowhere: no WARNING
+        val none = run(targetGraph(null), rules, "circle c r 5")
+        assertEquals(emptyList(), codes(none), none.issues.toString())
+    }
+
+    // DP61 (David 30 Dec 2026): '$something' as the target of a 'relate all' asks only that partners exist and binds nothing;
+    // the called rule says where each partner belongs (here nowhere: top level)
+    @Test
+    fun relate_all_with_something_target_builds_partners_without_binding() {
+        val rules = """
+            top relation SquareToSchema {
+              domain s sq: Square { name == n  point == ps }
+              domain d sc: Schema { name == n }
+              where { relate all PointToTable { s := ps  d := ${'$'}something } }
+            }
+            relation PointToTable {
+              domain s p: Point { number == x  number2 == y }
+              domain d t: Table { name == x  size == y }
+            }
+        """
+        val res = run(targetGraph(null), rules, "square s { 1 2, 3 4 }")
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        // X6: the tables nobody owns are added at the top level, each with a WARNING
+        assertEquals(listOf("M2M-123", "M2M-123"), codes(res), res.issues.toString())
+        val t = text(res)
+        assertEquals(3, t.size, t.toString())
+        assertTrue(t[0].contains("Schema"), t.toString())
+        assertTrue(t[1].contains("Table") && t[1].contains("'1'"), t.toString())
+        assertTrue(t[2].contains("Table") && t[2].contains("'3'"), t.toString())
+    }
 }

@@ -149,7 +149,6 @@ grammar $NAME : Base {
   tableRule = 'override'? 'top'? 'table' ruleName ruleParameters? extends? '{' unnamedDomainSignature 2+ values+ when? where? '}' ;
   ruleParameters = '(' [variableDefinition / ',']+ ')' ;
   pivot = 'pivot' variableDefinition ;
-  domainPrimitive = 'primitive' 'domain' variableDefinition ;
   domainSignature = 'domain' domainReference variableDefinition ;
   unnamedDomainSignature = 'domain' domainReference ':' typeReference ;
   domainTemplate = domainSignature domainTemplateRhs ;
@@ -780,7 +779,6 @@ grammar $NAME : Base {
                         lit("("); spLst(1, -1) { ref("variableDefinition"); lit(",") }; lit(")")
                     }
                     concatenation("pivot") { lit("pivot"); ref("variableDefinition") }
-                    concatenation("domainPrimitive") { lit("primitive"); lit("domain"); ref("variableDefinition"); }
                     concatenation("domainSignature") {
                         lit("domain"); ref("domainReference"); ref("variableDefinition")
                     }

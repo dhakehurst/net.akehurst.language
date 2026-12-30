@@ -400,7 +400,7 @@ class test_m2mTransform_check {
                     top relation Black {
                         domain s c:Circle { name == n  child == p }
                         domain d disc:Disc { label == n  size == 'black' }
-                        when { not related Black { s := p  d := x } }
+                        when { not related Black { s := p  d := ${'$'}something } }
                     }
                     """
                 )
@@ -410,9 +410,10 @@ class test_m2mTransform_check {
         assertEquals(listOf("M2M-055"), res.allIssues.warnings.map { it.code?.value }, res.allIssues.toString())
     }
 
-    // item 12 / A9: a partial call (a domain not given) asks whether some partner exists, in every direction
+    // DP61 (David 30 Dec 2026, replaces A9): '$something' for a domain asks whether some partner exists; it can be checked only in a
+    // direction in which that domain is not a source (towards 's' the target domain 'd' is a source: M2M-108, the relation is skipped there)
     @Test
-    fun partial_related_call_in_both_directions() {
+    fun something_call_only_where_its_domain_is_not_a_source() {
         val su = Setup(
             """
             top relation CircleDisc {
@@ -422,17 +423,18 @@ class test_m2mTransform_check {
             top relation CircleDiscSize {
                 domain s c:Circle { name == n  size == z }
                 domain d disc:Disc { label == n  size == z }
-                when { related CircleDisc { s := c } and z != '0' }
+                when { related CircleDisc { s := c  d := ${'$'}something } and z != '0' }
             }
             """
         )
-        val res = su.interpreter.check(
-            su.ruleSet,
-            mapOf(S to listOf(su.objS("Circle(name := 'c') { size := '3' }")), D to listOf(su.objD("Disc(label := 'c') { size := '3' }")))
-        )
-        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
-        assertTrue(res.holds, res.asString())
-        res.ruleCheckFor(SimpleName("CircleDiscSize")).forEach { assertEquals(1, it.held.size, res.asString()) }
+        val graphs = mapOf(S to listOf(su.objS("Circle(name := 'c') { size := '3' }")), D to listOf(su.objD("Disc(label := 'c') { size := '3' }")))
+        val resD = su.interpreter.check(su.ruleSet, graphs, directions = setOf(D))
+        assertTrue(resD.issues.errors.isEmpty(), resD.issues.toString())
+        assertTrue(resD.holds, resD.asString())
+        resD.ruleCheckFor(SimpleName("CircleDiscSize")).forEach { assertEquals(1, it.held.size, resD.asString()) }
+        val res = su.interpreter.check(su.ruleSet, graphs)
+        assertEquals(listOf("M2M-108"), res.issues.errors.map { it.code?.value }, res.issues.toString())
+        assertTrue(res.issues.errors.single().message.contains("'${'$'}something' for domain 'd' of the call of rule 'CircleDisc'"), res.issues.toString())
     }
 
     @Test
