@@ -126,7 +126,12 @@ namespace net.akehurst.language.repository
     typeReferenceItem = namedTypeReference | groupedTypeReference ;
     namedTypeReference = possiblyQualifiedName typeArgumentList? '?'? ;
     groupedTypeReference = '(' typeReference ')' '?'? ;
-    typeArgumentList = '<' [ typeReference / ',']+ '>' ;
+    // DP43a (David 29 Dec 2026): the type syntax of the types DSL, a named type argument is a tuple field ('TupleType<ref dest: Item>')
+    typeArgumentList = '<' [ typeArgument / ',']* '>' ;
+    typeArgument = typeArgumentName? typeReference ;
+    typeArgumentName = cmp_ref? typeArgumentFieldName ':' ;
+    typeArgumentFieldName = propertyName ;
+    cmp_ref = 'cmp' | 'ref' ;
     
     // EP47 (David 2026-12-07): number literals are unsigned, '-' is the prefix operator (so '-3' is prefix '-' applied to 3)
     override literal = BOOLEAN | NATURAL | UNSIGNED_REAL | STRING ;
@@ -144,7 +149,7 @@ namespace net.akehurst.language.repository
   }
 
 
-  grammar Types : Base {
+  grammar Types : Expressions {
     override namespace = 'namespace' possiblyQualifiedName option* import* definition* association* ;
     override possiblyQualifiedName = [name / '.']+ ;
     override definition
@@ -181,22 +186,13 @@ namespace net.akehurst.language.repository
     // a default value is used when an object is created (e.g. by an expression or an m2m template) without that argument
     constructorParameter = characteristics name ':' typeReference defaultValue? ;
     defaultValue = '=' expression ;
-    expression = Expressions::expression ;
     property = characteristics name ':' typeReference ;
     // a method declaration, its implementation is given by the (Kotlin) mapping of the type
     method = 'fun' name '(' [methodParameter / ',']* ')' ':' typeReference ;
-    methodParameter = name ':' typeReference ;
-    // a union of types when more than one, 'A | B?' is the same as '(A | B)?' (with a warning)
-    typeReference = [typeReferenceItem / '|']+ ;
-    typeReferenceItem = namedTypeReference | groupedTypeReference ;
-    namedTypeReference = possiblyQualifiedName typeArgumentList? '?'? ;
-    groupedTypeReference = '(' typeReference ')' '?'? ;
-    typeArgumentList = '<' [ typeArgument / ',']* '>' ;
-    typeArgument = typeArgumentName? typeReference ;
-    // a named type argument is a tuple field, which says whether it owns or refers to the objects it holds
-    typeArgumentName = cmp_ref? name ':' ;
+    methodParameter = name ':' typeReference defaultValue? ;
+    // types are written as in Expressions (typeReference, DP43a); a tuple field may be named with a generated name
+    override typeArgumentFieldName = name ;
     characteristics = cmp_ref? val_var? str_drv? 'idn'? ;
-    cmp_ref = 'cmp' | 'ref' ;
     val_var = 'val' | 'var' ;
     str_drv = 'str' | 'drv' ;
     // only binary associations, n-ary associations are not yet possible

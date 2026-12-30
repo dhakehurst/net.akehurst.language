@@ -56,7 +56,14 @@ class test_Doc_ExpressionsIssues {
                 tags: List<String>
                 sizes: Map<String, Integer>
                 visible: Boolean?
+                cmp var either: DefaultA | DefaultB
               }
+              data Holder {
+                p: TupleType<ref e: Circle>
+                q: TupleType<ref e: Circle> | TupleType<e: Circle>
+              }
+              interface DefaultA { fun f(x: Integer = 1): Integer }
+              interface DefaultB { fun f(x: Integer = 2): Integer }
         """.trimIndent()
 
         val types = TypesDomainSimple.fromString(SimpleName("Shapes"), SentenceContextAny(), TypesString(TYPES)).let {
@@ -113,8 +120,17 @@ class test_Doc_ExpressionsIssues {
     @Test fun EXP_030() = typing(ExpressionsIssues.EXP_030_FUNCTION_NOT_FOUND, "area(radius)")
     @Test fun EXP_033() = typing(ExpressionsIssues.EXP_033_LIST_INDEX_TYPE, "tags['a']")
     @Test fun EXP_034() = typing(ExpressionsIssues.EXP_034_NOT_INDEXABLE, "tags.toSet()[0]")
+    @Test fun EXP_037() = typing(ExpressionsIssues.EXP_037_UNION_CALL_DEFAULT, "either.f()")
     @Test fun EXP_035() = typing(ExpressionsIssues.EXP_035_COMPARE_WITH_NEW_OBJECT, "\$self == Circle() { }")
 
+    @Test fun EXP_038() = typing(ExpressionsIssues.EXP_038_TUPLE_UNMARKED, "{ t := tuple { e := \$self } in Holder() { p := t } }")
+    @Test fun EXP_039() = typing(ExpressionsIssues.EXP_039_TUPLE_FIELD_REFERENCE, "Holder() { p := tuple { e := 'c1' } }")
+    @Test fun EXP_040() = typing(ExpressionsIssues.EXP_040_TUPLE_FITS_SEVERAL, "Holder() { q := tuple { e := \$self } }")
+    @Test fun EXP_041() = assertIn(
+        ExpressionsIssues.EXP_041_TYPE_ARGUMENT_NAMED,
+        net.akehurst.language.agl.Agl.registry.agl.expressions.processor!!.process("tags as List<t: String>").allIssues.all.toList()
+    )
+    @Test fun EXP_042() = typing(ExpressionsIssues.EXP_042_TUPLE_FIELD_REF_TYPE, "\$self as TupleType<ref n: String>")
     @Test fun EXP_101() = evaluation(ExpressionsIssues.EXP_101_CAST_FAILED, "'abc' as Integer")
     @Test fun EXP_102() = evaluation(ExpressionsIssues.EXP_102_DIVISION_BY_ZERO, "7 / 0")
     @Test fun EXP_103() = evaluation(ExpressionsIssues.EXP_103_INDEX_OUT_OF_RANGE, "List(1, 2)[2]")

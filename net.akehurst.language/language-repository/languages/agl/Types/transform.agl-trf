@@ -18,7 +18,7 @@ namespace net.akehurst.language.repository
     object: $matchedText as String
     typeReference: $matchedText as String
   }
-  asm-transform Types : Base {
+  asm-transform Types : Expressions {
     #override-default-transform
     import-types net.akehurst.language.base.api
     import-types net.akehurst.language.types.api
@@ -175,7 +175,7 @@ namespace net.akehurst.language.repository
     methodParameter: ParameterDeclaration() {
       name := TmParameterName(value := child[0]) { }
       typeInstance := child[2] as TypeInstance
-      defaultValue := $nothing
+      defaultValue := (with(child[3]) when { child[0] == $nothing -> $nothing else -> child[0] }) as String?
     }
     characteristics: (List(with(child[0]) child[0], with(child[1]) child[0], with(child[2]) child[0]).filter({ c -> c != $nothing })
       + (when { (with(child[3]) child[0]) == $nothing -> List() else -> List('IDENTITY'.toEnum<PropertyCharacteristic>()) })).toSet() as Set<PropertyCharacteristic>
@@ -194,18 +194,19 @@ namespace net.akehurst.language.repository
     }) as TypeInstance
     namedTypeReference: TypeInstanceSimple() {
       qualifiedOrImportedTypeName := child[0] as PossiblyQualifiedName
-      typeArguments := (with(child[1]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeArgument>
+      typeArguments := (with(child[1]) when { child[0] == $nothing -> List() else -> child[0] }) as List<net.akehurst.language.types.api.TypeArgument>
       isNullable := (with(child[2]) child[0]) != $nothing
     }
-    typeArgumentList: ((with(child[1]) children as ListSeparated<Any, TypeArgument, String>).items) as List<TypeArgument>
+    typeArgumentList: ((with(child[1]) children as ListSeparated<Any, net.akehurst.language.types.api.TypeArgument, String>).items) as List<net.akehurst.language.types.api.TypeArgument>
     typeArgument: ({
       n := (with(child[0]) child[0]) as Pair<String, Set<PropertyCharacteristic>>?
       in when {
-        n == $nothing -> TypeArgument() { type := child[1] as TypeInstance }
+        n == $nothing -> net.akehurst.language.types.api.TypeArgument() { type := child[1] as TypeInstance }
         else -> TypeArgumentNamed() { name := PropertyName(value := n.first) { }  characteristics := n.second  type := child[1] as TypeInstance }
       }
-    }) as TypeArgument
+    }) as net.akehurst.language.types.api.TypeArgument
     typeArgumentName: Pair(child[1] as String, List(with(child[0]) child[0]).filter({ c -> c != $nothing }).toSet() as Set<PropertyCharacteristic>) as Pair<String, Set<PropertyCharacteristic>>
+    typeArgumentFieldName: child[0] as String
     name: child[0] as String
     association: TypesAssociation() { end := List(child[2], child[3]) as List<AssociationEnd> }
     associationEnd: ({

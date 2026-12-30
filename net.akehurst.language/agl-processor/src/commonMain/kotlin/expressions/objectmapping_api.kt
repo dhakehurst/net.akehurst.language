@@ -18,6 +18,7 @@
 package net.akehurst.language.objectgraph.api
 
 import net.akehurst.language.issues.api.LanguageIssueKind
+import net.akehurst.language.issues.api.LanguageIssueDefinition
 import net.akehurst.language.types.api.AssociationEnd
 import net.akehurst.language.types.api.MethodDefinitionResolved
 import net.akehurst.language.types.api.PropertyDeclarationResolved
@@ -67,7 +68,9 @@ sealed interface TargetIdentity {
 data class MappedIssue(
     val kind: LanguageIssueKind,
     val message: String,
-    val data: Any? = null
+    val data: Any? = null,
+    /** the sort of issue (its code and hint), if it has one */
+    val definition: LanguageIssueDefinition? = null
 ) {
     companion object {
         fun error(message: String, data: Any? = null) = MappedIssue(LanguageIssueKind.ERROR, message, data)
@@ -135,6 +138,13 @@ interface ObjectMapping {
     fun objectGraphComplete(roots: List<Any>): Mapped<Unit> = Mapped.NotMine
 
     /**
+     * DP12, W12 (David 29 Dec 2026): the problems of the definition of [typeDef] as this mapping implements it (as the issues of the answer),
+     * e.g. a method its Kotlin class has no function for; [Mapped.NotMine] if this mapping does not implement the type.
+     * Asked once, by [checkImplementations], by the code that builds the mapping.
+     */
+    fun checkImplementation(typeDef: TypeDefinition): Mapped<Unit> = Mapped.NotMine
+
+    /**
      * #93: the objects reached from [roots] are an existing graph given to a transform: a mapping may record their containment, so that
      * [identityOf] can find their owners. Nothing is reported or changed. Every mapping is told.
      */
@@ -149,6 +159,20 @@ interface ObjectMapping {
      */
     fun identityAsIfAt(typeDef: TypeDefinition, constructorArgs: Map<String, Any>, container: Any?): Mapped<TargetIdentity> = Mapped.NotMine
 }
+
+/**
+ * DP12, W12 (David 29 Dec 2026): the problems of the definitions of [types] as this policy implements them, each with its type:
+ * each type is checked by the first mapping that implements it. Call it once, where the mapping is built, and report the issues
+ * with the definition issues (a language processor does so for a written types definition and its default mapping).
+ */
+fun ObjectMappingPolicy.checkImplementations(types: List<TypeDefinition>): List<Pair<TypeDefinition, MappedIssue>> =
+    types.flatMap { td ->
+        when (val r = this.first { it.checkImplementation(td) }) {
+            is Mapped.Handled -> r.issues.map { Pair(td, it) }
+            is Mapped.Failed -> listOf(Pair(td, MappedIssue.error(r.message, r.cause)))
+            Mapped.NotMine -> emptyList()
+        }
+    }
 
 /**
  * The chain of [ObjectMapping]s an accessor-mutator uses: the mappings are asked in order, the first that handles a request wins (D2).

@@ -135,20 +135,40 @@ class test_Doc_TypesIssues {
     fun TYP_025() = assertRaises(TypesIssues.TYP_025_INHERITED_METHOD_CONFLICT, "interface A { fun f(x: Integer): String }\ninterface B { fun f(x: String): String }\ndata C : A, B { }")
 
     @Test
-    fun TYP_027() = assertRaises(TypesIssues.TYP_027_REF_ON_PAIR, "data Item { }\ndata A { ref val p: Pair<String, Item> }")
-
-    @Test
     fun TYP_028() = assertRaises(TypesIssues.TYP_028_REF_ON_LIST_SEPARATED, "data Item { }\ndata A { ref val p: ListSeparated<Item, Item, Item> }")
 
     @Test
     fun TYP_030() = assertRaises(TypesIssues.TYP_030_IDN_PROPERTY, "data Item {\n  var idn name: String\n}")
 
     @Test
-    fun TYP_031() = assertRaises(TypesIssues.TYP_031_REF_ON_VALUE_SUPERTYPE, "interface I { }\nvalue V : I(val s: String)\ndata A { ref val p: I }")
-
-    @Test
     fun TYP_032() = assertRaises(TypesIssues.TYP_032_DEFAULT_CYCLE, "data A {\n  constructor(x: A = A() { })\n}")
 
     @Test
-    fun TYP_033() = assertRaises(TypesIssues.TYP_033_TUPLE_MARKS_IN_UNION, "data Item { }\ndata A {\n  t: TupleType<ref a: Item> | TupleType<cmp a: Item>\n}")
+    fun TYP_034() = assertRaises(TypesIssues.TYP_034_UNUSED_CONSTRUCTOR_PARAMETER, "data Person {\n  constructor(val name: String, nickname: String)\n}")
+
+    // TYP-035 needs a Kotlin class: see jvmTest test_MethodBindingCheck
+
+    @Test
+    fun TYP_036() = assertRaises(TypesIssues.TYP_036_CMP_ON_SINGLETON, "singleton Hide\ndata Action { cmp val kind: Hide }")
+
+    @Test
+    fun TYP_038() = assertRaises(TypesIssues.TYP_038_DEFAULT_IN_REDEFINITION, "interface Base { fun f(x: Integer = 0): Integer }\ndata A : Base { fun f(x: Integer = 1): Integer }")
+
+    @Test
+    fun TYP_039() = assertRaises(TypesIssues.TYP_039_INHERITED_DEFAULTS_DIFFER, "interface A { fun f(x: Integer = 1): Integer }\ninterface B { fun f(x: Integer = 2): Integer }\ndata C : A, B { }")
+
+    @Test
+    fun TYP_040() = assertRaises(TypesIssues.TYP_040_PAIR_HOLDS_OBJECT, "data Item { }\ndata A { cmp val p: Pair<String, Item> }")
+
+    @Test
+    fun TYP_041() = assertRaises(TypesIssues.TYP_041_PROPERTY_AND_FIELD_MARKED, "data Item { }\ndata A { cmp val t: TupleType<cmp a: Item, n: Integer> }")
+
+    @Test
+    fun TYP_042() = assertRaises(TypesIssues.TYP_042_REFERENCE_IN_MAP_KEY, "data Item { }\ndata A { val m: Map<TupleType<ref a: Item>, Integer> }")
+
+    @Test
+    fun TYP_043() = assertRaises(TypesIssues.TYP_043_REFERENCE_IN_KEY, "data Item { }\ndata A {\n  constructor(val idn t: TupleType<ref a: Item>)\n}")
+
+    @Test
+    fun TYP_037() = assertRaises(TypesIssues.TYP_037_VALUE_TYPE_HOLDS_OBJECT, "data Person { }\nvalue Owner(val p: Person)")
 }

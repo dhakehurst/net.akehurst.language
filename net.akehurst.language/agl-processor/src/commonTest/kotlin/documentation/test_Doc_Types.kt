@@ -91,7 +91,7 @@ class test_Doc_Types {
         // types.md: "Giving a processor your own types"
         val types = """
             namespace example.Shapes
-              data Circle { val name: String  val colour: String? }
+              data Circle { val name: String  val radius: Radius?  val colour: String? }
         """.trimIndent()
         val result = Agl.processorFromStringSimple(
             net.akehurst.language.api.processor.GrammarString(test_Doc_GettingStarted.SHAPES_GRAMMAR),
@@ -100,6 +100,16 @@ class test_Doc_Types {
         assertTrue(result.issues.errors.isEmpty(), result.issues.toString())
         val processor = result.processor!!
         val circle = processor.typesDomain.findTypeByQualifiedNameOrNull(net.akehurst.language.base.api.QualifiedName("example.Shapes.Circle"))!!
-        assertEquals(setOf("name", "colour", "radius"), circle.property.map { it.name.value }.toSet())
+        assertTrue(processor.allIssues.errors.isEmpty(), processor.allIssues.toString())
+        // used as written (M6): not changed
+        assertEquals(listOf("name", "radius", "colour"), circle.property.map { it.name.value })
+
+        // a property the generated rule sets that the type lacks is an error, it is not added
+        val lacking = Agl.processorFromStringSimple(
+            net.akehurst.language.api.processor.GrammarString(test_Doc_GettingStarted.SHAPES_GRAMMAR),
+            typeStr = net.akehurst.language.api.processor.TypesString("namespace example.Shapes\n  data Circle { val name: String }")
+        ).processor!!
+        lacking.typesDomain
+        assertTrue(lacking.allIssues.errors.any { it.code?.value == "ATR-013" && it.message.contains("'radius'") }, lacking.allIssues.toString())
     }
 }

@@ -26,6 +26,8 @@ import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.kotlinx.collections.mutableStackOf
 import net.akehurst.language.agl.runtime.structure.RuntimeRule
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsEmbedded
+import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsChoice
+import net.akehurst.language.agl.runtime.structure.RuntimeRuleChoiceKind
 import net.akehurst.language.agl.simple.Grammar2TransformRuleSet.Companion.toLeafAsStringTrRule
 import net.akehurst.language.agl.simple.Grammar2TransformRuleSet.Companion.toSubtypeTrRule
 import net.akehurst.language.agl.util.Debug
@@ -209,7 +211,9 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
 //                    isRoot -> parentDownData.path
 //                    else -> syntaxAnalyserStack.peek().pathFor(parentDownData.path, parentDownData.trRule.forChildren.resolvedType.resolvedDeclaration, nodeInfo)
 //                }
-                val p = nodeInfo.path
+                val p = withReadingMarks(nodeInfo.path)
+                // DP50a: below a reading of an '||' node with several readings, the paths (and so the identities) of a reading are its own
+                if (nodeInfo.alt.totalMatched > 1 && isAmbiguousNode(nodeInfo)) readingMarks.add(Pair(nodeInfo.path.segments.size, "||${nodeInfo.alt.index}"))
                 val tr = when {
                     isRoot -> {
                         isRoot = false
@@ -223,12 +227,43 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
                 downStack.push(ddcomp)
             }
 
+            /** DP50a: (number of path segments of an '||' node, mark of the reading being walked) for each enclosing reading of an '||' node with several readings */
+            val readingMarks = mutableListOf<Pair<Int, String>>()
+
+            fun isAmbiguousNode(nodeInfo: SpptDataNodeInfo) =
+                ((nodeInfo.node.rule as? RuntimeRule)?.rhs as? RuntimeRuleRhsChoice)?.choiceKind == RuntimeRuleChoiceKind.AMBIGUOUS
+
+            fun withReadingMarks(path: ParsePath): ParsePath = when {
+                readingMarks.isEmpty() -> path
+                else -> {
+                    val segs = path.segments.toMutableList()
+                    readingMarks.asReversed().forEach { (at, mark) -> if (at <= segs.size) segs.add(at, mark) }
+                    ParsePath(segs)
+                }
+            }
+
+            /** DP49: the readings of the '||' node being walked so far, by alternative index (the walker visits the readings of a node one after another) */
+            val ambiguousReadings = mutableMapOf<SpptDataNode, MutableMap<Int, List<ChildData>>>()
+
             override fun endBranch(nodeInfo: SpptDataNodeInfo) {
                 if (skipDepth > 0) return
                 val opt = nodeInfo.alt.option
                 val numChildren = nodeInfo.numChildrenAlternatives[opt]!!
                 val adjChildren = stack.pop(numChildren)
                 val downData = downStack.pop()
+                val ambiguousRhs = ((nodeInfo.node.rule as? RuntimeRule)?.rhs as? RuntimeRuleRhsChoice)?.takeIf { it.choiceKind == RuntimeRuleChoiceKind.AMBIGUOUS }
+                if (null != ambiguousRhs) {
+                    if (nodeInfo.alt.totalMatched > 1) readingMarks.removeAt(readingMarks.lastIndex)
+                    // Q13, DP49: an '||' node has one value made from all its readings, once the last one is walked
+                    val readings = ambiguousReadings.getOrPut(nodeInfo.node) { mutableMapOf() }
+                    readings[opt.asIndex] = adjChildren
+                    if (nodeInfo.alt.index < nodeInfo.alt.totalMatched - 1) return
+                    ambiguousReadings.remove(nodeInfo.node)
+                    val value = syntaxAnalyserStack.peek().createValueFromAmbiguousBranch(sentence, downData, nodeInfo, readings, ambiguousRhs.options.size)
+                    value?.let { setLocationFor(it.self, nodeInfo, sentence) }
+                    stack.push(ChildData(nodeInfo, value))
+                    return
+                }
                 val value = when {
                     //NothingType -> branch not used for element property value, push null for correct num children on stack
                     typesDomain.NothingType == downData.trRule.forNode.resolvedType.resolvedDefinition -> objectGraph.nothing()
@@ -677,7 +712,25 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
     internal fun createValueFromBranch(sentence: Sentence, downData: DownData2, target: SpptDataNodeInfo, children: List<ChildData>): TypedObject? =
         createValueFromBranch2(sentence, downData, target, children)
 
-    private fun createValueFromBranch2(sentence: Sentence, downData: DownData2, target: SpptDataNodeInfo, children: List<ChildData>): TypedObject {
+    /**
+     * DP49: the value of an '||' node: its rule evaluated with '\$ambiguity[k]' the children of reading k (what 'child' is in that
+     * alternative), or \$nothing for an alternative with no reading. Each reading's children were made from their own walk of the
+     * subtree, so a subtree shared by two readings has its own values in each (DP50a).
+     */
+    internal fun createValueFromAmbiguousBranch(sentence: Sentence, downData: DownData2, target: SpptDataNodeInfo, readings: Map<Int, List<ChildData>>, numAlternatives: Int): TypedObject? {
+        if (typesDomain.NothingType == downData.trRule.forNode.resolvedType.resolvedDefinition) return objectGraph.nothing()
+        val places = (0 until numAlternatives).map { k ->
+            readings[k]?.let { children -> objectGraph.createCollectionFromQualifiedName(StdLibDefault.List.qualifiedName, children.mapNotNull { it.value }) }
+                ?: objectGraph.nothing()
+        }
+        val ambiguity = objectGraph.createCollectionFromQualifiedName(StdLibDefault.List.qualifiedName, places)
+        val extra = mapOf(AsmTransformInterpreter.AMBIGUITY.value to ambiguity)
+        // 'child', 'children' and '\$alternative' are static errors in such a rule; at run time they are those of the first reading
+        val first = readings.entries.minBy { it.key }
+        return createValueFromBranch2(sentence, downData, target, first.value, extra)
+    }
+
+    private fun createValueFromBranch2(sentence: Sentence, downData: DownData2, target: SpptDataNodeInfo, children: List<ChildData>, extra: Map<String, TypedObject> = emptyMap()): TypedObject {
         // optional children should have value Nothing, if it is an empty list then it will contain null
         val asmChildren = children.mapNotNull { it.value }
         val childrenAsmList = when {
@@ -700,14 +753,14 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
             Pair(AsmTransformInterpreter.CHILDREN.value, childrenAsmList),
             Pair(AsmTransformInterpreter.CHILD.value, childrenAsmList),
             Pair(AsmTransformInterpreter.MATCHED_TEXT.value, asmMatchedText),
-        )
+        ) + extra
         val typeArgs = mapOf(
             Pair(AsmTransformInterpreter.PATH.value, parsePath.type),
             Pair(AsmTransformInterpreter.ALTERNATIVE.value, alternative.type),
             Pair(AsmTransformInterpreter.CHILDREN.value, childrenAsmList.type), //StdLibDefault.List.type(listOf(StdLibDefault.AnyType.asTypeArgument))),
             Pair(AsmTransformInterpreter.CHILD.value, childrenAsmList.type),
             Pair(AsmTransformInterpreter.MATCHED_TEXT.value, asmMatchedText.type)
-        )
+        ) + extra.mapValues { it.value.type }
         // the children keep their types: a rule's value whose type is not in the value itself (e.g. an enum literal over AsmSimple) stays typed
         val self = objectGraph.createTupleValueWithTypes(typeArgs, props, keepTypedValues = true)
 

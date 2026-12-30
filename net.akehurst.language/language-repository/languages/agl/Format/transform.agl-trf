@@ -14,6 +14,7 @@ namespace net.akehurst.language.repository
     #override-default-transform
     import-types net.akehurst.language.base.api
     import-types net.akehurst.language.expressions.api
+    import-types net.akehurst.language.types.api
     unit: ExpressionsDomain() {
       name := SimpleName(value := 'ParsedExpressionsUnit') { }
       options := OptionHolder() { ownOptions := (with(child[0]) children as List<Pair<String, Any>>).asMap }
@@ -171,12 +172,34 @@ namespace net.akehurst.language.repository
       child[3] == $nothing -> child[1]
       else -> UnionTypeReference() { alternatives := List(child[1])  isNullable := true }
     }) as TypeReference
-    namedTypeReference: NamedTypeReference() {
-      possiblyQualifiedName := child[0] as PossiblyQualifiedName
-      typeArguments := (with(child[1]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeReference>
-      isNullable := (with(child[2]) child[0]) != $nothing
-    }
-    typeArgumentList: ((with(child[1]) children as ListSeparated<Any, TypeReference, String>).items) as List<TypeReference>
+    // DP43a: 'TupleType<a: A, ...>', all type arguments named, is a tuple type
+    namedTypeReference: ({
+      n := child[0] as PossiblyQualifiedName
+      args := (with(child[1]) when { child[0] == $nothing -> List() else -> child[0] }) as List<Any>
+      in when {
+        (n.value == 'TupleType' or n.value == 'std.TupleType') and args.size > 0 and args.filter({ a -> a is TupleTypeFieldReference }).size == args.size -> TupleTypeReference() {
+          typeName := n
+          field := args as List<TupleTypeFieldReference>
+          isNullable := (with(child[2]) child[0]) != $nothing
+        }
+        else -> NamedTypeReference() {
+          possiblyQualifiedName := n
+          typeArguments := args as List<TypeReference>
+          isNullable := (with(child[2]) child[0]) != $nothing
+        }
+      }
+    }) as TypeReference
+    typeArgumentList: ((with(child[1]) children as ListSeparated<Any, Any, String>).items) as List<Any>
+    typeArgument: ({
+      n := (with(child[0]) child[0]) as Pair<String, Set<PropertyCharacteristic>>?
+      in when {
+        n == $nothing -> child[1]
+        else -> TupleTypeFieldReference() { name := n.first  characteristics := n.second  typeRef := child[1] as TypeReference }
+      }
+    }) as Any
+    typeArgumentName: Pair(child[1] as String, List(with(child[0]) child[0]).filter({ c -> c != $nothing }).toSet() as Set<PropertyCharacteristic>) as Pair<String, Set<PropertyCharacteristic>>
+    typeArgumentFieldName: child[0] as String
+    cmp_ref: (when { child[0] == 'cmp' -> 'COMPOSITE' else -> 'REFERENCE' }).toEnum<PropertyCharacteristic>() as PropertyCharacteristic
   }
   asm-transform Template {
     #override-default-transform

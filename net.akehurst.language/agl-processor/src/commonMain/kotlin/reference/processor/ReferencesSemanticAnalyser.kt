@@ -81,6 +81,9 @@ class ReferencesSemanticAnalyser(
     private var _declarations: DeclarationsForNamespace? = null
     /** type of the element of the 'in' block being checked ('from' and 'else' are evaluated on it, also inside a 'forall') */
     private var _inType: TypeDefinition? = null
+
+    /** DP44a: the element type of a 'forall' over tuples, whose fields its 'property' lines name (a TypeDefinition loses the tuple's fields) */
+    private var _forallTupleType: TupleTypeInstance? = null
     /** inside a 'forall', the static type of '\$previous' (the elements the 'forall' selects), EP24 */
     private var _previousType: TypeDefinition? = null
     private var _typeResolver: ExpressionTypeResolver? = null
@@ -551,6 +554,7 @@ class ReferencesSemanticAnalyser(
                 }
 
                 is UnionTypeReference -> tr.alternatives.forEachIndexed { i, alt -> typeRef(alt, i > 0) }
+                is TupleTypeReference -> tr.field.forEach { typeRef(it.typeRef, false) }
             }
         }
 
@@ -777,6 +781,11 @@ class ReferencesSemanticAnalyser(
                 }.ifEmpty { listOf(loopVarType) }
                 // '\$previous' is the element selected before this one: of the one of-type, else of the element type of the collection (EP24)
                 val outerPreviousType = _previousType
+                val outerTupleType = _forallTupleType
+                _forallTupleType = when (collType) {
+                    is CollectionType -> collTypeInstance.typeArguments[0].type
+                    else -> collTypeInstance
+                } as? TupleTypeInstance
                 for (filteredLoopVarType in filteredLoopVarTypes) {
                     _previousType = outerPreviousType // the 'when' of the 'forall' is not inside it
                     checkNavigations(refExpr.condition, filteredLoopVarType, "For references in '${ref.inType.key.asString(".")}', forall '${refExpr.expression}', when", refExpr)
@@ -786,6 +795,7 @@ class ReferencesSemanticAnalyser(
                     }
                 }
                 _previousType = outerPreviousType
+                _forallTupleType = outerTupleType
             }
         }
 
@@ -820,7 +830,17 @@ class ReferencesSemanticAnalyser(
         val props = _typeResolver!!.lastPropertyDeclarationFor(refExpr.referringPropertyPath, contextType.type())?.let { pd ->
             (listOf(pd) + allSubtypesOf(contextType).mapNotNull { _typeResolver!!.lastPropertyDeclarationFor(refExpr.referringPropertyPath, it.type()) }).distinct()
         } ?: emptyList()
+        // DP44a: a navigation that ends at a field of a tuple, 'property target.dest refers-to Item'; the field must be marked 'ref'
+        val tupleField = when {
+            props.isNotEmpty() -> null
+            else -> _typeResolver!!.lastTupleFieldFor(refExpr.referringPropertyPath, _forallTupleType ?: contextType.type())
+        }
         when {
+            null != tupleField -> if (tupleField.isReference.not()) raiseError(
+                ReferencesSyntaxAnalyser.PropertyValue(refExpr, "propertyReference"), ReferencesIssues.REF_050_TUPLE_FIELD_NOT_REF,
+                "For references in '${ref.inType.key.asString(".")}' referring property '${refExpr.referringPropertyNavigation}' is a tuple field that is not marked 'ref'"
+            )
+
             props.isEmpty() -> {
                 raiseError(
                     ReferencesSyntaxAnalyser.PropertyValue(refExpr, "propertyReference"), ReferencesIssues.REF_020_REFERRING_PROPERTY_NOT_FOUND,

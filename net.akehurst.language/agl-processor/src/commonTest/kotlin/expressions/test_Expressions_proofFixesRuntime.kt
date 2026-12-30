@@ -45,6 +45,9 @@ class test_Expressions_proofFixesRuntime {
                 data("Item") {
                     propertyOf(setOf(VAL), "name", "String", false)
                 }
+                data("SubItem") {
+                    supertype("Item")
+                }
                 data("Holder") {
                     propertyOf(setOf(REF, VAR), "items", "List", false) { typeArgument("Item") }
                     propertyOf(setOf(REF, VAR), "maybeItems", "List", false) { typeArgument("Item", true) }
@@ -57,7 +60,7 @@ class test_Expressions_proofFixesRuntime {
         val holderType = types.findTypeByQualifiedNameOrNull(QualifiedName("test.Holder"))!!
         val itemType = types.findTypeByQualifiedNameOrNull(QualifiedName("test.Item"))!!
 
-        // DP22a: a property whose tuple type has a field marked 'ref'
+        // DP33a: a property whose tuple type has a field marked 'ref'
         init {
             val tt = net.akehurst.language.types.asm.StdLibDefault.TupleType.typeTuple(
                 listOf(
@@ -132,28 +135,40 @@ class test_Expressions_proofFixesRuntime {
         assertTrue(c.self is net.akehurst.kotlinx.collections.Bag<*>, "${c.self}")
     }
 
+    /** a tuple value (a: [a], n: 1), with field 'a' marked if [marked] */
+    private fun tupleValue(a: Any, marked: Boolean) = AsmStructureSimple(net.akehurst.language.types.asm.StdLibDefault.TupleType.qualifiedName).also {
+        it.setProperty(PropertyValueName("a"), a)
+        it.setProperty(PropertyValueName("n"), 1L)
+        if (marked) it.markedFields = setOf(PropertyValueName("a"))
+    }
+
     @Test
-    fun DP22a_object_at_ref_tuple_field_is_stored_as_reference_and_read_as_target() {
+    fun DP33a_object_at_ref_tuple_field_is_stored_as_reference_and_read_as_target() {
         val h = AsmStructureSimple("test.Holder".asQualifiedName).also { it.setProperty(PropertyValueName("one"), AsmReferenceSimple("a", a)) }
         val (v, issues) = eval(h, "Holder() { t := tuple { a := one n := 1 } }")
         assertTrue(issues.errors.isEmpty(), issues.toString())
         val created = v.self as AsmStructureSimple
         val stored = created.getPropertyOrNull(PropertyValueName("t")) as AsmStructureSimple
+        assertEquals(setOf(PropertyValueName("a")), stored.markedFields)
         val ref = stored.getPropertyOrNull(PropertyValueName("a"))
         assertTrue(ref is AsmReferenceSimple, "$ref")
         assertSame(a, ref.value)
         val (read, issues2) = eval(created, "t.a")
         assertTrue(issues2.errors.isEmpty(), issues2.toString())
         assertSame(a, read.self)
+        val (refRead, issues3) = eval(created, "t.&a")
+        assertTrue(issues3.errors.isEmpty(), issues3.toString())
+        assertSame(ref, refRead.self)
     }
 
     @Test
-    fun DP22a_name_at_ref_tuple_field_is_stored_as_unresolved_reference() {
+    fun DP33a_name_at_ref_tuple_field_is_stored_as_unresolved_reference() {
         val h = AsmStructureSimple("test.Holder".asQualifiedName)
         val (v, issues) = eval(h, "Holder() { t := tuple { &a := 'x' n := 1 } }")
         assertTrue(issues.errors.isEmpty(), issues.toString())
         val created = v.self as AsmStructureSimple
         val stored = created.getPropertyOrNull(PropertyValueName("t")) as AsmStructureSimple
+        assertEquals(setOf(PropertyValueName("a")), stored.markedFields)
         val ref = stored.getPropertyOrNull(PropertyValueName("a"))
         assertTrue(ref is AsmReferenceSimple, "$ref")
         assertEquals(null, ref.value)
@@ -161,5 +176,55 @@ class test_Expressions_proofFixesRuntime {
         val (read, issues2) = eval(created, "t.n")
         assertTrue(issues2.errors.isEmpty(), issues2.toString())
         assertEquals(1L, read.self)
+    }
+
+    @Test
+    fun DP33a_unresolved_marked_field_after_resolution__error() {
+        val h = AsmStructureSimple("test.Holder".asQualifiedName).also { it.setProperty(PropertyValueName("t"), tupleValue(AsmReferenceSimple("x", null), true)) }
+        val (_, issues) = eval(h, "t.a")
+        assertTrue(issues.errors.any { it.code?.value == "EXP-105" }, issues.toString())
+    }
+
+    @Test
+    fun D9a_tuple_without_its_marks__error() {
+        val h = AsmStructureSimple("test.Holder".asQualifiedName).also { it.setProperty(PropertyValueName("t"), tupleValue(a, false)) }
+        val (_, issues) = eval(h, "t.a")
+        assertTrue(issues.errors.any { it.code?.value == "EXP-148" }, issues.toString())
+    }
+
+    @Test
+    fun DP34a_resolved_marked_field_equals_its_target() {
+        val h = AsmStructureSimple("test.Holder".asQualifiedName).also {
+            it.setProperty(PropertyValueName("one"), AsmReferenceSimple("a", a))
+            it.setProperty(PropertyValueName("t"), tupleValue(AsmReferenceSimple("a", a), true))
+        }
+        val (v, issues) = eval(h, "t == tuple { a := one n := 1 }")
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+        assertEquals(true, v.self)
+    }
+
+    @Test
+    fun DP34a_unresolved_marked_field_equals_only_the_same_reference() {
+        val r = AsmReferenceSimple("x", null)
+        val h = AsmStructureSimple("test.Holder".asQualifiedName).also {
+            it.setProperty(PropertyValueName("one"), AsmReferenceSimple("a", a))
+            it.setProperty(PropertyValueName("t"), tupleValue(r, true))
+        }
+        val (v, issues) = eval(h, "t == tuple { a := one n := 1 }")
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+        assertEquals(false, v.self)
+        assertTrue(AglValueEquality.equal(tupleValue(r, true), tupleValue(r, true)))
+        assertEquals(AglValueEquality.hash(tupleValue(AsmReferenceSimple("a", a), true)), AglValueEquality.hash(tupleValue(a, false)))
+    }
+
+    @Test
+    fun DP32_2a_object_at_ref_property_records_its_runtime_type() {
+        val h = AsmStructureSimple("test.Holder".asQualifiedName)
+        val (v, issues) = eval(h, "Holder() { one := SubItem() { name := 'a' } }")
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+        val created = v.self as AsmStructureSimple
+        val ref = created.property[PropertyValueName("one")]?.value
+        assertTrue(ref is AsmReferenceSimple, "$ref")
+        assertEquals("test.SubItem", ref.targetTypeName?.value)
     }
 }

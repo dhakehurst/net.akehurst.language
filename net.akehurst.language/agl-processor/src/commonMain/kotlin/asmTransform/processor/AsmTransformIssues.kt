@@ -62,7 +62,7 @@ object AsmTransformIssues {
     val ATR_012_TYPE_NOT_FOUND = LanguageIssueDefinition("ATR-012", "Check the spelling or the imports, or use '#create-missing-types' to create the type.")
 
     /** A transformation rule sets a property that its type does not have. */
-    val ATR_013_PROPERTY_NOT_FOUND = LanguageIssueDefinition("ATR-013", "Check the spelling, or use '#create-missing-types' to add the property.")
+    val ATR_013_PROPERTY_NOT_FOUND = LanguageIssueDefinition("ATR-013", "Check the spelling, or add the property to the type ('#create-missing-types' adds it only to a type the transform creates).")
 
     /** The value assigned to a property does not conform to the type of the property. */
     val ATR_014_VALUE_TYPE = LanguageIssueDefinition("ATR-014", "Use a conversion (e.g. toOrderedSet(), toEnum<E>()) or 'as'.")
@@ -103,6 +103,15 @@ object AsmTransformIssues {
     /** A namespace defines two asm-transforms of the same name. */
     val ATR_026_DUPLICATE_TRANSFORM = LanguageIssueDefinition("ATR-026", "Rename one of them, or merge them.")
 
+    /**
+     * DP49: in a rule for an '||' rule the node has no single alternative: 'child', 'children' and '\$alternative' are not there,
+     * nor is 'X.\$alternative' for a child X that is an '||' choice.
+     */
+    val ATR_029_NO_SINGLE_ALTERNATIVE = LanguageIssueDefinition("ATR-029", "Use '\$ambiguity[k]' for the items of alternative k; a place is \$nothing if that alternative has no reading.")
+
+    /** DP49: '\$ambiguity' outside a rule for an '||' rule, or not followed by an index that is a number of an alternative. */
+    val ATR_030_AMBIGUITY_PLACE = LanguageIssueDefinition("ATR-030", "Write '\$ambiguity[k]', k a number from 0 for the first alternative, only in a rule for a grammar rule whose right-hand side is an '||' choice.")
+
     // --- running the asm-transform (syntax analysis) ---
 
     /** There is no asm-transform for the target grammar: its namespace and name must be those of the grammar. */
@@ -119,4 +128,18 @@ object AsmTransformIssues {
 
     /** '$nothing' (a value of type Nothing) is assigned to a property that is not nullable (A26). */
     val ATR_027_NOTHING_TO_NON_NULLABLE = LanguageIssueDefinition("ATR-027", "Make the property nullable ('T?'), or give it a value in every case.")
+
+    /**
+     * ATR-024 for a generated (default) transformation rule: the type with the rule's type name is not a data type,
+     * e.g. an interface of the same name in a types definition (Part IV section F, David 29 Dec 2026)
+     */
+    /**
+     * for a generated (default) rule checked against a supplied data type with the rule's type name (Part IV M6, David 29 Dec 2026):
+     * a property it lacks or whose type does not conform, or a constructor parameter the rule does not give
+     */
+    fun generatedRuleSuppliedTypeHint(grammarRuleName: String) =
+        "Add the property to the type, or write a transform rule for '$grammarRuleName'."
+
+    fun generatedRuleCannotCreateHint(grammarRuleName: String, typeName: String) =
+        "Write a transform rule for '$grammarRuleName', or make '$typeName' a data type."
 }

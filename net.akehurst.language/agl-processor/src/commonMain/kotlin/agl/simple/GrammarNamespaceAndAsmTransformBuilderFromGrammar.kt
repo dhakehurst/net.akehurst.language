@@ -17,6 +17,9 @@
 
 package net.akehurst.language.agl.simple
 
+import net.akehurst.language.asmTransform.processor.AsmTransformIssues
+import net.akehurst.language.api.syntaxAnalyser.LocationMap
+import net.akehurst.language.issues.api.LanguageIssueDefinition
 import net.akehurst.language.grammar.api.GrammarRuleNameExt.asReferenceKey
 import net.akehurst.language.base.asm.DefinitionReferenceDefault
 import net.akehurst.language.base.api.key
@@ -29,9 +32,9 @@ import net.akehurst.language.asmTransform.api.AsmTransformationRule
 import net.akehurst.language.asmTransform.asm.*
 import net.akehurst.language.base.api.*
 import net.akehurst.kotlinx.utils.Indent
-import net.akehurst.language.expressions.api.VariableAssignmentStatement
-import net.akehurst.language.expressions.api.Expression
-import net.akehurst.language.expressions.api.NavigationPart
+import net.akehurst.language.expressions.api.*
+import net.akehurst.language.expressions.processor.METHOD_FILTER_NOT_NOTHING
+import net.akehurst.language.asmTransform.processor.AsmTransformInterpreter
 import net.akehurst.language.expressions.asm.*
 import net.akehurst.language.grammar.api.*
 import net.akehurst.language.grammar.asm.OverrideRuleDefault
@@ -99,7 +102,9 @@ internal class GrammarDomain2TransformDomain(
     val grammarDomain: GrammarDomain,
     val configuration: Grammar2TypesDomainMapping? = Grammar2TransformRuleSet.defaultConfiguration,
     /** DP29a: the appends (grammar, rule) that keep the inherited rule's data type, see [Grammar2TransformRuleSet.keepsInheritedType] */
-    val keepInheritedType: Set<Pair<QualifiedName, GrammarRuleName>> = emptySet()
+    val keepInheritedType: Set<Pair<QualifiedName, GrammarRuleName>> = emptySet(),
+    /** where the grammar rules were written, if known: issues about a rule's generated transformation rule are located there */
+    val grammarLocationMap: LocationMap? = null
 ) {
     companion object {
         /**
@@ -111,7 +116,8 @@ internal class GrammarDomain2TransformDomain(
         fun build(
             typesDomain: TypesDomain,
             grammarDomain: GrammarDomain,
-            configuration: Grammar2TypesDomainMapping?
+            configuration: Grammar2TypesDomainMapping?,
+            grammarLocationMap: LocationMap? = null
         ): GrammarDomain2TransformDomain {
             val appends = grammarDomain.allDefinitions.flatMap { it.allExtendsResolved + it }.distinct()
                 .flatMap { g -> g.grammarRule.filter { it is OverrideRule && it.overrideKind == OverrideKind.APPEND_ALTERNATIVE } }
@@ -133,7 +139,7 @@ internal class GrammarDomain2TransformDomain(
                     next = dryRun(keep)
                 }
             }
-            return GrammarDomain2TransformDomain(typesDomain, grammarDomain, configuration, keep).also { it.build() }
+            return GrammarDomain2TransformDomain(typesDomain, grammarDomain, configuration, keep, grammarLocationMap).also { it.build() }
         }
     }
 
@@ -149,7 +155,7 @@ internal class GrammarDomain2TransformDomain(
     private val _map = mutableMapOf<QualifiedName, Grammar2Namespaces>()
 
     private fun createGrammar2Namespaces(grammar: Grammar): Grammar2Namespaces {
-        return Grammar2Namespaces(issues, typesDomain, transDomain, grammar, _map, configuration, keepInheritedType).also {
+        return Grammar2Namespaces(issues, typesDomain, transDomain, grammar, _map, configuration, keepInheritedType, grammarLocationMap).also {
             _map[grammar.qualifiedName] = it
         }
     }
@@ -201,6 +207,10 @@ internal class GrammarDomain2TransformDomain(
         g2ts.forEach { it.build() }
         // all types and their supertypes now exist: the type arguments that are a join
         g2ts.forEach { it.completeJoinTypeArguments() }
+        // DP49: the generated rules of '||' choices, made from the finished rules of their alternatives
+        g2ts.forEach { it.finishAmbiguousRules() }
+        // M6: supplied data types are used as written, the generated rules are checked against them
+        g2ts.forEach { it.checkSuppliedDataTypes() }
         // all types now exist: a generated property whose type cannot hold an object with identity is not 'cmp' (TP4)
         finaliseBuilderComposite(typesDomain)
         pullUpCommonProperties(g2ts.flatMap { it.choiceSupertypes })
@@ -308,7 +318,8 @@ internal class Grammar2Namespaces(
     val grammar: Grammar,
     val grm2Ns: Map<QualifiedName, Grammar2Namespaces>,
     val configuration: Grammar2TypesDomainMapping?,
-    val keepInheritedType: Set<Pair<QualifiedName, GrammarRuleName>> = emptySet()
+    val keepInheritedType: Set<Pair<QualifiedName, GrammarRuleName>> = emptySet(),
+    val grammarLocationMap: LocationMap? = null
 ) {
     var tpNs: GrammarTypesNamespace? = null
     var trNs: AsmTransformNamespace? = null
@@ -340,7 +351,7 @@ internal class Grammar2Namespaces(
         trNs = transDomain.findNamespaceOrNull(gnsqn) as AsmTransformNamespace?
             ?: error("Trans namespace '${gnsqn}' is not created.")
 
-        g2rs = Grammar2TransformRuleSet(issues, typesDomain, transDomain, tpNs!!, trNs!!, grammar, grm2Ns, configuration, keepInheritedType)
+        g2rs = Grammar2TransformRuleSet(issues, typesDomain, transDomain, tpNs!!, trNs!!, grammar, grm2Ns, configuration, keepInheritedType, grammarLocationMap)
         return g2rs!!
     }
 
@@ -359,7 +370,9 @@ internal class Grammar2TransformRuleSet(
     val grm2Ns: Map<QualifiedName, Grammar2Namespaces>,
     val configuration: Grammar2TypesDomainMapping?,
     /** DP29a: the appends (grammar, rule) that keep the inherited rule's data type */
-    val keepInheritedType: Set<Pair<QualifiedName, GrammarRuleName>> = emptySet()
+    val keepInheritedType: Set<Pair<QualifiedName, GrammarRuleName>> = emptySet(),
+    /** where the grammar rules were written, if known */
+    val grammarLocationMap: LocationMap? = null
 ) {
 
     /** DP29a: how an append was typed: the inherited data type (null if not a data type), the value types of the alternatives */
@@ -700,6 +713,8 @@ internal class Grammar2TransformRuleSet(
             is NonTerminal -> createOrFindDefaultTypeForRule(gr)
             is Embedded -> createOrFindDefaultTypeForRule(gr)
             is Concatenation -> createOrFindDefaultTypeForRule(gr)
+            // Q14, DP49: an '||' rule gives all its readings, Ambiguity<T> with T the type the same choice written with '|' has
+            is ChoiceAmbiguous -> ambiguityOf(typeForRhsChoice(rhs, gr))
             is Choice -> typeForRhsChoice(rhs, gr)
             is OptionalItem -> createOrFindDefaultTypeForRule(gr)
             // A33: a rule that is a list has the list as its value, no data type of its own
@@ -756,11 +771,11 @@ internal class Grammar2TransformRuleSet(
             val tn = typeNameForRule(gr) { SimpleName(gr.name.value) }
             when {
                 gr.isLeaf -> StdLibDefault.String
-                gr is NormalRule -> grammarTypeNamespace.findOwnedDataTypeOrCreate(tn).type()
+                gr is NormalRule -> ownedDataTypeForRule(tn, gr)
                 gr is OverrideRule -> when (gr.overrideKind) {
                     // C13a: an append is typed as the new choice, like a replace (a subtype of the inherited type only if compatible)
-                    OverrideKind.APPEND_ALTERNATIVE -> grammarTypeNamespace.findOwnedDataTypeOrCreate(tn).type()
-                    OverrideKind.REPLACE -> grammarTypeNamespace.findOwnedDataTypeOrCreate(tn).type()
+                    OverrideKind.APPEND_ALTERNATIVE -> ownedDataTypeForRule(tn, gr)
+                    OverrideKind.REPLACE -> ownedDataTypeForRule(tn, gr)
                     OverrideKind.SUBSTITUTION -> substitutedRuleTypeOrNull(gr)
                         ?: grammarTypeNamespace.findVisibleTypeByPossiblyQualifiedNameOrNull(tn)?.type()
                         ?: error("Type for override (substitution) rule '${gr.qualifiedName}' not found")
@@ -770,6 +785,101 @@ internal class Grammar2TransformRuleSet(
             }
         } else {
             existing
+        }
+    }
+
+    /**
+     * the data type named [tn] for the rule [gr]: the one already in the namespace (e.g. declared in a types definition) or a new one.
+     * Part IV section F (David 29 Dec 2026): a type of another kind with that name (interface, union, value or singleton type, e.g. from a
+     * types definition) is not an error of that type, nor of the grammar rule: the generated transformation rule 'gr: T() { .. }' creates an
+     * object of a type that is not a data type, the same error as for a written rule (ATR-024), located at the grammar rule [gr].
+     * So that the rest can still be built, the rule then gets a data type with the next free numbered name.
+     */
+    private fun ownedDataTypeForRule(tn: SimpleName, gr: GrammarRule): TypeInstance {
+        val found = grammarTypeNamespace.findOwnedTypeOrNull(tn)
+        return when {
+            null == found -> grammarTypeNamespace.createOwnedDataTypeNamed(tn).type()
+            found is DataType -> {
+                // M6: a supplied type, used exactly as written, the generated rule is checked against it
+                _suppliedTypeRule[found] = gr
+                found.type()
+            }
+            else -> {
+                val kind = when (found) {
+                    is InterfaceType -> "it is an interface"
+                    else -> "it is not a data type"
+                }
+                issues.error(
+                    grammarLocationMap?.get(gr), AsmTransformIssues.ATR_024_CANNOT_CREATE.code,
+                    "Cannot create an object of '${found.qualifiedName.value}' (in the transformation rule generated for grammar rule '${gr.name.value}' of grammar '${gr.grammar.qualifiedName.value}'): $kind",
+                    AsmTransformIssues.generatedRuleCannotCreateHint(gr.name.value, tn.value)
+                )
+                var n = 2
+                while (null != grammarTypeNamespace.findOwnedTypeOrNull(SimpleName("${tn.value}$n"))) n++
+                grammarTypeNamespace.createOwnedDataTypeNamed(SimpleName("${tn.value}$n")).type()
+            }
+        }
+    }
+
+    /**
+     * M6 (David 29 Dec 2026, Part IV 'A supplied data type with a generated rule's name'): the supplied (given) data types used as the types
+     * of grammar rules, with their rule; given types are never altered, generated properties they lack are not added
+     */
+    private val _suppliedTypeRule = mutableMapOf<DataType, GrammarRule>()
+
+    private fun suppliedTypeIssue(gr: GrammarRule, code: LanguageIssueDefinition, message: String) {
+        issues.error(grammarLocationMap?.get(gr), code.code, message, AsmTransformIssues.generatedRuleSuppliedTypeHint(gr.name.value))
+    }
+
+    /**
+     * M6: for a supplied data type [et] (the type of rule gr), the property [name] the generated rule sets must be declared, and the generated
+     * value type [type] must conform to it; otherwise an error about the generated rule, and the property is not set (null). Null if [et] is not supplied.
+     */
+    private fun suppliedPropertyOrError(et: StructuredType, name: PropertyName, type: TypeInstance): Pair<Boolean, PropertyDeclaration?>? {
+        val gr = _suppliedTypeRule[et as? DataType ?: return null] ?: return null
+        val pd = et.findAllPropertyOrNull(name)
+        return when {
+            null == pd -> {
+                suppliedTypeIssue(
+                    gr, AsmTransformIssues.ATR_013_PROPERTY_NOT_FOUND,
+                    "Type '${et.qualifiedName.value}' has no property '${name.value}' (set by the transformation rule generated for grammar rule '${gr.name.value}'), a supplied type is not changed"
+                )
+                Pair(false, null)
+            }
+            // an unresolved property type is a problem of the types definition
+            null == pd.typeInstance.resolvedDefinitionOrNull -> Pair(true, pd)
+            // EP27: a written name stored in a 'ref' property is an unresolved reference
+            pd.isReference && type.conformsTo(StdLibDefault.String.nullable()) -> Pair(true, pd)
+            pd.isReference && type.isListOrListSeparated -> Pair(true, pd)
+            type.conformsTo(pd.typeInstance).not() -> {
+                suppliedTypeIssue(
+                    gr, AsmTransformIssues.ATR_014_VALUE_TYPE,
+                    "Property '${name.value}' of supplied type '${et.qualifiedName.value}' has type '${pd.typeInstance.signature(null, 0)}' but the transformation rule generated for grammar rule '${gr.name.value}' gives it a value of type '${type.signature(null, 0)}'"
+                )
+                Pair(false, pd)
+            }
+            else -> Pair(true, pd)
+        }
+    }
+
+    /**
+     * M6: a supplied data type whose constructors all need a parameter (without a default) that the generated rule does not give
+     * (it gives none, only properties) cannot be created by it
+     */
+    fun checkSuppliedDataTypes() {
+        for ((dt, gr) in _suppliedTypeRule) {
+            val ctors = dt.constructors
+            if (ctors.isEmpty()) continue
+            val tr = _grRuleNameToTrRule[gr.name] ?: continue
+            val given = ((tr.expression as? CreateObjectExpression)?.propertyAssignments ?: emptyList()).map { it.variable.name }.toSet()
+            val usable = ctors.any { c -> c.parameters.all { p -> null != p.defaultValue || (null != p.property && p.name.value in given) } }
+            if (usable.not()) {
+                val missing = ctors.first().parameters.filter { p -> null == p.defaultValue && (null == p.property || p.name.value !in given) }.map { it.name.value }
+                suppliedTypeIssue(
+                    gr, AsmTransformIssues.ATR_024_CANNOT_CREATE,
+                    "Cannot create an object of supplied type '${dt.qualifiedName.value}' in the transformation rule generated for grammar rule '${gr.name.value}': it does not give constructor parameter(s) ${missing.joinToString { "'$it'" }}"
+                )
+            }
         }
     }
 
@@ -810,9 +920,13 @@ internal class Grammar2TransformRuleSet(
     private fun TypeInstance.toWhenAlternativeTrRule(subtypeTransforms: List<AsmTransformationRule>): AsmTransformationRule =
         asmTransformationRule(type = this, expression = whenAlternativeExpression(subtypeTransforms))
 
-    /** 'when { 0 == \$alternative -> e0 ... else -> \$nothing }' over the expressions of the alternatives (each evaluated in the choice node) */
+    /**
+     * 'when { 0 == \$alternative -> e0 ... else -> e(k-1) }' over the expressions of the alternatives (each evaluated in the choice node):
+     * the last alternative is the 'else' branch (Part IV review L5)
+     */
     private fun whenAlternativeExpression(alternativeTransforms: List<AsmTransformationRule>): Expression {
-        val options = alternativeTransforms.mapIndexed { idx, it ->
+        if (alternativeTransforms.isEmpty()) return RootExpressionDefault.NOTHING
+        val options = alternativeTransforms.dropLast(1).mapIndexed { idx, it ->
             WhenOptionDefault(
                 condition = InfixExpressionDefault(
                     listOf(LiteralExpressionDefault(StdLibDefault.Integer.qualifiedTypeName, idx.toLong()), RootExpressionDefault("\$alternative")),
@@ -821,7 +935,7 @@ internal class Grammar2TransformRuleSet(
                 expression = it.expression
             )
         }
-        return WhenExpressionDefault(options, WhenOptionElseDefault(RootExpressionDefault.NOTHING))
+        return WhenExpressionDefault(options, WhenOptionElseDefault(alternativeTransforms.last().expression))
     }
 
     /**
@@ -839,8 +953,10 @@ internal class Grammar2TransformRuleSet(
      * for a choice rule): the edges of the graph whose cycles are the choice cycles (Part IV 'Choice cycles', review decision C5a)
      */
     private fun choiceAlternativeRules(rule: GrammarRule): List<GrammarRule> = when (val rhs = rule.rhs) {
+        // an '||' rule does not hand on the value of an alternative, it holds all of them in an Ambiguity (Q14, DP49)
+        is ChoiceAmbiguous -> emptyList()
         is Choice -> rhs.alternative.mapNotNull { alt ->
-            (alt as? NonTerminal)?.referencedRuleOrNull(this.grammar)?.takeIf { it.isLeaf.not() && it.rhs is Choice }
+            (alt as? NonTerminal)?.referencedRuleOrNull(this.grammar)?.takeIf { it.isLeaf.not() && it.rhs is Choice && it.rhs !is ChoiceAmbiguous }
         }
         else -> emptyList()
     }
@@ -865,6 +981,9 @@ internal class Grammar2TransformRuleSet(
             else -> fromRule.filter { it == rule || rule in reachable(it) }.toSet()
         }
     }
+
+    /** Q14, DP49: the type of the value of an ambiguous choice whose readings have type [t] */
+    private fun ambiguityOf(t: TypeInstance): TypeInstance = StdLibDefault.Ambiguity.type(listOf(t.asTypeArgument))
 
     private fun typeForRhsChoice(choice: Choice, choiceRule: GrammarRule): TypeInstance {
         return when (choice.alternative.size) {
@@ -913,10 +1032,8 @@ internal class Grammar2TransformRuleSet(
                         // a tuple whose fields are still being made (a recursive rule) can't be compared yet: a union of the alternatives
                         subtypeTypes.none { it.isTupleInProgress() } && subtypeTypes.allTupleTypesMatch() -> {
                             val t = subtypeTypes.first()
-                            when {
-                                (t as TupleTypeInstance).typeArguments.isEmpty() -> StdLibDefault.NothingType
-                                else -> t
-                            }
+                            // DP48d: a choice of equal tuples, also of empty tuples (literal-only alternatives), is that tuple
+                            t
                         }
 
                         else -> {
@@ -978,6 +1095,7 @@ internal class Grammar2TransformRuleSet(
                 is NonTerminal -> typeForRuleItemNonTerminal(ruleItem, forProperty)
                 is Embedded -> typeForRuleItemEmbedded(ruleItem, forProperty)
                 is Concatenation -> typeForRuleItemConcatenation(ruleItem, ruleItem.items)
+                is ChoiceAmbiguous -> ambiguityOf(typeForRuleItemChoice(ruleItem, forProperty))
                 is Choice -> typeForRuleItemChoice(ruleItem, forProperty)
                 is OptionalItem -> typeForRuleItemOptional(ruleItem, forProperty)
                 is SimpleList -> typeForRuleItemListSimple(ruleItem, forProperty)
@@ -1047,9 +1165,33 @@ internal class Grammar2TransformRuleSet(
         _tuplesInProgress.removeAll { it === ti }
         typeArgs.addAll(props.map { TypeArgumentNamedSimple(it.name, it.typeInstance, compositeIfCanHoldObject(it.typeInstance)) })
 
+        // DP48d: no item gives a property: the empty tuple TupleType<> (whether it gives a property is decided by givesProperty)
+        return ti
+    }
+
+    /**
+     * Part IV table, property column: whether [item], an item of a concatenation, gives a property (DP48d, B28):
+     * literals and empty give none; a concatenation (or group of two or more items) gives none if none of its items gives one
+     * (its value is the empty tuple); an optional or list gives none if its item gives none; a choice gives its value
+     */
+    private fun givesProperty(item: RuleItem): Boolean {
+        val one = groupOfOneContent(item)
         return when {
-            props.isEmpty() ->  StdLibDefault.NothingType
-            else -> ti
+            null != one -> givesProperty(one)
+            else -> when (item) {
+                is EmptyRule, is Terminal -> false
+                is NonTerminal -> null != item.referencedRuleOrNull(this.grammar)
+                is Embedded -> true
+                is OptionalItem -> givesProperty(item.item)
+                is ListOfItems -> givesProperty(item.item)
+                is Group -> when (val c = item.groupedContent) {
+                    is Choice -> givesProperty(c)
+                    else -> typeForRuleItem(item, true).let { it !is TupleTypeInstance || it.typeArguments.isNotEmpty() }
+                }
+                is Concatenation -> typeForRuleItem(item, true).let { it !is TupleTypeInstance || it.typeArguments.isNotEmpty() }
+                is Choice -> typeForRuleItem(item, true).resolvedDefinitionOrNull != StdLibDefault.NothingType.resolvedDefinition
+                else -> true
+            }
         }
     }
 
@@ -1075,10 +1217,8 @@ internal class Grammar2TransformRuleSet(
 
             subtypeTypes.all { it.resolvedDefinition is TupleType } && subtypeTypes.none { it.isTupleInProgress() } && subtypeTypes.allTupleTypesMatch() -> {
                 val t = subtypeTypes.first()
-                when {
-                    (t as TupleTypeInstance).typeArguments.isEmpty() -> StdLibDefault.NothingType
-                    else -> t
-                }
+                // DP48d: also for empty tuples (literal-only alternatives)
+                t
             }
 
             else -> {
@@ -1120,7 +1260,7 @@ internal class Grammar2TransformRuleSet(
         // whether the separator gives a value is a question about properties (a literal gives none), also when the list is a whole rule
         val typeForSep = typeForRuleItem(ruleItem.separator, true)
         val typeArgs = mutableListOf<TypeArgument>()
-        val sepGivesNoValue = typeForSep == StdLibDefault.NothingType
+        val sepGivesNoValue = typeForSep == StdLibDefault.NothingType || !givesProperty(ruleItem.separator)
         val type = when {
             sepGivesNoValue -> StdLibDefault.List.type(typeArgs)
             else -> StdLibDefault.ListSeparated.type(typeArgs)
@@ -1217,8 +1357,9 @@ internal class Grammar2TransformRuleSet(
                     is ListOfItems -> propertyNameFor(ruleItem.item, ti.resolvedDefinition)
                     else -> propertyNameFor(ruleItem, ti.resolvedDefinition)
                 }
-                val ass = when (ti.resolvedDefinition) {
-                    StdLibDefault.NothingType.resolvedDefinition -> null
+                val ass = when {
+                    ti.resolvedDefinition == StdLibDefault.NothingType.resolvedDefinition -> null
+                    !givesProperty(ruleItem) -> null // DP48d
                     else -> createUniquePropertyDeclaration(et, n, ti, childIndex)
                 }
                 ass
@@ -1274,8 +1415,10 @@ internal class Grammar2TransformRuleSet(
         (pd as? PropertyDeclarationAbstract)?.metaInfo?.set(META_INFO_DERIVED_FROM_GRAMMAR, "true")
     }
 
-    private fun createUniquePropertyDeclaration(et: StructuredType, name: PropertyName, type: TypeInstance, childIndex: Int): PropertyDeclaration {
+    private fun createUniquePropertyDeclaration(et: StructuredType, name: PropertyName, type: TypeInstance, childIndex: Int): PropertyDeclaration? {
         val uniqueName = createUniquePropertyNameFor(et, name)
+        // M6: a supplied type is not changed (the error is given where the rule's transformation rule is made)
+        if (_suppliedTypeRule.containsKey(et as? DataType)) return et.findAllPropertyOrNull(uniqueName)
         // 'cmp' is removed once all types are built if the type cannot hold an object with identity (TP4), see finaliseBuilderComposite
         // 'var': a stored property says 'val' or 'var' (David 26 Dec 2026), the properties of generated types can be changed
         val characteristics = setOf(PropertyCharacteristic.COMPOSITE, PropertyCharacteristic.READ_WRITE)
@@ -1357,6 +1500,7 @@ internal class Grammar2TransformRuleSet(
             is NonTerminal -> trRuleForRhsItemList(gr, listOf(rhs))
             is Embedded -> trRuleForRhsItemList(gr, listOf(rhs))
             is Concatenation -> trRuleForRhsItemList(gr, rhs.items)
+            is ChoiceAmbiguous -> trRuleForAmbiguousChoice(rhs, _grRuleNameToType[gr.name] ?: typeForRhs(gr, rhs))
             is Choice -> trRuleForRhsChoice(rhs, gr)
             is OptionalItem -> trRuleForRhsOptional(gr, rhs)
             // A33: a rule that is a list has the list as its value (its node is the list node), see listRuleTypeOrNull
@@ -1390,6 +1534,85 @@ internal class Grammar2TransformRuleSet(
                 })
         )
         return trRule
+    }
+
+    /** DP49: the '||' choices whose generated rule is finished by [finishAmbiguousRules], with the rules of their alternatives */
+    private val _ambiguousToFinish = mutableListOf<Pair<MutableList<VariableAssignmentStatement>, List<AsmTransformationRule>>>()
+
+    /**
+     * DP49 (Part IV 'A rule for an || rule' (5)): the generated rule of an '||' choice is, for each alternative with a reading, in order,
+     * its generated expression with 'child' = its place '\$ambiguity[k]'; the results form the Ambiguity:
+     * 'Ambiguity(alternative := List(when { \$ambiguity[0] != \$nothing -> e0 else -> \$nothing }, ...).filterNotNothing())'.
+     * The expressions of the alternatives are finished only when all rules are (the rules of concatenations get their assignments later),
+     * so the argument is added by [finishAmbiguousRules].
+     */
+    private fun trRuleForAmbiguousChoice(choice: Choice, type: TypeInstance): AsmTransformationRule {
+        val alternativeTransforms = choice.alternative.map { alt ->
+            val itemTr = trRuleForRuleItem(alt, false)
+            when {
+                alt is Concatenation -> itemTr
+                // the value of a single item alternative is its child
+                itemTr.expression == RootExpressionDefault.SELF -> asmTransformationRule(itemTr.resolvedType, EXPRESSION_CHILD(0))
+                else -> asmTransformationRule(itemTr.resolvedType, WithExpressionDefault(withContext = EXPRESSION_CHILD(0), expression = itemTr.expression))
+            }
+        }
+        val args = mutableListOf<VariableAssignmentStatement>()
+        _ambiguousToFinish.add(Pair(args, alternativeTransforms))
+        return asmTransformationRule(type, CreateObjectExpressionDefault(SimpleName("Ambiguity"), args))
+    }
+
+    fun finishAmbiguousRules() {
+        _ambiguousToFinish.forEach { (args, alternativeTransforms) ->
+            val readings = alternativeTransforms.mapIndexed { k, tr ->
+                val place = NavigationExpressionDefault(RootExpressionDefault(AsmTransformInterpreter.AMBIGUITY.value), listOf(IndexOperationDefault(listOf(LiteralExpressionDefault(StdLibDefault.Integer.qualifiedTypeName, k.toLong())))))
+                WhenExpressionDefault(
+                    listOf(WhenOptionDefault(InfixExpressionDefault(listOf(place, RootExpressionDefault.NOTHING), listOf("!=")), withChildAs(tr.expression, place))),
+                    WhenOptionElseDefault(RootExpressionDefault.NOTHING)
+                )
+            }
+            val list = NavigationExpressionDefault(FunctionCallDefault(SimpleName("List"), readings), listOf(MethodCallDefault(METHOD_FILTER_NOT_NOTHING, emptyList())))
+            args.add(VariableAssignmentStatementDefault(VariableDefinitionDefault("alternative", null), list))
+        }
+        _ambiguousToFinish.clear()
+    }
+
+    /**
+     * a copy of the generated expression [e] in which 'child' and 'children' of the node are [place] (DP49); the body of a 'with'
+     * and of a lambda are not changed, there 'child' is another node
+     */
+    private fun withChildAs(e: Expression, place: Expression): Expression {
+        fun r(x: Expression): Expression = withChildAs(x, place)
+        fun ra(a: VariableAssignmentStatement): VariableAssignmentStatement = VariableAssignmentStatementDefault(a.variable, r(a.rhs), a.isReference)
+        fun isChildRoot(x: Expression) = x is RootExpression && x.asReference.not() && (x.name == AsmTransformInterpreter.CHILD.value || x.name == AsmTransformInterpreter.CHILDREN.value)
+        fun rp(p: NavigationPart): NavigationPart = when (p) {
+            is MethodCall -> MethodCallDefault(p.methodName, p.arguments.map { r(it) }, p.typeArguments)
+            is IndexOperation -> IndexOperationDefault(p.indices.map { r(it) })
+            else -> p
+        }
+        return when (e) {
+            is RootExpression -> if (isChildRoot(e)) place else e
+            is NavigationExpression -> when {
+                isChildRoot(e.start) -> NavigationExpressionDefault((place as NavigationExpression).start, place.parts + e.parts.map { rp(it) })
+                else -> NavigationExpressionDefault(r(e.start), e.parts.map { rp(it) })
+            }
+            is WithExpression -> WithExpressionDefault(r(e.withContext), e.expression)
+            is WhenExpression -> WhenExpressionDefault(
+                e.options.map { WhenOptionDefault(r(it.condition), r(it.expression)) },
+                WhenOptionElseDefault(r(e.elseOption.expression)),
+                e.subject?.let { r(it) }
+            )
+            is CreateObjectExpression -> CreateObjectExpressionDefault(e.possiblyQualifiedTypeName, e.constructorArguments.map { ra(it) }, e.typeArguments).also {
+                it.propertyAssignments = e.propertyAssignments.map { a -> ra(a) }
+            }
+            is CreateTupleExpression -> CreateTupleExpressionDefault(e.propertyAssignments.map { ra(it) })
+            is InfixExpression -> InfixExpressionDefault(e.expressions.map { r(it) }, e.operators)
+            is FunctionCall -> FunctionCallDefault(e.possiblyQualifiedName, e.arguments.map { r(it) })
+            is CastExpression -> CastExpressionDefault(r(e.expression), e.targetType, e.isSafe)
+            is PrefixExpression -> PrefixExpressionDefault(e.operator, r(e.expression))
+            is GroupExpression -> GroupExpressionDefault(r(e.expression))
+            is TernaryConditionExpression -> TernaryConditionExpressionDefault(r(e.condition), r(e.trueExpression), r(e.falseExpression))
+            else -> e
+        }
     }
 
     private fun trRuleForRhsChoice(choice: Choice, choiceRule: GrammarRule): AsmTransformationRule {
@@ -1503,10 +1726,7 @@ internal class Grammar2TransformRuleSet(
                     valueTypes.all { it.resolvedDefinition is TupleType } -> when {
                         valueTypes.allTupleTypesMatch() -> {
                             val t = valueTypes.first()
-                            when {
-                                (t as TupleTypeInstance).typeArguments.isEmpty() -> StdLibDefault.NothingType.toNoActionTrRule()
-                                else -> ca.withNullability(t).toWhenAlternativeTrRule(allSubtypeTransforms)
-                            }
+                            ca.withNullability(t).toWhenAlternativeTrRule(allSubtypeTransforms)
                         }
 
                         else -> {
@@ -1560,6 +1780,7 @@ internal class Grammar2TransformRuleSet(
                     val ass = when {
                         // no property if list of non-leaf literals
                         t.resolvedType.resolvedDefinition == StdLibDefault.NothingType.resolvedDefinition -> null
+                        !givesProperty(optItem) -> null // DP48d
                         else -> {
                             val childIndex = 0 //always first and only child
                             val pName = propertyNameFor(optItem.item, t.resolvedType.resolvedDefinition)
@@ -1588,6 +1809,7 @@ internal class Grammar2TransformRuleSet(
                     val ass = when {
                         // no property if list of non-leaf literals
                         t.resolvedType.resolvedDefinition == StdLibDefault.NothingType.resolvedDefinition -> null
+                        !givesProperty(listItem) -> null // DP48d
                         else -> {
                             val childIndex = 0 //always first and only child
                             val pName = propertyNameFor(listItem.item, t.resolvedType.resolvedDefinition)
@@ -1616,6 +1838,7 @@ internal class Grammar2TransformRuleSet(
                     val ass = when {
                         // no property if list of non-leaf literals
                         t.resolvedType.resolvedDefinition == StdLibDefault.NothingType.resolvedDefinition -> null
+                        !givesProperty(listItem) -> null // DP48d
                         else -> {
                             val childIndex = 0 //always first and only child
                             val pName = propertyNameFor(listItem.item, t.resolvedType.resolvedDefinition)
@@ -1644,6 +1867,7 @@ internal class Grammar2TransformRuleSet(
                 is NonTerminal -> trRuleForRuleItemNonTerminal(ruleItem, forProperty)
                 is Embedded -> trRuleForRuleItemEmbedded(ruleItem, forProperty)
                 is Concatenation -> trRuleForRuleItemConcatenation(ruleItem, ruleItem.items)
+                is ChoiceAmbiguous -> trRuleForAmbiguousChoice(ruleItem, typeForRuleItem(ruleItem, forProperty))
                 is Choice -> trRuleForRuleItemChoice(ruleItem, forProperty)
                 is OptionalItem -> trRuleForRuleItemOptional(ruleItem, forProperty)
                 is SimpleList -> trRuleForRuleItemListSimple(ruleItem, forProperty)
@@ -1727,10 +1951,7 @@ internal class Grammar2TransformRuleSet(
 
             valueTypes.all { it.resolvedDefinition is TupleType } && valueTypes.allTupleTypesMatch() -> {
                 val t = valueTypes.first()
-                when {
-                    (t as TupleTypeInstance).typeArguments.isEmpty() -> StdLibDefault.NothingType.toNoActionTrRule()
-                    else -> ca.withNullability(t).toWhenAlternativeTrRule(subtypeTransforms)
-                }
+                ca.withNullability(t).toWhenAlternativeTrRule(subtypeTransforms)
             }
 
             else -> {
@@ -1776,15 +1997,8 @@ internal class Grammar2TransformRuleSet(
         assignments.addAll(asses)
         typeArgs.addAll(props.map { TypeArgumentNamedSimple(it.name, it.typeInstance, compositeIfCanHoldObject(it.typeInstance)) })
 
-        return when {
-            props.isEmpty() -> {
-                val trn = StdLibDefault.NothingType.toNoActionTrRule()
-                this._grRuleItemToTrRule[ruleItem] = tr
-                trn
-            }
-
-            else -> tr
-        }
+        // DP48d: no item gives a property: 'tuple { }', the empty tuple
+        return tr
     }
 
     private fun trRuleForRuleItemOptional(ruleItem: OptionalItem, forProperty: Boolean): AsmTransformationRule {
@@ -1874,6 +2088,7 @@ internal class Grammar2TransformRuleSet(
         val trRuleForItem = trRuleForRuleItem(ruleItem.item, forProperty)
         // as for the type (typeForRuleItemListSeparated): whether the separator gives a value is a question about properties
         val trRuleForSep = trRuleForRuleItem(ruleItem.separator, true)
+        val sepGivesNoValue = trRuleForSep.resolvedType.resolvedDefinition == StdLibDefault.NothingType.resolvedDefinition || !givesProperty(ruleItem.separator)
         return when {
             trRuleForItem.resolvedType.resolvedDefinition == StdLibDefault.NothingType.resolvedDefinition -> {
                 _grRuleItemToTrRule.remove(ruleItem)
@@ -1881,7 +2096,7 @@ internal class Grammar2TransformRuleSet(
             }
 
             // a group item is a pseudo node, its value comes from its own transform (TF5)
-            trRuleForSep.resolvedType.resolvedDefinition == StdLibDefault.NothingType.resolvedDefinition && ruleItem.item is Group -> {
+            sepGivesNoValue && ruleItem.item is Group -> {
                 val exp = NavigationExpressionDefault(
                     RootExpressionDefault("children"),
                     listOf(
@@ -1894,7 +2109,7 @@ internal class Grammar2TransformRuleSet(
                 lt
             }
 
-            trRuleForSep.resolvedType.resolvedDefinition == StdLibDefault.NothingType.resolvedDefinition -> {
+            sepGivesNoValue -> {
                 val lt = StdLibDefault.List.type(listOf(trRuleForItem.resolvedType.asTypeArgument)).toSListItemsTrRule()
                 _grRuleItemToTrRule[ruleItem] = lt
                 lt
@@ -1998,8 +2213,9 @@ internal class Grammar2TransformRuleSet(
                         is ListOfItems -> propertyNameFor(transparentItem(ruleItem.item), tr.resolvedType.resolvedDefinition)
                         else -> propertyNameFor(ruleItem, tr.resolvedType.resolvedDefinition)
                     }
-                    val ass = when (tr.resolvedType.resolvedDefinition) {
-                        StdLibDefault.NothingType.resolvedDefinition -> null
+                    val ass = when {
+                        tr.resolvedType.resolvedDefinition == StdLibDefault.NothingType.resolvedDefinition -> null
+                        !givesProperty(ruleItem) -> null // DP48d
                         else -> createUniquePropertyDeclarationAndAssignment(et, n, tr.resolvedType, childIndex, rhs)
                     }
                     ass
@@ -2284,8 +2500,10 @@ internal class Grammar2TransformRuleSet(
         type: TypeInstance,
         childIndex: Int,
         rhsExpression: Expression
-    ): VariableAssignmentStatement {
+    ): VariableAssignmentStatement? {
         val uniqueName = createUniquePropertyNameFor(et, name)
+        // M6: a supplied type is not changed; a property it lacks, or whose type the value does not conform to, is not set (error given)
+        suppliedPropertyOrError(et, uniqueName, type)?.let { (ok, _) -> if (ok.not()) return null }
         // 'cmp' is removed once all types are built if the type cannot hold an object with identity (TP4), see finaliseBuilderComposite
         // 'var': a stored property says 'val' or 'var' (David 26 Dec 2026), the properties of generated types can be changed
         val characteristics = setOf(PropertyCharacteristic.COMPOSITE, PropertyCharacteristic.READ_WRITE)

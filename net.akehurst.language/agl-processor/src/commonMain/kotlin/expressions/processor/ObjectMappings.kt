@@ -84,7 +84,6 @@ import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.types.api.TypeInstance
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.asm.TypeArgumentNamedSimple
-import net.akehurst.language.types.asm.TupleMarks
 import net.akehurst.language.types.asm.UnionTypes
 import net.akehurst.language.types.api.TupleTypeInstance
 import net.akehurst.language.types.api.TypeArgumentNamed
@@ -169,6 +168,8 @@ internal fun nothingAsNullForKotlin(value: Any?): Any? = when {
 internal fun nothingNotAllowed(declaredType: TypeInstance, value: Any?, what: () -> String): Mapped.Failed? = when {
     null == value || Unit == value -> when {
         declaredType.isNullable -> null
+        // DP32.8: a type parameter's type argument is not known here; the interpreter's catch point for the argument has decided it (a nullable type argument)
+        declaredType is net.akehurst.language.types.asm.TypeParameterReference -> null
         else -> Mapped.Failed("${what()} is not nullable, it cannot be set to \$nothing. Declare it nullable if it may be absent (see '\$nothing and Kotlin null' in the expressions documentation).")
     }
 
@@ -695,8 +696,8 @@ class AsmSimpleMapping(
                 // EP58, ID1: a reference to a structure follows the structure's identity, also one that it is given later
                 isReference && v is AsmStructure -> generatedReferenceTo(typeDef.qualifiedName, k, v)
                 isReference -> referenceValueFor(v, declared?.typeInstance) ?: v
-                // DP22a: objects and names at the 'ref' fields of a tuple are stored as references
-                else -> wrapMarked(v, declared?.typeInstance)!!.also { contained.add(it) }
+                // DP33a: a tuple is stored as it is, its marked fields already hold references
+                else -> v.also { contained.add(it) }
             }
             obj.setProperty(PropertyValueName(k), value)
         }
@@ -741,6 +742,28 @@ class AsmSimpleMapping(
         val ref = AsmReferenceSimple.toStructure(target, pathOf, locatorOf)
         if (byGlobalIdentity) _identities?.generatedByGlobalIdentity(ref)
         return ref
+    }
+
+    /**
+     * DP12 (David 28 Dec 2026): this mapping implements every data and value type (as AsmStructures); a constructor parameter
+     * without characteristics sets no property, and agl has no initialisers yet (issue #84), so it is not used: a WARNING
+     */
+    override fun checkImplementation(typeDef: TypeDefinition): Mapped<Unit> {
+        val constructors = when (typeDef) {
+            is DataType -> typeDef.constructors
+            is ValueType -> typeDef.constructors
+            else -> return Mapped.NotMine
+        }
+        val issues = constructors.filter { null == it.execution && null == it.executionSuspend }.flatMap { c ->
+            c.parameters.filter { null == it.property }.map { p ->
+                MappedIssue(
+                    LanguageIssueKind.WARNING,
+                    "Constructor parameter '${p.name.value}' of '${typeDef.name.value}' is not marked 'val' or 'var', so it sets no property, and the type has no Kotlin class to use it",
+                    definition = net.akehurst.language.types.processor.TypesIssues.TYP_034_UNUSED_CONSTRUCTOR_PARAMETER
+                )
+            }
+        }
+        return Mapped.Handled(Unit, issues.distinctBy { it.message })
     }
 
     override fun objectGraphComplete(roots: List<Any>): Mapped<Unit> {
@@ -814,82 +837,7 @@ class AsmSimpleMapping(
         else -> targets
     }
 
-    /** the tuple alternative of [t] (a tuple type, or a union with tuple alternatives) that tuple [v] fits by its field names, or null */
-    private fun tupleTypeFor(v: AsmStructure, t: TypeInstance): TupleTypeInstance? {
-        if (v.qualifiedTypeName != StdLibDefault.TupleType.qualifiedName) return null
-        val names = v.property.keys.map { it.value }.toSet()
-        val alts = if (t.resolvedDefinitionOrNull is UnionType) UnionTypes.normalise(listOf(t)).first else listOf(t)
-        return alts.filterIsInstance<TupleTypeInstance>().firstOrNull { tt -> tt.typeArguments.map { it.name.value }.toSet() == names }
-    }
-
-    /** the element type of [t] for a collection value: the element type of its (single) collection alternative, or null */
-    private fun elementTypeFor(t: TypeInstance): TypeInstance? {
-        val alts = if (t.resolvedDefinitionOrNull is UnionType) UnionTypes.normalise(listOf(t)).first else listOf(t)
-        val c = alts.filter { it.resolvedDefinitionOrNull is CollectionType && it.resolvedDefinitionOrNull != StdLibDefault.Map }
-        return c.singleOrNull()?.typeArguments?.firstOrNull()?.type
-    }
-
-    /** a copy of tuple [v] with the value of each field changed by [f] (the field type in [tt] given) */
-    private fun mapTupleFields(v: AsmStructure, tt: TupleTypeInstance, f: (TypeArgumentNamed, Any?) -> Any?): AsmStructure {
-        val n = AsmStructureSimple(v.qualifiedTypeName)
-        v.propertyOrdered.forEach { p ->
-            val field = tt.typeArguments.firstOrNull { it.name.value == p.name.value }
-            val x = p.value
-            n.setProperty(p.name, (if (null == field) x else f(field, x)) ?: Unit)
-        }
-        return n
-    }
-
-    /**
-     * DP22a (David 28 Dec 2026): [v] as stored at declared type [t]: at each tuple field marked 'ref' (under collections and union alternatives too)
-     * an object becomes a reference resolved to it, and a name an unresolved reference that records the referred type (C5)
-     */
-    private fun wrapMarked(v: Any?, t: TypeInstance?): Any? {
-        if (null == t || TupleMarks.hasMarks(t).not()) return v
-        return when (v) {
-            is AsmStructure -> tupleTypeFor(v, t)?.let { tt ->
-                mapTupleFields(v, tt) { field, x -> if (TupleMarks.isReferenceField(field)) referenceAt(x, field.type) else wrapMarked(x, field.type) }
-            } ?: v
-            is AsmList -> elementTypeFor(t)?.let { et -> AsmListSimple(v.elements.map { wrapMarked(it, et) ?: Unit }) } ?: v
-            is List<*> -> elementTypeFor(t)?.let { et -> v.map { wrapMarked(it, et) } } ?: v
-            else -> v
-        }
-    }
-
-    /** [x], given at a referred position of type [t] (DP22a), as a reference (a collection of references for a collection type) */
-    private fun referenceAt(x: Any?, t: TypeInstance): Any? {
-        val et = if (t.resolvedDefinitionOrNull is CollectionType) t.typeArguments.firstOrNull()?.type else null
-        if (null != et) return when (x) {
-            is AsmList -> AsmListSimple(x.elements.map { referenceAt(it, et) ?: Unit })
-            is List<*> -> AsmListSimple(x.map { referenceAt(it, et) ?: Unit })
-            else -> x
-        }
-        val referred = (t.resolvedDefinitionOrNull as? StructuredType)?.qualifiedName
-        return when (x) {
-            is AsmStructure -> AsmReferenceSimple.toStructure(x).also { it.targetTypeName = referred }
-            is AsmReference -> x
-            else -> referenceValueFor(x, t)?.also { if (it is AsmReferenceSimple && null == it.targetTypeName) it.targetTypeName = referred } ?: x
-        }
-    }
-
-    /** DP22a: [v] as read at declared type [t]: each reference at a tuple field marked 'ref' is its target, \$nothing (Unit) until it is resolved */
-    private fun derefMarked(v: Any?, t: TypeInstance): Any? = when (v) {
-        is AsmStructure -> tupleTypeFor(v, t)?.let { tt ->
-            mapTupleFields(v, tt) { field, x -> if (TupleMarks.isReferenceField(field)) targetAt(x) else derefMarked(x, field.type) }
-        } ?: v
-        is AsmList -> elementTypeFor(t)?.let { et -> ofDeclaredKind(v.elements.map { derefMarked(it, et) }, t) } ?: v.raw
-        is List<*> -> elementTypeFor(t)?.let { et -> ofDeclaredKind(v.map { derefMarked(it, et) }, t) } ?: v
-        else -> storedValue(v, null)
-    }
-
-    private fun targetAt(x: Any?): Any? = when (x) {
-        is AsmReference -> x.value ?: Unit
-        is AsmList -> AsmListSimple(x.elements.map { targetAt(it) ?: Unit })
-        else -> x
-    }
-
     private fun storedValue(v: Any?, declared: TypeInstance?): Any? {
-        if (null != declared && TupleMarks.hasMarks(declared)) return derefMarked(v, declared)
         val kind = refValueKind(declared)
         return when (v) {
             is AsmStructure -> v
@@ -971,8 +919,6 @@ class AsmSimpleMapping(
         val v2 = when {
             // EP58, ID1: a reference to a structure follows the structure's identity, also one that it is given later
             isRef && v is AsmStructure -> generatedReferenceTo(target.qualifiedTypeName, propertyName, v)
-            // DP22a: objects and names at the 'ref' fields of a tuple are stored as references
-            isRef.not() -> wrapMarked(v, declared?.typeInstance) ?: v
             else -> v
         }
         target.setProperty(PropertyValueName(propertyName), v2)
@@ -1098,6 +1044,49 @@ class ReflectionMapping(
 
     private fun classOrNull(typeDef: TypeDefinition): KClass<*>? =
         typeDef.implementation ?: runCatching { KotlinxReflect.classForName(className(typeDef.qualifiedName)) }.getOrNull()
+
+    /**
+     * W12 (DP6b, David 28 Dec 2026): a type with a Kotlin class is implemented by it; each method it declares (without an execution
+     * given with the types builder) must have a function of that name in the class whose parameters are exactly the declared ones.
+     * Where the platform cannot tell the functions of a class (a class not registered with kotlinx-reflect outside the JVM), nothing is checked.
+     */
+    override fun checkImplementation(typeDef: TypeDefinition): Mapped<Unit> {
+        if (typeDef !is StructuredType) return Mapped.NotMine
+        val cls = classOrNull(typeDef) ?: return Mapped.NotMine
+        val issues = typeDef.method.filter { null == it.execution && null == it.executionSuspend }.mapNotNull { m ->
+            val candidates = kotlinFunctionParameterClasses(cls, m.name.value) ?: return@mapNotNull null
+            val declared = m.parameters.map { kotlinClassOf(it.typeInstance) }
+            val sig = m.parameters.joinToString { "${it.name.value}: ${it.typeInstance.signature(typeDef.namespace, 0)}" }
+            val fits = candidates.any { c -> c.size == declared.size && c.zip(declared).all { (k, d) -> null == k || null == d || k == d } }
+            when {
+                fits -> null
+                candidates.isEmpty() -> MappedIssue.error(
+                    "Method '${m.name.value}($sig)' of '${typeDef.name.value}' has no function '${m.name.value}' in its Kotlin class '${cls.simpleName}'"
+                ).copy(definition = net.akehurst.language.types.processor.TypesIssues.TYP_035_METHOD_NOT_IMPLEMENTED)
+                else -> MappedIssue.error(
+                    "Method '${m.name.value}($sig)' of '${typeDef.name.value}': no function '${m.name.value}' of its Kotlin class '${cls.simpleName}' has exactly these parameters"
+                ).copy(definition = net.akehurst.language.types.processor.TypesIssues.TYP_035_METHOD_NOT_IMPLEMENTED)
+            }
+        }
+        return Mapped.Handled(Unit, issues)
+    }
+
+    /** the Kotlin class a value of declared type [t] has, null if it is not one known class (then it is not compared) */
+    private fun kotlinClassOf(t: TypeInstance): KClass<*>? {
+        val d = t.resolvedDefinitionOrNull ?: return null
+        return when (d) {
+            StdLibDefault.String.resolvedDefinition -> String::class
+            StdLibDefault.Integer.resolvedDefinition -> Long::class
+            StdLibDefault.Real.resolvedDefinition -> Double::class
+            StdLibDefault.Boolean.resolvedDefinition -> Boolean::class
+            StdLibDefault.List -> List::class
+            StdLibDefault.Set -> Set::class
+            StdLibDefault.Map -> Map::class
+            StdLibDefault.Collection -> Collection::class
+            is StructuredType -> classOrNull(d)
+            else -> null
+        }
+    }
 
     /** a failure to construct (e.g. arguments that do not fit the constructor) is a failed answer, reported by the accessor-mutator (EH, A1) */
     private fun construct(typeDef: TypeDefinition, cls: () -> KClass<*>, vararg constructorArgs: Any?): Mapped<Any?> = try {

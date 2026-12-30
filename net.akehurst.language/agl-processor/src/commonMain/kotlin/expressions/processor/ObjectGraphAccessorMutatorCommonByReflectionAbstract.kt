@@ -316,6 +316,8 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
         null == obj -> nothing()
         Unit == obj -> nothing()
         obj is TypedObject -> obj as TypedObject
+        // D9a: a tuple value has the tuple type it was stored at (it keeps its marks), not the bare 'TupleType'
+        obj is AsmStructure && obj.qualifiedTypeName == StdLibDefault.TupleType.qualifiedName -> typedAs(obj, tupleTypeAt(obj, ifNotFound))
         obj is AsmStructure -> typedAs(obj, typeOfQualifiedNameOrNull(obj.qualifiedTypeName) ?: ifNotFound)
         else -> when (obj) {
             is Boolean -> typedAs(obj, StdLibDefault.Boolean)
@@ -448,8 +450,24 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
         else -> untypedAny(possiblyTypedObject)
     }
 
-    override fun createTupleValueWithTypes(typeArgs: Map<String, TypeInstance>, args: Map<String, Any>, keepTypedValues: Boolean): TypedObject {
-        val tArgs = typeArgs.map { (k, v) -> TypeArgumentNamedSimple(PropertyName(k), v) }
+    /**
+     * the type of tuple value [obj] read at type [declared]: the tuple type (or tuple alternative of a union) with the value's field names,
+     * else, as for other structures, the type named by the value
+     */
+    private fun tupleTypeAt(obj: AsmStructure, declared: TypeInstance): TypeInstance {
+        val names = obj.property.keys.map { it.value }.toSet()
+        val alts = when (declared.resolvedDefinitionOrNull) {
+            is UnionType -> net.akehurst.language.types.asm.UnionTypes.normalise(listOf(declared)).first
+            else -> listOf(declared)
+        }
+        alts.firstOrNull { a -> a.resolvedDefinitionOrNull == StdLibDefault.TupleType && a.typeArguments.mapNotNull { (it as? TypeArgumentNamed)?.name?.value }.toSet() == names }
+            ?.let { return it.notNullable() }
+        return typeOfQualifiedNameOrNull(obj.qualifiedTypeName) ?: declared
+    }
+
+    override fun createTupleValueWithTypes(typeArgs: Map<String, TypeInstance>, args: Map<String, Any>, keepTypedValues: Boolean, markedFields: Set<String>): TypedObject {
+        // DP33a, D9a: a tuple value keeps its marks, in its type and in the value
+        val tArgs = typeArgs.map { (k, v) -> TypeArgumentNamedSimple(PropertyName(k), v, if (k in markedFields) setOf(PropertyCharacteristic.REFERENCE) else emptySet()) }
         val type = StdLibDefault.TupleType.type(tArgs)
         val obj = AsmStructureSimple(type.qualifiedTypeName)
         // store plain values (as setProperty does), so that walkers over the ASM (scopes, references) see the tuple's content;
@@ -457,6 +475,7 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
         // (e.g. an enum literal over AsmSimple, which is a String)
         val asmPv = args.entries.map { (k, v) -> AsmStructurePropertySimple(PropertyValueName(k), if (keepTypedValues) untypedUnlessTypeLost(v) else untypedAny(v)) }
         obj.addAllProperty(asmPv)
+        obj.markedFields = markedFields.map { PropertyValueName(it) }.toSet()
         return typedAs(obj, type)
     }
 
