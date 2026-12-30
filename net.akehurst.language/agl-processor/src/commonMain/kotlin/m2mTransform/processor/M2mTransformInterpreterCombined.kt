@@ -883,6 +883,16 @@ class M2mTransformInterpreterCombined(
         }
     }
 
+    /**
+     * DP56a, DP62a: the place a mapping's target construction gives the target [y] of a 'where' call: ([tgtName], p) when it sets property 'p'
+     * (not a constructor argument, the object is made from those) to the bare variable [y]; null otherwise
+     */
+    private fun mappingTargetPlaceOf(tgtExpr: Expression, tgtName: String, y: String): Pair<String, String>? {
+        if (tgtExpr !is CreateObjectExpression) return null
+        if (tgtExpr.constructorArguments.any { a -> (a.rhs as? RootExpression)?.name == y }) return null
+        return tgtExpr.propertyAssignments.firstOrNull { a -> (a.rhs as? RootExpression)?.name == y }?.let { Pair(tgtName, it.variable.name) }
+    }
+
     /** whether an element of the collection template [ct] is the bare variable [y] ('disc == [ d2 ]') */
     private fun elementNames(ct: CollectionTemplate, y: String): Boolean = ct.elements.any { e ->
         e is PropertyTemplateExpression && ((e.expression as? RootExpression)?.name == y || e.identifier?.value == y)
@@ -2874,7 +2884,10 @@ class M2mTransformInterpreterCombined(
                                         val whereTargetArgName = (call.domainArgumentByDomain[m2mExecution.targetDomainRef] as? RootExpression)?.name
                                         val isBound = whereTargetArgName != null && varsAfterWhen.getOrInParent(whereTargetArgName) != null
                                         val outputs = if (isBound || whereTargetArgName == null) emptySet() else setOf(whereTargetArgName)
-                                        val inputs = (call.ruleArgumentNames + call.domainArgumentNames).toSet() - outputs
+                                        // DP56a, DP62a (David 30 Dec 2026): the target construction sets a property to the call's target ('T() { p := y }'):
+                                        // the call's target is placed there, so the call runs after the target is created
+                                        val place = whereTargetArgName?.let { y -> if (m2mExecution.checkOnly) null else mappingTargetPlaceOf(tgtExpr, tgtName, y) }
+                                        val inputs = (call.ruleArgumentNames + call.domainArgumentNames).toSet() - outputs + listOfNotNull(place?.first)
                                         steps.add(MappingStep(MappingStepKind.WHERE, call, inputs, outputs))
                                     }
                                     if (tgtExpr is CreateObjectExpression) {
@@ -2917,7 +2930,12 @@ class M2mTransformInterpreterCombined(
                                                 m2mExecution.addRecord(rule, mapping, parameterArguments(rule) { ruleArguments[it] })
                                             }
 
-                                            MappingStepKind.WHERE -> evc = executeWhere(m2mExecution, rule, step.where!!, evc)
+                                            MappingStepKind.WHERE -> {
+                                                val y = (step.where!!.domainArgumentByDomain[m2mExecution.targetDomainRef] as? RootExpression)?.name
+                                                val place = y?.let { if (m2mExecution.checkOnly) null else mappingTargetPlaceOf(tgtExpr, tgtName, it) }
+                                                // a call gives only its own place (or none), not the place of the caller of this mapping
+                                                withPlace(m2mExecution, place, evc) { evc = executeWhere(m2mExecution, rule, step.where, evc) }
+                                            }
 
                                             MappingStepKind.SET_PROPERTIES -> when {
                                                 isPartner -> if (updateMappingPartner(m2mExecution, rule, unitKey.second, tgtObj!!, (tgtExpr as CreateObjectExpression).propertyAssignments, evc).not()) return@map Unit

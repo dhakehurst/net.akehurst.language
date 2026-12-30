@@ -492,7 +492,8 @@ Result: one `Drawing` with the discs `disc-c` and `disc-d`. Items that are not a
 The target and the `where` calls are done in the order their variables need, in a mapping as in a relation. A `where` call runs before a target expression that uses the variable it binds (`domain d l:String := x  where { map Up { s := n  d := x } }`), and after the target is created when it uses the target (`map Up { s := disc.label  d := x }`). The `{ ... }` properties of a constructor are set once the variables they use are bound. If the target and a `where` call each need a variable the other binds, that is an error.
 
 A rule is applied at most once for the same variable binding and the same place: the place is the `cmp` property of the caller's object that
-the call's target is put into, if there is one (`p == y`, or an element of a collection template, `disc == [ y ]`). A call for a property that is not `cmp` (or with no place) uses the result the rule already has
+the call's target is put into, if there is one (`p == y`, or an element of a collection template, `disc == [ y ]`; in a mapping, a property that its
+target construction sets, `Drawing(name := n) { main := y }`). A call for a property that is not `cmp` (or with no place) uses the result the rule already has
 for those values (the `top` one, or the only one at a place); with several such results it is an error. So a `top` rule that is also called from
 `where` for a `ref` property gives no duplicate targets, but a `top` rule that is also called for a `cmp` property builds two objects, one at the
 top level and one in that property, with a warning (M2M-125); give the type an identity or an `idn` key if one object is meant.
