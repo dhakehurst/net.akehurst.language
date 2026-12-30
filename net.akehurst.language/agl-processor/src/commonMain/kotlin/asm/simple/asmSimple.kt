@@ -288,6 +288,8 @@ object AnyExt {
         is TypedObject -> this.self.asString(indent, imports)
         is Formatable -> this.asString(indent, imports)
         is Pair<*, *> -> "Pair(${(first ?: Unit).asString(indent, imports)}, ${(second ?: Unit).asString(indent, imports)})"
+        // DP49: the readings of an ambiguous choice
+        is net.akehurst.language.types.asm.Ambiguity<*> -> "Ambiguity(alternative := ${callAsString("List", this.alternative, indent, imports)}) { }"
         is ListSeparated<*, *, *> -> listSeparatedAsString(this, indent, imports)
         is OrderedSet<*> -> callAsString("OrderedSet", this.toList(), indent, imports)
         is Set<*> -> callAsString("Set", this.toList(), indent, imports)

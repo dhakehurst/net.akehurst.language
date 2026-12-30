@@ -144,4 +144,20 @@ class test_AmbiguousChoice {
         assertEquals("X", (e.prop("x") as AsmStructure).typeName.value)
         assertEquals("Y", (e.prop("y") as AsmStructure).typeName.value)
     }
+
+    @Test
+    fun issue_in_shared_subtree_reported_once() {
+        // third recheck N11: the copies of one subtree raise the same issue, it is reported once
+        val transform = """
+            #override-default-transform
+            namespace test
+            asm-transform Test {
+                X: tuple { v := Map(Pair('a', 1))[child[0]] }
+            }
+        """.trimIndent()
+        val proc = processor("S = E ; E = X A || X I ; X = N ; A = 'a' ; I = 'a' ; leaf N = 'n' ;", transform)
+        val res = proc.process("n a")
+        val missing = res.allIssues.errors.filter { it.code?.value == "EXP-126" }
+        assertEquals(1, missing.size, res.allIssues.toString())
+    }
 }
