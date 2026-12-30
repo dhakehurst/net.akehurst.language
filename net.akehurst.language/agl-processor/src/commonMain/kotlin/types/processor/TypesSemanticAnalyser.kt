@@ -807,8 +807,8 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                             // typed with every parameter of the owner's constructors (the types are checked elsewhere)
                             val vars = mutableMapOf<String, TypeInstance>()
                             val ctors = when (owner) { is DataType -> owner.constructors; is ValueType -> owner.constructors; else -> emptyList() }
-                            ctors.forEach { c -> c.parameters.forEach { vars.putIfAbsent(it.name.value, it.typeInstance) } }
-                            E.initialiserOrder(owner).forEach { (nm, d) -> vars.putIfAbsent(nm, d.typeInstance) }
+                            ctors.forEach { c -> c.parameters.forEach { if (it.name.value !in vars) vars[it.name.value] = it.typeInstance } }
+                            E.initialiserOrder(owner).forEach { (nm, d) -> if (nm !in vars) vars[nm] = d.typeInstance }
                             val pd = decl as net.akehurst.language.types.api.PropertyDeclaration
                             resolver.checkInitialiser(e, "initialiser", vars, pd.typeInstance)
                         }
