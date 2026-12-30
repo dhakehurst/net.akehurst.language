@@ -145,13 +145,15 @@ The partner of an object template is found by, in this order:
   being set, a top-level one in the whole model;
 * then, for the target object of a relation, the relation's `pivot` variables: the object of the template's type whose properties set to pivot variables
   have their values; of several such objects, the one that already matches the whole template is the partner, and nothing changes;
-* otherwise, in a single-valued property the object already there; in a collection an element that already matches the whole template, as check matches it (otherwise a new element is added).
+* otherwise, in a single-valued property the object already there; in a collection an element that already matches the whole template, as check matches it (otherwise a new element is added);
+  of several such elements for the target of a rule, one for which the rule's `where` calls already hold, else the first.
 
 A binding applied as `top` (also an extending rule chosen in place of a `top` rule) never waits for another binding to place its object: its place is
 the owner its own template gives through an association end, otherwise none. Its partner is chosen among the objects given in the target domain, as
 that list and those objects were before the run (if the template gives the owner, only those in it):
 
-* one that already matches the whole template, wherever it is contained (the first of the list if several do); nothing is changed;
+* one that already matches the whole template, wherever it is contained; nothing is changed. If several do, one for which the rule's `where` calls
+  already hold is taken, else the first of the list;
 * otherwise one whose identity the new object would have if it were at *that object's own place* (so a given Table inside its Schema is found by a
   `top` rule that does not say which Schema); then by `idn` properties and pivots as above. Several such objects at different places are an error (M2M-133);
 * otherwise, if the template gives the owner, an object with the identity in that owner, also if it was not given (it is then part of the result);

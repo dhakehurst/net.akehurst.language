@@ -962,6 +962,8 @@ class M2mTransformInterpreterCombined(
             (template as? ObjectTemplate)?.let { tpl ->
                 { o: TypedObject -> m2mExecution.asBeforeRun { quietly(m2mExecution.targetAccessorMutator) { matchVariablesFromObjectTemplate(m2mExecution, varsAfterWhen, tpl, m2mExecution.targetAccessorMutator, o).isMatch } } }
             },
+            // DP57a: of several matches, one whose 'where' calls already hold (judged before the run)
+            { o: TypedObject -> whereHoldsFor(m2mExecution, rule, varsAfterWhen, o) },
             // DP59a narrowed by DP67a (David 30 Dec 2026): equal elements of a 'relate all'/'map all' into a set kind are an ERROR only when the called rule's source side is 'unique'
             rule.where.filterIsInstance<RuleWhereForAll>()
                 .mapNotNull { c -> (c.findOwnedDomainArgumentOrNull(m2mExecution.targetDomainRef)?.expression as? RootExpression)?.name?.let { Pair(it, hasUniqueSourceSide(m2mExecution, c)) } }.toMap(),
@@ -1179,6 +1181,52 @@ class M2mTransformInterpreterCombined(
                 }
 
                 else -> false
+            }
+        }
+    }
+
+    /**
+     * DP57a (David 30 Dec 2026): whether the 'where' calls of [rule] already hold for the candidate target [cand] under the binding [evc]
+     * (source variables, parameters, 'when' results), judged on the target as it was before the run (D5): the target template is matched on [cand],
+     * and each call holds for the target value it names (a single call: its rule applies and the value matches its target template; a collection call:
+     * each source element has such a target element). Calls whose rule does not apply towards the target are left out.
+     */
+    private fun whereHoldsFor(m2mExecution: M2mTransformExecution, rule: M2MTransformRelation, evc: EvaluationContext, cand: TypedObject): Boolean {
+        val td = m2mExecution.targetDomainRef
+        val tdOg = m2mExecution.targetAccessorMutator
+        if (rule.where.isEmpty()) return true
+        val tmpl = rule.findOwnedDomainTemplateOrNull(td)?.rhs ?: return true
+        val tgtName = rule.findOwnedDomainSignatureOrNull(td)?.variable?.name?.value
+        return m2mExecution.asBeforeRun {
+            quietly(tdOg) {
+                val cevc = tgtName?.let { evc.child(mapOf(it to cand)) } ?: evc
+                matchVariablesFromRhs(m2mExecution, cevc, tdOg, cand, tmpl).alternatives.filter { it.isMatch }.any { alt ->
+                    val vevc = cevc.child(alt.matchedVariables)
+                    rule.where.all { call ->
+                        val called = m2mExecution.ruleFor(call) ?: return@all false
+                        if (called is M2MTransformMapping && null == called.findOwnedDomainAssignmentOrNull(td)) return@all true
+                        val args = call.ruleArgumentByName.entries.associate { Pair(it.key.value, evaluate(m2mExecution, tdOg, vevc, it.value)) }
+                        val values = call.domainArgumentByDomain.mapValues { (d, e) -> evaluate(m2mExecution, m2mExecution.domainAccessorMutator[d] ?: tdOg, vevc, e) }
+                        val tgt = values[td] ?: return@all false
+                        val src = values.filterKeys { it != td }
+                        when (call) {
+                            is RuleWhereForAll -> {
+                                val srcEls = src.mapValues { (d, v) -> mutableListOf<TypedObject>().also { l -> if (v.isNothing.not()) (m2mExecution.domainAccessorMutator[d] ?: tdOg).forEachIndexed(v) { _, el -> l.add(el) } } }
+                                val tgtEls = mutableListOf<TypedObject>().also { l -> if (tgt.isNothing.not() && tgt.type.isCollection) tdOg.forEachIndexed(tgt) { _, el -> l.add(el) } }
+                                val n = srcEls.values.maxOfOrNull { it.size } ?: 0
+                                (0 until n).all { i ->
+                                    val one = srcEls.mapValues { (_, l) -> l.getOrNull(i) ?: return@all true }
+                                    tgtEls.any { t -> callHoldsFor(m2mExecution, called, one, args, t) }
+                                }
+                            }
+
+                            else -> {
+                                val one = src.filterValues { it.isNothing.not() }
+                                tgt.isNothing.not() && one.size == src.size && callHoldsFor(m2mExecution, called, one, args, tgt)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -3036,7 +3084,7 @@ class M2mTransformInterpreterCombined(
         // DP58e Z2-Z4: the partner of a binding applied as top
         val isTop = null == place && m2mExecution.unitStack.size <= 1
         val answer = when {
-            isTop -> partners.findTop(type, args, null, null, pivotValues, fullMatchBefore) { o -> og.typeFor(og.untyped(o), o.type).conformsTo(type) && fullMatch(o) }
+            isTop -> partners.findTop(type, args, null, null, pivotValues, fullMatchBefore, { o -> og.typeFor(og.untyped(o), o.type).conformsTo(type) && fullMatch(o) })
             else -> partners.find(type, args, place?.first, place?.second, pivotValues, fullMatch)
         }
         return when (answer) {

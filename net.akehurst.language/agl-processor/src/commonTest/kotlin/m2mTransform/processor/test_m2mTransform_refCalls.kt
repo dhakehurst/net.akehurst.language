@@ -226,4 +226,17 @@ class test_m2mTransform_refCalls {
         assertSame(og.untyped(ping), prop(og, pong, "back"))
         assertEquals(emptyList(), codes(res).filter { it == "M2M-126" })
     }
+
+    // DP57a (David 30 Dec 2026): of several input objects that match a top binding's template, the one whose 'where' calls already hold is the partner
+    @Test
+    fun of_several_matches_the_one_whose_where_calls_hold_is_the_partner() {
+        val og = targetGraph()
+        val nine = run(og, DRAWING_MAIN + RADIUS_TO_DISC, "circle c r 9").targets.single()
+        val five = run(og, DRAWING_MAIN + RADIUS_TO_DISC, "circle c r 5").targets.single()
+        val res = run(og, DRAWING_MAIN + RADIUS_TO_DISC, "circle c r 5", listOf(nine, five))
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        // the Drawing with the Disc 9 and that Disc are kept, unmatched
+        assertEquals(listOf("M2M-119", "M2M-119"), codes(res))
+        assertEquals("9", og.getProperty(og.getProperty(nine, "main"), "label").untyped.toString())
+    }
 }

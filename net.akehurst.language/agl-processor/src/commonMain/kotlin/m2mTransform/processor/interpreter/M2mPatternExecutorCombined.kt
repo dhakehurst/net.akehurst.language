@@ -78,6 +78,8 @@ class M2mPatternExecutorCombined(
     val rootTopCandidates: List<TypedObject>? = null,
     /** DP58e Z3: as [rootFullMatch], judged on the target as it was before the run (for the input objects that are candidates of a top binding) */
     val rootFullMatchBefore: ((TypedObject) -> Boolean)? = null,
+    /** DP57a (David 30 Dec 2026): whether the binding's 'where' calls already hold for a candidate partner of the root object (judged before the run) */
+    val rootWhereHoldsBefore: ((TypedObject) -> Boolean)? = null,
     /** DP59a: the variables a 'relate all'/'map all' call of the rule binds (their elements must stay apart in a Set) */
     /** the target variables of the 'relate all'/'map all' calls of the rule, each with whether the called rule's source side is 'unique' (DP59a, DP67a) */
     val forAllTargetNames: Map<String, Boolean> = emptyMap(),
@@ -929,7 +931,8 @@ class M2mPatternExecutorCombined(
                     isTopRoot -> partners.findTop(
                         tplType, args, placeContainer, placeProperty, pivotValues,
                         { o -> isExistingObjectFor(o, tplType) && (rootFullMatchBefore ?: rootFullMatch)?.invoke(o) == true },
-                        { o -> isExistingObjectFor(o, tplType) && rootFullMatch?.invoke(o) == true }
+                        { o -> isExistingObjectFor(o, tplType) && rootFullMatch?.invoke(o) == true },
+                        rootWhereHoldsBefore
                     )
 
                     else -> partners.find(tplType, args, placeContainer, placeProperty, pivotValues, if (isRootObject) rootFullMatch else null)
@@ -960,12 +963,15 @@ class M2mPatternExecutorCombined(
                     col.type.isCollection -> accessorMutator.forEachIndexed(col) { _, el -> elements.add(el) }
                     identified.not() && isExistingObjectFor(col, tplType) -> elements.add(col)
                 }
-                if (col.type.isCollection.not()) elements.firstOrNull() else elements.firstOrNull { el ->
+                if (col.type.isCollection.not()) elements.firstOrNull() else elements.filter { el ->
                     // an element that matches the whole template (David 30 Dec 2026), as check matches it
                     isExistingObjectFor(el, tplType) && (templateMatch?.invoke(template, el, evc) ?: conArgTemplates.all {
                         val argVal = evc.getOrInParent("$objVarName$${it.propertyName.value}") ?: error("$objVarName$${it.propertyName.value} not found")
                         AglValueEquality.equalIn(accessorMutator, accessorMutator.untyped(getProperty(el, it.propertyName.value)), accessorMutator.untyped(argVal))
                     })
+                }.let { ms ->
+                    // DP57a: of several matches of the root object, one whose 'where' calls already hold; else the first in the order of the collection
+                    if (ms.size > 1 && isRootObject && null != rootWhereHoldsBefore) ms.firstOrNull { rootWhereHoldsBefore.invoke(it) } ?: ms.firstOrNull() else ms.firstOrNull()
                 }
             }
         }

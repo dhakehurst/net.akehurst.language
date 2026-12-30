@@ -213,7 +213,7 @@ internal class M2mTargetPartners(
 
     override fun findTop(
         type: TypeInstance, constructorArgs: Map<String, TypedObject>, owner: TypedObject?, ownerProperty: String?, pivotValues: Map<String, TypedObject>,
-        matchesBefore: (TypedObject) -> Boolean, matchesNow: (TypedObject) -> Boolean
+        matchesBefore: (TypedObject) -> Boolean, matchesNow: (TypedObject) -> Boolean, whereHoldsBefore: ((TypedObject) -> Boolean)?
     ): PartnerAnswer {
         val typeText = type.typeName.value
         val ownerU = owner?.let { og.untyped(it) }
@@ -228,8 +228,14 @@ internal class M2mTargetPartners(
         // a declared identity or an 'idn' key does not depend on the place
         val built = (_builtForTop + _joined).filter { (o, ow, p) -> typeOf(o).conformsTo(type) && keyed && (declared || null != idn || samePlace(ow, p)) }.map { it.first }
             .filter { b -> before.none { og.untyped(it) === og.untyped(b) } }
-        // Z2 (1): a candidate that already matches the whole template; several: the first in the order of the input list (DP57a)
-        (before.firstOrNull { matchesBefore(it) } ?: built.firstOrNull { matchesNow(it) })?.let { return PartnerAnswer.Found(it) }
+        // Z2 (1): a candidate that already matches the whole template; several (DP57a): one whose 'where' calls already hold, judged before
+        // the run, else the first in the order of the input list
+        val matching = before.filter { matchesBefore(it) }.ifEmpty { built.filter { matchesNow(it) } }
+        val chosen = when {
+            matching.size > 1 && null != whereHoldsBefore -> matching.firstOrNull { whereHoldsBefore(it) } ?: matching.first()
+            else -> matching.firstOrNull()
+        }
+        chosen?.let { return PartnerAnswer.Found(it) }
         // Z2 (2): by identity, a candidate whose identity the new object would have at that candidate's own place; then 'idn' key, pivots
         val candidates = before + built
         // the identity is computed at each candidate's own place (it may have none at the top level, e.g. a Table identified in its Schema)

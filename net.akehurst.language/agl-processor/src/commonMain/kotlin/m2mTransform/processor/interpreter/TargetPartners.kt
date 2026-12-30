@@ -77,11 +77,12 @@ interface TargetPartners {
     /**
      * DP58e Z2-Z4 (David 30 Dec 2026): the partner of the object of a binding applied as top, of type [type] made with [constructorArgs],
      * whose own template gives the owner [owner] and property [ownerProperty] (null: none). [matchesBefore] says whether an input object, as it was
-     * before the run, matches the whole target template; [matchesNow] the same for an object built in this run.
+     * before the run, matches the whole target template; [matchesNow] the same for an object built in this run; [whereHoldsBefore] whether the
+     * binding's 'where' calls already hold for a candidate (DP57a: of several matches, such a one is taken).
      */
     fun findTop(
         type: TypeInstance, constructorArgs: Map<String, TypedObject>, owner: TypedObject?, ownerProperty: String?, pivotValues: Map<String, TypedObject>,
-        matchesBefore: (TypedObject) -> Boolean, matchesNow: (TypedObject) -> Boolean
+        matchesBefore: (TypedObject) -> Boolean, matchesNow: (TypedObject) -> Boolean, whereHoldsBefore: ((TypedObject) -> Boolean)? = null
     ): PartnerAnswer = find(type, constructorArgs, owner, ownerProperty, pivotValues, matchesNow)
 
     /** DP58e Z3: [obj] was built by a binding applied as top whose own place is [owner], [ownerProperty] (null: none) */
