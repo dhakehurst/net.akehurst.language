@@ -234,4 +234,19 @@ class test_TypesDomain_definingExpressionChecks {
         val issues = issuesOf("interface Base {\n  val a: Integer = n\n}\ndata A : Base {\n  constructor(n: Integer)\n}")
         assertTrue(issues.none { it.code?.value == "TYP-034" }, issues.joinToString("\n"))
     }
+
+    @Test
+    fun generic_inherited_initialiser_typed_per_created_type() = assertNoErrors(
+        "interface Box<T> {\n  val v: T = x\n}\ndata IntBox : Box<Integer> {\n  constructor(x: Integer)\n}"
+    )
+
+    @Test
+    fun generic_inherited_initialiser_wrong_parameter_type() = assertRaisesCode(
+        "EXP-026", "interface Box<T> {\n  val v: T = x\n}\ndata IntBox : Box<Integer> {\n  constructor(x: String)\n}"
+    )
+
+    @Test
+    fun inherited_initialiser_parameter_type_per_constructor() = assertRaises(
+        TypesIssues.TYP_047_INITIALISER_PARAMETER_MISSING, "interface Base {\n  val a: Integer = n\n}\ndata A : Base {\n  constructor(n: Integer)\n  constructor(m: Integer)\n}"
+    )
 }

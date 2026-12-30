@@ -34,6 +34,7 @@ import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.api.ValueType
 import net.akehurst.language.types.asm.PropertyDeclarationStored
 import net.akehurst.language.types.asm.StdLibDefault
+import net.akehurst.language.types.asm.viewsAsSupertype
 
 /**
  * Issue #84: the static checks of the defining expressions of a written types definition (derivations, initialisers, method bodies).
@@ -191,6 +192,15 @@ object TypesDefiningExpressionsCheck {
         return visit(td)
     }
 
+    /** A4: [t], written in the declaration [decl], as seen from [td] (the declaring type's parameters replaced by the arguments of [td]'s view of it) */
+    private fun viewed(td: TypeDefinition, decl: PropertyDeclaration, t: TypeInstance): TypeInstance {
+        val owner = decl.owner
+        if (owner == td || owner.typeParameters.isEmpty()) return t
+        val view = E.selfTypeOf(td).viewsAsSupertype(owner).firstOrNull() ?: return t
+        val map = owner.typeParameters.zip(view.typeArguments.map { it.type }).toMap()
+        return t.resolved(map)
+    }
+
     private fun constructorsOf(td: TypeDefinition) = when (td) {
         is DataType -> td.constructors
         is ValueType -> td.constructors
@@ -250,20 +260,23 @@ object TypesDefiningExpressionsCheck {
                         )
                     }
             }
-            // W15 (i), (iii): an initialiser that reads no parameter is typed at its own type; one that reads parameters is typed at each type
-            // that is created (has constructors), once per constructor with that constructor's parameters (their types must fit, TE4).
-            // An initialiser inherited from a generic type is typed there only (A4: the view under the created type's arguments is not built here)
+            // W15 (i), (iii) (definition 30 Dec 2026, 13:36): an initialiser that reads no parameter is typed once, at its declaring type; one that
+            // reads parameters is typed at each created type (one with constructors), once per constructor, with that constructor's parameter types
+            // and the declaring type's arguments as seen from the created type (A4); an ERROR is reported at the created type, naming the constructor
             val readsParams = reads.any { it !in available && it !in initialisedNames }
-            val what = "The initialiser of '${decl.owner.name.value}.$name'"
+            val declaredHere = viewed(td, decl, decl.typeInstance)
             when {
                 orderOk.not() -> Unit
-                readsParams.not() -> if (own) resolver.checkInitialiser(e, what, available.toMap(), decl.typeInstance, l)
-                own.not() && decl.owner.typeParameters.isNotEmpty() -> Unit
-                else -> ctors.forEach { c ->
-                    resolver.checkInitialiser(e, what, c.parameters.associate { it.name.value to it.typeInstance } + available, decl.typeInstance, l)
+                readsParams.not() -> if (own) resolver.checkInitialiser(e, "The initialiser of '${decl.owner.name.value}.$name'", available.toMap(), declaredHere, l)
+                else -> ctors.forEachIndexed { i, c ->
+                    val ctorName = "constructor(${c.parameters.joinToString(", ") { it.name.value }})"
+                    resolver.checkInitialiser(
+                        e, "The initialiser of '${decl.owner.name.value}.$name' in '$tn', with $ctorName,",
+                        c.parameters.associate { it.name.value to it.typeInstance } + available, declaredHere, if (own) l else loc
+                    )
                 }
             }
-            available[name] = decl.typeInstance
+            available[name] = declaredHere
         }
     }
 
