@@ -207,6 +207,7 @@ class test_m2mTransform_releaseFixes {
         assertEquals(
             listOf(
                 "In 'where' clause of rule 'UnitToDrawing' in transform 'ShapesToDrawing', the called rule 'CircleToDisc' has no domain 'x'.",
+                "In 'where' clause of rule 'UnitToDrawing' in transform 'ShapesToDrawing', the call of rule 'CircleToDisc' does not give domain 'd'.",
                 "In 'where' clause of rule 'UnitToDrawing' in transform 'ShapesToDrawing', the called rule 'CircleToDisc' has no parameter 'prefx'."
             ), errs
         )

@@ -68,6 +68,7 @@ class test_m2mTransform_updateTargets {
                 cmp var main: Disc?
                 cmp var keyed: Set<Keyed>
                 cmp var plain: List<Plain>
+                var tag: Set<String>
               }
               data Schema {
                 constructor(val name: String)
@@ -84,6 +85,10 @@ class test_m2mTransform_updateTargets {
               }
               data Owner {
                 constructor(val name: String)
+              }
+              data Node {
+                var label: String?
+                cmp var child: Node?
               }
               data Part {
                 constructor(val name: String)
@@ -527,5 +532,128 @@ class test_m2mTransform_updateTargets {
         val third = run(ogD, rules, "circle c r 7", second.targets)
         assertTrue(third.issues.all.isEmpty(), third.issues.toString())
         assertEquals(text(second), text(third))
+    }
+
+    // DP63a (David 30 Dec 2026): a top rule matches only input objects; if its source objects are only contained in the inputs, a WARNING
+    @Test
+    fun top_rule_whose_sources_are_only_contained_in_the_inputs_warns() {
+        val rules = """
+            top relation PointToTable {
+              domain s p: Point { number == x  number2 == y }
+              domain d t: Table { name == x  size == y }
+            }
+        """
+        val res = run(targetGraph(null), rules, "square s { 1 2 }")
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertEquals(listOf("M2M-122"), codes(res), res.issues.toString())
+        assertEquals(emptyList(), text(res))
+        // a rule whose source objects are nowhere: no WARNING
+        val none = run(targetGraph(null), rules, "circle c r 5")
+        assertEquals(emptyList(), codes(none), none.issues.toString())
+    }
+
+    // DP61 (David 30 Dec 2026): '$something' as the target of a 'relate all' asks only that partners exist and binds nothing;
+    // the called rule says where each partner belongs (here nowhere: top level)
+    @Test
+    fun relate_all_with_something_target_builds_partners_without_binding() {
+        val rules = """
+            top relation SquareToSchema {
+              domain s sq: Square { name == n  point == ps }
+              domain d sc: Schema { name == n }
+              where { relate all PointToTable { s := ps  d := ${'$'}something } }
+            }
+            relation PointToTable {
+              domain s p: Point { number == x  number2 == y }
+              domain d t: Table { name == x  size == y }
+            }
+        """
+        val res = run(targetGraph(null), rules, "square s { 1 2, 3 4 }")
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        // X6: the tables nobody owns are added at the top level, each with a WARNING
+        assertEquals(listOf("M2M-123", "M2M-123"), codes(res), res.issues.toString())
+        val t = text(res)
+        assertEquals(3, t.size, t.toString())
+        assertTrue(t[0].contains("Schema"), t.toString())
+        assertTrue(t[1].contains("Table") && t[1].contains("'1'"), t.toString())
+        assertTrue(t[2].contains("Table") && t[2].contains("'3'"), t.toString())
+    }
+
+    // DP59a (David 30 Dec 2026): two members of a ',' group that would be one element of a Set are an ERROR when built; '|' may merge
+    @Test
+    fun equal_members_into_a_set_are_an_error() {
+        fun rules(sep: String) = """
+            top relation CircleToDrawing {
+              domain s c: Circle { name == n }
+              domain d dr: Drawing { name == n  tag == [ n $sep n ] }
+            }
+        """
+        val res = run(targetGraph(null), rules(","), "circle c r 5")
+        assertTrue(codes(res).contains("M2M-124"), res.issues.toString())
+        val union = run(targetGraph(null), rules("|"), "circle c r 5")
+        assertTrue(union.issues.errors.isEmpty(), union.issues.toString())
+    }
+
+    // DP59a narrowed by DP67a (David 30 Dec 2026): two equal elements that a 'relate all' puts into a Set are an ERROR only when the called rule's source side is 'unique'
+    fun pointToKeyedRules(marker: String) = """
+            top relation SquareToDrawing {
+              domain s sq: Square { name == n  point == ps }
+              domain d dr: Drawing { name == n  keyed == ks }
+              where { relate all PointToKeyed { s := ps  d := ks } }
+            }
+            relation PointToKeyed {
+              ${marker}domain s p: Point { number == x }
+              domain d k: Keyed { label == 'k' }
+            }
+        """
+
+    @Test
+    fun relate_all_with_equal_elements_into_a_set_from_a_unique_source_side_is_an_error() {
+        val rules = pointToKeyedRules("unique ")
+        val res = run(targetGraph(null), rules, "square s { 1 2, 3 4 }")
+        // the second point's binding finds the first point's Keyed (same idn) as its partner, so the 'unique' test of the chosen pair (M2M-132)
+        // reports it before the Set would merge two elements (M2M-124); both are the one ERROR of DP67a (recheck6 F4)
+        assertTrue(codes(res).contains("M2M-132") || codes(res).contains("M2M-124"), res.issues.toString())
+        val one = run(targetGraph(null), rules, "square s { 1 2 }")
+        assertTrue(one.issues.errors.isEmpty(), one.issues.toString())
+    }
+
+    @Test
+    fun relate_all_with_equal_elements_into_a_set_share_the_element() {
+        val res = run(targetGraph(null), pointToKeyedRules(""), "square s { 1 2, 3 4 }")
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        val t = text(res)
+        assertEquals(1, t.size, t.toString())
+        assertEquals(1, Regex("Keyed").findAll(t[0]).count(), t.toString())
+    }
+
+    // DP56a, DP62a (David 30 Dec 2026): the trace key includes the owned place; a top rule also called for a 'cmp' property builds two objects, with a WARNING
+    @Test
+    fun top_rule_also_called_for_an_owned_place_builds_two_objects() {
+        val res = run(targetGraph(null), placedDiscRules("Circle { name == n }"), "circle c r 5")
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertTrue(codes(res).contains("M2M-125"), res.issues.toString())
+        val t = text(res)
+        assertEquals(2, t.size, t.toString())
+        assertTrue(t.any { it.startsWith("drawing.Disc") || it.startsWith(":Disc") }, t.toString())
+        assertTrue(t.any { it.contains("Drawing") && it.contains("main") && it.contains("Disc") }, t.toString())
+    }
+
+    // DP56a "Rule inside itself" (D7, recheck2 D8): a rule called again for the same source with a target object its running application built is an ERROR
+    @Test
+    fun rule_called_inside_itself_with_an_object_it_built_is_an_error() {
+        val rules = """
+            top relation CircleToNode {
+              domain s c: Circle { name == n }
+              domain d x: Node { label == n  child == y }
+              where { relate Deeper { s := c  d := y } }
+            }
+            relation Deeper {
+              domain s c: Circle { name == n }
+              domain d x: Node { child == y }
+              where { relate Deeper { s := c  d := y } }
+            }
+        """
+        val res = run(targetGraph(null), rules, "circle c r 5")
+        assertTrue(codes(res).contains("M2M-126"), res.issues.toString())
     }
 }

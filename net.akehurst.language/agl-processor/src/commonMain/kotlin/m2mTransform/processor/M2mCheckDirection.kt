@@ -23,6 +23,7 @@ import net.akehurst.language.expressions.api.PrefixExpression
 import net.akehurst.language.expressions.api.RootExpression
 import net.akehurst.language.m2mTransform.api.DomainReference
 import net.akehurst.language.m2mTransform.api.M2MTransformRelation
+import net.akehurst.language.m2mTransform.api.M2mTransformPatternRule
 import net.akehurst.language.m2mTransform.api.PropertyTemplateRhs
 import net.akehurst.language.m2mTransform.api.RuleWhen
 
@@ -60,6 +61,37 @@ object M2mCheckDirection {
         sourceBound.addAll(boundByCall)
         return used.filter { it in ruleVariables && it !in sourceBound }.distinct()
     }
+
+    /**
+     * DP61 (David 30 Dec 2026): a domain argument of a 'when' or 'where' call that is '\$something', or a variable that nothing else binds,
+     * is found by the call; that is possible only for a domain that is not a source in the direction [direction] (mode analysis).
+     * The result describes each such argument for a source domain, e.g. "'x' for domain 's' of the call of rule 'R'".
+     */
+    fun unboundSourceArguments(rule: M2mTransformPatternRule, direction: DomainReference): List<String> {
+        val bound = mutableSetOf<String>()
+        bound.addAll(rule.parameters.map { it.name.value })
+        bound.addAll(rule.pivot.map { it.name.value })
+        rule.domainSignature.forEach { bound.add(it.variable.name.value) }
+        rule.domainTemplate.forEach { bindIn(it.rhs, bound) }
+        val calls = M2mWhenCalls.sites(rule.when_).map { it.call } + rule.where
+        // a variable that a call finds for the domain of this direction is bound
+        calls.forEach { c -> (c.findOwnedDomainArgumentOrNull(direction)?.expression as? RootExpression)?.let { if (plainVariable(it)) bound.add(it.name) } }
+        return calls.flatMap { c ->
+            // a domain the called rule does not have is reported by the semantic analyser (M2M-017)
+            c.domainArgument.filter { it.domainRef != direction && c.resolved?.domainRefs?.contains(it.domainRef) != false }.mapNotNull { a ->
+                val e = a.expression as? RootExpression
+                when {
+                    null == e -> null
+                    "\$something" == e.name || (plainVariable(e) && e.name !in bound) -> "'${e.name}' for domain '${a.domainRef.value}' of the call of rule '${c.ruleName.value}'"
+                    else -> null
+                }
+            }
+        }.distinct()
+    }
+
+    /** the text of the ERROR for the [arguments] (see [unboundSourceArguments]) of [rule] towards [direction] */
+    fun unboundSourceArgumentsMessage(rule: M2mTransformPatternRule, direction: DomainReference, arguments: List<String>): String =
+        "Rule '${rule.name.value}' cannot be used towards domain '${direction.value}': ${arguments.joinToString(", ")} would have to be found, but that domain is a source in this direction."
 
     /** the text of the ERROR for [variables] of [rule] towards [checked] */
     fun message(rule: M2MTransformRelation, checked: DomainReference, variables: List<String>): String {

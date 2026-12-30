@@ -169,7 +169,7 @@ class ReferenceResolverSimple(
                 val type = _elements.typeOf(element)
                 val td = type.resolvedDefinitionOrNull ?: return
                 val isPending = pending.getOrPut(td) {
-                    _accessor.allResolvedPropertyOf(type).any { it.isIdentity && it.isDerived } && TypesSemanticAnalyser.keyIsSetAtResolution(type)
+                    _accessor.allResolvedPropertyOf(type).any { it.isIdentity && it.isDerived } && TypesSemanticAnalyser.keyIsSetAtResolution(type, typesDomain)
                 }
                 if (isPending.not()) return
                 val name = (_elements.scopePathOf(element)?.joinToString("::") ?: "").let { if (it.isEmpty()) "a '${td.name.value}'" else "'$it' (a '${td.name.value}')" }

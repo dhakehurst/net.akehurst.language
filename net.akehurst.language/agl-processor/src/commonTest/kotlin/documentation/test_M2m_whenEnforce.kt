@@ -100,7 +100,7 @@ class test_M2m_whenEnforce {
             top mapping CircleToCopy {
               domain s c:Circle { name == n }
               domain d disc:Disc := Disc() { label := 'copy' }
-              when { mapped CircleToDisc { s := c } }
+              when { mapped CircleToDisc { s := c  d := ${'$'}something } }
             }
             """ + CIRCLE_TO_DISC, input("circle c r 5")
         )
@@ -114,7 +114,7 @@ class test_M2m_whenEnforce {
             top mapping CircleToCopy {
               domain s c:Circle { name == n }
               domain d disc:Disc := Disc() { label := 'copy' }
-              when { not mapped CircleToDisc { s := c } }
+              when { not mapped CircleToDisc { s := c  d := ${'$'}something } }
             }
             """
         val before = transformResult(copy + CIRCLE_TO_DISC, input("circle c r 5"))
@@ -132,12 +132,12 @@ class test_M2m_whenEnforce {
             top mapping A {
               domain s c:Circle { name == n }
               domain d disc:Disc := Disc() { label := 'a' }
-              when { mapped B { s := c } }
+              when { mapped B { s := c  d := ${'$'}something } }
             }
             top mapping B {
               domain s c:Circle { name == n }
               domain d disc:Disc := Disc() { label := 'b' }
-              when { mapped A { s := c } }
+              when { mapped A { s := c  d := ${'$'}something } }
             }
             """, input("circle c r 5")
         )
@@ -152,12 +152,12 @@ class test_M2m_whenEnforce {
             top mapping A {
               domain s c:Circle { name == n }
               domain d disc:Disc := Disc() { label := 'a' }
-              when { not mapped B { s := c } }
+              when { not mapped B { s := c  d := ${'$'}something } }
             }
             top mapping B {
               domain s c:Circle { name == n }
               domain d disc:Disc := Disc() { label := 'b' }
-              when { not mapped A { s := c } }
+              when { not mapped A { s := c  d := ${'$'}something } }
             }
             """, input("circle c r 5")
         )
@@ -179,7 +179,7 @@ class test_M2m_whenEnforce {
             mapping CircleToCopy {
               domain s c:Circle { name == n }
               domain d disc:Disc := Disc() { label := 'copy' }
-              when { not mapped CircleToDisc { s := c } }
+              when { not mapped CircleToDisc { s := c  d := ${'$'}something } }
             }
             """ + CIRCLE_TO_DISC, input("circle c r 5  square s { 1 2 }", withUnit = true)
         )
@@ -209,7 +209,7 @@ class test_M2m_whenEnforce {
             mapping CircleToCopy {
               domain s c:Circle { name == n }
               domain d disc:Disc := Disc() { label := 'copy' }
-              when { mapped CircleToDisc { s := c } }
+              when { mapped CircleToDisc { s := c  d := ${'$'}something } }
             }
             """, input("circle c r 5", withUnit = true)
         )

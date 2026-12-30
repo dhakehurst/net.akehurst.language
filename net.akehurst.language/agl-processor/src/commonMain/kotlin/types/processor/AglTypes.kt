@@ -107,9 +107,11 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             // a default value is used when an object is created (e.g. by an expression or an m2m template) without that argument
             constructorParameter = characteristics name ':' typeReference defaultValue? ;
             defaultValue = '=' expression ;
-            property = characteristics name ':' typeReference ;
-            // a method declaration, its implementation is given by the (Kotlin) mapping of the type
-            method = 'fun' name '(' [methodParameter / ',']* ')' ':' typeReference ;
+            // issue #84: a derived property's expression (evaluated on each read), or a stored property's initialiser (evaluated once, when the object is created)
+            property = characteristics name ':' typeReference definingExpression? ;
+            // a method declaration; its body is an agl expression, or its implementation is given by the (Kotlin) mapping of the type (#84, TE9)
+            method = 'fun' name '(' [methodParameter / ',']* ')' ':' typeReference definingExpression? ;
+            definingExpression = '=' expression ;
             methodParameter = name ':' typeReference defaultValue? ;
             // types are written as in Expressions (typeReference, DP43a); a tuple field may be named with a generated name
             override typeArgumentFieldName = name ;
@@ -316,6 +318,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             constructor(owner: StructuredType, name: PropertyName, typeInstance: TypeInstance, characteristics: Set<PropertyCharacteristic>)
             var str characteristics: Set<PropertyCharacteristic>
             drv description: String
+            var str initialiser: String?
             val str name: PropertyName
             ref val str owner: StructuredType
             cmp val str typeInstance: TypeInstance
@@ -484,8 +487,9 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                     concatenation("constructor") { lit("constructor"); lit("("); spLst(0, -1) { ref("constructorParameter"); lit(",") }; lit(")") }
                     concatenation("constructorParameter") { ref("characteristics"); ref("name"); lit(":"); ref("typeReference"); opt { ref("defaultValue") } }
                     concatenation("defaultValue") { lit("="); ref("expression") }
-                    concatenation("property") { ref("characteristics"); ref("name"); lit(":"); ref("typeReference") }
-                    concatenation("method") { lit("fun"); ref("name"); lit("("); spLst(0, -1) { ref("methodParameter"); lit(",") }; lit(")"); lit(":"); ref("typeReference") }
+                    concatenation("property") { ref("characteristics"); ref("name"); lit(":"); ref("typeReference"); opt { ref("definingExpression") } }
+                    concatenation("method") { lit("fun"); ref("name"); lit("("); spLst(0, -1) { ref("methodParameter"); lit(",") }; lit(")"); lit(":"); ref("typeReference"); opt { ref("definingExpression") } }
+                    concatenation("definingExpression") { lit("="); ref("expression") }
                     concatenation("methodParameter") { ref("name"); lit(":"); ref("typeReference"); opt { ref("defaultValue") } }
                     concatenation("typeArgumentFieldName", overrideKind = OverrideKind.REPLACE) { ref("name") }
                     concatenation("characteristics") { opt { ref("cmp_ref") }; opt { ref("val_var") }; opt { ref("str_drv") }; opt { lit("idn") } }
@@ -913,6 +917,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         typeArgument("PropertyCharacteristic")
                     }
                     propertyOf(setOf(VAL, DER), "description", "String", false)
+                    propertyOf(setOf(VAR, STR), "initialiser", "String", true)
                     propertyOf(setOf(VAL, STR), "name", "PropertyName", false)
                     propertyOf(setOf(VAL, REF, STR), "owner", "StructuredType", false)
                     propertyOf(setOf(VAL, CMP, STR), "typeInstance", "TypeInstance", false)

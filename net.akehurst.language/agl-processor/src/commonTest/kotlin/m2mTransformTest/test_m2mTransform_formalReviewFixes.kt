@@ -96,7 +96,7 @@ class test_m2mTransform_formalReviewFixes {
     fun R3_relate_opt_nullable_value_to_optional_list_element() {
         val res = run(
             "namespace a  import std  data Box { val id: String  val label: String? }",
-            "namespace b  import std  data Card { val entry: List<Entry> }  data Entry { val key: String  val value: String }",
+            "namespace b  import std  data Card { cmp val entry: List<Entry> }  data Entry { val key: String  val value: String }",
             """
             namespace test
             transform T(a: A, b: B) {

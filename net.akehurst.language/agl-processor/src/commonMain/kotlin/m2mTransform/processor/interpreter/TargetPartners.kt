@@ -73,4 +73,10 @@ interface TargetPartners {
 
     /** the binding described by [binding] reported an ERROR and was not applied (it is not matched again at the end, DP52a) */
     fun aborted(binding: String)
+
+    /**
+     * the deletion switch (#93 Q10): the elements of property [property] of the existing [owner] that no source element of a 'relate all'/'map all'
+     * call of [calledRule] relates to (each with its position after the write); they are kept, with the switch on judged at the end
+     */
+    fun relatedExtras(owner: TypedObject, property: String, calledRule: Any, extras: List<Pair<Int, TypedObject>>) {}
 }
