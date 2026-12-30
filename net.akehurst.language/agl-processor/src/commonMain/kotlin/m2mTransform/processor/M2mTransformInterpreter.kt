@@ -59,7 +59,8 @@ data class M2MTransformResult(
     val unownedTargets: List<TypedObject> = emptyList()
 ) {
     /**
-     * the target model after the transform: the objects given in the target domain ([existingTargets]), then the targets of the top rules that are not among them;
+     * the target model after the transform: the objects given in the target domain ([existingTargets]), then the targets of the top rules that are not among them
+     * (leaving out those of bindings made by a call for an owned place: their objects are contained there);
      * a record that is also kept for an extended rule (rule extends as override) is counted once.
      * A target that could not be made (\$nothing, e.g. no constructor fitted) is left out (FR3, David 24 Dec 2026):
      * its match, with \$nothing as target, is kept in [record], and the cause is an issue
@@ -74,6 +75,9 @@ data class M2MTransformResult(
                 rec.alternatives.forEachIndexed { i, alt ->
                     val id = rec.entryIds[i]
                     when {
+                        // DP56a/DP62a: a binding of a top rule made by a call for an owned place has its object in that place, not at the top level
+                        null != rec.places.getOrNull(i) -> Unit
+
                         MappingRecord.NO_ID == id -> if (noIdAlts.none { it === alt }) {
                             noIdAlts.add(alt); alts.add(alt)
                         }
@@ -199,7 +203,12 @@ data class MappingRecord(
      * for each alternative, an id of the entry: an entry that is also recorded for another rule (an extended rule, an abstract rule)
      * has the same id there, [NO_ID] if not known
      */
-    val entryIds: List<Int> = alternatives.map { NO_ID }
+    val entryIds: List<Int> = alternatives.map { NO_ID },
+    /**
+     * DP56a (David 30 Dec 2026): for each alternative, the owned ('cmp') place the caller gave its target (the untyped owner object and the property),
+     * null for an application with no owned place (applied as 'top', or called for a 'ref' property); part of the trace key
+     */
+    val places: List<Pair<Any, String>?> = alternatives.map { null }
 ) {
     companion object {
         const val NO_ID = -1
@@ -210,7 +219,7 @@ data class MappingRecord(
 
     fun merge(other: MappingRecord): MappingRecord {
         check(rule == other.rule) { "Can only merge MappingRecord if rules are the same." }
-        return MappingRecord(rule, alternatives + other.alternatives, arguments + other.arguments, entryIds + other.entryIds)
+        return MappingRecord(rule, alternatives + other.alternatives, arguments + other.arguments, entryIds + other.entryIds, places + other.places)
     }
 
     /** true if alternative 'rec' has one of the given values for each domain in 'source' */
@@ -463,27 +472,71 @@ class M2mTransformExecution(
     private class RecordLists(
         val alternatives: MutableList<Map<DomainReference, TypedObject>> = mutableListOf(),
         val arguments: MutableList<Map<String, TypedObject>> = mutableListOf(),
-        val entryIds: MutableList<Int> = mutableListOf()
+        val entryIds: MutableList<Int> = mutableListOf(),
+        val places: MutableList<Pair<Any, String>?> = mutableListOf()
     )
 
     private val recordLists = mutableMapOf<M2mTransformRule, RecordLists>()
     private var nextEntryId = 0
 
     private fun recordListsFor(rule: M2mTransformRule): RecordLists = recordLists.getOrPut(rule) {
-        RecordLists().also { (records as MutableMap)[rule] = MappingRecord(rule, it.alternatives, it.arguments, it.entryIds) }
+        RecordLists().also { (records as MutableMap)[rule] = MappingRecord(rule, it.alternatives, it.arguments, it.entryIds, it.places) }
     }
 
-    private fun append(rule: M2mTransformRule, mapping: Map<DomainReference, TypedObject>, arguments: Map<String, TypedObject>, entryId: Int) {
+    private fun append(rule: M2mTransformRule, mapping: Map<DomainReference, TypedObject>, arguments: Map<String, TypedObject>, entryId: Int, place: Pair<Any, String>?) {
         val lists = recordListsFor(rule)
-        // the three lists are read by index, they always have the same size
+        // the lists are read by index, they always have the same size
         lists.alternatives.add(mapping)
         lists.arguments.add(arguments)
         lists.entryIds.add(entryId)
+        lists.places.add(place)
     }
 
     /** a new entry for 'rule'; 'arguments' are the values of the rule's parameters the rule was applied with */
     fun addRecord(rule: M2mTransformRule, mapping: Map<DomainReference, TypedObject>, arguments: Map<String, TypedObject> = emptyMap()) {
-        append(rule, mapping, arguments, nextEntryId++)
+        val place = if (checkOnly) null else ownedPlace()?.let { (o, p) -> Pair(targetAccessorMutator.untyped(o), p) }
+        warnTopAndOwnedPlace(rule, mapping, arguments, place)
+        append(rule, mapping, arguments, nextEntryId++, place)
+    }
+
+    /**
+     * DP56a (David 30 Dec 2026): the owned place the caller of the binding being applied gives its target: the place of [placeStack]
+     * when its property is composite ('cmp', or a composite association end); null otherwise (no place, or a 'ref' property)
+     */
+    fun ownedPlace(): Pair<TypedObject, String>? {
+        val place = placeStack.lastOrNull() ?: return null
+        val (owner, prop) = place
+        if (targetAccessorMutator.isNothing(owner)) return null
+        val type = targetAccessorMutator.typeFor(targetAccessorMutator.untyped(owner), owner.type)
+        val p = AssociationEnds.allProperty(type).firstOrNull { it.name.value == prop } ?: return null
+        return if (p.isComposite) place else null
+    }
+
+    private val _warnedTopAndOwned = mutableSetOf<Int>()
+
+    /**
+     * DP62a (David 30 Dec 2026): the same source binding of a rule applied as 'top' (no owned place) and by a call that gives an owned place
+     * has two trace entries, so two objects are built: a WARNING naming the source objects and both places
+     */
+    private fun warnTopAndOwnedPlace(rule: M2mTransformRule, mapping: Map<DomainReference, TypedObject>, arguments: Map<String, TypedObject>, place: Pair<Any, String>?) {
+        if (rule.isTop.not()) return
+        val lists = recordLists[rule] ?: return
+        val src = mapping.filterKeys { it != targetDomainRef }
+        lists.alternatives.indices.forEach { i ->
+            val other = lists.places[i]
+            if ((null == other) == (null == place)) return@forEach
+            val alt = lists.alternatives[i]
+            val sameSource = src.all { (d, v) -> alt[d]?.let { M2mTraceKey.same(it, v) } ?: false }
+            val sameArgs = lists.arguments[i].keys == arguments.keys && arguments.all { (k, v) -> M2mTraceKey.same(v, lists.arguments[i][k]!!) }
+            if (sameSource && sameArgs && _warnedTopAndOwned.add(lists.entryIds[i])) {
+                val owned = place ?: other!!
+                val srcText = src.entries.joinToString { (d, v) -> "'${v.type.typeName.value}' of domain '${d.value}'" }
+                issues.warn(
+                    null, M2mTransformIssues.M2M_125_TOP_AND_OWNED_PLACE,
+                    "Rule '${rule.name.value}' is applied as 'top' and by a call that places its target in property '${owned.second}' of a '${targetAccessorMutator.typeFor(owned.first, StdLibDefault.AnyType).typeName.value}', for the same source (${srcText}): two objects are built, one at the top level and one in that property."
+                )
+            }
+        }
     }
 
     /** 'rule' has a record (possibly empty) from now on */
@@ -494,7 +547,32 @@ class M2mTransformExecution(
     /** entry 'index' of the record of 'fromRule' is also an entry of 'rule' (same entry id) */
     fun addRecordCopiedFrom(rule: M2mTransformRule, fromRule: M2mTransformRule, index: Int, arguments: Map<String, TypedObject> = emptyMap()) {
         val from = recordLists[fromRule] ?: error("No record for rule '${fromRule.name.value}'") // should never happen, called only for an existing entry
-        append(rule, from.alternatives[index], arguments, from.entryIds[index])
+        append(rule, from.alternatives[index], arguments, from.entryIds[index], from.places[index])
+    }
+
+    /**
+     * DP56a, "Rule inside itself" (D7, recheck2 D8): an application of a rule to source values while it runs, and the objects that
+     * come out of it: those it builds, and those built by applications whose target argument or place comes out of it ([ancestors])
+     */
+    internal class ApplicationFrame(val rule: M2mTransformRule, val source: Map<DomainReference, TypedObject>, val arguments: Map<String, TypedObject>, val ancestors: List<ApplicationFrame>) {
+        val out = mutableSetOf<M2mSame>()
+    }
+
+    internal val applicationFrames = mutableListOf<ApplicationFrame>()
+
+    /** the frames of [applicationFrames] that an application whose target argument or place is one of [given] comes out of */
+    internal fun framesGivingOneOf(given: List<TypedObject>): List<ApplicationFrame> {
+        val keys = given.filterNot { targetAccessorMutator.isNothing(it) }.map { M2mSame(targetAccessorMutator.untyped(it)) }
+        val direct = applicationFrames.filter { f -> keys.any { it in f.out } }
+        return (direct + direct.flatMap { it.ancestors }).distinct()
+    }
+
+    /** an object was built (its candidate kept) by the application that runs now: it comes out of it and of the applications that one comes out of */
+    internal fun objectBuilt(obj: TypedObject) {
+        val f = applicationFrames.lastOrNull() ?: return
+        val k = M2mSame(targetAccessorMutator.untyped(obj))
+        f.out.add(k)
+        f.ancestors.forEach { it.out.add(k) }
     }
 
     fun errorIssue(msg: String) {

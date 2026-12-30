@@ -430,7 +430,13 @@ Result: one `Drawing` with the discs `disc-c` and `disc-d`. Items that are not a
 
 The target and the `where` calls are done in the order their variables need, in a mapping as in a relation. A `where` call runs before a target expression that uses the variable it binds (`domain d l:String := x  where { map Up { s := n  d := x } }`), and after the target is created when it uses the target (`map Up { s := disc.label  d := x }`). The `{ ... }` properties of a constructor are set once the variables they use are bound. If the target and a `where` call each need a variable the other binds, that is an error.
 
-A rule is applied at most once for the same variable binding, so a `top` rule that is also called from `where` or `when` gives no duplicate targets.
+A rule is applied at most once for the same variable binding and the same place: the place is the `cmp` property of the caller's object that
+the call's target is put into, if there is one. A call for a property that is not `cmp` (or with no place) uses the result the rule already has
+for those values (the `top` one, or the only one at a place); with several such results it is an error. So a `top` rule that is also called from
+`where` for a `ref` property gives no duplicate targets, but a `top` rule that is also called for a `cmp` property builds two objects, one at the
+top level and one in that property, with a warning (M2M-125); give the type an identity or an `idn` key if one object is meant.
+A rule that comes back to the same source values with a target object that its own earlier application built, and would build again, is an
+error (M2M-126): otherwise the calls would not end. Give the rule a parameter with a source value that changes, e.g. a depth `n + 1`.
 
 ### Calls whose source does not match
 

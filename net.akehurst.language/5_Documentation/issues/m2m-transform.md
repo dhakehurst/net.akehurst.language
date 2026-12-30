@@ -883,6 +883,23 @@ Hint: Use '|' where two members may be the same element; for a 'relate all'/'map
 E.g. `tag == [ n, n ]` on a `Set<String>`: the template describes two elements, the `Set` would hold one, and checking afterwards would fail.
 Nothing is applied for the binding. See [Members in `&` and `|`](../dsl/m2m-transform.md#members-in--and-).
 
+### M2M-125
+
+**A rule is applied as `top` and by a call that puts its target in a `cmp` property, for the same source values: two objects are built (warning).**
+Hint: If one object is meant, give the type an identity or an 'idn' key, or do not apply the rule as 'top' (see 'Calling rules' in the m2m documentation).
+
+The place is part of what makes an application of a rule: one object is built at the top level, the other in the property.
+See [Calling rules](../dsl/m2m-transform.md#calling-rules).
+
+### M2M-126
+
+**A rule is called again for the same source values with a target object that its earlier, still running, application built (error).**
+Hint: Give the rule a parameter with a source value that changes on each call (e.g. a depth n + 1), so the calls end (see 'Calling rules' in the m2m documentation).
+
+E.g. a relation that builds a child object and calls itself for that child with the same source: each call would build another child.
+The call is not applied. A walk along objects that existed before the transform is not affected.
+See [Calling rules](../dsl/m2m-transform.md#calling-rules).
+
 ### M2M-121
 
 **At the end of an enforce, the target of a binding no longer matches its template, because another binding changed it (error).**

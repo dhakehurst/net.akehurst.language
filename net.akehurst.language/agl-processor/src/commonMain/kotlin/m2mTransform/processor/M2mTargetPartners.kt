@@ -134,8 +134,12 @@ internal class M2mTargetPartners(
         _matched.add(key(obj))
     }
 
+    /** told about each object built (DP56a: it comes out of the application that runs) */
+    var onBuilt: ((TypedObject) -> Unit)? = null
+
     override fun built(obj: TypedObject, container: TypedObject?) {
         walk(obj, container?.let { og.untyped(it) }, null, existing = false)
+        onBuilt?.invoke(obj)
     }
 
     /** the existing objects that were never the partner of an object template (Q10) */

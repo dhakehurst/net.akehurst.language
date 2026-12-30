@@ -279,6 +279,12 @@ object M2mTransformIssues {
     /** DP59a (David 30 Dec 2026): two members of a ',' or '&' group, or two elements a 'relate all'/'map all' call relates, would become one element of a Set or OrderedSet. */
     val M2M_124_MEMBERS_MERGE_IN_SET = LanguageIssueDefinition("M2M-124", "Use '|' where two members may be the same element; for a 'relate all'/'map all' call, use a List or make the related elements different (see 'Combining parts of a collection' in the m2m documentation).")
 
+    /** DP62a (David 30 Dec 2026): a source binding applied as 'top' and by a call that gives an owned place: two objects. */
+    val M2M_125_TOP_AND_OWNED_PLACE = LanguageIssueDefinition("M2M-125", "If one object is meant, give the type an identity or an 'idn' key, or do not apply the rule as 'top' (see 'Calling rules' in the m2m documentation).")
+
+    /** DP56a (D7, D8): a rule comes back to the same source values with a target argument or place that comes out of its earlier application, and would build again. */
+    val M2M_126_RULE_INSIDE_ITSELF = LanguageIssueDefinition("M2M-126", "Give the rule a parameter with a source value that changes on each call (e.g. a depth n + 1), so the calls end (see 'Calling rules' in the m2m documentation).")
+
     /** DP52a (David 30 Dec 2026): at the end of enforce, the target of an applied binding no longer matches its target template */
     val M2M_121_BINDING_NO_LONGER_MATCHES = LanguageIssueDefinition("M2M-121", "Make the rules agree on the object: use a membership template [ ... x ... ] where other rules add elements, or give the property one value (see 'Updating existing targets' in the m2m documentation).")
 }

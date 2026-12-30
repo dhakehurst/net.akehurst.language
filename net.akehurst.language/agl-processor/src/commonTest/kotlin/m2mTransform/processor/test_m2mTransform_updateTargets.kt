@@ -86,6 +86,10 @@ class test_m2mTransform_updateTargets {
               data Owner {
                 constructor(val name: String)
               }
+              data Node {
+                var label: String?
+                cmp var child: Node?
+              }
               data Part {
                 constructor(val name: String)
                 var size: String?
@@ -607,5 +611,36 @@ class test_m2mTransform_updateTargets {
         assertTrue(codes(res).contains("M2M-124"), res.issues.toString())
         val one = run(targetGraph(null), rules, "square s { 1 2 }")
         assertTrue(one.issues.errors.isEmpty(), one.issues.toString())
+    }
+
+    // DP56a, DP62a (David 30 Dec 2026): the trace key includes the owned place; a top rule also called for a 'cmp' property builds two objects, with a WARNING
+    @Test
+    fun top_rule_also_called_for_an_owned_place_builds_two_objects() {
+        val res = run(targetGraph(null), placedDiscRules("Circle { name == n }"), "circle c r 5")
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertTrue(codes(res).contains("M2M-125"), res.issues.toString())
+        val t = text(res)
+        assertEquals(2, t.size, t.toString())
+        assertTrue(t.any { it.startsWith("drawing.Disc") || it.startsWith(":Disc") }, t.toString())
+        assertTrue(t.any { it.contains("Drawing") && it.contains("main") && it.contains("Disc") }, t.toString())
+    }
+
+    // DP56a "Rule inside itself" (D7, recheck2 D8): a rule called again for the same source with a target object its running application built is an ERROR
+    @Test
+    fun rule_called_inside_itself_with_an_object_it_built_is_an_error() {
+        val rules = """
+            top relation CircleToNode {
+              domain s c: Circle { name == n }
+              domain d x: Node { label == n  child == y }
+              where { relate Deeper { s := c  d := y } }
+            }
+            relation Deeper {
+              domain s c: Circle { name == n }
+              domain d x: Node { child == y }
+              where { relate Deeper { s := c  d := y } }
+            }
+        """
+        val res = run(targetGraph(null), rules, "circle c r 5")
+        assertTrue(codes(res).contains("M2M-126"), res.issues.toString())
     }
 }

@@ -22,6 +22,12 @@ import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator
 import net.akehurst.language.objectgraph.api.TypedObject
 import net.akehurst.language.types.api.StructuredType
 
+/** compares untyped objects by sameness */
+internal class M2mSame(val obj: Any) {
+    override fun equals(other: Any?): Boolean = other is M2mSame && other.obj === obj
+    override fun hashCode(): Int = identityHashCodeOf(obj)
+}
+
 /**
  * The objects of a model: the given (input) objects and, by composite properties and composite association ends, everything they contain.
  * Reading a property that has no value raises no issue here.
