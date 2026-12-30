@@ -518,7 +518,8 @@ error (M2M-126): otherwise the calls would not end. Give the rule a parameter wi
 ### Calls whose source does not match
 
 A value given to a `where` call that the called rule's source template does not match is skipped, like one for which the rule's `when` does not hold,
-when enforcing and when checking, with warning M2M-109 naming it: nothing is made for it and the call does not fail.
+when enforcing and when checking, with warning M2M-109 naming it: nothing is made for it and the call does not fail. If its target argument is
+the caller's own target variable, that object is still found or built by the caller's template.
 For `relate all` / `map all` that is each element the template does not match; a source collection that is `$nothing` has no elements.
 
 ### Bounded collection calls

@@ -321,6 +321,17 @@ class test_m2mTransform_deletionSwitch {
         assertFalse(none.holds, none.asString())
     }
 
+    // C2a: a 'where' call whose source the called rule does not match is skipped (M2M-109); the caller's own target template still finds or builds
+    // its object (before, the skip gave the target variable \$nothing, and circle a had no Disc)
+    @Test
+    fun skipped_where_call_leaves_the_binding_its_own_target() {
+        val ogD = targetGraph(null)
+        val res = run(ogD, CHOICE_RULES.replace("unique ", ""), "circle a r 5")
+        assertTrue(codes(res).contains("M2M-109"), res.issues.toString())
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertEquals(listOf("5"), res.targets.map { o -> props(o.untyped, "size").toString() })
+    }
+
     // enforce's choice of P (i) (recheck3 E1, recheck4 A1): a choice that check accepts on the target before the run is taken. Circle a fits the
     // discs x and y, circle b only x, and the circle side is 'unique' for both rules (they extend one rule); call by call, a would take x first and
     // b would then be the 'unique' ERROR; the choice that check accepts gives a y and b x

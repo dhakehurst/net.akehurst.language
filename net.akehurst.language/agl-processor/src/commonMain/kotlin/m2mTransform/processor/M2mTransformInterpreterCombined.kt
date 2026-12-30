@@ -4830,10 +4830,12 @@ class M2mTransformInterpreterCombined(
             is RuleWhereCallRelation, is RuleWhereCallMapping -> m2mExecution.ruleFor(where)?.let { rule ->
                 val boundArgs = evaluateArguments(m2mExecution, where.domainArgumentByDomain, evc)
                 val srcArgs = boundArgs.filterKeys { it != m2mExecution.targetDomainRef }
+                var skipped = false
                 val tgtValue = when {
                     // C2a: source values that the called rule's templates do not match are skipped, with the same warning as in a check
                     sourceMatches(m2mExecution, rule, srcArgs, ruleArguments).not() -> {
                         m2mExecution.warnSourceNotMatched(rule, srcArgs)
+                        skipped = true
                         null
                     }
 
@@ -4857,6 +4859,9 @@ class M2mTransformInterpreterCombined(
                     // DP61: '$something' binds nothing
 
                     is RootExpression if "\$something" == targetArg.name -> evc
+
+                    // C2a: a skipped call gives its target variable no value, so the caller's own template still finds or builds that object
+                    is RootExpression if skipped -> evc
 
                     is RootExpression -> when (tgtValue) {
                         null -> evc.setNamedValue(targetArg.name, m2mExecution.targetAccessorMutator.nothing())
