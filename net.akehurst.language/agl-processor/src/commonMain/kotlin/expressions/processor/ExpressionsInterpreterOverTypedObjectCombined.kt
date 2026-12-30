@@ -1844,7 +1844,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             val ok = null != st && st.isNothing.not() && st.asReference.not()
                     && x.parts.all { (it is PropertyCall && it.asReference.not()) || (it is IndexOperation && it.indices.all { i -> i is LiteralExpression }) }
                     && x.parts.any { it is PropertyCall }
-            if (ok) x.asString() else null
+            if (ok) (x as? NavigationExpressionDefault)?.prefixKeys?.last() ?: x.asString() else null
         }
 
         else -> null
@@ -1853,9 +1853,9 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     /** the kept value of the longest prefix of [nav] (with at least one part) that has one, and the number of parts it stands for, or null (E-Kept) */
     private fun keptPrefixOrNull(evc: EvaluationContext, nav: NavigationExpression): Pair<TypedObject, Int>? {
         val root = (nav.start as? RootExpression)?.name ?: return null
+        val keys = (nav as? NavigationExpressionDefault)?.prefixKeys ?: (1..nav.parts.size).map { NavigationExpressionDefault(nav.start, nav.parts.take(it)).asString() }
         for (n in nav.parts.size downTo 1) {
-            val key = NavigationExpressionDefault(nav.start, nav.parts.take(n)).asString()
-            evc.keptOrNull(key, root)?.let { return Pair(it, n) }
+            evc.keptOrNull(keys[n - 1], root)?.let { return Pair(it, n) }
         }
         return null
     }
