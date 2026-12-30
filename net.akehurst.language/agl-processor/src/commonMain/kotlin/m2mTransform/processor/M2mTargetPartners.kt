@@ -81,12 +81,20 @@ internal class M2mTargetPartners(
         if (existing) _existing.add(k)
         val type = og.typeFor(og.untyped(obj), obj.type)
         if (type.resolvedDefinitionOrNull !is StructuredType) return
-        type.allResolvedProperty.filter { it.isComposite && it.isStored }.forEach { p ->
+        // composite properties, and composite association ends the type owns (#93, David 30 Dec 2026)
+        val ownProperty = type.allResolvedProperty.map { it.name }.toSet()
+        AssociationEnds.allProperty(type).filter { it.isComposite && it.isStored }.forEach { p ->
             val v = quietGet(obj, p.name.value)
+            // an object held through an association end is not one of the object's children: the identities are told its owner
+            val isLink = p.name !in ownProperty
+            fun visit(el: TypedObject) {
+                if (isLink && og.isNothing(el).not()) og.containedIn(el, obj)
+                walk(el, k.obj, p.name.value, existing)
+            }
             when {
                 og.isNothing(v) -> Unit
-                v.type.isCollection -> og.forEachIndexed(v) { _, el -> walk(el, k.obj, p.name.value, existing) }
-                else -> walk(v, k.obj, p.name.value, existing)
+                v.type.isCollection -> og.forEachIndexed(v) { _, el -> visit(el) }
+                else -> visit(v)
             }
         }
     }

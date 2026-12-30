@@ -131,6 +131,29 @@ class test_m2mTransform_updateTargets {
             }
         }
 
+        val partInOwner by lazy {
+            crossReferenceDomain("Drawing") {
+                declarationsFor("drawing") {
+                    identify("Owner", "name")
+                    scope("Owner") {
+                        identify("Part", "name")
+                    }
+                }
+            }
+        }
+
+        const val PART_IN_OWNER = """
+            top relation CircleToPart {
+              domain s c: Circle { name == n  radius == Radius { number == r } }
+              domain d p: Part { name == 'p'  size == r  owner == o }
+              when { related CircleToOwner { s := c  d := o } }
+            }
+            top relation CircleToOwner {
+              domain s c: Circle { name == n }
+              domain d o: Owner { name == n }
+            }
+        """
+
         // CircleToDisc is a top rule, and CircleToDrawing places its target in 'main': the top binding of CircleToDisc waits for that
         fun placedDiscRules(drawingSource: String) = """
             top relation CircleToDisc {
@@ -478,4 +501,22 @@ class test_m2mTransform_updateTargets {
         assertSame(a, plains[0])
         assertEquals("5", props(a, "size").toString())
     }
+    @Test
+    fun owner_given_through_an_opposite_end_is_the_place() {
+        val ogD = targetGraph(partInOwner)
+        val first = run(ogD, PART_IN_OWNER, "circle a r 5")
+        assertTrue(first.issues.errors.isEmpty(), first.issues.toString())
+        val owner = first.targets.first { it.type.typeName.value == "Owner" }
+        fun parts(): List<Any?> = mutableListOf<Any?>().also { l -> ogD.forEachIndexed(ogD.getProperty(owner, "part")) { _, el -> l.add(el.untyped) } }
+        val parts = parts()
+        assertEquals(1, parts.size, text(first).toString())
+        // the Part's identity is the one it has in its Owner, given by 'owner == o': without that it would be looked for as a top-level object (M2M-114)
+        val second = run(ogD, PART_IN_OWNER, "circle a r 7", listOf(owner))
+        assertTrue(second.issues.all.isEmpty(), second.issues.toString())
+        val parts2 = parts()
+        assertEquals(1, parts2.size, text(second).toString())
+        assertSame(parts[0], parts2[0])
+        assertEquals("7", props(parts[0], "size").toString())
+    }
+
 }

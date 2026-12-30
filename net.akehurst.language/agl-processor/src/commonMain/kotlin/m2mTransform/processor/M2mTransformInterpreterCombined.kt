@@ -2533,7 +2533,7 @@ class M2mTransformInterpreterCombined(
             val ownTemplate = rule.findOwnedDomainTemplateOrNull(td)?.rhs as? ObjectTemplate
             val givesOwner = null != ownTemplate && ownTemplate.propertyTemplate.any { pt ->
                 ((pt.rhs as? PropertyTemplateExpression)?.expression is RootExpression) &&
-                        ownTemplate.type?.allResolvedProperty?.firstOrNull { it.name.value == pt.propertyName.value }
+                        ownTemplate.type?.let { AssociationEnds.allProperty(it) }?.firstOrNull { it.name.value == pt.propertyName.value }
                             ?.let { p -> p.isComposite.not() && (p.opposite.ifEmpty { (p as? PropertyDeclarationResolved)?.original?.opposite ?: emptyList() }).any { it.isComposite } } == true
             }
             givesOwner.not() && m2mExecution.targetTransform.allRule.filterIsInstance<M2MTransformRelation>().any { caller ->

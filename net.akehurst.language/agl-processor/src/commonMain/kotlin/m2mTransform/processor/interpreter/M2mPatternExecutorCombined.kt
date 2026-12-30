@@ -9,6 +9,7 @@ import net.akehurst.language.expressions.asm.ExpressionExt.freeVariables
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.expressions.processor.ExpressionsInterpreterOverTypedObjectCombined
 import net.akehurst.language.expressions.processor.AglValueEquality
+import net.akehurst.language.m2mTransform.processor.AssociationEnds
 import net.akehurst.language.m2mTransform.processor.M2mTransformIssues
 import net.akehurst.language.objectgraph.api.ExecutionTraceListener
 import net.akehurst.language.issues.api.LanguageIssueDefinition
@@ -441,7 +442,7 @@ class M2mPatternExecutorCombined(
         val type = template.type ?: return null
         template.propertyTemplate.forEach { pt ->
             val v = ((pt.rhs as? PropertyTemplateExpression)?.expression as? RootExpression)?.name ?: return@forEach
-            val p = type.allResolvedProperty.firstOrNull { it.name.value == pt.propertyName.value } ?: return@forEach
+            val p = AssociationEnds.allProperty(type).firstOrNull { it.name.value == pt.propertyName.value } ?: return@forEach
             if (p.isComposite) return@forEach
             val opp = (p.opposite.ifEmpty { (p as? PropertyDeclarationResolved)?.original?.opposite ?: emptyList() }).firstOrNull { it.isComposite } ?: return@forEach
             return Pair(v, opp.name.value)

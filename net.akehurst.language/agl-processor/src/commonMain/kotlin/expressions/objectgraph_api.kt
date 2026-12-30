@@ -317,6 +317,9 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
     /** #93: the objects reached from [roots] are an existing graph given to a transform (see [ObjectMapping.existingGraph]). By default nothing is done. */
     fun existingGraph(roots: List<TypedObject>) {}
 
+    /** #93: [obj] is held by [container] through a composite association end (see [ObjectMapping.containedIn]). By default nothing is done. */
+    fun containedIn(obj: TypedObject, container: TypedObject) {}
+
     /** #93: the identity of the existing object [obj] from the references definition. By default none (no references definition is known). */
     fun identityOf(obj: TypedObject): TargetIdentity = TargetIdentity.None
 

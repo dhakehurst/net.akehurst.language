@@ -39,6 +39,8 @@ transform ShapesToDrawing(s:Shapes, d:Drawing) {
   so `e` must be a name (`String` or `List<String>`) or a reference (EP73, the same rule as `p := e` / `&p := e` in [expressions](expressions.md#references)).
   In a source template `&p == 'a'` matches when the reference has the name `a` (resolved or not), and `&p == r` binds `r` to the reference (a `Reference<P>`);
   in a target template `&p == n` sets the reference from the name `n`. `&` on a property not declared `ref`, or with an object template, is an error.
+* A template may also name an end of an association owned by the association (`association { end owned cmp var part: List<Part>  end owned ref var owner: Owner? }`,
+  see [types](types.md)), as a property of the type at the other end: `owner == o` in a `Part` template links the Part to `o`, which then holds it in `part`.
 * Variables are bound separately for each match.
 * A variable used in an expression must be bound (by a domain, a template, a parameter, a pivot or a `when`/`where` call), else it is an error when the transform is checked.
 * The expressions of a rule are typed when the transform is checked (strong typing). A variable has the type given by its domain, template property, parameter or pivot, or the domain type of the rule it is given to (`map all` gives a `List`); a property or method its type does not have is an error. A variable whose type is not known is `Any` and needs a cast (`(v as T).p`).
