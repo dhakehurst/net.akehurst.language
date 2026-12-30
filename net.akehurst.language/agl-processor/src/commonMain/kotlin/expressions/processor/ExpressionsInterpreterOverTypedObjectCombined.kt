@@ -1846,7 +1846,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             val ok = null != st && st.isNothing.not() && st.asReference.not()
                     && x.parts.all { (it is PropertyCall && it.asReference.not()) || (it is IndexOperation && it.indices.all { i -> i is LiteralExpression }) }
                     && x.parts.any { it is PropertyCall }
-            if (ok) x.asString() else null
+            if (ok) (x as? NavigationExpressionDefault)?.prefixKeys?.last() ?: x.asString() else null
         }
 
         else -> null
@@ -1855,9 +1855,9 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     /** the kept value of the longest prefix of [nav] (with at least one part) that has one, and the number of parts it stands for, or null (E-Kept) */
     private fun keptPrefixOrNull(evc: EvaluationContext, nav: NavigationExpression): Pair<TypedObject, Int>? {
         val root = (nav.start as? RootExpression)?.name ?: return null
+        val keys = (nav as? NavigationExpressionDefault)?.prefixKeys ?: (1..nav.parts.size).map { NavigationExpressionDefault(nav.start, nav.parts.take(it)).asString() }
         for (n in nav.parts.size downTo 1) {
-            val key = NavigationExpressionDefault(nav.start, nav.parts.take(n)).asString()
-            evc.keptOrNull(key, root)?.let { return Pair(it, n) }
+            evc.keptOrNull(keys[n - 1], root)?.let { return Pair(it, n) }
         }
         return null
     }
@@ -2176,7 +2176,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
      */
     private fun storeIssueOrNull(runtimeType: TypeInstance, ass: VariableAssignmentStatement, value: TypedObject, modifiesExisting: Boolean): Pair<LanguageIssueDefinition, String>? {
         val name = ass.variable.name
-        val pd = runtimeType.allResolvedProperty.firstOrNull { it.name.value == name } ?: return null // not a property: reported statically
+        val pd = resolvedPropertiesOf(runtimeType)[name] ?: return null // not a property: reported statically
         val owner = qualifiedSignature(runtimeType)
         if (modifiesExisting) {
             val why = when {
@@ -2197,6 +2197,17 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 "The value of type '${qualifiedSignature(value.type)}' does not fit property '$name' of type '${qualifiedSignature(pd.typeInstance)}' of the object, a '$owner'; the property is not set"
             )
         }
+    }
+
+    // the resolved properties of each run-time type met by [storeIssueOrNull], by name: computing them is costly for types with many properties
+    // (an immutable map replaced as a whole, so a read from another thread sees either the old or the new map)
+    // (keyed by the definition too: a type instance written with a simple name is equal to another of that name in another namespace)
+    private var _resolvedPropertiesByType: Map<Pair<TypeDefinition, TypeInstance>, Map<String, PropertyDeclarationResolved>> = emptyMap()
+
+    private fun resolvedPropertiesOf(type: TypeInstance): Map<String, PropertyDeclarationResolved> {
+        val def = type.resolvedDefinitionOrNull ?: return type.allResolvedProperty.associateBy { it.name.value }
+        val key = Pair(def, type)
+        return _resolvedPropertiesByType[key] ?: type.allResolvedProperty.associateBy { it.name.value }.also { _resolvedPropertiesByType = _resolvedPropertiesByType + (key to it) }
     }
 
     /** true if [t] and its type arguments are resolved, at any depth (no type parameter left) */
