@@ -394,6 +394,13 @@ The first row (in the order written) that matches the source values is used, whe
 all domains but one are those of an earlier row is never used towards that domain: that is a warning (M2M-051).
 A `table` has no `when` or `where` (that is an error).
 
+### Unique domains
+
+A domain of a rule can be marked `unique`, written before `domain`: `unique domain s c: Class { name == n }`. As in UML, where the marker is
+at the "1" end, each object of the other domain relates by the rule to only one object of the marked domain: with `unique` on the class
+domain a class may relate to several tables, but no table relates to two classes. Without the marker several source objects may share one
+partner (two classes with one name give one table).
+
 ## Calling rules
 
 `where { ... }` calls other rules after the templates have matched:
@@ -669,7 +676,9 @@ the bindings may be more than intended, and a long collection gives many. Error 
 
 When enforcing builds a `Set` or `OrderedSet`, two members of a `,` or `&` group that are equal (and so would be one element) are an error
 (M2M-124), for every kind of value: `tag == [ x & y ]` with `x == y`. Write `|` between members that may be the same element.
-The same holds for the elements a `relate all` / `map all` call puts into a `Set`: the call needs one element for each related source element.
+For the elements a `relate all` / `map all` call puts into a `Set` it depends on the called rule: if its source domain is marked `unique`
+(see [Unique domains](#unique-domains)) two equal elements for different source elements are the same error; otherwise the source elements
+share the one element, which the `Set` holds once.
 
 Updating an existing target collection (keeping its elements where they are valid) is not implemented yet: enforcing creates the collection.
 

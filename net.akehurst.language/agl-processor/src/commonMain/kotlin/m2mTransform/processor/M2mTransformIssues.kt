@@ -277,7 +277,7 @@ object M2mTransformIssues {
     val M2M_123_CALLED_TARGET_NOT_OWNED = LanguageIssueDefinition("M2M-123", "Put the object in a composite property of its partner's owner in the calling rule's template, or ignore this if a top-level object is meant (see 'Calling rules' in the m2m documentation).")
 
     /** DP59a (David 30 Dec 2026): two members of a ',' or '&' group, or two elements a 'relate all'/'map all' call relates, would become one element of a Set or OrderedSet. */
-    val M2M_124_MEMBERS_MERGE_IN_SET = LanguageIssueDefinition("M2M-124", "Use '|' where two members may be the same element; for a 'relate all'/'map all' call, use a List or make the related elements different (see 'Combining parts of a collection' in the m2m documentation).")
+    val M2M_124_MEMBERS_MERGE_IN_SET = LanguageIssueDefinition("M2M-124", "Use '|' where two members may be the same element; for a 'relate all'/'map all' call from a 'unique' source domain, use a List, make the related elements different or drop 'unique' (see 'Combining parts of a collection' in the m2m documentation).")
 
     /** DP62a (David 30 Dec 2026): a source binding applied as 'top' and by a call that gives an owned place: two objects. */
     val M2M_125_TOP_AND_OWNED_PLACE = LanguageIssueDefinition("M2M-125", "If one object is meant, give the type an identity or an 'idn' key, or do not apply the rule as 'top' (see 'Calling rules' in the m2m documentation).")

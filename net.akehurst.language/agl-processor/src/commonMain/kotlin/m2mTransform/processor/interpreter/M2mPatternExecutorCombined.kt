@@ -77,7 +77,8 @@ class M2mPatternExecutorCombined(
     /** DP58e Z1, Z2 (1) (David 30 Dec 2026): for a binding applied as top without an owner, the candidates of which one that already matches the whole template ([rootFullMatch]) is the partner */
     val rootTopCandidates: List<TypedObject>? = null,
     /** DP59a: the variables a 'relate all'/'map all' call of the rule binds (their elements must stay apart in a Set) */
-    val forAllTargetNames: Set<String> = emptySet()
+    /** the target variables of the 'relate all'/'map all' calls of the rule, each with whether the called rule's source side is 'unique' (DP59a, DP67a) */
+    val forAllTargetNames: Map<String, Boolean> = emptyMap()
 ) {
 
     companion object {
@@ -393,18 +394,19 @@ class M2mPatternExecutorCombined(
 
             // '&p == x' (EP73): harvests the reference of 'ref' property p, not the referred object
             val asReference = _asReferenceLhs.contains(lhsFullName)
-            // DP59a: the elements a 'relate all'/'map all' call relates, put into a Set, must not merge
-            val checkForAll = setLhs && !canBeHarvested && isSetKind(lhsType) && null != rootExprName && rootExprName in forAllTargetNames
+            // DP59a, DP67a: the elements a 'relate all'/'map all' call relates, put into a Set: with a 'unique' source side they must not merge,
+            // otherwise source elements share one element (J1 (a)), which the Set holds once
+            val forAllUnique = if (setLhs && !canBeHarvested && isSetKind(lhsType) && null != rootExprName) forAllTargetNames[rootExprName] else null
             createStep(description, inputs, outputs, { evc ->
                 propertyTemplateExpressionBody(evc, canBeHarvested, parentName, lhsName, lhsFullName, targetVarName, rootExprName, expressionVarName, bindTargetInEnforce) { o, n ->
                     if (asReference) accessorMutator.getPropertyAsReference(o, n) else o.getProperty(n)
                 }
-                if (checkForAll) checkRelatedElementsApart(evc, lhsFullName, lhsName, lhsType)
+                relatedElementsIntoSet(evc, forAllUnique, lhsFullName, lhsName, lhsType)
             }, { evc ->
                 propertyTemplateExpressionBody(evc, canBeHarvested, parentName, lhsName, lhsFullName, targetVarName, rootExprName, expressionVarName, bindTargetInEnforce) { o, n ->
                     if (asReference) accessorMutator.getPropertyAsReferenceSuspend(o, n) else o.getPropertySuspend(n)
                 }
-                if (checkForAll) checkRelatedElementsApart(evc, lhsFullName, lhsName, lhsType)
+                relatedElementsIntoSet(evc, forAllUnique, lhsFullName, lhsName, lhsType)
             })
         } else {
             val expressionVarName = "$lhsFullName\$rhs"
@@ -1012,7 +1014,26 @@ class M2mPatternExecutorCombined(
         return ua === ub || AglValueEquality.equalIn(accessorMutator, ua, ub)
     }
 
-    /** DP59a (David 30 Dec 2026): the call needs one target element for each related source element, so two equal ones in a Set are an ERROR */
+    private fun relatedElementsIntoSet(evc: EvaluationContext, unique: Boolean?, lhsFullName: String, lhsName: String, lhsType: TypeInstance) {
+        when (unique) {
+            null -> Unit
+            true -> checkRelatedElementsApart(evc, lhsFullName, lhsName, lhsType)
+            false -> mergeRelatedElements(evc, lhsFullName, lhsType)
+        }
+    }
+
+    /** J1 (a), DP67a: source elements that share one target element give it once to the Set (the first kept) */
+    private fun mergeRelatedElements(evc: EvaluationContext, lhsFullName: String, lhsType: TypeInstance) {
+        val col = evc.getOrInParent(lhsFullName) ?: return
+        if (accessorMutator.isNothing(col) || col.type.isCollection.not()) return
+        val els = mutableListOf<TypedObject>()
+        accessorMutator.forEachIndexed(col) { _, el -> els.add(el) }
+        val kept = mutableListOf<TypedObject>()
+        els.forEach { a -> if (kept.none { mergeInSet(it, a) }) kept.add(a) }
+        if (kept.size != els.size) evc.setNamedValue(lhsFullName, accessorMutator.createCollection(lhsType, kept))
+    }
+
+    /** DP59a with DP67a (David 30 Dec 2026): with a 'unique' source side the call needs one target element for each related source element, so two equal ones in a Set are an ERROR */
     private fun checkRelatedElementsApart(evc: EvaluationContext, lhsFullName: String, lhsName: String, lhsType: TypeInstance) {
         val col = evc.getOrInParent(lhsFullName) ?: return
         if (accessorMutator.isNothing(col) || col.type.isCollection.not()) return

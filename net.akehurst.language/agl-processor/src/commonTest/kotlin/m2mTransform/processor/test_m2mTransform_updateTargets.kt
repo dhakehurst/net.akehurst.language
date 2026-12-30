@@ -593,24 +593,35 @@ class test_m2mTransform_updateTargets {
         assertTrue(union.issues.errors.isEmpty(), union.issues.toString())
     }
 
-    // DP59a: a 'relate all' call needs one target element for each related source element, so two equal ones into a Set are an ERROR
-    @Test
-    fun relate_all_with_equal_elements_into_a_set_is_an_error() {
-        val rules = """
+    // DP59a narrowed by DP67a (David 30 Dec 2026): two equal elements that a 'relate all' puts into a Set are an ERROR only when the called rule's source side is 'unique'
+    fun pointToKeyedRules(marker: String) = """
             top relation SquareToDrawing {
               domain s sq: Square { name == n  point == ps }
               domain d dr: Drawing { name == n  keyed == ks }
               where { relate all PointToKeyed { s := ps  d := ks } }
             }
             relation PointToKeyed {
-              domain s p: Point { number == x }
+              ${marker}domain s p: Point { number == x }
               domain d k: Keyed { label == 'k' }
             }
         """
+
+    @Test
+    fun relate_all_with_equal_elements_into_a_set_from_a_unique_source_side_is_an_error() {
+        val rules = pointToKeyedRules("unique ")
         val res = run(targetGraph(null), rules, "square s { 1 2, 3 4 }")
         assertTrue(codes(res).contains("M2M-124"), res.issues.toString())
         val one = run(targetGraph(null), rules, "square s { 1 2 }")
         assertTrue(one.issues.errors.isEmpty(), one.issues.toString())
+    }
+
+    @Test
+    fun relate_all_with_equal_elements_into_a_set_share_the_element() {
+        val res = run(targetGraph(null), pointToKeyedRules(""), "square s { 1 2, 3 4 }")
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        val t = text(res)
+        assertEquals(1, t.size, t.toString())
+        assertEquals(1, Regex("Keyed").findAll(t[0]).count(), t.toString())
     }
 
     // DP56a, DP62a (David 30 Dec 2026): the trace key includes the owned place; a top rule also called for a 'cmp' property builds two objects, with a WARNING

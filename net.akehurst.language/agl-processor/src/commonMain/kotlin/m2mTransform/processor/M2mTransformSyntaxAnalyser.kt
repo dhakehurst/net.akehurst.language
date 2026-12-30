@@ -301,11 +301,12 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
         return vd
     }
 
-    // domainSignature = 'domain' domainReference variableDefinition ;
+    // domainSignature = 'unique'? 'domain' domainReference variableDefinition ;
     private fun domainSignature(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): DomainSignature {
-        val dr = children[1] as String
-        val vd = children[2] as VariableDefinition
-        return DomainSignatureDefault(DomainReference(dr), vd)
+        val isUnique = children[0] == "unique"
+        val dr = children[2] as String
+        val vd = children[3] as VariableDefinition
+        return DomainSignatureDefault(DomainReference(dr), vd, isUnique)
     }
 
     // unnamedDomainSignature = 'domain' domainReference ':' typeReference ;

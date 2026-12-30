@@ -877,8 +877,8 @@ result. A property that is not `cmp` does not contain the object it holds. See [
 
 ### M2M-124
 
-**Two members of a `,` or `&` group, or two elements related by a `relate all` / `map all` call, would be one element of a `Set` (error).**
-Hint: Use '|' where two members may be the same element; for a 'relate all'/'map all' call, use a List or make the related elements different (see 'Combining parts of a collection' in the m2m documentation).
+**Two members of a `,` or `&` group, or two elements related by a `relate all` / `map all` call whose rule has a `unique` source domain, would be one element of a `Set` (error).**
+Hint: Use '|' where two members may be the same element; for a 'relate all'/'map all' call from a 'unique' source domain, use a List, make the related elements different or drop 'unique' (see 'Combining parts of a collection' in the m2m documentation).
 
 E.g. `tag == [ n, n ]` on a `Set<String>`: the template describes two elements, the `Set` would hold one, and checking afterwards would fail.
 Nothing is applied for the binding. See [Members in `&` and `|`](../dsl/m2m-transform.md#members-in--and-).

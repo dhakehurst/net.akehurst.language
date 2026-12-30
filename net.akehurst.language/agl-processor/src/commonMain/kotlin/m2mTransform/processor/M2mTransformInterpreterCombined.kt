@@ -945,11 +945,17 @@ class M2mTransformInterpreterCombined(
                 deferringUnbound(m2mExecution) { quietly(m2mExecution.targetAccessorMutator) { matchVariablesFromObjectTemplate(m2mExecution, evc, tpl, m2mExecution.targetAccessorMutator, o).isMatch } }
             },
             if (isTopSearch(m2mExecution, rule)) m2mExecution.targetPartners?.topCandidates() else null,
-            rule.where.filterIsInstance<RuleWhereForAll>().mapNotNull { (it.findOwnedDomainArgumentOrNull(m2mExecution.targetDomainRef)?.expression as? RootExpression)?.name }.toSet()
+            // DP59a narrowed by DP67a (David 30 Dec 2026): equal elements of a 'relate all'/'map all' into a set kind are an ERROR only when the called rule's source side is 'unique'
+            rule.where.filterIsInstance<RuleWhereForAll>()
+                .mapNotNull { c -> (c.findOwnedDomainArgumentOrNull(m2mExecution.targetDomainRef)?.expression as? RootExpression)?.name?.let { Pair(it, hasUniqueSourceSide(m2mExecution, c)) } }.toMap()
         )
         executor.build(tgtName, template, lhsType)
         return Pair(executor, tgtName)
     }
+
+    /** DP67a: the rule called by [call] marks one of its source domains (in the current direction) 'unique' */
+    private fun hasUniqueSourceSide(m2mExecution: M2mTransformExecution, call: RuleWhere): Boolean =
+        m2mExecution.ruleFor(call)?.domainSignature?.any { it.isUnique && it.domainRef != m2mExecution.targetDomainRef } ?: false
 
     private fun extractWhenAndWhereTargets(rule: M2MTransformRelation, tgt: DomainReference): List<String> {
         val fromWhen = rule.when_?.let { extractWhenTarget(it, tgt) } ?: emptyList()
