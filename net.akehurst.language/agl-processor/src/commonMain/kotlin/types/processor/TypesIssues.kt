@@ -143,4 +143,25 @@ object TypesIssues {
 
     /** DP45b: a Map key type holds an object type whose key is set at resolution (a derived 'idn' implemented in Kotlin on a type that holds references). */
     val TYP_044_MAP_KEY_SET_AT_RESOLUTION = LanguageIssueDefinition("TYP-044", "Key the Map by the object's identifying values, e.g. a String, or use a List of Pairs (see 'Keys' in the types documentation).")
+
+    /** Derived properties (or methods without parameters) that read each other on the same object: reading one never ends (#84, TE6, TE10). */
+    val TYP_045_DERIVED_CYCLE = LanguageIssueDefinition("TYP-045", "Compute one of them from stored properties, so that reading it does not lead back to itself on the same object.")
+
+    /** An initialiser reads a property that is not initialised before it (#84, TE3, W15 ii). */
+    val TYP_046_INITIALISER_ORDER = LanguageIssueDefinition("TYP-046", "An initialiser sees only the constructor parameters and the properties initialised before it: move it below the property it reads, or read a constructor parameter.")
+
+    /** An initialiser reads a constructor parameter that a constructor of the type being created does not have (#84, TE4, W15 iii). */
+    val TYP_047_INITIALISER_PARAMETER_MISSING = LanguageIssueDefinition("TYP-047", "Add the parameter to that constructor, or redefine the property in this type with its own initialiser.")
+
+    /** Initialisers (and defaults) that create objects whose initialisers lead back to them, with none depending on a constructor parameter (#84, DP46c). */
+    val TYP_048_INITIALISER_CYCLE = LanguageIssueDefinition("TYP-048", "Creating the object would never end: make one of the initialisers depend on a constructor parameter (so the recursion can stop), or remove the creation.")
+
+    /** A type inherits different defining expressions (derivations, initialisers or method bodies) for one member (#84, DP47a, K1). */
+    val TYP_049_INHERITED_EXPRESSIONS_DIFFER = LanguageIssueDefinition("TYP-049", "Redefine the member in this type, with its own expression.")
+
+    /** A derivation, initialiser or method body that does not parse as an agl expression (#84). */
+    val TYP_050_NOT_AN_EXPRESSION = LanguageIssueDefinition("TYP-050", "Write an agl expression after '=' (see the expressions documentation).")
+
+    /** A derived 'idn' property whose derivation reads something a key may not depend on (#84, W9 b). */
+    val TYP_051_DERIVED_IDN_READS = LanguageIssueDefinition("TYP-051", "A key may read only 'val' properties set when the object is created (by a constructor parameter or an initialiser), derived properties that pass the same check, and std functions; not 'var' properties, '\$identity' or user methods.")
 }

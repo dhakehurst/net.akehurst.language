@@ -123,6 +123,9 @@ class ExpressionTypeResolver(
      */
     var onLeftOut: ((owner: Any, index: Int) -> Unit)? = null
 
+    /** issue #84 (W9 b): called for each method call whose method is found, with the receiver type and the method as resolved; null for none */
+    var onMethodCall: ((owner: TypeInstance, method: MethodDefinition) -> Unit)? = null
+
     /**
      * the static type of 'name[i]' for an integer literal 'i', by root name, null if not known
      * (EP45: in an asm-transform rule, 'child[i]' has the type of item i of the grammar rule)
@@ -335,6 +338,52 @@ class ExpressionTypeResolver(
             // a default that already has an error (e.g. EXP-036) is not also reported for its type
             if (issues.errors.size == errorsBefore && null != pt.resolvedDefinitionOrNull && null != dt.resolvedDefinitionOrNull && dt.conformsTo(pt).not()) {
                 issues.error(_location, ExpressionsIssues.EXP_026_VALUE_TYPE, "The default of $what has type '${dt.signature(contextNamespace, 0)}', the parameter has type '${pt.signature(contextNamespace, 0)}'")
+            }
+        } finally {
+            _variables.clear()
+            _variables.addAll(saved)
+            _location = prevLoc
+        }
+    }
+
+    /**
+     * Issue #84 (TE1, TE9, W15 (i)): a derivation ([parameters] empty) or a method body ([what] names it) is typed with '\$self' of type [self]
+     * and the method's parameters as variables, and must conform to the declared type [declared] (a nullable declared type is a catch point).
+     */
+    fun checkMemberExpression(e: Expression, what: String, self: TypeInstance, parameters: Map<String, TypeInstance>, declared: TypeInstance, location: InputLocation? = null) {
+        val prevLoc = _location
+        if (null != location) _location = location
+        val saved = _variables.toList()
+        _variables.clear()
+        try {
+            if (parameters.isNotEmpty()) _variables.add(parameters)
+            val errorsBefore = issues.errors.size
+            val t = e.typeOfExpressionAgainst(self, declared)
+            if (issues.errors.size == errorsBefore && null != declared.resolvedDefinitionOrNull && null != t.resolvedDefinitionOrNull && t.conformsTo(declared).not()) {
+                issues.error(_location, ExpressionsIssues.EXP_026_VALUE_TYPE, "$what has type '${t.signature(contextNamespace, 0)}', its declared type is '${declared.signature(contextNamespace, 0)}'")
+            }
+        } finally {
+            _variables.clear()
+            _variables.addAll(saved)
+            _location = prevLoc
+        }
+    }
+
+    /**
+     * Issue #84 (TE2-TE4, W15 (ii)): an initialiser ([what] names it) is typed with no '\$self' (the object does not exist yet) and [variables]
+     * (the constructor's parameters and the properties initialised before it) and must conform to the property's type [declared].
+     */
+    fun checkInitialiser(e: Expression, what: String, variables: Map<String, TypeInstance>, declared: TypeInstance, location: InputLocation? = null) {
+        val prevLoc = _location
+        if (null != location) _location = location
+        val saved = _variables.toList()
+        _variables.clear()
+        try {
+            if (variables.isNotEmpty()) _variables.add(variables)
+            val errorsBefore = issues.errors.size
+            val t = withNoSelf(what) { e.typeOfExpressionAgainst(StdLibDefault.NothingType, declared) }
+            if (issues.errors.size == errorsBefore && null != declared.resolvedDefinitionOrNull && null != t.resolvedDefinitionOrNull && t.conformsTo(declared).not()) {
+                issues.error(_location, ExpressionsIssues.EXP_026_VALUE_TYPE, "$what has type '${t.signature(contextNamespace, 0)}', the property has type '${declared.signature(contextNamespace, 0)}'")
             }
         } finally {
             _variables.clear()
@@ -928,6 +977,7 @@ class ExpressionTypeResolver(
             issues.error(_location, ExpressionsIssues.EXP_009_NO_METHOD, "Type '${self.typeName.value}' has no method '${this.methodName}'")
             return StdLibDefault.NothingType
         }
+        onMethodCall?.invoke(self, meth)
         if (METHOD_TO_ENUM == this.methodName) return typeOfToEnum()
         checkArgumentCount(meth)
         if (this.typeArguments.isNotEmpty()) {
