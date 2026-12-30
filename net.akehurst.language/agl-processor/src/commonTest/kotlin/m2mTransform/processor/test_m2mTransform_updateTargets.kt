@@ -786,4 +786,29 @@ class test_m2mTransform_updateTargets {
         val plains = res.targets.filter { it.type.typeName.value == "Plain" }.map { props(it.untyped, "size").toString() }.sorted()
         assertEquals(listOf("a", "b"), plains, text(res).toString())
     }
+
+    // DP66a (David 30 Dec 2026): an expression in a 'when' that reads a target object waits while a unit that is not finished can still set what it reads
+    @Test
+    fun when_expression_reading_the_target_waits_for_later_units() {
+        val ogD = targetGraph(discByLabel)
+        val existing = run(ogD, CIRCLE_TO_DISC, "circle c r 5")
+        val rules = """
+            top relation AskSize {
+              domain s c: Circle { name == n }
+              domain d p: Plain { label == n }
+              when { related AnyDisc { s := c  d := x } and x.size == '5' }
+            }
+            relation AnyDisc {
+              domain s c: Circle { name == n }
+              domain d t: Disc { label == n }
+            }
+            top relation Later {
+              domain s c: Circle { name == n }
+              domain d t: Disc { label == n  size == '9' }
+            }
+        """
+        val res = run(ogD, rules, "circle c r 5", existing.targets)
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertTrue(res.targets.none { it.type.typeName.value == "Plain" }, text(res).toString())
+    }
 }

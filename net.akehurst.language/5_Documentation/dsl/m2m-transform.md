@@ -403,8 +403,18 @@ A call in such a `when` about a binding on the way down to it (the `top` binding
 at once, because that binding has already built its target. A call about another binding of the same unit (one built beside it
 or later) is an error (M2M-111), because the answer would depend on the order inside the unit.
 
+A call is also not answered "true" while a rule that has not run yet could still *break* the partner it found (set a property the called rule's
+target template reads, or add to a list it describes exactly), and not "false" while such a rule could still change an object so that it becomes a
+partner. An expression in a `when` that reads a target object (`when { related S { s := c  d := x } and x.size == 1 }`) waits in the same way while
+a rule that has not run yet could still set a property it reads. These are judged by type and property name; the rule that asks is not counted, and
+what it changes later is reported by the re-check at the end.
+
+A call that binds a partner (`when { related S { s := c  d := x } }`) gives one binding for each partner: the rule is applied once for each `x`
+found, also for a partner that appears after the call was first answered.
+
 If the bindings left wait only for each other, a call that waits does not hold, unless it stands under `not`:
-then it is an error (M2M-110), and that binding is not applied. At the end of an enforce, every `when` that contained a call is evaluated
+then it is an error (M2M-110), and that binding is not applied. An expression that waits is then judged on the present values: false stays false,
+and true is an error (M2M-134), since one of the waiting rules could still change it. At the end of an enforce, every `when` that contained a call is evaluated
 again on the final models; if its answer, or a value it bound, has changed, that is an error (M2M-112).
 
 When the semantic analysis sees that a `when` reached through `where` may ask about another binding of its own unit,

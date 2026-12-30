@@ -947,6 +947,14 @@ Hint: Make the source objects relate to different objects, or drop 'unique' if s
 E.g. with `unique domain s c: Circle` and discs identified by their label, two circles named `a` would both relate to the disc `a`.
 The second binding is not applied. See [Unique domains](../dsl/m2m-transform.md#unique-domains).
 
+### M2M-134
+
+**An expression in a `when` reads target values that bindings waiting only for each other could still change, and is true now (error).**
+Hint: Break the circle: make the rules read only target values that do not depend on their own answer (see 'Waiting' in the m2m documentation).
+
+E.g. `u` asks `x.size == 1` and sets `y.k`, and `v` asks `y.k == 1` and sets `x.size`, both values 1 before the run: whichever is applied first would
+change the answer of the other, so neither is applied. See [Waiting](../dsl/m2m-transform.md#waiting).
+
 ### M2M-133
 
 **Several input objects could be the partner of a `top` binding, each by its identity at its own place (error).**

@@ -37,6 +37,8 @@ import net.akehurst.language.expressions.asm.ExpressionExt.freeVariables
 import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.api.InfixExpression
 import net.akehurst.language.expressions.api.RootExpression
+import net.akehurst.language.expressions.api.NavigationExpression
+import net.akehurst.language.expressions.api.PropertyCall
 import net.akehurst.language.expressions.asm.RootExpressionDefault
 import net.akehurst.language.expressions.api.VariableAssignmentStatement
 import net.akehurst.language.expressions.processor.ExpressionsInterpreterOverTypedObjectCombined
@@ -4185,8 +4187,11 @@ class M2mTransformInterpreterCombined(
             val srcOg = m2mExecution.domainAccessorMutator.entries.filterNot { it.key == m2mExecution.targetDomainRef }.first().value //should never be null!
             //FIXME: which og to use? all might be needed!
             val errorsBefore = m2mExecution.errorsRaisedCount()
+            // DP66a (David 30 Dec 2026): an expression that reads a target object waits while a unit that is not finished can still set what it reads
+            val reads = if (m2mExecution.checkOnly || m2mExecution.recheck) emptyList() else targetReads(m2mExecution, owningRule, when_, evc)
+            val mayChange = reads.isNotEmpty() && couldStillChange(m2mExecution, reads)
             val res = evaluate(srcOg, evc, when_)
-            val v = when {
+            val v0 = when {
                 res.type.conformsTo(StdLibDefault.Boolean) -> if (srcOg.valueOf(res) as Boolean) WhenValue.TRUE else WhenValue.FALSE
                 // FR2 (David 24 Dec 2026): \$nothing because the evaluation raised an ERROR (e.g. a property that could not be read):
                 // the 'when' does not hold, without a second ERROR, the first one reports the cause
@@ -4196,8 +4201,51 @@ class M2mTransformInterpreterCombined(
                     WhenValue.ERROR
                 }
             }
+            val v = when {
+                mayChange.not() || WhenValue.ERROR == v0 -> v0
+                m2mExecution.finalRound.not() -> WhenValue.WAIT
+                // a closed group: no unit of it acts, so a value that makes the expression false stays false (DP66a, D1 (3))
+                WhenValue.FALSE == v0 -> WhenValue.FALSE
+                // otherwise no answer is justified (D1 (4))
+                else -> {
+                    m2mExecution.issues.error(
+                        null, M2mTransformIssues.M2M_134_WHEN_READ_MAY_CHANGE,
+                        "The 'when' of rule '${owningRule.name.value}' cannot be answered: the expression '${when_.asString()}' reads target values that bindings waiting only for each other could still change."
+                    )
+                    WhenValue.ERROR
+                }
+            }
             Pair(v, evc)
         }
+    }
+
+    /**
+     * DP66a: the (type, property) pairs an expression of a 'when' reads from target objects: every property on the way from a variable that holds
+     * a target object (the rule's target variable, or one bound by a 'when' call) to the value; the type of the first property is that of the object
+     */
+    private fun targetReads(m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, expr: Expression, evc: EvaluationContext): List<Pair<TypeInstance, String>> {
+        val td = m2mExecution.targetDomainRef
+        val tdOg = m2mExecution.targetAccessorMutator
+        val targetVars = (listOfNotNull(owningRule.findOwnedDomainSignatureOrNull(td)?.variable?.name?.value) +
+                M2mWhenCalls.sites((owningRule as? M2mTransformPatternRule)?.when_).mapNotNull { (it.call.domainArgumentByDomain[td] as? RootExpression)?.name }).toSet()
+        val reads = mutableListOf<Pair<TypeInstance, String>>()
+        fun walk(e: Expression) {
+            if (e is NavigationExpression) {
+                val root = (e.start as? RootExpression)?.name
+                val value = root?.takeIf { it in targetVars }?.let { evc.getOrInParent(it) }?.takeIf { tdOg.isNothing(it).not() }
+                if (null != value) {
+                    var type: TypeInstance = tdOg.typeFor(tdOg.untyped(value), value.type)
+                    for (p in e.parts) {
+                        if (p !is PropertyCall) break
+                        reads.add(Pair(type, p.propertyName))
+                        type = StdLibDefault.AnyType
+                    }
+                }
+            }
+            M2mWhenCalls.subExpressions(e).forEach { walk(it) }
+        }
+        walk(expr)
+        return reads
     }
 
     /**
