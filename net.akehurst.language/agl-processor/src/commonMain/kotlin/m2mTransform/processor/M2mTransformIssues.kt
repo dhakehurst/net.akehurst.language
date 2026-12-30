@@ -276,6 +276,9 @@ object M2mTransformIssues {
     /** DP58e X6 (David 30 Dec 2026): the target of a called binding is contained in no object of the target model; it is added at the top level. */
     val M2M_123_CALLED_TARGET_NOT_OWNED = LanguageIssueDefinition("M2M-123", "Put the object in a composite property of its partner's owner in the calling rule's template, or ignore this if a top-level object is meant (see 'Calling rules' in the m2m documentation).")
 
+    /** DP59a (David 30 Dec 2026): two members of a ',' or '&' group, or two elements a 'relate all'/'map all' call relates, would become one element of a Set or OrderedSet. */
+    val M2M_124_MEMBERS_MERGE_IN_SET = LanguageIssueDefinition("M2M-124", "Use '|' where two members may be the same element; for a 'relate all'/'map all' call, use a List or make the related elements different (see 'Combining parts of a collection' in the m2m documentation).")
+
     /** DP52a (David 30 Dec 2026): at the end of enforce, the target of an applied binding no longer matches its target template */
     val M2M_121_BINDING_NO_LONGER_MATCHES = LanguageIssueDefinition("M2M-121", "Make the rules agree on the object: use a membership template [ ... x ... ] where other rules add elements, or give the property one value (see 'Updating existing targets' in the m2m documentation).")
 }

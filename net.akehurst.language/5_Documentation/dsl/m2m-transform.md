@@ -661,6 +661,10 @@ So `[ x:Item { } & ... ]` on a list with two items gives two bindings, and `[ x 
 that a guided segment of the group accepts. When two members of one group can match the same element a warning is given (M2M-053):
 the bindings may be more than intended, and a long collection gives many. Error M2M-107 is only for elements accepted by two guided segments.
 
+When enforcing builds a `Set` or `OrderedSet`, two members of a `,` or `&` group that are equal (and so would be one element) are an error
+(M2M-124), for every kind of value: `tag == [ x & y ]` with `x == y`. Write `|` between members that may be the same element.
+The same holds for the elements a `relate all` / `map all` call puts into a `Set`: the call needs one element for each related source element.
+
 Updating an existing target collection (keeping its elements where they are valid) is not implemented yet: enforcing creates the collection.
 
 ### Differences from QVT Relations

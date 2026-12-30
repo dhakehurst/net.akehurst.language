@@ -68,6 +68,7 @@ class test_m2mTransform_updateTargets {
                 cmp var main: Disc?
                 cmp var keyed: Set<Keyed>
                 cmp var plain: List<Plain>
+                var tag: Set<String>
               }
               data Schema {
                 constructor(val name: String)
@@ -571,5 +572,40 @@ class test_m2mTransform_updateTargets {
         assertTrue(t[0].contains("Schema"), t.toString())
         assertTrue(t[1].contains("Table") && t[1].contains("'1'"), t.toString())
         assertTrue(t[2].contains("Table") && t[2].contains("'3'"), t.toString())
+    }
+
+    // DP59a (David 30 Dec 2026): two members of a ',' group that would be one element of a Set are an ERROR when built; '|' may merge
+    @Test
+    fun equal_members_into_a_set_are_an_error() {
+        fun rules(sep: String) = """
+            top relation CircleToDrawing {
+              domain s c: Circle { name == n }
+              domain d dr: Drawing { name == n  tag == [ n $sep n ] }
+            }
+        """
+        val res = run(targetGraph(null), rules(","), "circle c r 5")
+        assertTrue(codes(res).contains("M2M-124"), res.issues.toString())
+        val union = run(targetGraph(null), rules("|"), "circle c r 5")
+        assertTrue(union.issues.errors.isEmpty(), union.issues.toString())
+    }
+
+    // DP59a: a 'relate all' call needs one target element for each related source element, so two equal ones into a Set are an ERROR
+    @Test
+    fun relate_all_with_equal_elements_into_a_set_is_an_error() {
+        val rules = """
+            top relation SquareToDrawing {
+              domain s sq: Square { name == n  point == ps }
+              domain d dr: Drawing { name == n  keyed == ks }
+              where { relate all PointToKeyed { s := ps  d := ks } }
+            }
+            relation PointToKeyed {
+              domain s p: Point { number == x }
+              domain d k: Keyed { label == 'k' }
+            }
+        """
+        val res = run(targetGraph(null), rules, "square s { 1 2, 3 4 }")
+        assertTrue(codes(res).contains("M2M-124"), res.issues.toString())
+        val one = run(targetGraph(null), rules, "square s { 1 2 }")
+        assertTrue(one.issues.errors.isEmpty(), one.issues.toString())
     }
 }

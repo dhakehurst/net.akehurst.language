@@ -875,6 +875,14 @@ Hint: Put the object in a composite property of its partner's owner in the calli
 E.g. `relate all PointToTable { s := ps  d := $something }` where `PointToTable` gives its tables no owner: each table is a top-level object of the
 result. A property that is not `cmp` does not contain the object it holds. See [Calling rules](../dsl/m2m-transform.md#calling-rules).
 
+### M2M-124
+
+**Two members of a `,` or `&` group, or two elements related by a `relate all` / `map all` call, would be one element of a `Set` (error).**
+Hint: Use '|' where two members may be the same element; for a 'relate all'/'map all' call, use a List or make the related elements different (see 'Combining parts of a collection' in the m2m documentation).
+
+E.g. `tag == [ n, n ]` on a `Set<String>`: the template describes two elements, the `Set` would hold one, and checking afterwards would fail.
+Nothing is applied for the binding. See [Members in `&` and `|`](../dsl/m2m-transform.md#members-in--and-).
+
 ### M2M-121
 
 **At the end of an enforce, the target of a binding no longer matches its template, because another binding changed it (error).**

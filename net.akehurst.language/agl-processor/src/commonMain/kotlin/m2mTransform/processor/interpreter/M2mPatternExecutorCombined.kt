@@ -75,7 +75,9 @@ class M2mPatternExecutorCombined(
     /** #93 (David 30 Dec 2026): whether an existing object matches a whole object template, as check matches it (an element of an existing collection is used only then) */
     val templateMatch: ((template: ObjectTemplate, obj: TypedObject, evc: EvaluationContext) -> Boolean)? = null,
     /** DP58e Z1, Z2 (1) (David 30 Dec 2026): for a binding applied as top without an owner, the candidates of which one that already matches the whole template ([rootFullMatch]) is the partner */
-    val rootTopCandidates: List<TypedObject>? = null
+    val rootTopCandidates: List<TypedObject>? = null,
+    /** DP59a: the variables a 'relate all'/'map all' call of the rule binds (their elements must stay apart in a Set) */
+    val forAllTargetNames: Set<String> = emptySet()
 ) {
 
     companion object {
@@ -391,14 +393,18 @@ class M2mPatternExecutorCombined(
 
             // '&p == x' (EP73): harvests the reference of 'ref' property p, not the referred object
             val asReference = _asReferenceLhs.contains(lhsFullName)
+            // DP59a: the elements a 'relate all'/'map all' call relates, put into a Set, must not merge
+            val checkForAll = setLhs && !canBeHarvested && isSetKind(lhsType) && null != rootExprName && rootExprName in forAllTargetNames
             createStep(description, inputs, outputs, { evc ->
                 propertyTemplateExpressionBody(evc, canBeHarvested, parentName, lhsName, lhsFullName, targetVarName, rootExprName, expressionVarName, bindTargetInEnforce) { o, n ->
                     if (asReference) accessorMutator.getPropertyAsReference(o, n) else o.getProperty(n)
                 }
+                if (checkForAll) checkRelatedElementsApart(evc, lhsFullName, lhsName, lhsType)
             }, { evc ->
                 propertyTemplateExpressionBody(evc, canBeHarvested, parentName, lhsName, lhsFullName, targetVarName, rootExprName, expressionVarName, bindTargetInEnforce) { o, n ->
                     if (asReference) accessorMutator.getPropertyAsReferenceSuspend(o, n) else o.getPropertySuspend(n)
                 }
+                if (checkForAll) checkRelatedElementsApart(evc, lhsFullName, lhsName, lhsType)
             })
         } else {
             val expressionVarName = "$lhsFullName\$rhs"
@@ -997,6 +1003,41 @@ class M2mPatternExecutorCombined(
         return fresh
     }
 
+    private fun isSetKind(type: TypeInstance) = type.typeName.value == "Set" || type.typeName.value == "OrderedSet"
+
+    /** DP59a: two values that one Set would hold once (the same object, or equal as Set elements are) */
+    private fun mergeInSet(a: TypedObject, b: TypedObject): Boolean {
+        val ua = accessorMutator.untyped(a)
+        val ub = accessorMutator.untyped(b)
+        return ua === ub || AglValueEquality.equalIn(accessorMutator, ua, ub)
+    }
+
+    /** DP59a (David 30 Dec 2026): the call needs one target element for each related source element, so two equal ones in a Set are an ERROR */
+    private fun checkRelatedElementsApart(evc: EvaluationContext, lhsFullName: String, lhsName: String, lhsType: TypeInstance) {
+        val col = evc.getOrInParent(lhsFullName) ?: return
+        if (accessorMutator.isNothing(col) || col.type.isCollection.not()) return
+        val els = mutableListOf<TypedObject>()
+        accessorMutator.forEachIndexed(col) { _, el -> els.add(el) }
+        els.forEachIndexed { i, a ->
+            if (els.subList(0, i).any { mergeInSet(it, a) }) {
+                abort(M2mTransformIssues.M2M_124_MEMBERS_MERGE_IN_SET, "Two elements related by a 'relate all'/'map all' call are equal, and would be one element of the '${lhsType.typeName.value}' ('$lhsName'); the call needs one element for each.")
+                return
+            }
+        }
+    }
+
+    /** DP59a: the values of the members of [template] that are not inside a '|' group, in order (a segment is not a member) */
+    private fun membersOutsideUnion(template: CollectionTemplate, evc: EvaluationContext, p: CollectionPart?, elementFullNames: List<String>): List<TypedObject> = when (p) {
+        null -> elementFullNames.mapNotNull { evc.getOrInParent(it) }
+        is CollectionPartElement -> template.indexOf(p).let { i -> listOfNotNull(evc.getOrInParent(elementFullNames[i])) }
+        is CollectionPartCombination -> when (p.kind) {
+            CollectionCombinationKind.UNION -> emptyList()
+            else -> p.part.flatMap { membersOutsideUnion(template, evc, it, elementFullNames) }
+        }
+
+        else -> emptyList()
+    }
+
     /** the elements a segment variable gives: those of its collection value, or the value itself, none if it has no value */
     private fun segmentElements(evc: EvaluationContext, gv: String?): List<TypedObject> {
         val gapValue = gv?.let { evc.getOrInParent(it) }
@@ -1061,6 +1102,16 @@ class M2mPatternExecutorCombined(
                 val isIdnData = accessorMutator.typeFor(ua, a.type).allResolvedProperty.any { it.isIdentity }
                 if (isIdnData) resolvedElements.subList(0, i).firstOrNull { b -> accessorMutator.untyped(b) === ua || AglValueEquality.equalIn(accessorMutator, accessorMutator.untyped(b), ua) }?.let {
                     abort(M2mTransformIssues.M2M_120_EQUAL_DATA_IN_SET, "Two '${a.type.typeName.value}' objects equal by their 'idn' properties are built into one '${lhsType.typeName.value}' ('$lhsName'); one would be lost.")
+                    return
+                }
+            }
+        }
+        // DP59a (David 30 Dec 2026): two members of a ',' or '&' group that would be one element of the Set, for every kind of value
+        if (isSetKind(lhsType)) {
+            val members = membersOutsideUnion(template, evc, combination, elementFullNames)
+            members.forEachIndexed { i, a ->
+                if (members.subList(0, i).any { mergeInSet(it, a) }) {
+                    abort(M2mTransformIssues.M2M_124_MEMBERS_MERGE_IN_SET, "Two members of the template of '$lhsName' are equal, and would be one element of the '${lhsType.typeName.value}'; write '|' between members that may be the same element.")
                     return
                 }
             }

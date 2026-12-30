@@ -908,7 +908,8 @@ class M2mTransformInterpreterCombined(
             { tpl: ObjectTemplate, o: TypedObject, evc: EvaluationContext ->
                 deferringUnbound(m2mExecution) { quietly(m2mExecution.targetAccessorMutator) { matchVariablesFromObjectTemplate(m2mExecution, evc, tpl, m2mExecution.targetAccessorMutator, o).isMatch } }
             },
-            if (isTopSearch(m2mExecution, rule)) m2mExecution.targetPartners?.topCandidates() else null
+            if (isTopSearch(m2mExecution, rule)) m2mExecution.targetPartners?.topCandidates() else null,
+            rule.where.filterIsInstance<RuleWhereForAll>().mapNotNull { (it.findOwnedDomainArgumentOrNull(m2mExecution.targetDomainRef)?.expression as? RootExpression)?.name }.toSet()
         )
         executor.build(tgtName, template, lhsType)
         return Pair(executor, tgtName)
@@ -3795,6 +3796,7 @@ class M2mTransformInterpreterCombined(
                 m2mExecution.evaluationTrace("mapping '${rule.name.value}' does not map towards '${m2mExecution.targetDomainRef.value}', the call in the 'where' of '${owningRule.name.value}' is skipped, its arguments are not evaluated.")
                 val targetArg = where.domainArgumentByDomain[m2mExecution.targetDomainRef]
                 return when (targetArg) {
+                    is RootExpression if "\$something" == targetArg.name -> evc
                     is RootExpression -> evc.setNamedValue(targetArg.name, m2mExecution.targetAccessorMutator.nothing())
                     else -> evc
                 }
@@ -3828,6 +3830,10 @@ class M2mTransformInterpreterCombined(
                         )
                         evc
                     }
+
+                    // DP61: '$something' binds nothing
+
+                    is RootExpression if "\$something" == targetArg.name -> evc
 
                     is RootExpression -> when (tgtValue) {
                         null -> evc.setNamedValue(targetArg.name, m2mExecution.targetAccessorMutator.nothing())
@@ -3923,6 +3929,10 @@ class M2mTransformInterpreterCombined(
                         )
                         evc
                     }
+
+                    // DP61: '$something' binds nothing
+
+                    is RootExpression if "\$something" == targetArg.name -> evc
 
                     is RootExpression -> when (tgtValue) {
                         null -> evc.setNamedValue(targetArg.name, m2mExecution.targetAccessorMutator.nothing())
