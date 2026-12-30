@@ -398,8 +398,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             }
         }
 
-    override fun createStructureValue(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>): TypedObject =
-        createStructureValueInternal(possiblyQualifiedTypeName, constructorArgs) { td, args ->
+    override fun createStructureValue(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>, typeArguments: List<TypeInstance>): TypedObject =
+        createStructureValueInternal(possiblyQualifiedTypeName, constructorArgs, typeArguments) { td, args ->
             ask(null) { it.create(td, args) }
         }
 
@@ -550,8 +550,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         return TypedLambdaAny(this, lambdaType, lmb, null, lambda)
     }
 
-    override suspend fun createStructureValueSuspend(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>): TypedObject =
-        createStructureValueInternal(possiblyQualifiedTypeName, constructorArgs) { td, args ->
+    override suspend fun createStructureValueSuspend(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>, typeArguments: List<TypeInstance>): TypedObject =
+        createStructureValueInternal(possiblyQualifiedTypeName, constructorArgs, typeArguments) { td, args ->
             askSuspend(null) { it.createSuspend(td, args) }
         }
 
@@ -612,6 +612,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
     private inline fun createStructureValueInternal(
         possiblyQualifiedTypeName: PossiblyQualifiedName,
         constructorArgs: Map<String, TypedObject>,
+        typeArguments: List<TypeInstance>,
         create: (typeDef: TypeDefinition, args: Map<String, Any>) -> Mapped<Any?>
     ): TypedObject {
         val typeDef = typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(possiblyQualifiedTypeName)
@@ -648,7 +649,10 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             is UnionType -> error("Should not create an instance of a UnionType")
             else -> error("Unsupported subtype of TypeDefinition: '${typeDef::class.simpleName}'")
         }
-        val type = typeDef.type()
+        // David 30 Dec 2026: an AsmStructure keeps the type arguments of its creation, its run-time type has them; a Kotlin object's are not known
+        val keepsTypeArguments = obj is AsmStructureSimple && typeArguments.isNotEmpty() && typeArguments.size == typeDef.typeParameters.size
+        if (keepsTypeArguments) (obj as AsmStructureSimple).typeArguments = typeArguments
+        val type = if (keepsTypeArguments) typeDef.type(typeArguments.map { it.asTypeArgument }) else typeDef.type()
         addCreatedStructure(type, obj)
         return when {
             obj is TypedObject -> obj

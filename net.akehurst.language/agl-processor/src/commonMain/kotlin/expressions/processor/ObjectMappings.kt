@@ -355,8 +355,20 @@ class AsmStructureTypeMapping(
     private val typeOfQualifiedNameOrNull: (qualifiedName: QualifiedName) -> TypeInstance?
 ) : ObjectMapping {
     override fun typeOf(obj: Any, ifNotFound: TypeInstance): Mapped<TypeInstance> = when (obj) {
-        is AsmStructure -> typeOfQualifiedNameOrNull(obj.qualifiedTypeName)?.let { Mapped.Handled(it) } ?: Mapped.NotMine
+        is AsmStructure -> typeOfQualifiedNameOrNull(obj.qualifiedTypeName)?.let { Mapped.Handled(runtimeTypeOfStructure(it, obj)) } ?: Mapped.NotMine
         else -> Mapped.NotMine
+    }
+}
+
+/**
+ * the run-time type of the structure [obj], whose type without arguments is [type]: with the type arguments of its creation
+ * (Part II E-New, David 30 Dec 2026: agl objects keep their type arguments); [type] if it has none
+ */
+internal fun runtimeTypeOfStructure(type: TypeInstance, obj: AsmStructure): TypeInstance {
+    val td = type.resolvedDefinitionOrNull ?: return type
+    return when {
+        obj.typeArguments.isEmpty() || obj.typeArguments.size != td.typeParameters.size -> type
+        else -> td.type(obj.typeArguments.map { it.asTypeArgument }, type.isNullable)
     }
 }
 
@@ -678,7 +690,7 @@ class AsmSimpleMapping(
             }
             else -> return Mapped.NotMine
         }
-        return td?.let { Mapped.Handled(it.type()) } ?: Mapped.NotMine
+        return td?.let { Mapped.Handled(if (obj is AsmStructure) runtimeTypeOfStructure(it.type(), obj) else it.type()) } ?: Mapped.NotMine
     }
 
     /** the identities of the AsmStructures created by this mapping (only if a [crossReferenceDomain] is given) */

@@ -421,7 +421,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
      * Separation of construct and setProperties needed for M2m interpreter
      */
     fun constructObject(evc: EvaluationContext, expression: CreateObjectExpression): TypedObject =
-        constructObjectInternal(evc, expression, { c, x -> evaluateExpression(c, x) }) { tn, args -> objectGraph.createStructureValue(tn, args) }
+        constructObjectInternal(evc, expression, { c, x -> evaluateExpression(c, x) }) { tn, args, targs -> objectGraph.createStructureValue(tn, args, targs) }
 
     /**
      * Execute a property assignment block for self.
@@ -530,7 +530,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
      * Separation of construct and setProperties needed for M2m interpreter
      */
     suspend fun constructObjectSuspend(evc: EvaluationContext, expression: CreateObjectExpression): TypedObject =
-        constructObjectInternal(evc, expression, { c, x -> evaluateExpressionSuspend(c, x) }) { tn, args -> objectGraph.createStructureValueSuspend(tn, args) }
+        constructObjectInternal(evc, expression, { c, x -> evaluateExpressionSuspend(c, x) }) { tn, args, targs -> objectGraph.createStructureValueSuspend(tn, args, targs) }
 
     /**
      * Execute a property assignment block for self.
@@ -2009,7 +2009,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         evc: EvaluationContext,
         expression: CreateObjectExpression,
         eval: (evc: EvaluationContext, expression: Expression) -> TypedObject,
-        createStructureValue: (possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>) -> TypedObject
+        createStructureValue: (possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>, typeArguments: List<TypeInstance>) -> TypedObject
     ): TypedObject {
         val typeDef = typeLookup?.invoke(expression.possiblyQualifiedTypeName)
             ?: typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(expression.possiblyQualifiedTypeName)
@@ -2060,7 +2060,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                     }
                 }
                 // the qualified name of the type found, so the object graph makes an object of that type (EP49)
-                createStructureValue(typeDef.qualifiedName, allArgs)
+                createStructureValue(typeDef.qualifiedName, allArgs, typeArgs)
             }
 
             else -> issueErrorReturnNothing(expression, ExpressionsIssues.EXP_122_NOT_CREATABLE, "Cannot create an object of type '${typeDef.qualifiedName.value}', it is not a data type or value type")

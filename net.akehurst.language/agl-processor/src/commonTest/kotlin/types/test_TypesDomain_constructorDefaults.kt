@@ -54,6 +54,8 @@ class test_TypesDomain_constructorDefaults {
               data HoldsFails { constructor(cmp val f: Fails? = Fails() { }) }
               data Gen<T> { constructor(val v: T? = 1 as T?) }
               data GenFails<T> { constructor(val v: T = List().last) }
+              data Box<T> { constructor(val v: T? = ${'$'}nothing) }
+              data HoldsBox<T> { constructor(cmp val box: Box<T> = Box<T>() { }) }
               data Two {
                 constructor(val a: Integer, val b: String = 'b')
                 constructor(val a: Integer, val c: Integer, val d: String = 'd')
@@ -169,5 +171,23 @@ class test_TypesDomain_constructorDefaults {
         assertEquals("'d'", two.str("d"))
         assertTrue(two.property.containsKey(PropertyValueName("b")).not(), two.asString())
         assertEquals("'b'", eval("Two(a := 1) { }").str("b"))
+    }
+
+    // David 30 Dec 2026: an agl object keeps the type arguments of its creation
+
+    @Test
+    fun created_object_keeps_its_type_arguments() {
+        val (res, issues) = evalWithIssues("Box<Integer>() { }")
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+        assertEquals(listOf("Integer"), res.type.typeArguments.map { it.type.typeName.value })
+        assertEquals(true, evalWithIssues("Box<Integer>() { } is Box<Integer>").first.self)
+        assertEquals(false, evalWithIssues("Box<Integer>() { } is Box<String>").first.self)
+    }
+
+    @Test
+    fun default_creates_with_the_type_arguments_of_the_creation() {
+        val (res, issues) = evalWithIssues("(HoldsBox<Integer>() { }).box is Box<Integer>")
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+        assertEquals(true, res.self)
     }
 }
