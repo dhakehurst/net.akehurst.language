@@ -135,6 +135,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         super.register(this::constructor)
         super.register(this::constructorParameter)
         super.register(this::defaultValue)
+        super.register(this::definingExpression)
         super.register(this::property)
         super.register(this::method)
         super.register(this::methodParameter)
@@ -416,11 +417,17 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
     private fun defaultValue(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): String =
         (children[1] as Expression).asString()
 
-    // property = characteristics IDENTIFIER ':' typeReference ; //TODO: grammarIndex !
+    // definingExpression = '=' expression ; issue #84: kept as its text (in agl expression notation), as a default value is
+    private fun definingExpression(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): String =
+        (children[1] as Expression).asString()
+
+    // property = characteristics name ':' typeReference definingExpression? ;
     private fun property(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (StructuredType) -> PropertyDeclaration {
         val characteristics = children[0] as Set<PropertyCharacteristic>
         val name = PropertyName(children[1] as String)
         val typeRef = (children[3] as TypeReference).toTypeRefInfo()
+        // issue #84: the derivation of a 'drv' property (TE1), or the initialiser of a stored property (TE2)
+        val definingExpression = children[4] as String?
         checkValOrVar(characteristics, "Property '${name.value}'", nodeInfo, sentence)
 
        return { owner: StructuredType ->
@@ -433,9 +440,12 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
                     issues.error(locationForNode(sentence, nodeInfo.node), TypesIssues.TYP_010_DUPLICATE_PROPERTY, "Property '${name.value}' of '${owner.qualifiedName.value}' is already declared by $what")
                     existing
                 }
-                // as the types builder does (derivedPropertyOf), the expression is not part of the text
-                characteristics.contains(PropertyCharacteristic.DERIVED) -> owner.appendPropertyDerived(name, typeInstance, "", "", characteristics.contains(PropertyCharacteristic.IDENTITY))
-                else -> owner.appendPropertyStored(name, typeInstance, characteristics)
+                // no expression: implemented by a Kotlin mapping, or a run-time ERROR when read on an agl object (TE8)
+                characteristics.contains(PropertyCharacteristic.DERIVED) ->
+                    owner.appendPropertyDerived(name, typeInstance, "", definingExpression ?: "", characteristics.contains(PropertyCharacteristic.IDENTITY))
+                else -> owner.appendPropertyStored(name, typeInstance, characteristics).also { pd ->
+                    (pd as? PropertyDeclarationStored)?.initialiser = definingExpression
+                }
             }.also { setLocationFor(it, nodeInfo, sentence) }
         }
     }
@@ -478,11 +488,13 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         }
     }
 
-    // method = 'fun' name '(' [methodParameter / ',']* ')' ':' typeReference ;
+    // method = 'fun' name '(' [methodParameter / ',']* ')' ':' typeReference definingExpression? ;
     private fun method(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (StructuredType) -> MethodDefinition? {
         val name = MethodName(children[1] as String)
         val params = (children[3] as List<Any>).toSeparatedList<Any, Triple<String, TypeRefInfo, String?>, String>().items
         val returnRef = (children[6] as TypeReference).toTypeRefInfo()
+        // issue #84 (TE9): an agl expression body; without one the method is implemented by a Kotlin mapping
+        val body = children[7] as String?
         return { owner: StructuredType ->
             when {
                 // as TD1: an issue, not an exception; the first declaration is kept
@@ -493,8 +505,10 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
 
                 else -> {
                     val pds = params.map { (pn, pt, dv) -> ParameterDefinitionSimple(TmParameterName(pn), pt.toTypeInstance(owner), dv) }
-                    owner.appendMethodPrimitive(name, pds, returnRef.toTypeInstance(owner), "")
-                        .also { m ->
+                    when (body) {
+                        null -> owner.appendMethodPrimitive(name, pds, returnRef.toTypeInstance(owner), "")
+                        else -> owner.appendMethodDerived(name, pds, returnRef.toTypeInstance(owner), "", body)
+                    }.also { m ->
                             pds.forEach { setResolvers(it.typeInstance, owner) }
                             setResolvers(m.returnType, owner)
                             setLocationFor(m, nodeInfo, sentence)
