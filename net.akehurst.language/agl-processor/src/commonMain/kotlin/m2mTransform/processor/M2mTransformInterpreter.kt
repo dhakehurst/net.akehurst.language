@@ -430,6 +430,12 @@ class M2mTransformExecution(
     /** the rules whose 'when' is being evaluated, outermost first (the first is the asking unit's rule when no unit is applied yet) */
     internal val whenOwners = mutableListOf<M2mTransformRule>()
 
+    /** DP65a: for a binding 'when' call, the partners that already gave a binding of the asking source match (left out to find a further one) */
+    internal val excludedPartners = mutableMapOf<RuleCall, List<TypedObject>>()
+
+    /** DP65a: the binding 'when' call of a rule (cache) */
+    internal val bindingCallSiteCache = mutableMapOf<M2mTransformRule, Pair<RuleWhen, String>?>()
+
     internal val readPairsCache = mutableMapOf<M2mTransformRule, List<Pair<TypeInstance, String>>>()
     internal val setPairsCache = mutableMapOf<M2mTransformRule, List<Pair<TypeInstance, String>>>()
 

@@ -397,6 +397,8 @@ class M2mTransformInterpreterCombined(
      */
     private fun recordUsedWhen(m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, when_: Expression, evc: EvaluationContext, result: Pair<Boolean, EvaluationContext>) {
         if (m2mExecution.checkOnly || m2mExecution.recheck || m2mExecution.relatedInProgress.isNotEmpty() || m2mExecution.preEvaluationPath.isNotEmpty() || m2mExecution.whenWaited) return
+        // DP65a: the search for a further partner is not an answer enforce used again; the first answer is re-checked
+        if (m2mExecution.excludedPartners.values.any { it.isNotEmpty() }) return
         // only a call can give another answer on the final models: the source models do not change
         if (M2mWhenCalls.hasCall(when_).not()) return
         val bound = result.second.allVisibleNamedValues().filterKeys { null == evc.getOrInParent(it) }
@@ -2586,6 +2588,17 @@ class M2mTransformInterpreterCombined(
                         }
                         retryWaitingUnits(m2mExecution)
                         resolveDeferredRefCalls(m2mExecution, executeRule)
+                        // DP65a: a partner that appeared after a binding call was answered gives a further binding: the top rules with such a call
+                        // are applied again (bindings already applied are skipped) until no further binding comes
+                        val withBindingCall = targetTransform.topRule.filter { null != bindingCallSite(m2mExecution, it) }
+                        var rounds = 0
+                        while (withBindingCall.isNotEmpty() && rounds++ < 100) {
+                            val before = m2mExecution.appliedBindings.values.sumOf { it.size }
+                            withBindingCall.forEach { r -> executeRule(m2mExecution, r, domainGraphs, ruleArguments) }
+                            retryWaitingUnits(m2mExecution)
+                            resolveDeferredRefCalls(m2mExecution, executeRule)
+                            if (m2mExecution.appliedBindings.values.sumOf { it.size } == before) break
+                        }
                         recheckUsedWhens(m2mExecution)
                         recheckAppliedTargets(m2mExecution, partners)
                         unowned = unownedCalledTargets(m2mExecution, domainGraphs[targetDomainRef] ?: emptyList())
@@ -3257,27 +3270,54 @@ class M2mTransformInterpreterCombined(
                         val allVars = alt.values.merge()
                         if (allVars.isMatch.not()) return@map Unit // a variable shared by domains has different values: no match
                         if (deferredHoldInternal(allVars.deferred, EvaluationContext.of(ruleArguments + allVars.matchedVariables), evaluate).not()) return@map Unit
-                        if (isAlreadyApplied(m2mExecution, rule, allVars, parameterArguments(rule) { ruleArguments[it] })) return@map Unit
+                        // DP65a (David 30 Dec 2026): with a 'when' call that binds a partner, each partner gives a binding (the binding includes it)
+                        val bindingSite = bindingCallSite(m2mExecution, rule)
+                        if (null == bindingSite && isAlreadyApplied(m2mExecution, rule, allVars, parameterArguments(rule) { ruleArguments[it] })) return@map Unit
                         val evcForWhen = EvaluationContext.of(ruleArguments + allVars.matchedVariables)
-                        m2mExecution.whenWaited = false
-                        val whenResult = rule.when_?.let { executeWhen(m2mExecution, rule, it, evcForWhen) }
-                            ?: Pair(true, evcForWhen)
                         val unitKey = Pair<M2mTransformRule, Map<DomainReference, TypedObject>>(rule, bindingSourceObjects(m2mExecution, rule, allVars))
-                        when {
-                            // B2 / nested waits (1'): the binding (a unit, with the bindings its 'where' calls reach) waits for an answer
-                            waitsForAnswer(m2mExecution, rule, unitKey.second, whenResult) -> postponeOrReport(m2mExecution, rule, unitKey.second, ruleArguments)
-                            whenResult.first -> {
-                                markApplied(m2mExecution, rule, allVars, parameterArguments(rule) { ruleArguments[it] })
-                                val whereClauseSteps = compileRelationWhereClause(m2mExecution, rule, whenResult.second)
-                                enterUnitBinding(m2mExecution, rule, unitKey)
-                                try {
-                                    executeRelationMainBody(m2mExecution, rule, alt, whenResult.second, whereClauseSteps)
-                                } finally {
-                                    m2mExecution.unitStack.removeLast()
+                        val excluded = mutableListOf<TypedObject>()
+                        while (true) {
+                            m2mExecution.whenWaited = false
+                            val whenResult = rule.when_?.let { w ->
+                                when (bindingSite) {
+                                    null -> executeWhen(m2mExecution, rule, w, evcForWhen)
+                                    else -> {
+                                        m2mExecution.excludedPartners[bindingSite.first] = excluded.toList()
+                                        try {
+                                            executeWhen(m2mExecution, rule, w, evcForWhen)
+                                        } finally {
+                                            m2mExecution.excludedPartners.remove(bindingSite.first)
+                                        }
+                                    }
                                 }
-                            }
+                            } ?: Pair(true, evcForWhen)
+                            val bound = bindingSite?.let { whenResult.second.getOrInParent(it.second) }?.takeIf { whenResult.first }
+                            val keyVars = if (null != bound) allVars.withVariable("§when ${bindingSite.second}", bound) else allVars
+                            when {
+                                // B2 / nested waits (1'): the binding (a unit, with the bindings its 'where' calls reach) waits for an answer
+                                waitsForAnswer(m2mExecution, rule, unitKey.second, whenResult) -> {
+                                    if (excluded.isEmpty()) postponeOrReport(m2mExecution, rule, unitKey.second, ruleArguments)
+                                    break
+                                }
 
-                            else -> m2mExecution.evaluationTrace("when clause evaluated to false for target domain ref '${m2mExecution.targetDomainRef.value}' of rule '${rule.name}'.")
+                                whenResult.first -> {
+                                    if (null == bindingSite || isAlreadyApplied(m2mExecution, rule, keyVars, parameterArguments(rule) { ruleArguments[it] }).not()) {
+                                        markApplied(m2mExecution, rule, keyVars, parameterArguments(rule) { ruleArguments[it] })
+                                        val whereClauseSteps = compileRelationWhereClause(m2mExecution, rule, whenResult.second)
+                                        enterUnitBinding(m2mExecution, rule, unitKey)
+                                        try {
+                                            executeRelationMainBody(m2mExecution, rule, alt, whenResult.second, whereClauseSteps)
+                                        } finally {
+                                            m2mExecution.unitStack.removeLast()
+                                        }
+                                    }
+                                }
+
+                                else -> m2mExecution.evaluationTrace("when clause evaluated to false for target domain ref '${m2mExecution.targetDomainRef.value}' of rule '${rule.name}'.")
+                            }
+                            // DP65a: look for a further partner, leaving out those found
+                            if (null == bound || excluded.any { M2mTraceKey.same(it, bound) }) break
+                            excluded.add(bound)
                         }
 
                     }
@@ -3832,7 +3872,10 @@ class M2mTransformInterpreterCombined(
                 anyApplies = true
                 val tgtType = chosen.findOwnedDomainSignatureOrNull(td)?.variable?.type
                 val tgtName = chosen.findOwnedDomainSignatureOrNull(td)?.variable?.name?.value
+                // DP65a: the partners that already gave a binding of the asking source match are left out, to find a further one
+                val excluded = if (m2mExecution.checkOnly) null else m2mExecution.excludedPartners[call]
                 for (cand in valuesOf(td, tgtType)) {
+                    if (null != excluded && excluded.any { M2mTraceKey.same(it, cand) }) continue
                     for (aevc in alts) {
                         val matches = when (chosen) {
                             is M2MTransformMapping -> mappingTarget(chosen)?.let { (_, tgtExpr) ->
@@ -3874,6 +3917,18 @@ class M2mTransformInterpreterCombined(
             anyApplies && couldStillChange(m2mExecution, readPairs(m2mExecution, rule)) -> Pair(WhenValue.WAIT, null)
             else -> Pair(WhenValue.FALSE, null)
         }
+    }
+
+    /**
+     * DP65a: the one 'when' call of [rule] that binds a partner (a single call, not 'related all', that binds a target variable), with that variable;
+     * null if there is none or more than one (several binding calls keep one binding per source match)
+     */
+    private fun bindingCallSite(m2mExecution: M2mTransformExecution, rule: M2mTransformRule): Pair<RuleWhen, String>? = m2mExecution.bindingCallSiteCache.getOrPut(rule) {
+        if (m2mExecution.checkOnly) return@getOrPut null
+        val sites = M2mWhenCalls.sites((rule as? M2mTransformPatternRule)?.when_).filter { it.binds }
+        val single = sites.singleOrNull()?.takeIf { it.call is RuleWhenRelationHolds || it.call is RuleWhenMappingHolds }
+        val v = (single?.call?.domainArgumentByDomain?.get(m2mExecution.targetDomainRef) as? RootExpression)?.name?.takeIf { it.startsWith("\$").not() }
+        if (null != single && null != v && rule.domainSignature.none { it.variable.name.value == v }) Pair(single.call, v) else null
     }
 
     /** DP55a: the (type, property) pairs the target template of [rule] reads (nested object templates with their own types); exact collection templates also */

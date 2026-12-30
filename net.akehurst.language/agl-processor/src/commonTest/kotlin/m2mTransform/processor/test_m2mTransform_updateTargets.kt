@@ -758,4 +758,32 @@ class test_m2mTransform_updateTargets {
         assertEquals("9", props(existing.targets[0].untyped, "size").toString())
         assertTrue(res.targets.none { it.type.typeName.value == "Plain" }, text(res).toString())
     }
+
+    // DP65a (David 30 Dec 2026): a 'when' call that binds a partner gives one binding for each partner, also for partners that come after it was first asked
+    @Test
+    fun binding_when_call_gives_a_binding_for_each_partner() {
+        val rules = """
+            top relation Copy {
+              domain s c: Circle { name == n }
+              domain d p: Plain { label == n  size == x.size }
+              when { related AnyDisc { s := c  d := x } }
+            }
+            relation AnyDisc {
+              domain s c: Circle { name == n }
+              domain d t: Disc { label == n }
+            }
+            top relation DiscA {
+              domain s c: Circle { name == n }
+              domain d t: Disc { label == n  size == 'a' }
+            }
+            top relation DiscB {
+              domain s c: Circle { name == n }
+              domain d t: Disc { label == n  size == 'b' }
+            }
+        """
+        val res = run(targetGraph(null), rules, "circle c r 5")
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        val plains = res.targets.filter { it.type.typeName.value == "Plain" }.map { props(it.untyped, "size").toString() }.sorted()
+        assertEquals(listOf("a", "b"), plains, text(res).toString())
+    }
 }
