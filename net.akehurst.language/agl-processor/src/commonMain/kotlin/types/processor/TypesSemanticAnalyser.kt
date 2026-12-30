@@ -644,10 +644,12 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
             val edges = mutableMapOf<DefaultParameter, MutableSet<DefaultParameter>>()
             val nameOf = mutableMapOf<DefaultParameter, String>()
             val locOf = mutableMapOf<DefaultParameter, InputLocation?>()
+            val construction = ConstructionGraph(complete, edges, nameOf, locOf)
             definition.namespace.filter { it !is StdLibDefault }.forEach { ns ->
                 ns.ownedTypes.forEach { dtd ->
                     val td = complete.findTypeByQualifiedNameOrNull(dtd.qualifiedName) ?: dtd
                     val loc = locationMap?.get(dtd)
+                    construction.addOwn(td, loc)
                     // (what, parameter, node)
                     val params = buildList {
                         val constructors = when (td) {
@@ -683,6 +685,7 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                                 else -> out.add(DefaultParameter(owner, index))
                             }
                         }
+                        construction.hook(resolver, out)
                         val parsed = net.akehurst.language.agl.Agl.registry.agl.expressions.processor!!.process(p.defaultValue!!)
                         val expr = parsed.asm
                         when {
@@ -691,11 +694,137 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                         }
                     }
                     resolver.onLeftOut = null
+                    construction.unhook(resolver)
                     exprIssues.errors.distinctBy { it.message }.forEach { i -> issues.error(loc, i.code, i.message, i.hint, data = i.data) }
                 }
             }
-            checkDefaultCycles(edges, nameOf, locOf, issues)
+            construction.complete()
+            checkDefaultCycles(edges, nameOf, locOf, issues, construction)
             return issues
+        }
+
+        /**
+         * Issue #84, DP46c (David 29 Dec 2026), round-4 B2, K2, K3: the nodes the defining expressions add to the DP32.9 graph of defaults.
+         * A node for each initialiser (index -1) and for each derivation or method body (index -2, so that edges go through them, B2).
+         * From a default, initialiser or member expression: an edge to each default left out (DP32.9), to each initialiser that runs when an object
+         * of a created type is created (W15 ii, K2), and to each derivation or body read or called (every declaration with an expression of that name
+         * in the receiver's type and its subtypes, as any of them may run).
+         */
+        private class ConstructionGraph(
+            val complete: TypesDomain, val edges: MutableMap<DefaultParameter, MutableSet<DefaultParameter>>,
+            val nameOf: MutableMap<DefaultParameter, String>, val locOf: MutableMap<DefaultParameter, InputLocation?>
+        ) {
+            val E = TypesDefiningExpressions
+            private val pending = ArrayDeque<DefaultParameter>()
+            private val typeLoc = mutableMapOf<TypeDefinition, InputLocation?>()
+            val initialiserNodes = mutableSetOf<DefaultParameter>()
+            val memberNodes = mutableSetOf<DefaultParameter>()
+
+            private fun ownerOf(decl: Any): TypeDefinition = when (decl) {
+                is net.akehurst.language.types.api.PropertyDeclaration -> decl.owner
+                is net.akehurst.language.types.api.MethodDefinition -> decl.owner
+                else -> error("not a member")
+            }
+
+            private fun node(decl: Any, index: Int): DefaultParameter {
+                val n = DefaultParameter(decl, index)
+                if (n !in edges) {
+                    edges[n] = mutableSetOf()
+                    val owner = ownerOf(decl)
+                    nameOf[n] = when (decl) {
+                        is net.akehurst.language.types.api.PropertyDeclaration -> if (index == -1) "${owner.name.value}.${decl.name.value} (initialiser)" else "${owner.name.value}.${decl.name.value}"
+                        is net.akehurst.language.types.api.MethodDefinition -> "${owner.name.value}.${decl.name.value}()"
+                        else -> "?"
+                    }
+                    locOf[n] = typeLoc[owner]
+                    if (index == -1) initialiserNodes.add(n) else memberNodes.add(n)
+                    pending.addLast(n)
+                }
+                return n
+            }
+
+            fun addOwn(td: TypeDefinition, loc: InputLocation?) {
+                typeLoc[td] = loc
+                td.property.forEach { p ->
+                    if (null != E.initialiserOf(p) && E.declarationOf(p) === p) node(p, -1)
+                    if (null != E.derivationOf(p) && E.declarationOf(p) === p) node(p, -2)
+                }
+                td.method.forEach { m -> if (null != E.bodyOf(m) && E.declarationOf(m) === m) node(m, -2) }
+            }
+
+            private fun membersNamed(receiver: TypeDefinition, name: String, method: Boolean): List<Any> {
+                val all = complete.namespace.flatMap { it.ownedTypes }.filter { it == receiver || it.conformsTo(receiver) }
+                return all.flatMap { t ->
+                    when {
+                        method -> t.method.filter { it.name.value == name && null != E.bodyOf(it) && E.declarationOf(it) === it }
+                        else -> t.property.filter { it.name.value == name && null != E.derivationOf(it) && E.declarationOf(it) === it }
+                    }
+                }
+            }
+
+            fun hook(resolver: net.akehurst.language.expressions.processor.ExpressionTypeResolver, out: MutableSet<DefaultParameter>) {
+                resolver.onCreateObject = { created ->
+                    E.initialiserOrder(created).forEach { (_, decl) -> out.add(node(decl, -1)) }
+                }
+                resolver.onPropertyRead = { owner, name, asRef ->
+                    if (asRef.not()) owner.resolvedDefinitionOrNull?.let { r -> membersNamed(r, name, false).forEach { out.add(node(it, -2)) } }
+                }
+                resolver.onMethodCall = { owner, m ->
+                    owner.resolvedDefinitionOrNull?.let { r -> membersNamed(r, m.name.value, true).forEach { out.add(node(it, -2)) } }
+                }
+            }
+
+            fun unhook(resolver: net.akehurst.language.expressions.processor.ExpressionTypeResolver) {
+                resolver.onCreateObject = null
+                resolver.onPropertyRead = null
+                resolver.onMethodCall = null
+            }
+
+            /** the edges out of each initialiser and member node, following newly reached nodes */
+            fun complete() {
+                while (pending.isNotEmpty()) {
+                    val n = pending.removeFirst()
+                    val decl = n.owner
+                    val owner = ownerOf(decl)
+                    val text = E.expressionOf(decl) ?: continue
+                    val e = E.parse(text) ?: continue
+                    val out = edges.getOrPut(n) { mutableSetOf() }
+                    val ignored = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
+                    val resolver = net.akehurst.language.expressions.processor.ExpressionTypeResolver(
+                        complete, owner.namespace, ignored, strict = true,
+                        typeLookup = { name -> owner.namespace.findVisibleTypeByPossiblyQualifiedNameOrNull(name) ?: complete.findFirstDefinitionByPossiblyQualifiedNameOrNull(name) }
+                    )
+                    resolver.typeParameterContext = owner
+                    resolver.onLeftOut = { lo, index ->
+                        when (lo) {
+                            is net.akehurst.language.types.api.MethodDefinition -> lo.firstDeclarationsOfDefault(index).forEach { out.add(DefaultParameter(it, index)) }
+                            else -> out.add(DefaultParameter(lo, index))
+                        }
+                    }
+                    hook(resolver, out)
+                    when {
+                        n.index == -1 -> {
+                            // typed with every parameter of the owner's constructors (the types are checked elsewhere)
+                            val vars = mutableMapOf<String, TypeInstance>()
+                            val ctors = when (owner) { is DataType -> owner.constructors; is ValueType -> owner.constructors; else -> emptyList() }
+                            ctors.forEach { c -> c.parameters.forEach { vars.putIfAbsent(it.name.value, it.typeInstance) } }
+                            E.initialiserOrder(owner).forEach { (nm, d) -> vars.putIfAbsent(nm, d.typeInstance) }
+                            val pd = decl as net.akehurst.language.types.api.PropertyDeclaration
+                            resolver.checkInitialiser(e, "initialiser", vars, pd.typeInstance)
+                        }
+                        decl is net.akehurst.language.types.api.MethodDefinition ->
+                            resolver.checkMemberExpression(e, "body", E.selfTypeOf(owner), decl.parameters.associate { it.name.value to it.typeInstance }, decl.returnType)
+                        else -> resolver.checkMemberExpression(e, "derivation", E.selfTypeOf(owner), emptyMap(), (decl as net.akehurst.language.types.api.PropertyDeclaration).typeInstance)
+                    }
+                    edges.getOrPut(n) { mutableSetOf() }.addAll(out)
+                }
+            }
+
+            /** DP46c: an initialiser that reads a constructor parameter, directly or through an initialised property that does */
+            fun dependsOnParameter(n: DefaultParameter): Boolean {
+                val decl = n.owner as? PropertyDeclarationStored ?: return false
+                return E.dependsOnParameter(decl, E.initialiserOrder(decl.owner))
+            }
         }
 
         /** a parameter (by [index]) of a constructor, method or function ([owner]) that has a default: a node of the DP32.9 graph; equal by identity of [owner] */
@@ -711,10 +840,15 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
          * Each cycle is reported once, at the type of its first parameter in the order written, with the cycle named.
          */
         private fun checkDefaultCycles(
-            edges: Map<DefaultParameter, Set<DefaultParameter>>, nameOf: Map<DefaultParameter, String>, locOf: Map<DefaultParameter, InputLocation?>, issues: IssueHolder
+            allEdges: Map<DefaultParameter, Set<DefaultParameter>>, nameOf: Map<DefaultParameter, String>, locOf: Map<DefaultParameter, InputLocation?>, issues: IssueHolder,
+            construction: ConstructionGraph
         ) {
+            // DP46c, K3: the graph without the initialisers that depend on a constructor parameter (such a cycle may diverge, like recursion)
+            val removed = construction.initialiserNodes.filter { construction.dependsOnParameter(it) }.toSet()
+            val edges = allEdges.filterKeys { it !in removed }.mapValues { (_, out) -> out.filter { it !in removed }.toSet() }
             val reported = mutableSetOf<Set<DefaultParameter>>()
-            for (start in edges.keys) {
+            // only cycles through a default or an initialiser: one through derivations and bodies alone is TE6 (TYP-045) or recursion through other objects
+            for (start in edges.keys.filter { it !in construction.memberNodes }) {
                 // a shortest path start -> ... -> start, breadth first
                 val prev = mutableMapOf<DefaultParameter, DefaultParameter>()
                 val queue = ArrayDeque(listOf(start))
@@ -730,6 +864,13 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                 val cycle = generateSequence(last) { if (it == start) null else prev[it] }.toList().reversed()
                 if (reported.add(cycle.toSet()).not()) continue
                 val names = (cycle + start).joinToString(" -> ") { nameOf[it] ?: "?" }
+                if (cycle.any { it in construction.initialiserNodes }) {
+                    issues.error(
+                        locOf[start], TypesIssues.TYP_048_INITIALISER_CYCLE,
+                        "Creating an object runs initialisers (and defaults) in a cycle, none of which depends on a constructor parameter: $names (each creation counts, also inside a lambda or a branch not taken)"
+                    )
+                    continue
+                }
                 issues.error(
                     locOf[start], TypesIssues.TYP_032_DEFAULT_CYCLE,
                     "The parameter defaults leave out parameters with defaults in a cycle: $names (each creation or call in a default counts, also inside a lambda or a branch not taken)"
@@ -1062,7 +1203,8 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                             td !is DataType -> "only properties of a data type can be 'idn'"
                             p.isReference -> "a 'ref' property can't be 'idn' (a reference is resolved later, the identity is fixed when the constructor ends)"
                             p.isReadWrite -> "a 'var' property can't be 'idn' (the identity is fixed when the constructor ends)"
-                            p.isDerived && null == td.implementation -> "a derived 'idn' property needs a Kotlin implementation (defining expressions in the types DSL are issue #84)"
+                            // TE8, W9: a derived 'idn' needs a derivation (checked by TypesDefiningExpressionsCheck, TYP-050) or a Kotlin implementation
+                            p.isDerived && null == td.implementation && null == TypesDefiningExpressions.derivationOf(p) -> "a derived 'idn' property needs a derivation ('drv idn ${p.name.value}: T = e') or a Kotlin implementation"
                             p.isStored && p.isConstructor.not() -> "a stored 'idn' property must be set by the constructor"
                             else -> null
                         }

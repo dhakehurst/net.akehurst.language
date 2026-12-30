@@ -126,6 +126,9 @@ class ExpressionTypeResolver(
     /** issue #84 (W9 b): called for each method call whose method is found, with the receiver type and the method as resolved; null for none */
     var onMethodCall: ((owner: TypeInstance, method: MethodDefinition) -> Unit)? = null
 
+    /** issue #84 (DP46c): called for each creation of an object ('T(...)', 'T(...) { ... }') whose type is found, with that type; null for none */
+    var onCreateObject: ((created: TypeDefinition) -> Unit)? = null
+
     /**
      * the static type of 'name[i]' for an integer literal 'i', by root name, null if not known
      * (EP45: in an asm-transform rule, 'child[i]' has the type of item i of the grammar rule)
@@ -1665,6 +1668,7 @@ class ExpressionTypeResolver(
             null -> typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(this.possiblyQualifiedTypeName)
             else -> typeLookup.invoke(this.possiblyQualifiedTypeName)
         }
+        if (null != createdDef) onCreateObject?.invoke(createdDef)
         // DP32.9: each parameter with a default that this creation leaves out, in each constructor that takes the arguments given
         onLeftOut?.let { leftOut ->
             val given = this.constructorArguments.map { it.variable.name }.toSet()
