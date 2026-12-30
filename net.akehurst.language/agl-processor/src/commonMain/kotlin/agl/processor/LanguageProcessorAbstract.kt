@@ -16,6 +16,8 @@
 
 package net.akehurst.language.agl.processor
 
+import net.akehurst.language.expressions.processor.asmSimple
+
 import net.akehurst.language.format.processor.AglFormatIssues
 import net.akehurst.language.completion.api.AglCompletionDomain
 import net.akehurst.language.agl.completionProvider.CompletionProviderAbstract
@@ -54,6 +56,7 @@ import net.akehurst.language.issues.api.IssueCollection
 import net.akehurst.language.issues.api.LanguageIssue
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
+import net.akehurst.language.reference.processor.ReferencesIssues
 import net.akehurst.language.grammar.processor.AglGrammarIssues
 import net.akehurst.language.parser.leftcorner.ParseResultDefault
 import net.akehurst.language.issues.ram.plus
@@ -192,15 +195,25 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
             if (null != complete) {
                 addDefinitionIssues("types definition", TypesSemanticAnalyser.checkImportsFound(definition, locMap, complete))
                 addDefinitionIssues("types definition", TypesSemanticAnalyser.checkTypeReferencesFound(refs, locMap, complete))
-                addDefinitionIssues("types definition", TypesSemanticAnalyser.checkCompositeReference(_typesDefinitionCompositeReference, locMap))
+                addDefinitionIssues("types definition", TypesSemanticAnalyser.checkCompositeReference(_typesDefinitionCompositeReference, locMap, complete))
                 // std types (e.g. List) resolve only now, unless the definition includes std itself
                 addDefinitionIssues("types definition", TypesSemanticAnalyser.checkStdSupertypes(definition, locMap, complete))
-                addDefinitionIssues("types definition", TypesSemanticAnalyser.checkTupleMarksInUnions(definition, locMap, complete))
+                // after checkCompositeReference, which gives a property marked 'ref' as a shorthand its marked tuple type (DP40a)
+                addDefinitionIssues("types definition", TypesSemanticAnalyser.checkReferencesInKeys(definition, locMap, complete))
+                addDefinitionIssues("types definition", TypesSemanticAnalyser.checkValueTypeProperties(definition, locMap))
                 // only a written types definition (with locations): types generated from the grammar are not checked here
                 if (null != locMap) addDefinitionIssues("types definition", TypesSemanticAnalyser.checkRedefinedProperties(definition, locMap, complete))
                 if (null != locMap) addDefinitionIssues("types definition", TypesSemanticAnalyser.checkPropertiesFromSeveralSupertypes(definition, locMap, complete))
                 if (null != locMap) addDefinitionIssues("types definition", TypesSemanticAnalyser.checkRedefinedMethods(definition, locMap, complete))
                 if (null != locMap) addDefinitionIssues("types definition", TypesSemanticAnalyser.checkParameterDefaults(definition, locMap, complete))
+                // DP12 (David 29 Dec 2026): the written types as the default mapping (AsmStructures) implements them
+                if (null != locMap) addDefinitionIssues(
+                    "types definition",
+                    TypesSemanticAnalyser.checkImplementations(
+                        definition, locMap, complete,
+                        net.akehurst.language.objectgraph.api.ObjectMappingPolicy.asmSimple(complete, null, net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault())
+                    )
+                )
             }
         }
         td
@@ -226,7 +239,19 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
         _crossReferenceDomainStarted = true
         val res = configuration.crossReferenceResolver?.invoke(this)
         res?.let { addDefinitionIssues("references definition", res.allIssues) }
-        res?.asm ?: CrossReferenceDomainDefault(this.targetGrammar?.name ?: grammarDomain.name)
+        val crd = res?.asm ?: CrossReferenceDomainDefault(this.targetGrammar?.name ?: grammarDomain.name)
+        // DP44a: a name the transform gives to a marked tuple field that no references rule covers
+        (this.transformDomain as? net.akehurst.language.asmTransform.asm.AsmTransformDomainDefault)?.namedMarkedTupleFields?.let { named ->
+            val issues = IssueHolder(LanguageProcessorPhase.ALL)
+            named.forEach { nf ->
+                if (nf.path !in net.akehurst.language.agl.simple.TupleFieldCoverage.coveredPaths(crd, nf.ownerType)) issues.warn(
+                    nf.location, ReferencesIssues.REF_051_TUPLE_FIELD_NO_RULE,
+                    "No refers-to rule for '${nf.path}' of '${nf.ownerType.name.value}', so the name given to it in ${nf.where} is not resolved"
+                )
+            }
+            if (issues.isNotEmpty()) addDefinitionIssues("transform definition", issues)
+        }
+        crd
     }
 
     override val syntaxAnalyser: SyntaxAnalyser<AsmType>? by lazy {

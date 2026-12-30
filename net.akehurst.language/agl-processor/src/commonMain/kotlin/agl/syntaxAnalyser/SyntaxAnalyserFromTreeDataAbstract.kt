@@ -135,9 +135,16 @@ abstract class SyntaxAnalyserFromTreeDataAbstract<AsmType : Any> : SyntaxAnalyse
         val sentence = (sppt as SPPTFromTreeData).sentence
         val treeData = (sppt as SPPTFromTreeData).treeData
         this.walkTree(sentence, treeData, false)
-        this.embeddedSyntaxAnalyser.values.forEach {
-            this.issues.addAllFrom((it as SyntaxAnalyserFromTreeDataAbstract).issues)
+        // the issues raised by the handlers of embedded and extended syntax analysers (e.g. Expressions' rules in a language that extends it, DP43a)
+        val seen = mutableSetOf<SyntaxAnalyser<*>>(this)
+        fun addIssuesOf(sa: SyntaxAnalyser<*>) {
+            if (seen.add(sa).not()) return
+            (sa as? SyntaxAnalyserFromTreeDataAbstract<*>)?.let { this.issues.addAllFrom(it.issues) }
+            sa.embeddedSyntaxAnalyser.values.forEach { addIssuesOf(it) }
+            sa.extendsSyntaxAnalyser.values.forEach { addIssuesOf(it) }
         }
+        this.embeddedSyntaxAnalyser.values.forEach { addIssuesOf(it) }
+        this.extendsSyntaxAnalyser.values.forEach { addIssuesOf(it) }
         return SyntaxAnalysisResultDefault(asm, issues, locationMap)
     }
 

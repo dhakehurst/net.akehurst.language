@@ -139,7 +139,12 @@ namespace net.akehurst.language.repository
     typeReferenceItem = namedTypeReference | groupedTypeReference ;
     namedTypeReference = possiblyQualifiedName typeArgumentList? '?'? ;
     groupedTypeReference = '(' typeReference ')' '?'? ;
-    typeArgumentList = '<' [ typeReference / ',']+ '>' ;
+    // DP43a (David 29 Dec 2026): the type syntax of the types DSL, a named type argument is a tuple field ('TupleType<ref dest: Item>')
+    typeArgumentList = '<' [ typeArgument / ',']* '>' ;
+    typeArgument = typeArgumentName? typeReference ;
+    typeArgumentName = cmp_ref? typeArgumentFieldName ':' ;
+    typeArgumentFieldName = propertyName ;
+    cmp_ref = 'cmp' | 'ref' ;
     
     // EP47 (David 2026-12-07): number literals are unsigned, '-' is the prefix operator (so '-3' is prefix '-' applied to 3)
     override literal = BOOLEAN | NATURAL | UNSIGNED_REAL | STRING ;

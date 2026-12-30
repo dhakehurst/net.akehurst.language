@@ -48,6 +48,7 @@ import net.akehurst.language.formatter.api.FormatExpressionWhen
 import net.akehurst.language.formatter.api.FormatExpression
 import net.akehurst.language.expressions.api.NamedTypeReference
 import net.akehurst.language.expressions.api.UnionTypeReference
+import net.akehurst.language.expressions.api.TupleTypeReference
 import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.api.TypeReference
 import net.akehurst.language.expressions.api.FunctionDefinitionFloating
@@ -182,6 +183,11 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
             val alts = typeRef.alternatives.map { typeOfParameterType(typesDomains, def, paramName, it, report) }
             val u = UnionTypes.unionOf(alts.first().namespace, alts)
             return if (typeRef.isNullable) u.nullable() else u
+        }
+        if (typeRef is TupleTypeReference) {
+            // DP43a: a tuple type written with its fields
+            val fields = typeRef.field.map { f -> net.akehurst.language.types.asm.TypeArgumentNamedSimple(net.akehurst.language.types.api.PropertyName(f.name), typeOfParameterType(typesDomains, def, paramName, f.typeRef, report), f.characteristics) }
+            return StdLibDefault.TupleType.typeTuple(fields, typeRef.isNullable)
         }
         typeRef as NamedTypeReference
         val pqn = typeRef.typeName

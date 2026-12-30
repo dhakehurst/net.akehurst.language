@@ -24,6 +24,8 @@ import net.akehurst.language.asm.api.AsmNothing
 import net.akehurst.language.asm.api.AsmPrimitive
 import net.akehurst.language.asm.api.AsmSet
 import net.akehurst.language.asm.api.AsmStructure
+import net.akehurst.language.asm.api.PropertyValueName
+import net.akehurst.language.asm.simple.AsmStructureSimple
 import net.akehurst.kotlinx.utils.Reference
 import net.akehurst.kotlinx.utils.ResolutionState
 import net.akehurst.language.agl.simple.identityHashCodeOf
@@ -35,7 +37,11 @@ import net.akehurst.language.objectgraph.api.TypedObject
 import net.akehurst.language.types.api.DataType
 import net.akehurst.language.types.api.EnumType
 import net.akehurst.language.types.api.SingletonType
+import net.akehurst.language.agl.simple.TupleFieldCoverage
+import net.akehurst.language.issues.api.LanguageProcessorPhase
+import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.types.api.TypeDefinition
+import net.akehurst.language.types.processor.TypesSemanticAnalyser
 import net.akehurst.language.types.api.TypeInstance
 import net.akehurst.language.types.api.ValueType
 import net.akehurst.language.types.asm.StdLibDefault
@@ -156,7 +162,7 @@ internal object AglValueEquality {
             }
 
             else -> when {
-                isTuple(x) -> (x as AsmStructure).property.values.sumOf { it.name.value.hashCode() xor hs(ctx, it.value) }
+                isTuple(x) -> (x as AsmStructure).property.values.sumOf { it.name.value.hashCode() xor hs(ctx, fieldAsRead(x, it.name, it.value)) }
                 isPlainValue(x) -> x.hashCode()
                 else -> objectHash(ctx, x)
             }
@@ -213,6 +219,25 @@ internal object AglValueEquality {
                 val idn = og.allResolvedPropertyOf(type).filter { it.isIdentity }.sortedBy { it.name.value }
                 when {
                     idn.isEmpty() -> ObjectKind.Same
+                    // DP45b, D7d: a key set at resolution: before its references are resolved the object has no key, it equals only itself
+                    // (a key that cannot be read then, e.g. a Kotlin getter that throws, is reported at resolution; '==' never fails)
+                    idn.any { it.isDerived } && TypesSemanticAnalyser.keyIsSetAtResolution(type) -> {
+                        val tobj = og.toTypedObject(x, type)
+                        val key = when {
+                            TupleFieldCoverage.unresolvedReferencesOf(og, tobj, type).isNotEmpty() -> null
+                            else -> {
+                                // read quietly: a failure was reported at resolution (REF-053)
+                                val quiet = IssueHolder(LanguageProcessorPhase.ALL)
+                                val qog = og.withIssues(quiet)
+                                runCatching { idn.map { qog.getProperty(tobj, it.name.value) } }.getOrNull()?.takeIf { quiet.errors.isEmpty() }
+                            }
+                        }
+                        when {
+                            null == key || key.any { Unit == plain(it) } -> ObjectKind.Same
+                            else -> ObjectKind.Keyed(def, key)
+                        }
+                    }
+
                     else -> {
                         val tobj = og.toTypedObject(x, type)
                         val key = idn.map { og.getProperty(tobj, it.name.value) }
@@ -259,7 +284,25 @@ internal object AglValueEquality {
     private fun isTuple(x: Any): Boolean = x is AsmStructure && x.qualifiedTypeName == StdLibDefault.TupleType.qualifiedName
 
     private fun tupleEqual(ctx: ObjectGraphAccessorMutatorCommon?, x: AsmStructure, y: AsmStructure): Boolean =
-        x.property.size == y.property.size && x.property.all { (n, p) -> y.property[n]?.let { q -> eq(ctx, p.value, q.value) } ?: false }
+        x.property.size == y.property.size && x.property.all { (n, p) -> y.property[n]?.let { q -> eq(ctx, fieldAsRead(x, n, p.value), fieldAsRead(y, n, q.value)) } ?: false }
+
+    /**
+     * DP34a: a field marked 'ref' compares as it reads: a resolved reference as its target, an unresolved one as the reference itself,
+     * a collection element by element. So a marked field can equal an unmarked one holding the same object.
+     */
+    private fun fieldAsRead(t: AsmStructure, n: PropertyValueName, v: Any?): Any? = when {
+        n in ((t as? AsmStructureSimple)?.markedFields ?: emptySet()) -> asRead(v)
+        else -> v
+    }
+
+    private fun asRead(v: Any?): Any? = when (v) {
+        is Reference<*, *> -> resolvedTarget(v) ?: v
+        is AsmList -> v.elements.map { asRead(it) }
+        is AsmSet -> v.elements.mapTo(LinkedHashSet()) { asRead(it) }
+        is Set<*> -> v.mapTo(LinkedHashSet()) { asRead(it) }
+        is List<*> -> v.map { asRead(it) }
+        else -> v
+    }
 
     private fun inOrder(ctx: ObjectGraphAccessorMutatorCommon?, x: Iterable<*>, y: Iterable<*>): Boolean {
         val i1 = x.iterator()
@@ -303,6 +346,12 @@ internal class AglValueKey(val value: Any?, private val ctx: ObjectGraphAccessor
 internal fun <T> Iterable<T>.aglDistinct(): List<T> {
     val seen = HashSet<AglValueKey>()
     return this.filter { seen.add(AglValueKey(it)) }
+}
+
+/** as [aglDistinct], with the runtime types of the objects known to [ctx] */
+internal fun <T> Iterable<T>.aglDistinctIn(ctx: ObjectGraphAccessorMutatorCommon?): List<T> {
+    val seen = HashSet<AglValueKey>()
+    return this.filter { seen.add(AglValueKey(it, ctx)) }
 }
 
 /** true if this contains an element equal (by agl value equality) to [element] */

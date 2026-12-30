@@ -369,6 +369,79 @@ fun label(): String = $self.name
 
 A function defined in a file has no receiver, and a default is evaluated before the object or call exists (see [Functions](../dsl/expressions.md#functions)).
 
+### EXP-037
+
+**A call on a union receiver leaves out an argument whose default differs between the alternatives (error).**
+Hint: Give the argument: the alternatives of the receiver take its default from different declarations (see 'Method defaults' in the types documentation).
+
+```
+interface A { fun f(x: Integer = 1): Integer }
+interface B { fun f(x: Integer = 2): Integer }
+```
+
+With `u: A | B`, `u.f()` would use a different default depending on the object; write `u.f(1)`. See [Method defaults](../dsl/types.md#method-defaults).
+
+### EXP-038
+
+**An unmarked tuple given where a tuple type with fields marked `ref` is expected (error).**
+Hint: Declare the variable's type, e.g. 'x: TupleType<ref a: Item> := tuple { a := o }', or build the tuple where it is used, so that it takes the marks of the type it is given to (see 'Tuples' in the expressions documentation).
+
+```
+{ t := tuple { e := $self } in Holder() { p := t } }
+```
+
+With `Holder` having `p: TupleType<ref e: Circle>`, the variable `t` holds a tuple without marks, and there is no conversion: declare its type,
+`{ t: TupleType<ref e: Circle> := tuple { e := $self } in Holder() { p := t } }`, or build it where it is given,
+`Holder() { p := tuple { e := $self } }` (see [Tuples](../dsl/expressions.md#tuples)).
+
+### EXP-039
+
+**A field of a tuple literal given in the wrong form for its mark (error).**
+Hint: At a field marked 'ref', 'a := o' gives the object and '&a := e' a name, ReferenceKey or reference; a field that is not marked takes only 'a := e' (see 'Tuples' in the expressions documentation).
+
+```
+Holder() { p := tuple { e := 'c1' } }
+```
+
+Field `e` is marked `ref`, so a name is given with `&e := 'c1'`. The error is also given for `&e := o` with an object, for `&` at a field that
+is not marked, and for a name at a field that refers only to singletons (give the singleton itself). See [Tuples](../dsl/expressions.md#tuples).
+
+### EXP-040
+
+**A tuple literal given to a union type that more than one tuple alternative accepts (error).**
+Hint: Give the tuple types of the union different field names, or use a named data type for one of them (see 'Tuples' in the expressions documentation).
+
+```
+Holder() { q := tuple { e := $self } }
+```
+
+With `q: TupleType<ref e: Circle> | TupleType<e: Circle>`, both alternatives accept the tuple, so its marks are not known
+(see [Tuples](../dsl/expressions.md#tuples)).
+
+### EXP-041
+
+**A named type argument given to a type other than `TupleType`, or a `TupleType` with unnamed type arguments (error).**
+Hint: Name every type argument of 'TupleType' (its fields, 'TupleType<a: String>'), and no type argument of any other type (see 'Tuples' in the expressions documentation).
+
+```
+tags as List<t: String>
+```
+
+A named type argument is a field of a tuple type; write `List<String>`, or `List<TupleType<t: String>>` for a list of tuples
+(see [Tuples](../dsl/expressions.md#tuples)).
+
+### EXP-042
+
+**A field marked `ref` of a tuple type written in an expression, whose type holds no objects to refer to (error).**
+Hint: Mark 'ref' only a field whose type holds only objects to refer to: data, interface, value or singleton types, or collections or unions of them (see 'Tuples' in the expressions documentation).
+
+```
+$self as TupleType<ref n: String>
+```
+
+The same rules as for a `ref` property apply to every field marked `ref` (see [Tuples](../dsl/expressions.md#tuples) and
+[TYP-002](types.md#typ-002)).
+
 ### EXP-101
 
 **`as` on a value that is not of the target type (error).**
@@ -696,3 +769,11 @@ Hint: none.
 Hint: none.
 
 The value is `$nothing`.
+
+### EXP-148
+
+**A tuple whose type marks a field `ref` but whose value does not hold it as a marked field (error).**
+Hint: Give the tuple its marks: a tuple from Kotlin holds a kotlinx Reference at each field marked 'ref' and records the marks (see 'Tuples' in the expressions documentation).
+
+The read gives `$nothing`. A Kotlin `Map` used as a tuple has no marks, so it can't be a tuple whose type has marked fields
+(see [Tuples](../dsl/expressions.md#tuples)).

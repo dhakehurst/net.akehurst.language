@@ -28,7 +28,8 @@ import kotlin.test.assertTrue
 
 /**
  * Q5 (David 26 Dec 2026): a type parameter is covariant, unless the type of a 'var' property uses it, then it is invariant.
- * Method parameters do not count (a method does not change the state of its object or its arguments).
+ * DP42d (David 29 Dec 2026, replacing the 26 Dec rule that method parameters do not count): a method parameter type that uses it makes it invariant,
+ * also through a supertype; the std collections keep their covariant parameters.
  */
 class test_ConformsTo_variance {
 
@@ -56,6 +57,14 @@ class test_ConformsTo_variance {
                 typeParameters("T")
                 propertyOf(setOf(PropertyCharacteristic.READ_ONLY), "content", "T")
                 methodPrimitive("contains", "Boolean") { parameter("element", "T") }
+            }
+            data("ListFinder") {
+                typeParameters("T")
+                methodPrimitive("containsAll", "Boolean") { parameter("elements", "List") { typeArgument("T") } }
+            }
+            data("MyFinder") {
+                typeParameters("U")
+                supertype("Finder") { ref("U") }
             }
         }
     }
@@ -88,8 +97,20 @@ class test_ConformsTo_variance {
     }
 
     @Test
-    fun method_parameter__does_not_make_it_invariant() {
-        assertTrue(g("Finder", t("Circle")).conformsTo(g("Finder", t("Shape"))), "Finder<Circle> <: Finder<Shape>")
+    fun method_parameter__invariant() {
+        assertFalse(g("Finder", t("Circle")).conformsTo(g("Finder", t("Shape"))), "Finder<Circle> <: Finder<Shape>")
+        assertTrue(g("Finder", t("Shape")).conformsTo(g("Finder", t("Shape"))), "Finder<Shape> <: Finder<Shape>")
+    }
+
+    @Test
+    fun method_parameter_using_T_in_a_type_argument__invariant() {
+        assertFalse(g("ListFinder", t("Circle")).conformsTo(g("ListFinder", t("Shape"))), "ListFinder<Circle> <: ListFinder<Shape>")
+    }
+
+    @Test
+    fun inherited_method_parameter__invariant() {
+        assertFalse(g("MyFinder", t("Circle")).conformsTo(g("MyFinder", t("Shape"))), "MyFinder<Circle> <: MyFinder<Shape>")
+        assertFalse(g("MyFinder", t("Circle")).conformsTo(g("Finder", t("Shape"))), "MyFinder<Circle> <: Finder<Shape>")
     }
 
     @Test

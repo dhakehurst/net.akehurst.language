@@ -198,7 +198,8 @@ interface ObjectGraphAccessorMutatorCommon {
     fun createEnumValue(type: EnumType, literal: String): TypedObject = typedAs(literal, type.type())
 
     /** [keepTypedValues]: store the given TypedObjects as they are (for values that are not part of the ASM, e.g. parse-node tuples), so that each keeps its type */
-    fun createTupleValueWithTypes(typeArgs: Map<String, TypeInstance>, args: Map<String, Any>, keepTypedValues: Boolean = false): TypedObject
+    /** [markedFields]: the fields marked 'ref' (DP33a), whose values are references and whose type arguments are the referred types */
+    fun createTupleValueWithTypes(typeArgs: Map<String, TypeInstance>, args: Map<String, Any>, keepTypedValues: Boolean = false, markedFields: Set<String> = emptySet()): TypedObject
     fun createTupleValue(args: Map<String, TypedObject>): TypedObject
     fun createCollection(collectionType: TypeInstance, collection: Iterable<TypedObject>): TypedObject
     fun createCollectionFromQualifiedName(qualifiedTypeName: QualifiedName, collection: Iterable<TypedObject>): TypedObject

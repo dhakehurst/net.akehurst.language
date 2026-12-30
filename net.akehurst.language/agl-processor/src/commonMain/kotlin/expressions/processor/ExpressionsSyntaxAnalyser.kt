@@ -33,8 +33,15 @@ import net.akehurst.language.expressions.asm.*
 import net.akehurst.language.sentence.api.Sentence
 import net.akehurst.language.sppt.api.SpptDataNodeInfo
 import net.akehurst.language.types.asm.StdLibDefault
+import net.akehurst.language.types.api.PropertyCharacteristic
 
-class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Expression>() {
+/**
+ * [nullableUnionAlternativeIssue]: the issue for 'A | B?' (a '?' on one alternative of a union), for a language that extends Expressions and has
+ * its own code for it (Types: TYP-015); none by default.
+ */
+class ExpressionsSyntaxAnalyser(
+    private val nullableUnionAlternativeIssue: net.akehurst.language.issues.api.LanguageIssueDefinition? = null
+) : SyntaxAnalyserByMethodRegistrationAbstract<Expression>() {
 
     override val extendsSyntaxAnalyser: Map<QualifiedName, SyntaxAnalyser<*>> = mapOf(
         QualifiedName("Base") to BaseSyntaxAnalyser()
@@ -92,6 +99,10 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
         super.register(this::namedTypeReference)
         super.register(this::groupedTypeReference)
         super.register(this::typeArgumentList)
+        super.register(this::typeArgument)
+        super.register(this::typeArgumentName)
+        super.register(this::typeArgumentFieldName)
+        super.register(this::cmp_ref)
         super.register(this::literal)
     }
 
@@ -223,7 +234,7 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
 
     // typeLiteralSuffix = typeArgumentList '?'? | '?' ;
     private fun typeLiteralSuffix(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Pair<List<TypeReference>, Boolean> = when (nodeInfo.alt.option.asIndex) {
-        0 -> Pair(children[0] as List<TypeReference>, null != children[1])
+        0 -> Pair(unnamedTypeArguments(children[0] as List<Any>, "a type literal", nodeInfo, sentence), null != children[1])
         else -> Pair(emptyList(), true)
     }
 
@@ -341,7 +352,7 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
     // object = possiblyQualifiedName typeArgumentList? constructorArguments propertyAssignmentBlock ;
     private fun object_(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): CreateObjectExpression {
         val pqn = children[0] as PossiblyQualifiedName
-        val typeArguments = (children[1] as List<TypeReference>?) ?: emptyList()
+        val typeArguments = (children[1] as List<Any>?)?.let { unnamedTypeArguments(it, "'${pqn.value}'", nodeInfo, sentence) } ?: emptyList()
         val args = children[2] as List<VariableAssignmentStatement>
         val propertyAssignments = children[3] as List<VariableAssignmentStatement>
         val exp = CreateObjectExpressionDefault(pqn, args, typeArguments)
@@ -441,7 +452,7 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
     // methodCall = '.' methodReference typeArgumentList? '(' argumentList ')'  ;
     private fun methodCall(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): MethodCall {
         val methodReference = children[1] as String
-        val typeArguments = (children[2] as List<TypeReference>?) ?: emptyList()
+        val typeArguments = (children[2] as List<Any>?)?.let { unnamedTypeArguments(it, "method '$methodReference'", nodeInfo, sentence) } ?: emptyList()
         // EP50 (David 2026-12-09): a block with no assignments given to a method, '{ e }', is a lambda with the implicit parameter 'it'
         val argumentList = (children[4] as List<Expression>).map { arg ->
             when {
@@ -515,11 +526,15 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
             else -> {
                 // 'A | B?' is the union '(A | B)?', but does not read like it (union types design, David 26 Dec 2026)
                 if (items.any { it.isNullable && it !is UnionTypeReference }) {
-                    issues.warn(
-                        locationForNode(sentence, nodeInfo.node), null,
-                        "A '?' on one alternative makes the whole union nullable",
-                        "Write (A | B)? to show that the whole union is nullable (see 'Union types' in the expressions documentation)."
-                    )
+                    when (nullableUnionAlternativeIssue) {
+                        null -> issues.warn(
+                            locationForNode(sentence, nodeInfo.node), null,
+                            "A '?' on one alternative makes the whole union nullable",
+                            "Write (A | B)? to show that the whole union is nullable (see 'Union types' in the expressions documentation)."
+                        )
+
+                        else -> issues.warn(locationForNode(sentence, nodeInfo.node), nullableUnionAlternativeIssue, "A '?' on one alternative makes the whole union nullable")
+                    }
                 }
                 UnionTypeReferenceDefault(items, false)
             }
@@ -533,9 +548,26 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
     // namedTypeReference = possiblyQualifiedName typeArgumentList? '?'? ;
     private fun namedTypeReference(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): TypeReference {
         val pqn = children[0] as PossiblyQualifiedName
-        val targs = (children[1] as List<TypeReference>?) ?: emptyList()
+        val targs = children[1] as List<Any>?
         val isNullable = children[2] != null
-        return NamedTypeReferenceDefault(pqn, targs, isNullable)
+        val isTupleTypeName = pqn.simpleName == StdLibDefault.TupleType.name && (pqn is SimpleName || pqn == StdLibDefault.TupleType.qualifiedName)
+        val named = targs?.filterIsInstance<TupleTypeFieldReference>() ?: emptyList()
+        return when {
+            // DP43a (David 29 Dec 2026): 'TupleType<a: A, ...>' (all type arguments named, or none given) is a tuple type
+            isTupleTypeName && null != targs && named.size == targs.size -> TupleTypeReferenceDefault(pqn, named, isNullable)
+            else -> {
+                if (named.isNotEmpty()) {
+                    issues.error(
+                        locationForNode(sentence, nodeInfo.node), ExpressionsIssues.EXP_041_TYPE_ARGUMENT_NAMED,
+                        when {
+                            isTupleTypeName -> "Every type argument of 'TupleType' names a field, e.g. 'TupleType<a: String, n: Integer>'"
+                            else -> "A named type argument ('${named.first().name}: ...') is a tuple field, only 'TupleType' takes them, not '${pqn.value}'"
+                        }
+                    )
+                }
+                NamedTypeReferenceDefault(pqn, targs?.map { if (it is TupleTypeFieldReference) it.typeRef else it as TypeReference } ?: emptyList(), isNullable)
+            }
+        }
     }
 
     // groupedTypeReference = '(' typeReference ')' '?'? ;
@@ -546,15 +578,58 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
             isNullable.not() || tr.isNullable -> tr
             tr is UnionTypeReference -> UnionTypeReferenceDefault(tr.alternatives, true)
             tr is NamedTypeReference -> NamedTypeReferenceDefault(tr.typeDefinition, tr.typeArguments, true)
+            tr is TupleTypeReference -> TupleTypeReferenceDefault(tr.typeName, tr.field, true)
             else -> tr
         }
     }
 
-    // typeArgumentList = '<' [ typeReference / ',']+ '>' ;
-    private fun typeArgumentList(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<TypeReference> {
+    /** the type arguments [targs] given to [what], which takes no named ones (tuple fields): each named one is an ERROR (EXP-041), its type is used */
+    private fun unnamedTypeArguments(targs: List<Any>, what: String, nodeInfo: SpptDataNodeInfo, sentence: Sentence): List<TypeReference> = targs.map {
+        when (it) {
+            is TupleTypeFieldReference -> {
+                issues.error(
+                    locationForNode(sentence, nodeInfo.node), ExpressionsIssues.EXP_041_TYPE_ARGUMENT_NAMED,
+                    "A named type argument ('${it.name}: ...') is a tuple field, $what takes none; write a tuple type as 'TupleType<${it.name}: ...>'"
+                )
+                it.typeRef
+            }
+
+            else -> it as TypeReference
+        }
+    }
+
+    // typeArgumentList = '<' [ typeArgument / ',']* '>' ;
+    // a type argument is a TypeReference, or a TupleTypeFieldReference if it is named
+    private fun typeArgumentList(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<Any> {
         val list = children[1] as List<Any>
-        val slist = list.toSeparatedList<Any, TypeReference, String>()
+        val slist = list.toSeparatedList<Any, Any, String>()
         return slist.items
     }
+
+    // typeArgument = typeArgumentName? typeReference ;
+    private fun typeArgument(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Any {
+        val argName = children[0] as Pair<PropertyCharacteristic?, String>?
+        val typeRef = children[1] as TypeReference
+        return when (argName) {
+            null -> typeRef
+            else -> TupleTypeFieldReferenceDefault(argName.second, setOfNotNull(argName.first), typeRef)
+        }
+    }
+
+    // typeArgumentName = cmp_ref? typeArgumentFieldName ':' ;
+    private fun typeArgumentName(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Pair<PropertyCharacteristic?, String> =
+        Pair(children[0] as PropertyCharacteristic?, children[1] as String)
+
+    // typeArgumentFieldName = propertyName ;
+    private fun typeArgumentFieldName(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): String =
+        children[0] as String
+
+    // cmp_ref = 'cmp' | 'ref' ;
+    private fun cmp_ref(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): PropertyCharacteristic =
+        when (children[0] as String) {
+            "cmp" -> PropertyCharacteristic.COMPOSITE
+            "ref" -> PropertyCharacteristic.REFERENCE
+            else -> error("Value not allowed '${children[0]}'")
+        }
 
 }

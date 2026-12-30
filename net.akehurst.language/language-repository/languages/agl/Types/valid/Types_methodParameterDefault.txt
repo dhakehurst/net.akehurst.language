@@ -1,0 +1,9 @@
+namespace test.model
+  import std
+  interface Shape {
+    fun scaled(factor: Real = 1.0): Shape
+  }
+  data Circle : Shape {
+    var radius: Real
+    fun scaled(factor: Real): Shape
+  }

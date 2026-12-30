@@ -53,6 +53,10 @@ A type is found for a Kotlin object by its declared `implementation` class, then
 Write your own `ObjectMapping` (implement only the operations it handles, the others default to `NotMine`) and put it before the defaults, e.g. `ObjectMappingPolicy(listOf(MyMapping) + ObjectMappingPolicy.reflection(types, issues).mappings)`.
 The analysers, formatters and `Agl.formatByReflection` take an optional `mappingPolicy`; a datastore gives its own mappings with `mappingPolicy()`.
 An `ExternalGetter` can still be given instead of a policy; it is used as a mapping.
+Code that builds a policy for its own types calls `policy.checkImplementations(types)` once, and reports the issues it gives with its definition
+issues: a method whose Kotlin class has no function with exactly the declared parameters ([TYP-035](../issues/types.md#typ-035)), and a plain
+constructor parameter of a type that has no Kotlin class ([TYP-034](../issues/types.md#typ-034)). A language processor does this for its written
+types definition with its default policy.
 
 #### `$nothing` and Kotlin null
 
@@ -131,9 +135,10 @@ Bindings of Kotlin objects (accessors and mutators given with the types builder)
 | `e as T`, `e as? T`, `e is T` | cast, safe cast, type test; `e as T` is a `T`, defined only when `e is T`, otherwise it is an error that ends the evaluation up to the nearest nullable place (see [Failed casts](#failed-casts)); `e as? T` is a `T?`, `$nothing` with no issue when `e` is not a `T`, for a cast that is expected to fail for some values (e.g. one alternative of a choice); `$nothing as T` is a failed cast unless `T` is nullable (write `e as T?`, or `e as? T`, where `e` may be `$nothing`). At run time a collection, Map or Pair may not say what its type arguments are (e.g. a Map created as `Map<Any, Any>`); `as` and `is` then look into the value (NC6, EP56): the elements of `C<T>`, the entries of `Map<K, V>`, `first`/`second` of `Pair<F, S>`, the items, separators and elements of `ListSeparated<E, I, S>`, recursively. A value whose run-time type already conforms is not looked into |
 | navigation on `$nothing` | `$nothing.p`, `$nothing.m(...)` and `$nothing[i]` are `$nothing`, with no issue (the issue, if any, is where `$nothing` was first produced, e.g. a failed `as`) |
 | `T(a := e, &r := name) { ... }` | create an object with constructor arguments, matched by name; `&r := e` gives the reference for a parameter that defines a `ref` property: a written name or a reference, as `&p := e` in the block (RQ3); `&` on a parameter that defines no `ref` property is an error (RQ2) |
-| `T() { p := e ... }` | create an object of type `T` and set its properties; each `p` must be a property of `T`, and the type of `e` must conform to the type of `p` (for a `ref` property also a written name or a `&` reference), otherwise it is an error (EP44). `e` is evaluated where the object is created (on `$self`) |
+| `T() { p := e ... }` | create an object of type `T` and set its properties; each `p` must be a property of `T`, and the type of `e` must conform to the type of `p`, otherwise it is an error (EP44). For a `ref` property `p := o` takes an object of the referred type and makes a reference resolved to it; a name or a reference is given only with `&p := e`, and `p := 'x'` or `&p := o` is an error that says which to write (RQ3) `e` is evaluated where the object is created (on `$self`) |
 | `tuple { a := 1 b := 'x' }` | create a tuple |
 | `tuple { a: Integer? := e }` | create a tuple, a field may declare its type |
+| `TupleType<ref a: Item, n: Integer>` | a tuple type, written as in the types DSL wherever a type is written; a field may be marked `ref` (see [Tuples](#tuples)) |
 | `T<A>() { ... }` | create an object of a type with type parameters (VN9), e.g. `Reference<Part>() { locator := 'scope:a/b' }` |
 | `&{ 'scope:a/b' : T }` | a reference to a `T`, unresolved, with the given locator (see `Reference<T>` below); the same value as `Reference<T>() { locator := 'scope:a/b' }` |
 | `List(a, b)`, `Set(..)`, `OrderedSet(..)`, `Bag(..)` | create a collection with the given elements (VN2, VN7); the element type is the common supertype of the arguments |
@@ -159,7 +164,7 @@ A property that is not set reads as `$nothing` if it is nullable, and as an empt
 Special names: `$self` (current object), `$nothing`, `.$type` (of every value), `T.$self` (a type); in [asm-transform](asm-transform.md) also `child`, `children`,
 `$matchedText`, `$alternative`; in [references](references.md) also `$container`, `$owner`, `$root`, `$previous`; in [format](format.md) `$EOL`.
 
-Keywords (`and as else fun in is not or tuple when with xor true false`) can also be used as names of properties and variables, e.g. `a.when.b`, `T() { with := 1 }`, `as as B` (the property `as` cast to `B`); the parser chooses the meaning from the context. `true` and `false` on their own are the literals, use `$self.true` for a property of that name.
+Keywords (`and as cmp else fun in is not or ref tuple when with xor true false`) can also be used as names of properties and variables, e.g. `a.when.b`, `T() { with := 1 }`, `as as B` (the property `as` cast to `B`); the parser chooses the meaning from the context. `true` and `false` on their own are the literals, use `$self.true` for a property of that name.
 
 ## Typing
 
@@ -178,9 +183,40 @@ Navigation on a nullable value gives a nullable result: if `o: C?` then `o.name`
 To give such a value to a `T`, first make it a `T`, e.g. with `as` (below), or keep the receiving side nullable.
 A `when` with a `$nothing` option is nullable: `when { c -> x else -> $nothing }` is a `T?` for `x: T`.
 
-Other conformance rules: a tuple type conforms to another with the same field names (in any order) whose field types conform;
+Other conformance rules: a tuple type conforms to another with the same field names (in any order) and the same `ref` marks, whose field types conform (see [Tuples](#tuples));
 a type conforms to a union if it conforms to one of its alternatives (e.g. `List<String>` to `List<String> | Integer`),
 and a union conforms to a type if all its alternatives do; collections are compared by their element types (`List<A>` conforms to `List<C>` when `A` conforms to `C`).
+
+### Tuples
+
+A tuple type is written as in the types DSL, with its fields as named type arguments: `TupleType<dest: Item, n: Integer>`, wherever a type is
+written (variable, parameter and result types, `as`, `is`, type arguments, tuple field types; [EXP-041](../issues/expressions.md#exp-041)
+for a named type argument of another type). A field may be marked `ref`: `TupleType<ref dest: Item, n: Integer>` (a marked field follows the
+rules of a `ref` property, [EXP-042](../issues/expressions.md#exp-042)); a `ref` property of a tuple type marks its fields too (see [types](types.md)). A marked field holds a reference, as a `ref` property does. The mark is part of the tuple's type
+and of its value: it is kept when the tuple is read, stored or passed on.
+- `t.dest` follows the reference: it is the referred `Item` (before and while references are resolved, `$nothing` for an unresolved one, so it is
+  typed `Item?` there; after resolution an unresolved one is an ERROR, [EXP-105](../issues/expressions.md#exp-105), unless the field type is nullable);
+- `t.&dest` is the reference itself, a `Reference<Item>` (a `List<Reference<Item>>` for a field `ref dest: List<Item>`); `&` on a field that is
+  not marked is an error.
+
+A tuple literal takes its marks from the tuple type it is given to (a property, a constructor or call argument, a declared block variable, a
+function result). At a marked field, `dest := o` gives an object (stored as a reference resolved to it), and `&dest := e` gives a name (`String`
+or `List<String>`), a `ReferenceKey` or a reference; `dest := 'x'` and `&dest := o` are errors ([EXP-039](../issues/expressions.md#exp-039)).
+`&` at a field that is not marked is also an error. A name never refers to a singleton: give the singleton itself.
+With no tuple type to take marks from, `&dest := r` with a reference `r: Reference<Item>` gives a marked field.
+
+Against a union, the tuple takes the marks of the one alternative that accepts it (the same field names, each field given in a form its mark
+allows); if several accept it, it is an error ([EXP-040](../issues/expressions.md#exp-040)): give the alternatives different field names, or
+use a named data type.
+
+A tuple without marks is never turned into a marked one: an unmarked tuple given where a marked tuple type is expected is an error
+([EXP-038](../issues/expressions.md#exp-038)). Declare the variable's type, `{ x: TupleType<ref dest: Item, n: Integer> := tuple { dest := o n := 1 } in ... }`,
+or build the tuple where it is used, e.g. `p := tuple { dest := o n := 1 }`. A tuple that Kotlin code gives must hold a kotlinx `Reference` at each marked field and record its
+marks; otherwise reading it is an error ([EXP-148](../issues/expressions.md#exp-148)).
+
+Two tuples are equal when they have the same field names and equal fields; a marked field compares as it reads: a resolved reference as the
+referred object, an unresolved one as the reference itself (equal only to the same reference), a collection element by element
+(see [Equality](#equality)).
 
 ### Union types
 
@@ -211,7 +247,7 @@ as everywhere else, so write `(e as A) | b` for two expressions.
 a place whose declared type is nullable, where the value becomes `$nothing`:
 - a block variable declared nullable: `{ x: T? := e as T in ... }`;
 - a property of a nullable type, set in a property block: `C() { p := e as T }` with `p: T?`;
-- a constructor argument for a nullable parameter: `C(p := e as T)`;
+- a constructor argument for a nullable parameter: `C(p := e as T)`; the parameter type is taken after the type arguments of the creation are put in, so with `data Box<T>(val x: T)` the argument of `Box<Integer?>(x := e)` is one;
 - an argument for a nullable parameter of a function or method;
 - a tuple field declared nullable, `tuple { x: T? := e as T }`, or whose type is nullable in the tuple type the tuple is given to
   (e.g. a property of type `TupleType<x: T?>`);
@@ -280,7 +316,8 @@ There is one equality, `==` (and its negation `!=`), used everywhere in agl: in 
 Values are compared by value:
 - an `Integer` and a `Real` are equal when they are the same number, compared exactly (`1 == 1.0`; no rounding of the `Integer`); `0.0 == -0.0`;
 - `String`s, `Boolean`s, `Timestamp`s and enum literals by value; `Binary` values by content;
-- a `Pair` is equal to a `Pair` with equal `first` and `second`, a tuple to a tuple with the same field names and equal fields;
+- a `Pair` is equal to a `Pair` with equal `first` and `second`, a tuple to a tuple with the same field names and equal fields (a field
+  marked `ref` compares as it reads, see [Tuples](#tuples));
 - a `List` (also a `ListSeparated`) or `OrderedSet` is equal to one of the same kind with equal elements in the same order; a `Set` to a `Set`
   with equal elements in any order; a `Bag` to a `Bag` with the same elements, each as many times; a `Map` to a `Map` with equal keys and values;
   collections of different kinds are not equal (a `List` is never equal to a `Set`);
