@@ -728,12 +728,14 @@ internal class Grammar2TransformRuleSet(
             is EmptyRule -> createOrFindDefaultTypeForRule(gr)
             is Terminal -> createOrFindDefaultTypeForRule(gr)
             is NonTerminal -> createOrFindDefaultTypeForRule(gr)
-            is Embedded -> createOrFindDefaultTypeForRule(gr)
+            // rule types (David 30 December 2026): a rule of one embedded item has the type of that item, no data type of its own
+            is Embedded -> handOnRuleTypeOrNull(gr, rhs) ?: createOrFindDefaultTypeForRule(gr)
             is Concatenation -> createOrFindDefaultTypeForRule(gr)
             // Q14, DP49: an '||' rule gives all its readings, Ambiguity<T> with T the type the same choice written with '|' has
             is ChoiceAmbiguous -> ambiguityOf(typeForRhsChoice(rhs, gr))
             is Choice -> typeForRhsChoice(rhs, gr)
-            is OptionalItem -> createOrFindDefaultTypeForRule(gr)
+            // rule types (David 30 December 2026): an optional rule has the type of its item made nullable, no data type of its own
+            is OptionalItem -> handOnRuleTypeOrNull(gr, rhs) ?: createOrFindDefaultTypeForRule(gr)
             // A33: a rule that is a list has the list as its value, no data type of its own
             is ListOfItems -> listRuleTypeOrNull(gr, rhs) ?: createOrFindDefaultTypeForRule(gr)
             is Group -> createOrFindDefaultTypeForRule(gr) //TODO: needs bespoke method
@@ -748,6 +750,22 @@ internal class Grammar2TransformRuleSet(
      * null when the items give no value (e.g. '('a' 'b')*'), then the rule keeps a data type with no properties.
      * Only for rules that create their own type (normal rules and replacing overrides).
      */
+    /**
+     * rule types (David 30 December 2026, Part IV): an optional rule 's = x?' and a rule of one embedded item 's = G::x'
+     * only hand a value on, so, like a list rule, they have the type of that value and no data type of their own;
+     * null for a leaf rule and for an override that is not a replace (those are typed as before)
+     */
+    private fun handOnRuleTypeOrNull(gr: GrammarRule, rhs: RuleItem): TypeInstance? {
+        if (gr.isLeaf || (gr is OverrideRule && gr.overrideKind != OverrideKind.REPLACE)) return null
+        return typeForRuleItem(rhs, false)
+    }
+
+    /** whether the type of rule [gr] is one it hands on (see handOnRuleTypeOrNull), not a data type of its own */
+    private fun isHandOnRule(gr: GrammarRule): Boolean = when (gr.rhs) {
+        is Embedded, is OptionalItem -> !(gr.isLeaf || (gr is OverrideRule && gr.overrideKind != OverrideKind.REPLACE))
+        else -> false
+    }
+
     private fun listRuleTypeOrNull(gr: GrammarRule, rhs: ListOfItems): TypeInstance? {
         if (gr.isLeaf || (gr is OverrideRule && gr.overrideKind != OverrideKind.REPLACE)) return null
         val t = typeForRuleItem(rhs, false)
@@ -1515,11 +1533,19 @@ internal class Grammar2TransformRuleSet(
             is EmptyRule -> trRuleForRhsItemList(gr, emptyList())
             is Terminal -> trRuleForRhsItemList(gr, listOf(rhs))
             is NonTerminal -> trRuleForRhsItemList(gr, listOf(rhs))
-            is Embedded -> trRuleForRhsItemList(gr, listOf(rhs))
+            // rule types (David 30 December 2026): the inner root's value, as the item; the rule has no node of its own, so child[0] is the inner value
+            is Embedded -> when {
+                isHandOnRule(gr) -> asmTransformationRule(_grRuleNameToType[gr.name] ?: typeForRhs(gr, rhs), EXPRESSION_CHILD(0))
+                else -> trRuleForRhsItemList(gr, listOf(rhs))
+            }
             is Concatenation -> trRuleForRhsItemList(gr, rhs.items)
             is ChoiceAmbiguous -> trRuleForAmbiguousChoice(rhs, _grRuleNameToType[gr.name] ?: typeForRhs(gr, rhs))
             is Choice -> trRuleForRhsChoice(rhs, gr)
-            is OptionalItem -> trRuleForRhsOptional(gr, rhs)
+            // rule types (David 30 December 2026): an optional rule hands on the child's value or $nothing, as the optional item does
+            is OptionalItem -> when {
+                isHandOnRule(gr) -> trRuleForRuleItem(rhs, false).let { asmTransformationRule(_grRuleNameToType[gr.name] ?: typeForRhs(gr, rhs), it.expression) }
+                else -> trRuleForRhsOptional(gr, rhs)
+            }
             // A33: a rule that is a list has the list as its value (its node is the list node), see listRuleTypeOrNull
             is ListOfItems -> when (_grRuleNameToType[gr.name]?.isListOrListSeparated) {
                 true -> trRuleForRuleItem(rhs, false).let { asmTransformationRule(_grRuleNameToType[gr.name]!!, it.expression) }

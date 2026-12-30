@@ -20,6 +20,8 @@ import net.akehurst.language.agl.Agl
 import net.akehurst.language.api.processor.AsmTransformString
 import net.akehurst.language.api.processor.GrammarString
 import net.akehurst.language.base.api.QualifiedName
+import net.akehurst.language.types.api.DataType
+import net.akehurst.language.types.api.PropertyName
 import net.akehurst.language.types.api.UnionType
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -29,7 +31,8 @@ import kotlin.test.assertTrue
  * The values made by the syntax analyser have the types generated for them (thread "Make generated values match generated types", 30 Dec 2026):
  * - a union of tuple types of a recursive rule keeps every alternative (the tuples are compared only once their fields are known),
  * - a tuple value read back from a list has the type of its fields (Part I, V-Tuple), not the bare 'TupleType',
- * - a grammar rule whose right-hand side is one embedded item runs its own transform rule (Part IV: a non-terminal gives the value of the transform's rule for it).
+ * - a grammar rule whose right-hand side is one embedded item, or an optional, has the type of the value it hands on (no data type of its own),
+ *   and a written transform rule for a rule of one embedded item runs.
  */
 class test_SyntaxAnalyser_valuesMatchTypes {
 
@@ -122,20 +125,51 @@ class test_SyntaxAnalyser_valuesMatchTypes {
     """.trimIndent()
 
     @Test
-    fun rule_of_one_embedded_item__runs_its_generated_transform_rule() {
+    fun rule_of_one_embedded_item__has_the_type_of_the_embedded_rule() {
+        // rule types (David 30 December 2026): 's = Struct::stmt' has no data type of its own, its values are the embedded values
         val proc = Agl.processorFromStringSimple(GrammarString(embeddingGrammar)).processor!!
-        val s = proc.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("test.All.S"))
-        assertTrue(null != s, "type S")
+        assertEquals(null, proc.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("test.All.S")), "no type S")
         for (streaming in listOf(false, true)) {
             val r = proc.process("entity E ; use E ;", proc.optionsDefault().also { it.syntaxAnalysis.streaming = streaming })
             assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
             val expected = """
                 List(
-                  test.All.S() { stmt := test.Struct.Ent() { name := 'E' } },
-                  test.All.S() { stmt := test.Struct.Use() { name := 'E' } }
+                  test.Struct.Ent() { name := 'E' },
+                  test.Struct.Use() { name := 'E' }
                 )
             """.trimIndent()
             assertEquals(expected, r.asm!!.asString().trim(), "streaming=$streaming")
+        }
+    }
+
+    private val optionalRuleGrammar = """
+        namespace test
+        grammar Test {
+            skip leaf WS = "\s+" ;
+            u = 'u' s ';' g ;
+            s = x? ;
+            x = 'x' NAME ;
+            g = ('(' NAME ')')? ;
+            leaf NAME = "[A-Za-z]+" ;
+        }
+    """.trimIndent()
+
+    @Test
+    fun optional_rule__has_the_type_of_its_item_made_nullable() {
+        // rule types (David 30 December 2026): 's = x?' is 'X?' and 'g = (..)?' a nullable tuple, no data types S and G
+        val proc = Agl.processorFromStringSimple(GrammarString(optionalRuleGrammar)).processor!!
+        assertEquals(null, proc.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("test.Test.S")), "no type S")
+        assertEquals(null, proc.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("test.Test.G")), "no type G")
+        val u = proc.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("test.Test.U")) as DataType
+        assertEquals("X?", u.findAllPropertyOrNull(PropertyName("s"))?.typeInstance?.signature(u.namespace, 0))
+        for (streaming in listOf(false, true)) {
+            val opts = proc.optionsDefault().also { it.syntaxAnalysis.streaming = streaming }
+            val r1 = proc.process("u x A ; (B)", opts)
+            assertTrue(r1.allIssues.errors.isEmpty(), r1.allIssues.toString())
+            assertEquals("test.Test.U() { s := test.Test.X() { name := 'A' } g := tuple { name := 'B' } }", r1.asm!!.asString().trim().replace(Regex("\\s+"), " "), "streaming=$streaming")
+            val r2 = proc.process("u ;", opts)
+            assertTrue(r2.allIssues.errors.isEmpty(), r2.allIssues.toString())
+            assertEquals("test.Test.U() { s := \$nothing g := \$nothing }", r2.asm!!.asString().trim().replace(Regex("\\s+"), " "), "streaming=$streaming")
         }
     }
 
