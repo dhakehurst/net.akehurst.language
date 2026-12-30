@@ -149,8 +149,7 @@ grammar $NAME : Base {
   tableRule = 'override'? 'top'? 'table' ruleName ruleParameters? extends? '{' unnamedDomainSignature 2+ values+ when? where? '}' ;
   ruleParameters = '(' [variableDefinition / ',']+ ')' ;
   pivot = 'pivot' variableDefinition ;
-  domainPrimitive = 'primitive' 'domain' variableDefinition ;
-  domainSignature = 'domain' domainReference variableDefinition ;
+  domainSignature = 'unique'? 'domain' domainReference variableDefinition ;
   unnamedDomainSignature = 'domain' domainReference ':' typeReference ;
   domainTemplate = domainSignature domainTemplateRhs ;
   domainTemplateRhs = domainPrimitiveRhs | domainObjectRhs ;
@@ -243,7 +242,7 @@ grammar $NAME : Base {
             constructor(val str name: DomainReference, val str typesDomainName: SimpleName)
           }
           data DomainSignature {
-            constructor(val str domainRef: DomainReference, cmp val str variable: VariableDefinition)
+            constructor(val str domainRef: DomainReference, cmp val str variable: VariableDefinition, val str isUnique: Boolean)
           }
           data DomainTemplate {
             constructor(val str domainRef: DomainReference, cmp val str rhs: PropertyTemplateRhs)
@@ -625,7 +624,7 @@ grammar $NAME : Base {
               }
             "
             TableRow -> "values $[value sep ' to ']"
-            DomainSignature -> "domain ${domainRef.value} ${variable}"
+            DomainSignature -> "${when { isUnique -> 'unique ' else -> '' }}domain ${domainRef.value} ${variable}"
             net.akehurst.language.m2mTransform.api.VariableDefinition -> "${name.value}: $typeRef"
             ObjectTemplate -> "${when { identifier == $nothing -> '' else -> identifier.value + ':' }}$typeRef ${$self via M2mPropertyBlock}"
             PropertyTemplateExpression -> "${when { identifier == $nothing -> '' else -> identifier.value + ':' }}$expression"
@@ -780,9 +779,8 @@ grammar $NAME : Base {
                         lit("("); spLst(1, -1) { ref("variableDefinition"); lit(",") }; lit(")")
                     }
                     concatenation("pivot") { lit("pivot"); ref("variableDefinition") }
-                    concatenation("domainPrimitive") { lit("primitive"); lit("domain"); ref("variableDefinition"); }
                     concatenation("domainSignature") {
-                        lit("domain"); ref("domainReference"); ref("variableDefinition")
+                        opt { lit("unique") }; lit("domain"); ref("domainReference"); ref("variableDefinition")
                     }
                     concatenation("unnamedDomainSignature") {
                         lit("domain"); ref("domainReference"); lit(":"); ref("typeReference")
@@ -966,6 +964,7 @@ grammar $NAME : Base {
                     constructor_ {
                         parameter(setOf(VAL, STR), "domainRef", "DomainReference")
                         parameter(setOf(CMP, VAL, STR), "variable", "VariableDefinition")
+                        parameter(setOf(VAL, STR), "isUnique", "Boolean")
                     }
                 }
                 data("DomainTemplate", DomainTemplateDefault::class) {
