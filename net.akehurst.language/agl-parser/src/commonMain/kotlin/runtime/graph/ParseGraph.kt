@@ -1436,7 +1436,8 @@ internal class ParseGraph(
             val n = todo.removeFirst()
             if (n.rule == parent.rule) return true
             if (visited.add(n).not()) continue
-            val stored = this.treeData.preferred(n) ?: n
+            // the preferred node of the rule and start can be longer than n (it is the node n is merged with): only one of the same span is n
+            val stored = this.treeData.preferred(n)?.takeIf { sameSpan(it) } ?: n
             if (stored.rule.isTerminal) continue
             this.treeData.complete.childrenFor(stored).forEach { (_, ch) -> ch.filter { sameSpan(it) }.forEach { todo.add(it) } }
         }
