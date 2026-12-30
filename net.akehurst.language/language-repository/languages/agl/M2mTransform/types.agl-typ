@@ -258,6 +258,7 @@ namespace net.akehurst.language.m2mTransform.api
   data DomainSignature {
     var domainRef: DomainReference
     cmp var variable: VariableDefinition
+    var isUnique: Boolean
   }
   data VariableDefinition {
     var name: SimpleName

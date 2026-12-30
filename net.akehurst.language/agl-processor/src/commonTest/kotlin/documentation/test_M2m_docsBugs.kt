@@ -188,13 +188,13 @@ class test_M2m_docsBugs {
 
     @Test
     fun D23_when_missing_target_argument_is_a_partial_call() {
-        // A9 (28 Dec 2026): a call may leave out the target domain; it holds if some object of the target model matches
+        // DP61 (30 Dec 2026, replaces A9): '$something' for the target domain: the call holds if some object of the target model matches, and binds nothing
         val result = transformResult(
             CIRCLE_TO_DISC + """
             top mapping CircleToCopy {
               domain s c:Circle { name == n }
               domain d disc:Disc := Disc() { label := 'copy' }
-              when { mapped CircleToDisc { s := c } }
+              when { mapped CircleToDisc { s := c  d := ${'$'}something } }
             }
             """, input = input("circle c r 5")
         )
