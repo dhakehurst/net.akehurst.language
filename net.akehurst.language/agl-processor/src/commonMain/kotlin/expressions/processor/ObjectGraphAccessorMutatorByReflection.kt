@@ -336,7 +336,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         ObjectMappingPolicy(
             listOf(
                 StdMapping { o, nf -> typeFor(o, nf) },
-                AsmStructureTypeMapping { qn -> typeOfQualifiedNameOrNull(qn) },
+                AsmStructureTypeMapping({ qn -> typeOfQualifiedNameOrNull(qn) }, { v -> typeFor(v, StdLibDefault.AnyType) }),
                 core.builderBindingMapping
             ) + mappingPolicy.mappings
         )

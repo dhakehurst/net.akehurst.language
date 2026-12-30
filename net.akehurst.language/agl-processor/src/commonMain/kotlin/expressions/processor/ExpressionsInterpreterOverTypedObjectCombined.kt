@@ -688,6 +688,19 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         // a value of a union type is a value of one of its alternatives
         if (tgtDecl is UnionType) return tgtDecl.alternatives.any { valueConformsTo(obj, it) }
         val objDecl = obj.type.resolvedDefinitionOrNull ?: return false
+        if (tgtDecl is TupleType) {
+            // V-Tuple (Part I): the same fields, each field's value typed by the field's type (a field marked 'ref' must be marked in the value too)
+            if (objDecl !is TupleType) return false
+            val tgtArgs = (tgtType as? TupleTypeInstance)?.typeArguments ?: return false
+            val objArgs = (obj.type as? TupleTypeInstance)?.typeArguments ?: return false
+            if (objArgs.map { it.name }.toSet() != tgtArgs.map { it.name }.toSet()) return false
+            return tgtArgs.all { ta ->
+                when {
+                    ta.isReference -> objArgs.first { it.name == ta.name }.let { it.isReference && it.type.conformsTo(ta.type) }
+                    else -> valueConformsTo(obj.getProperty(ta.name.value), ta.type)
+                }
+            }
+        }
         if (objDecl.conformsTo(tgtDecl).not()) return false
         val tArgs = tgtType.typeArguments.map { it.type }
         if (tArgs.isEmpty()) return true

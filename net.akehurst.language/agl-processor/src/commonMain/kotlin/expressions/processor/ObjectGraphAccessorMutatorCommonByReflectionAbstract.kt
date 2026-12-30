@@ -462,7 +462,7 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
         }
         alts.firstOrNull { a -> a.resolvedDefinitionOrNull == StdLibDefault.TupleType && a.typeArguments.mapNotNull { (it as? TypeArgumentNamed)?.name?.value }.toSet() == names }
             ?.let { return it.notNullable() }
-        return typeOfQualifiedNameOrNull(obj.qualifiedTypeName) ?: declared
+        return typeFor(obj, declared) // V-Tuple: the tuple type of its fields (AsmStructureTypeMapping)
     }
 
     override fun createTupleValueWithTypes(typeArgs: Map<String, TypeInstance>, args: Map<String, Any>, keepTypedValues: Boolean, markedFields: Set<String>): TypedObject {
