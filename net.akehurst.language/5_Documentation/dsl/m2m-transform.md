@@ -136,9 +136,8 @@ The partner of an object template is found by, in this order:
   template's constructor arguments as if the object were already at its place (its place: the property of the object that contains it;
   for the target of a `where` call, the property the calling rule's template sets to it; the object a template gives through an association end
   whose opposite end is composite, e.g. `owner == o`; otherwise the root scope).
-  A top binding whose target another rule places (a `where` call with the target set to a property of the caller's template) waits until no binding
-  of the run can still place it; if none did, an object anywhere in the model that already matches the template means there is nothing to do,
-  and otherwise the target is top-level.
+  A binding applied as `top` never waits for another binding to place its object: its place is the owner its own template gives through such an end,
+  otherwise none. Without an owner, an object given in the target domain that already matches the whole template is its partner, and nothing is changed.
   Two identities are the same when they have the same scope names from the same unnamed scope owner (or the root), and the same name in that scope;
 * if its type has no such identity, its `idn` properties (see [Equality](expressions.md#equality)): an owned object is looked for in the property
   being set, a top-level one in the whole model;

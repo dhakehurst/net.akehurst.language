@@ -356,13 +356,6 @@ class M2mTransformExecution(
      */
     internal val placeStack = mutableListOf<Pair<TypedObject, String>?>()
 
-    /**
-     * #93 (repaired step 1): top bindings of a relation that another binding places (a 'where' call whose caller sets a property to the call's target),
-     * applied without a caller once no binding of the run can still place them ([placeWaitEnded])
-     */
-    val placeWaitingUnits = mutableListOf<PostponedUnit>()
-    val placedByAnotherBinding = mutableMapOf<M2mTransformRule, Boolean>()
-    var placeWaitEnded = false
 
     /** enforce: set by the evaluation of a 'when' that could not be answered yet (it gave false and must wait) */
     var whenWaited = false
@@ -411,7 +404,7 @@ class M2mTransformExecution(
     val retryingUnits = mutableListOf<PostponedUnit>()
 
     fun couldStillBuild(type: TypeInstance?, builtTypes: (M2mTransformRule) -> List<TypeInstance>): Boolean {
-        val waiting = postponedUnits.map { it.rule } + retryingUnits.map { it.rule } + (if (placeWaitEnded) emptyList() else placeWaitingUnits.map { it.rule })
+        val waiting = postponedUnits.map { it.rule } + retryingUnits.map { it.rule }
         val rules = when {
             finalRound -> waiting
             else -> pendingTopRules + waiting

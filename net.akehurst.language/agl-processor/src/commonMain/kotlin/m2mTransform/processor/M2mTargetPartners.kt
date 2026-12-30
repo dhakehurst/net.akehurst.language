@@ -124,6 +124,12 @@ internal class M2mTargetPartners(
     /** the objects of the target model so far: those given in the target domain, those they contain, and those built */
     fun allObjects(): List<TypedObject> = _objects.toList()
 
+    /**
+     * DP58e Z2, Z3 (David 30 Dec 2026): the candidates for the partner of a top binding without an owner: the input objects as the list was before the run.
+     * Objects built in this run at the top level are not candidates yet: whether two top bindings with equal templates share one object (Z3 with DP54a) is open.
+     */
+    override fun topCandidates(): List<TypedObject> = existingRoots
+
     override fun matched(obj: TypedObject) {
         _matched.add(key(obj))
     }

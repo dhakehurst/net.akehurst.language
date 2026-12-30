@@ -409,34 +409,21 @@ class test_m2mTransform_updateTargets {
     }
 
     @Test
-    fun top_binding_waits_for_the_binding_that_places_it() {
-        val ogD = targetGraph(discInDrawing)
-        val rules = placedDiscRules("Circle { name == n }")
-        val first = run(ogD, rules, "circle a r 5")
-        assertTrue(first.issues.errors.isEmpty(), first.issues.toString())
-        val drawing = first.targets.first { it.type.typeName.value == "Drawing" }.untyped
-        val disc = props(drawing, "main")
-        assertEquals("a", props(disc, "label").toString())
-        // the Disc's identity is the one it has in the Drawing: without the wait it would be looked for as a top-level object (M2M-114)
-        val second = run(ogD, rules, "circle a r 7", listOf(first.targets.first { it.type.typeName.value == "Drawing" }))
-        assertTrue(second.issues.all.isEmpty(), second.issues.toString())
-        assertSame(drawing, second.targets[0].untyped)
-        assertSame(disc, props(drawing, "main"))
-        assertEquals("7", props(disc, "size").toString())
-    }
-
-    @Test
-    fun after_the_wait_an_object_anywhere_that_matches_means_nothing_to_do() {
-        val ogD = targetGraph(discInDrawing)
-        val first = run(ogD, placedDiscRules("Circle { name == n }"), "circle a r 5")
-        assertTrue(first.issues.errors.isEmpty(), first.issues.toString())
-        val drawing = first.targets.first { it.type.typeName.value == "Drawing" }
-        // now no binding places the Disc (the source template of CircleToDrawing does not match): the one in the Drawing matches, so nothing is built
-        val second = run(ogD, placedDiscRules("Circle { name == n  radius == Radius { number == '99' } }"), "circle a r 5", listOf(drawing))
-        assertTrue(second.issues.errors.isEmpty(), second.issues.toString())
-        assertSame(props(drawing.untyped, "main"), second.record.values.first { it.rule.name.value == "CircleToDisc" }.alternatives[0][DomainReference("d")]!!.untyped)
-        // only the Drawing corresponds to no binding
-        assertEquals(listOf("M2M-119"), codes(second))
+    fun top_binding_whose_template_an_input_object_matches_changes_nothing() {
+        val ogD = targetGraph(null)
+        val rules = """
+            top relation CircleToPlain {
+              domain s c: Circle { name == n  radius == Radius { number == r } }
+              domain d t: Plain { label == n  size == r }
+            }
+        """
+        val plain = run(ogD, rules, "circle c r 5").targets[0]
+        // DP58e Z1, Z2 (1) (David 30 Dec 2026): a top binding never waits for a place; an input object that already matches its target template is the partner
+        val again = run(ogD, rules, "circle c r 5", listOf(plain))
+        assertTrue(again.issues.all.isEmpty(), again.issues.toString())
+        assertEquals(1, again.targets.size, text(again).toString())
+        assertSame(plain.untyped, again.targets[0].untyped)
+        assertSame(plain.untyped, again.record.values.first().alternatives[0][DomainReference("d")]!!.untyped)
     }
 
     @Test

@@ -73,7 +73,9 @@ class M2mPatternExecutorCombined(
     /** #93 (DP53b, David 30 Dec 2026): whether an existing object already matches the whole target template under the binding (to choose among pivot matches) */
     val rootFullMatch: ((TypedObject) -> Boolean)? = null,
     /** #93 (David 30 Dec 2026): whether an existing object matches a whole object template, as check matches it (an element of an existing collection is used only then) */
-    val templateMatch: ((template: ObjectTemplate, obj: TypedObject, evc: EvaluationContext) -> Boolean)? = null
+    val templateMatch: ((template: ObjectTemplate, obj: TypedObject, evc: EvaluationContext) -> Boolean)? = null,
+    /** DP58e Z1, Z2 (1) (David 30 Dec 2026): for a binding applied as top without an owner, the candidates of which one that already matches the whole template ([rootFullMatch]) is the partner */
+    val rootTopCandidates: List<TypedObject>? = null
 ) {
 
     companion object {
@@ -828,7 +830,10 @@ class M2mPatternExecutorCombined(
                     it.propertyName.value to (evc.getOrInParent(argValName) ?: error("$argValName not found"))
                 }
                 val pivotValues = pivotProps.mapNotNull { (p, v) -> evc.getOrInParent(v)?.let { Pair(p, it) } }.toMap()
-                when (val answer = partners.find(tplType, args, placeContainer, placeProperty, pivotValues, if (isRootObject) rootFullMatch else null)) {
+                val matching = if (isRootObject && null == placeContainer && null != rootFullMatch) {
+                    rootTopCandidates?.firstOrNull { o -> isExistingObjectFor(o, tplType) && rootFullMatch.invoke(o) }
+                } else null
+                if (null != matching) matching else when (val answer = partners.find(tplType, args, placeContainer, placeProperty, pivotValues, if (isRootObject) rootFullMatch else null)) {
                     is PartnerAnswer.Found -> answer.partner
                     is PartnerAnswer.None -> {
                         identified = answer.identified

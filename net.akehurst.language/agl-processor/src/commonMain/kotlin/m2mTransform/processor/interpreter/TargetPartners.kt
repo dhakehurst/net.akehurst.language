@@ -68,6 +68,9 @@ interface TargetPartners {
     /** DP52a (David 30 Dec 2026): property [property] of [obj] is set, or added to, by the binding described by [binding] */
     fun touched(obj: TypedObject, property: String, binding: String)
 
+    /** DP58e Z2, Z3: the candidates for the partner of a top binding without an owner (the input objects as the list was before the run) */
+    fun topCandidates(): List<TypedObject>
+
     /** the binding described by [binding] reported an ERROR and was not applied (it is not matched again at the end, DP52a) */
     fun aborted(binding: String)
 }
