@@ -133,6 +133,9 @@ class M2mPatternExecutorCombined(
     var aborted: Pair<LanguageIssueDefinition, String>? = null
         private set
 
+    /** an ERROR found outside the steps (e.g. 'unique domain'): nothing more is applied for the binding */
+    fun abortBinding(code: LanguageIssueDefinition, message: String) = abort(code, message)
+
     private fun abort(code: LanguageIssueDefinition, message: String) {
         if (null == aborted) {
             aborted = Pair(code, message)

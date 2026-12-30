@@ -938,3 +938,11 @@ Deleting it would leave the kept object without a required value, or change a `v
 Hint: Make the collection property 'var', or relate the entry (see 'Unmatched targets and the deletion switch' in the m2m documentation).
 
 The collection is a `val` or `idn` property, or a property of a `value` type, so it cannot be changed. See [Unmatched targets and the deletion switch](../dsl/m2m-transform.md#unmatched-targets-and-the-deletion-switch).
+
+### M2M-132
+
+**A binding would relate an object to a second object of a `unique` domain (error).**
+Hint: Make the source objects relate to different objects, or drop 'unique' if sharing is meant (see 'Unique domains' in the m2m documentation).
+
+E.g. with `unique domain s c: Circle` and discs identified by their label, two circles named `a` would both relate to the disc `a`.
+The second binding is not applied. See [Unique domains](../dsl/m2m-transform.md#unique-domains).

@@ -610,7 +610,9 @@ class test_m2mTransform_updateTargets {
     fun relate_all_with_equal_elements_into_a_set_from_a_unique_source_side_is_an_error() {
         val rules = pointToKeyedRules("unique ")
         val res = run(targetGraph(null), rules, "square s { 1 2, 3 4 }")
-        assertTrue(codes(res).contains("M2M-124"), res.issues.toString())
+        // the second point's binding finds the first point's Keyed (same idn) as its partner, so the 'unique' test of the chosen pair (M2M-132)
+        // reports it before the Set would merge two elements (M2M-124); both are the one ERROR of DP67a (recheck6 F4)
+        assertTrue(codes(res).contains("M2M-132") || codes(res).contains("M2M-124"), res.issues.toString())
         val one = run(targetGraph(null), rules, "square s { 1 2 }")
         assertTrue(one.issues.errors.isEmpty(), one.issues.toString())
     }

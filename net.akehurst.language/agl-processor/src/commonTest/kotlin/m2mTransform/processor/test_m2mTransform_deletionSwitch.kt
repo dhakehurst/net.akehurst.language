@@ -237,4 +237,27 @@ class test_m2mTransform_deletionSwitch {
         val on = check(ogD, CIRCLE_TO_DISC, "circle a r 5", model, delete = true)
         assertFalse(on.holds, on.asString())
     }
+
+    // --- 'unique domain' (David 30 Dec 2026, (3) and (4)): independent of the switch ---
+
+    private val UNIQUE_CIRCLE = CIRCLE_TO_DISC.replace("domain s c: Circle", "unique domain s c: Circle")
+
+    @Test
+    fun sources_share_a_partner_without_unique() {
+        val ogD = targetGraph(discByLabel)
+        val res = run(ogD, CIRCLE_TO_DISC, "circle a r 5 circle a r 5")
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertEquals(1, res.targets.size)
+        assertTrue(check(ogD, CIRCLE_TO_DISC, "circle a r 5 circle a r 5", res.targets, delete = false).holds)
+    }
+
+    @Test
+    fun second_source_for_one_partner_is_an_error_with_unique() {
+        val ogD = targetGraph(discByLabel)
+        val res = run(ogD, UNIQUE_CIRCLE, "circle a r 5 circle a r 5")
+        assertTrue(codes(res).contains("M2M-132"), res.issues.toString())
+        val model = run(targetGraph(discByLabel), CIRCLE_TO_DISC, "circle a r 5").targets
+        val chk = check(ogD, UNIQUE_CIRCLE, "circle a r 5 circle a r 5", model, delete = false)
+        assertFalse(chk.holds, chk.asString())
+    }
 }

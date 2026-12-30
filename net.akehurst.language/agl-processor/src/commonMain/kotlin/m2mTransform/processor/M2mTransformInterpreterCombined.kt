@@ -926,10 +926,17 @@ class M2mTransformInterpreterCombined(
 
         val mappedVars = rule.domainTemplateByDomain.map { (k, v) -> v.identifier?.value ?: error("...") }
 
+        var executorRef: M2mPatternExecutorCombined? = null
         val recordMapping = ExecutionStepCombined("Record Mapping", mappedVars + tgtName, emptyList(), { evc ->
             val tgtValue = evc.getOrInParent(tgtName) ?: error("Target value '$tgtName' not found in evaluation context.")
             val mapping = srcs + Pair(m2mExecution.targetDomainRef, tgtValue)
-            m2mExecution.addRecord(rule, mapping, parameterArguments(rule) { varsAfterWhen.getOrInParent(it) })
+            // 'unique domain' (3), (4): a pair against a marker is an ERROR for this binding, nothing more is applied for it
+            val notUnique = m2mExecution.chooseUniquePair(rule, mapping)
+            if (null != notUnique) {
+                executorRef?.abortBinding(M2mTransformIssues.M2M_132_NOT_UNIQUE, "The binding of '${rule.name.value}' for ${srcs.entries.joinToString { (d, v) -> valueText(m2mExecution.domainAccessorMutator[d] ?: m2mExecution.targetAccessorMutator, v) }} is not applied: $notUnique.")
+            } else {
+                m2mExecution.addRecord(rule, mapping, parameterArguments(rule) { varsAfterWhen.getOrInParent(it) })
+            }
         })
         val initVars = varsAfterWhen.namedValues.keys + whereSteps.flatMap { it.outputs }.toSet()
         val initExes = listOf(recordMapping) + whereSteps
@@ -959,6 +966,7 @@ class M2mTransformInterpreterCombined(
             rule.where.filterIsInstance<RuleWhereForAll>()
                 .mapNotNull { c -> (c.findOwnedDomainArgumentOrNull(m2mExecution.targetDomainRef)?.expression as? RootExpression)?.name?.let { n -> m2mExecution.ruleFor(c)?.let { Pair(n, it) } } }.toMap()
         )
+        executorRef = executor
         executor.build(tgtName, template, lhsType)
         return Pair(executor, tgtName)
     }
@@ -1453,8 +1461,15 @@ class M2mTransformInterpreterCombined(
 
                 else -> {
                     val objects = srcObjects + Pair(tgtRef, found.first)
-                    m2mExecution.addRecord(rule, objects, args)
-                    outcome.held.add(M2mCheckBinding(objects, found.second.matchedVariables))
+                    // 'unique domain' (3), (4) on the chosen pairs of the rule (top bindings and calls together)
+                    when (val notUnique = m2mExecution.chooseUniquePair(rule, objects)) {
+                        null -> {
+                            m2mExecution.addRecord(rule, objects, args)
+                            outcome.held.add(M2mCheckBinding(objects, found.second.matchedVariables))
+                        }
+
+                        else -> outcome.notHeld.add(M2mCheckBinding(srcObjects, allVars.matchedVariables, "the partner found is not allowed: $notUnique"))
+                    }
                 }
             }
         }
@@ -1915,6 +1930,14 @@ class M2mTransformInterpreterCombined(
                     M2mCollectionPairs.extras(p, n, targets.size, tgtOrdered, uniqueSource, uniqueTarget, tgtValuesNotShared, { k, j -> compat[k][j] }, matching, sameSource, sameTarget)
                         .forEach { j -> m2mExecution.checkExtraCandidates.add(M2mTransformExecution.ExtraCandidate(tgtCollection, j, targets[j])) }
                 }
+            }
+        }
+        // 'unique domain' (3), (4) over all the chosen pairs of the called rule, with those of its other calls and top bindings
+        if (null != pairs && (uniqueSource || uniqueTarget || rule.domainSignature.isEmpty().not())) {
+            for ((k, j) in pairs) {
+                val mapping = sourceRefs.associateWith { elements[it]!![related[k]] } + Pair(tgt, targets[j])
+                val notUnique = m2mExecution.chooseUniquePair(rule, mapping)
+                if (null != notUnique) return Pair(null, "$callText does not hold: element ${related[k]} $notUnique")
             }
         }
         if (null == pairs) {

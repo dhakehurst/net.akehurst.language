@@ -428,6 +428,9 @@ A domain of a rule can be marked `unique`, written before `domain`: `unique doma
 at the "1" end, each object of the other domain relates by the rule to only one object of the marked domain: with `unique` on the class
 domain a class may relate to several tables, but no table relates to two classes. Without the marker several source objects may share one
 partner (two classes with one name give one table).
+Check and enforce test it on the pairs they choose, for all the top bindings and calls of the rule together (a pair also counts for the rules the
+rule extends), independent of the deletion switch: a pair against it makes check fail, and in enforce it is an error for the second binding,
+which is not applied (M2M-132).
 
 ## Calling rules
 

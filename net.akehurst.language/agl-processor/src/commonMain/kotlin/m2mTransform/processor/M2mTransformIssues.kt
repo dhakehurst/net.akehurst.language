@@ -302,4 +302,7 @@ object M2mTransformIssues {
 
     /** DP68a, recheck6 H3, deletion switch on: an entry with no source in a related 'ref' collection that cannot be changed ('val', 'idn' or of a value type) stays */
     val M2M_131_ENTRY_NOT_REMOVABLE = LanguageIssueDefinition("M2M-131", "Make the collection property 'var', or relate the entry (see 'Unmatched targets and the deletion switch' in the m2m documentation).")
+
+    /** 'unique domain' (David 30 Dec 2026, (3), (4)): a binding would relate an object of another domain to a second object of the marked domain */
+    val M2M_132_NOT_UNIQUE = LanguageIssueDefinition("M2M-132", "Make the source objects relate to different objects, or drop 'unique' if sharing is meant (see 'Unique domains' in the m2m documentation).")
 }

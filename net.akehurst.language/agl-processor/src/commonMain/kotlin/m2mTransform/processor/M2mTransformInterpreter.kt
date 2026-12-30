@@ -42,6 +42,7 @@ import net.akehurst.language.objectgraph.api.TraceStepKind
 import net.akehurst.language.objectgraph.api.traceStep
 import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator
 import net.akehurst.language.objectgraph.api.TypedObject
+import net.akehurst.language.m2mTransform.processor.M2mTransformInterpreterHelpers.extendsRule
 import net.akehurst.language.objectgraph.api.withTypeCache
 import net.akehurst.language.types.api.DataType
 import net.akehurst.language.types.api.PropertyName
@@ -504,6 +505,40 @@ class M2mTransformExecution(
     }
 
     /** a new entry for 'rule'; 'arguments' are the values of the rule's parameters the rule was applied with */
+    /**
+     * 'unique domain' (David 30 Dec 2026, conditions (3) and (4)): the pairs chosen so far, for each rule that marks a domain 'unique';
+     * a pair counts for the applied rule and for every rule it extends (recheck5 C6)
+     */
+    private val _uniquePairs = mutableMapOf<M2mTransformRule, MutableList<Map<DomainReference, TypedObject>>>()
+
+    private fun same(a: TypedObject, b: TypedObject): Boolean {
+        val og = domainAccessorMutator.values.firstOrNull() ?: return a === b
+        return og.untyped(a) === og.untyped(b) || (a.type.isCollection.not() && a.type.resolvedDefinitionOrNull?.let { d -> d is net.akehurst.language.types.api.PrimitiveType || d is net.akehurst.language.types.api.EnumType || d is net.akehurst.language.types.api.ValueType } == true && og.equalTo(a, b))
+    }
+
+    /**
+     * 'unique domain' (3), (4): the pair [mapping] of [rule] (target in [targetDomainRef]) is chosen; returns why it breaks a 'unique' marker of the rule
+     * or of a rule it extends (another object of the other domain already relates to a different object of the marked domain), else null and it is kept
+     */
+    fun chooseUniquePair(rule: M2mTransformRule, mapping: Map<DomainReference, TypedObject>): String? {
+        val rules = listOf(rule) + targetTransform.allRule.filter { r -> r !== rule && rule.extendsRule(r) { n -> targetTransform.findAllRuleOrNull(n) } }
+        for (r in rules) {
+            val marked = r.domainSignature.filter { it.isUnique }.map { it.domainRef }
+            if (marked.isEmpty()) continue
+            val pairs = _uniquePairs[r] ?: emptyList()
+            for (d in marked) {
+                val md = mapping[d] ?: continue
+                for (e in mapping.keys.filter { it != d }) {
+                    val me = mapping[e] ?: continue
+                    val other = pairs.firstOrNull { p -> p[e]?.let { same(it, me) } == true && p[d]?.let { same(it, md).not() } == true }
+                    if (null != other) return "by rule '${r.name.value}', domain '${d.value}' is 'unique', but the object of domain '${e.value}' already relates to another object of '${d.value}'"
+                }
+            }
+        }
+        rules.filter { r -> r.domainSignature.any { it.isUnique } }.forEach { r -> _uniquePairs.getOrPut(r) { mutableListOf() }.add(mapping) }
+        return null
+    }
+
     fun addRecord(rule: M2mTransformRule, mapping: Map<DomainReference, TypedObject>, arguments: Map<String, TypedObject> = emptyMap()) {
         val place = if (checkOnly) null else ownedPlace()?.let { (o, p) -> Pair(targetAccessorMutator.untyped(o), p) }
         warnTopAndOwnedPlace(rule, mapping, arguments, place)
