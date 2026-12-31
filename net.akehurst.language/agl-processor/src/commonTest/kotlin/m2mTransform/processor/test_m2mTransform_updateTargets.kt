@@ -638,6 +638,81 @@ class test_m2mTransform_updateTargets {
         assertTrue(t.any { it.contains("Drawing") && it.contains("main") && it.contains("Disc") }, t.toString())
     }
 
+    // DP56a (David 30 Dec 2026): a 'where' call whose target is an element of a collection template ('disc == [ m ]') is placed in that 'cmp' property,
+    // so its entry is an owned entry, as for a bare variable: a top rule also called for it builds two objects, with the DP62a WARNING
+    @Test
+    fun call_for_an_element_of_a_collection_template_gives_an_owned_place() {
+        val rules = """
+            top relation CircleToDisc {
+              domain s c: Circle { name == n  radius == Radius { number == r } }
+              domain d t: Disc { label == n  size == r }
+            }
+            top relation CircleToDrawing {
+              domain s c: Circle { name == n }
+              domain d dr: Drawing { name == n  disc == [ m ] }
+              where { relate CircleToDisc { s := c  d := m } }
+            }
+        """
+        val res = run(targetGraph(null), rules, "circle c r 5")
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertTrue(codes(res).contains("M2M-125"), res.issues.toString())
+        val t = text(res)
+        assertEquals(2, t.size, t.toString())
+        assertTrue(t.any { it.contains("Drawing") && it.contains("disc") && it.contains("Disc") }, t.toString())
+    }
+
+    // DP56a, DP62a (David 30 Dec 2026): a mapping's target construction that sets a 'cmp' property to a 'where' call's target ('main := m')
+    // places the call's target there, as a relation's template does: a top rule also called for it builds two objects, with the WARNING
+    @Test
+    fun mapping_where_call_gives_the_place_its_construction_sets() {
+        val rules = """
+            top relation CircleToDisc {
+              domain s c: Circle { name == n  radius == Radius { number == r } }
+              domain d t: Disc { label == n  size == r }
+            }
+            top mapping CircleToDrawing {
+              domain s c: Circle { name == n }
+              domain d dr: Drawing := Drawing(name := n) { main := m }
+              where { relate CircleToDisc { s := c  d := m } }
+            }
+        """
+        val res = run(targetGraph(null), rules, "circle c r 5")
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertTrue(codes(res).contains("M2M-125"), res.issues.toString())
+        val t = text(res)
+        assertEquals(2, t.size, t.toString())
+        assertTrue(t.any { it.contains("Drawing") && it.contains("main") && it.contains("Disc") }, t.toString())
+    }
+
+    // J1 (a) with List order (c) (David 30 Dec 2026): source elements may share a partner (the Table's identity is its name in the Schema);
+    // next to each other in source order they share its one place, with another partner between them an owned List cannot hold it twice (M2M-135)
+    private val SHARED_TABLE_RULES = """
+            top relation SquareToSchema {
+              domain s sq: Square { name == n  point == ps }
+              domain d sc: Schema { name == n  table == ts }
+              where { relate all PointToNamedTable { s := ps  d := ts } }
+            }
+            relation PointToNamedTable {
+              domain s p: Point { number == x }
+              domain d t: Table { name == x }
+            }
+        """
+
+    @Test
+    fun shared_partner_next_in_source_order_has_one_place() {
+        val ogD = targetGraph(tableInSchema)
+        val res = run(ogD, SHARED_TABLE_RULES, "square s { 1 2, 1 3, 3 4 }")
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        val tables = props(res.targets[0].untyped, "table") as List<*>
+        assertEquals(listOf("1", "3"), tables.map { props(it, "name").toString() }, text(res).toString())
+    }
+
+    @Test
+    fun shared_partner_with_another_between_in_an_owned_list_is_an_error() {
+        val res = run(targetGraph(tableInSchema), SHARED_TABLE_RULES, "square s { 1 2, 3 4, 1 5 }")
+        assertTrue(codes(res).contains("M2M-135"), res.issues.toString())
+    }
+
     // DP56a "Rule inside itself" (D7, recheck2 D8): a rule called again for the same source with a target object its running application built is an ERROR
     @Test
     fun rule_called_inside_itself_with_an_object_it_built_is_an_error() {
@@ -810,5 +885,46 @@ class test_m2mTransform_updateTargets {
         val res = run(ogD, rules, "circle c r 5", existing.targets)
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         assertTrue(res.targets.none { it.type.typeName.value == "Plain" }, text(res).toString())
+    }
+
+    // DP58e Z7 (David 30 Dec 2026): the trace key of a binding applied as top includes the owned place its own template gives ('owner == o' through the
+    // composite opposite end 'part'); a call that puts the same source at that same place has the same entry, so one Part is built, also for a type
+    // without identity, whichever comes first
+    private fun ownerCallsPartRules(callFirst: Boolean): String {
+        val owner = """
+            top relation CircleToOwner {
+              domain s c: Circle { name == n }
+              domain d o: Owner { name == n }
+            }
+        """
+        val part = """
+            top relation CircleToPart {
+              domain s c: Circle { name == n  radius == Radius { number == r } }
+              domain d p: Part { name == 'p'  size == r  owner == o }
+              when { related CircleToOwner { s := c  d := o } }
+            }
+        """
+        val call = """
+            top relation CircleToOwnerParts {
+              domain s c: Circle { name == n }
+              domain d o: Owner { part == [ p ] }
+              when { related CircleToOwner { s := c  d := o } }
+              where { relate CircleToPart { s := c  d := p } }
+            }
+        """
+        return if (callFirst) owner + call + part else owner + part + call
+    }
+
+    @Test
+    fun top_binding_and_call_at_the_same_place_have_one_entry() {
+        for (callFirst in listOf(true, false)) {
+            val ogD = targetGraph(null)
+            val res = run(ogD, ownerCallsPartRules(callFirst), "circle a r 5")
+            assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+            assertTrue(codes(res).contains("M2M-125").not(), res.issues.toString())
+            val owner = res.targets.single { it.type.typeName.value == "Owner" }
+            val parts = mutableListOf<Any?>().also { l -> ogD.forEachIndexed(ogD.getProperty(owner, "part")) { _, el -> l.add(el.untyped) } }
+            assertEquals(1, parts.size, "callFirst=$callFirst " + text(res).toString())
+        }
     }
 }

@@ -465,7 +465,7 @@ class test_TypesAsStringRoundTrip {
             }
         }
         val actual = assertRoundTrip(types)
-        assertTrue(actual.contains("val str tags: List<std.String>"), actual)
+        assertTrue(actual.contains("val str tags: std.List<std.String>"), actual)
     }
 
     @Test
