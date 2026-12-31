@@ -182,8 +182,7 @@ grammar M2mTransform : Base {
   tableRule = 'override'? 'top'? 'table' ruleName ruleParameters? extends? '{' unnamedDomainSignature 2+ values+ when? where? '}' ;
   ruleParameters = '(' [variableDefinition / ',']+ ')' ;
   pivot = 'pivot' variableDefinition ;
-  domainPrimitive = 'primitive' 'domain' variableDefinition ;
-  domainSignature = 'domain' domainReference variableDefinition ;
+  domainSignature = 'unique'? 'domain' domainReference variableDefinition ;
   unnamedDomainSignature = 'domain' domainReference ':' typeReference ;
   domainTemplate = domainSignature domainTemplateRhs ;
   domainTemplateRhs = domainPrimitiveRhs | domainObjectRhs ;

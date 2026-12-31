@@ -157,7 +157,42 @@ class test_ExpressionTypeResolver_reviewFixes {
     @Test
     fun list_get_removed__error() = error("l.get(0)", ExpressionsIssues.EXP_009_NO_METHOD.code)
 
-    // DP49: the generated rule of an '||' choice keeps the readings that are there
+    // filter narrowing (David 30 Dec 2026): 'c.filter({ x -> b })' is List<N> when b narrows x itself to N, else List<E>
+    private val listOfInteger = StdLibDefault.List.type(listOf(StdLibDefault.Integer.asTypeArgument))
+    private val listOfNullableInteger = StdLibDefault.List.type(listOf(StdLibDefault.Integer.nullable().asTypeArgument))
+
     @Test
-    fun filterNotNothing_drops_nullability() = check("List(1, ${'$'}nothing).filterNotNothing()", StdLibDefault.List.type(listOf(StdLibDefault.Integer.asTypeArgument)))
+    fun filter_not_nothing_narrows() = check("List(1, ${'$'}nothing).filter({ x -> x != ${'$'}nothing })", listOfInteger)
+
+    @Test
+    fun filter_nothing_on_left_narrows() = check("List(1, ${'$'}nothing).filter({ x -> ${'$'}nothing != x })", listOfInteger)
+
+    @Test
+    fun filter_implicit_parameter_narrows() = check("List(1, ${'$'}nothing).filter({ it != ${'$'}nothing })", listOfInteger)
+
+    @Test
+    fun filter_is_narrows() = check("List(1, 'a').filter({ x -> x is String })", StdLibDefault.List.type(listOf(StdLibDefault.String.asTypeArgument)))
+
+    @Test
+    fun filter_and_narrows() = check("List(1, 'a', ${'$'}nothing).filter({ x -> x != ${'$'}nothing and x is Integer })", listOfInteger)
+
+    @Test
+    fun filter_on_set_gives_list() = check("Set(1, ${'$'}nothing).filter({ x -> x != ${'$'}nothing })", listOfInteger)
+
+    @Test
+    fun filter_other_condition_keeps_element_type() = check("List(1, ${'$'}nothing).filter({ x -> true })", listOfNullableInteger)
+
+    @Test
+    fun filter_or_does_not_narrow() = check("List(1, ${'$'}nothing).filter({ x -> x != ${'$'}nothing or true })", listOfNullableInteger)
+
+    @Test
+    fun filter_narrowing_of_rebound_x_does_not_count() =
+        check("List(1, ${'$'}nothing).filter({ x -> List(x).filter({ x -> x != ${'$'}nothing }).size == 1 })", listOfNullableInteger)
+
+    @Test
+    fun filter_on_union_is_join_of_alternatives() {
+        val (actual, issues) = resolve("(when { i == 1 -> List(1, ${'$'}nothing) else -> Set('a', ${'$'}nothing) }).filter({ x -> x != ${'$'}nothing })")
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+        assertEquals(setOf("List<std.Integer>", "List<std.String>"), actual.signature(null, 0).split("|").map { it.trim() }.toSet(), actual.signature(null, 0))
+    }
 }

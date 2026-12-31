@@ -206,6 +206,8 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
                 if (null != locMap) addDefinitionIssues("types definition", TypesSemanticAnalyser.checkPropertiesFromSeveralSupertypes(definition, locMap, complete))
                 if (null != locMap) addDefinitionIssues("types definition", TypesSemanticAnalyser.checkRedefinedMethods(definition, locMap, complete))
                 if (null != locMap) addDefinitionIssues("types definition", TypesSemanticAnalyser.checkParameterDefaults(definition, locMap, complete))
+                // issue #84: derivations, initialisers and method bodies
+                if (null != locMap) addDefinitionIssues("types definition", net.akehurst.language.types.processor.TypesDefiningExpressionsCheck.check(definition, locMap, complete))
                 // DP12 (David 29 Dec 2026): the written types as the default mapping (AsmStructures) implements them
                 if (null != locMap) addDefinitionIssues(
                     "types definition",

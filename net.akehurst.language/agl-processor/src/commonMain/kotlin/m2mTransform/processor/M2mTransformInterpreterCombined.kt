@@ -30,6 +30,7 @@ import net.akehurst.language.agl.m2mTransform.processor.interpreter.M2mPatternEx
 import net.akehurst.language.agl.m2mTransform.processor.interpreter.TargetValueCheck
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.expressions.api.CreateObjectExpression
+import net.akehurst.language.expressions.api.LiteralExpression
 import net.akehurst.language.agl.m2mTransform.processor.interpreter.PartnerAnswer
 import net.akehurst.language.expressions.processor.AglValueEquality
 import net.akehurst.language.expressions.asm.ExpressionExt.freeVariables
@@ -45,6 +46,8 @@ import net.akehurst.language.objectgraph.api.TypedLambda
 import net.akehurst.language.m2mTransform.asm.DomainAssignmentDefault
 import net.akehurst.language.m2mTransform.asm.CallBoundsDefault
 import net.akehurst.language.issues.api.LanguageIssueKind
+import net.akehurst.language.agl.simple.identityHashCodeOf
+import net.akehurst.language.types.api.StructuredType
 import net.akehurst.language.types.api.PropertyDeclarationResolved
 import net.akehurst.language.m2mTransform.asm.RuleWhenRelationHoldsDefault
 import net.akehurst.language.m2mTransform.api.*
@@ -75,6 +78,10 @@ import net.akehurst.language.types.api.DataType
 import net.akehurst.language.types.api.PropertyName
 import net.akehurst.language.types.api.TypeInstance
 import net.akehurst.language.types.api.ValueType
+import net.akehurst.language.types.api.PrimitiveType
+import net.akehurst.language.types.api.EnumType
+import net.akehurst.language.types.api.TupleType
+import net.akehurst.language.types.api.CollectionType
 import net.akehurst.language.types.asm.StdLibDefault
 
 /**
@@ -128,8 +135,8 @@ class M2mTransformInterpreterCombined(
      * @param targetDomainRef reference to the domain that is the target of the transformation
      * @param domainGraphs the objects for each source domain, keyed by the domain reference
      */
-    fun transform(targetTransform: M2mTransformRuleSet, targetDomainRef: DomainReference, ruleArguments: Map<String, TypedObject>, domainGraphs: Map<DomainReference, List<TypedObject>>): M2MTransformResult =
-        transformInternal(targetTransform, targetDomainRef, ruleArguments, domainGraphs) { x, r, s, a -> executeRule(x, r, s, a) }
+    fun transform(targetTransform: M2mTransformRuleSet, targetDomainRef: DomainReference, ruleArguments: Map<String, TypedObject>, domainGraphs: Map<DomainReference, List<TypedObject>>, deleteUnmatched: Boolean = false): M2MTransformResult =
+        transformInternal(targetTransform, targetDomainRef, ruleArguments, domainGraphs, deleteUnmatched) { x, r, s, a -> executeRule(x, r, s, a) }
 
     /**
      * checks (QVT 'checkonly') that the objects of the domains are consistent with each other: nothing is created or changed.
@@ -144,9 +151,10 @@ class M2mTransformInterpreterCombined(
         ruleSet: M2mTransformRuleSet,
         domainGraphs: Map<DomainReference, List<TypedObject>>,
         directions: Set<DomainReference> = ruleSet.domainParameter.map { it.name }.toSet(),
-        ruleArguments: Map<String, TypedObject> = emptyMap()
+        ruleArguments: Map<String, TypedObject> = emptyMap(),
+        deleteUnmatched: Boolean = false
     ): M2mCheckResult =
-        checkInternal(ruleSet, domainGraphs, directions, ruleArguments) { x, r, s, a -> executeRule(x, r, s, a) }
+        checkInternal(ruleSet, domainGraphs, directions, ruleArguments, deleteUnmatched) { x, r, s, a -> executeRule(x, r, s, a) }
 
     private fun checkRelationOwn(m2mExecution: M2mTransformExecution, rule: M2MTransformRelation, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) =
         checkRelationOwnInternal(
@@ -277,7 +285,43 @@ class M2mTransformInterpreterCombined(
 
     private fun executeRelationMainBody(m2mExecution: M2mTransformExecution, rule: M2MTransformRelation, srcMatch: Map<DomainReference, TemplateMatchResult>, varsAfterWhen: EvaluationContext, whereSteps: List<ExecutionStepCombined>) {
         val (executor, tgtName) = buildRelationExecutor(m2mExecution, rule, srcMatch, varsAfterWhen, whereSteps)
-        executor.execute(varsAfterWhen, tgtName)
+        withApplicationFrame(m2mExecution, rule, srcMatch, varsAfterWhen) { executor.execute(varsAfterWhen, tgtName) }
+    }
+
+    /**
+     * DP56a (D7, recheck2 D8): runs [body], the application of [rule] to the source values of [srcMatch], as a frame of
+     * [M2mTransformExecution.applicationFrames], so that the objects coming out of it are known
+     */
+    private inline fun withApplicationFrame(m2mExecution: M2mTransformExecution, rule: M2mTransformRule, srcMatch: Map<DomainReference, TemplateMatchResult>, evc: EvaluationContext, body: () -> Unit) {
+        if (m2mExecution.checkOnly) return body()
+        val source = applicationSource(m2mExecution, rule, srcMatch)
+        val given = givenTargets(m2mExecution, rule, evc)
+        val frame = M2mTransformExecution.ApplicationFrame(rule, source, applicationArguments(m2mExecution, rule) { evc.getOrInParent(it) }, m2mExecution.framesGivingOneOf(given))
+        m2mExecution.applicationFrames.add(frame)
+        try {
+            body()
+        } finally {
+            m2mExecution.applicationFrames.removeAt(m2mExecution.applicationFrames.lastIndex)
+        }
+    }
+
+    /** the source objects of a binding, by domain */
+    private fun applicationSource(m2mExecution: M2mTransformExecution, rule: M2mTransformRule, srcMatch: Map<DomainReference, TemplateMatchResult>): Map<DomainReference, TypedObject> =
+        srcMatch.entries.mapNotNull { (d, m) -> (rule as? M2mTransformPatternRule)?.findOwnedDomainTemplateOrNull(d)?.rhs?.identifier?.value?.let { id -> m.getValueNamed(id)?.let { Pair(d, it) } } }.toMap()
+
+    /**
+     * DP56a: the parameter values of a binding that are source values: those that do not hold an object (an object may be a target object;
+     * "leaving out those that hold target objects")
+     */
+    private inline fun applicationArguments(m2mExecution: M2mTransformExecution, rule: M2mTransformRule, value: (String) -> TypedObject?): Map<String, TypedObject> =
+        parameterArguments(rule, value).filterValues { v -> m2mExecution.targetAccessorMutator.isNothing(v) || v.type.resolvedDefinitionOrNull !is DataType }
+
+    /** DP56a: the target objects given to a binding: the place its caller gives, and its target variable if already bound (a target argument) */
+    private fun givenTargets(m2mExecution: M2mTransformExecution, rule: M2mTransformRule, evc: EvaluationContext): List<TypedObject> {
+        val place = m2mExecution.placeStack.lastOrNull()?.first
+        val tgtVar = rule.findOwnedDomainSignatureOrNull(m2mExecution.targetDomainRef)?.variable?.name?.value
+        val tgtArg = tgtVar?.let { evc.getOrInParent(it) }
+        return listOfNotNull(place, tgtArg)
     }
 
     private fun executeTable(m2mExecution: M2mTransformExecution, rule: M2MTransformTable, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) =
@@ -467,17 +511,18 @@ class M2mTransformInterpreterCombined(
      * @param targetDomainRef reference to the domain that is the target of the transformation
      * @param domainGraphs the objects for each source domain, keyed by the domain reference
      */
-    suspend fun transformSuspend(targetTransform: M2mTransformRuleSet, targetDomainRef: DomainReference, ruleArguments: Map<String, TypedObject>, domainGraphs: Map<DomainReference, List<TypedObject>>): M2MTransformResult =
-        transformInternal(targetTransform, targetDomainRef, ruleArguments, domainGraphs) { x, r, s, a -> executeRuleSuspend(x, r, s, a) }
+    suspend fun transformSuspend(targetTransform: M2mTransformRuleSet, targetDomainRef: DomainReference, ruleArguments: Map<String, TypedObject>, domainGraphs: Map<DomainReference, List<TypedObject>>, deleteUnmatched: Boolean = false): M2MTransformResult =
+        transformInternal(targetTransform, targetDomainRef, ruleArguments, domainGraphs, deleteUnmatched) { x, r, s, a -> executeRuleSuspend(x, r, s, a) }
 
     /** as [check] */
     suspend fun checkSuspend(
         ruleSet: M2mTransformRuleSet,
         domainGraphs: Map<DomainReference, List<TypedObject>>,
         directions: Set<DomainReference> = ruleSet.domainParameter.map { it.name }.toSet(),
-        ruleArguments: Map<String, TypedObject> = emptyMap()
+        ruleArguments: Map<String, TypedObject> = emptyMap(),
+        deleteUnmatched: Boolean = false
     ): M2mCheckResult =
-        checkInternal(ruleSet, domainGraphs, directions, ruleArguments) { x, r, s, a -> executeRuleSuspend(x, r, s, a) }
+        checkInternal(ruleSet, domainGraphs, directions, ruleArguments, deleteUnmatched) { x, r, s, a -> executeRuleSuspend(x, r, s, a) }
 
     private suspend fun checkRelationOwnSuspend(m2mExecution: M2mTransformExecution, rule: M2MTransformRelation, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) =
         checkRelationOwnInternal(
@@ -606,7 +651,7 @@ class M2mTransformInterpreterCombined(
 
     private suspend fun executeRelationMainBodySuspend(m2mExecution: M2mTransformExecution, rule: M2MTransformRelation, srcMatch: Map<DomainReference, TemplateMatchResult>, varsAfterWhen: EvaluationContext, whereSteps: List<ExecutionStepCombined>) {
         val (executor, tgtName) = buildRelationExecutor(m2mExecution, rule, srcMatch, varsAfterWhen, whereSteps)
-        executor.executeSuspend(varsAfterWhen, tgtName)
+        withApplicationFrame(m2mExecution, rule, srcMatch, varsAfterWhen) { executor.executeSuspend(varsAfterWhen, tgtName) }
     }
 
     private suspend fun executeTableSuspend(m2mExecution: M2mTransformExecution, rule: M2MTransformTable, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) =
@@ -881,10 +926,17 @@ class M2mTransformInterpreterCombined(
 
         val mappedVars = rule.domainTemplateByDomain.map { (k, v) -> v.identifier?.value ?: error("...") }
 
+        var executorRef: M2mPatternExecutorCombined? = null
         val recordMapping = ExecutionStepCombined("Record Mapping", mappedVars + tgtName, emptyList(), { evc ->
             val tgtValue = evc.getOrInParent(tgtName) ?: error("Target value '$tgtName' not found in evaluation context.")
             val mapping = srcs + Pair(m2mExecution.targetDomainRef, tgtValue)
-            m2mExecution.addRecord(rule, mapping, parameterArguments(rule) { varsAfterWhen.getOrInParent(it) })
+            // 'unique domain' (3), (4): a pair against a marker is an ERROR for this binding, nothing more is applied for it
+            val notUnique = m2mExecution.chooseUniquePair(rule, mapping)
+            if (null != notUnique) {
+                executorRef?.abortBinding(M2mTransformIssues.M2M_132_NOT_UNIQUE, "The binding of '${rule.name.value}' for ${srcs.entries.joinToString { (d, v) -> valueText(m2mExecution.domainAccessorMutator[d] ?: m2mExecution.targetAccessorMutator, v) }} is not applied: $notUnique.")
+            } else {
+                m2mExecution.addRecord(rule, mapping, parameterArguments(rule) { varsAfterWhen.getOrInParent(it) })
+            }
         })
         val initVars = varsAfterWhen.namedValues.keys + whereSteps.flatMap { it.outputs }.toSet()
         val initExes = listOf(recordMapping) + whereSteps
@@ -906,11 +958,22 @@ class M2mTransformInterpreterCombined(
             { tpl: ObjectTemplate, o: TypedObject, evc: EvaluationContext ->
                 deferringUnbound(m2mExecution) { quietly(m2mExecution.targetAccessorMutator) { matchVariablesFromObjectTemplate(m2mExecution, evc, tpl, m2mExecution.targetAccessorMutator, o).isMatch } }
             },
-            if (isTopSearch(m2mExecution, rule)) m2mExecution.targetPartners?.topCandidates() else null
+            if (isTopSearch(m2mExecution, rule)) m2mExecution.targetPartners?.topCandidates() else null,
+            // DP59a narrowed by DP67a (David 30 Dec 2026): equal elements of a 'relate all'/'map all' into a set kind are an ERROR only when the called rule's source side is 'unique'
+            rule.where.filterIsInstance<RuleWhereForAll>()
+                .mapNotNull { c -> (c.findOwnedDomainArgumentOrNull(m2mExecution.targetDomainRef)?.expression as? RootExpression)?.name?.let { Pair(it, hasUniqueSourceSide(m2mExecution, c)) } }.toMap(),
+            // the deletion switch (#93 Q10): the elements of an existing collection that no source element relates to are kept (List order (c))
+            rule.where.filterIsInstance<RuleWhereForAll>()
+                .mapNotNull { c -> (c.findOwnedDomainArgumentOrNull(m2mExecution.targetDomainRef)?.expression as? RootExpression)?.name?.let { n -> m2mExecution.ruleFor(c)?.let { Pair(n, it) } } }.toMap()
         )
+        executorRef = executor
         executor.build(tgtName, template, lhsType)
         return Pair(executor, tgtName)
     }
+
+    /** DP67a: the rule called by [call] marks one of its source domains (in the current direction) 'unique' */
+    private fun hasUniqueSourceSide(m2mExecution: M2mTransformExecution, call: RuleWhere): Boolean =
+        m2mExecution.ruleFor(call)?.domainSignature?.any { it.isUnique && it.domainRef != m2mExecution.targetDomainRef } ?: false
 
     private fun extractWhenAndWhereTargets(rule: M2MTransformRelation, tgt: DomainReference): List<String> {
         val fromWhen = rule.when_?.let { extractWhenTarget(it, tgt) } ?: emptyList()
@@ -965,7 +1028,8 @@ class M2mTransformInterpreterCombined(
                 evc
             }
 
-            is RootExpression -> evc.child(mapOf(targetArg.name to (tgtValue ?: m2mExecution.targetAccessorMutator.nothing())))
+            // DP61: '$something' asks only that some partner exists, it binds nothing
+            is RootExpression -> if ("\$something" == targetArg.name) evc else evc.child(mapOf(targetArg.name to (tgtValue ?: m2mExecution.targetAccessorMutator.nothing())))
 
             else -> {
                 m2mExecution.warnIssue(
@@ -980,10 +1044,10 @@ class M2mTransformInterpreterCombined(
      * true if 'rule' was already applied for the variables bound in 'matched' (as QVT, a rule is applied at most once for the same binding)
      */
     private fun isAlreadyApplied(m2mExecution: M2mTransformExecution, rule: M2mTransformPatternRule, matched: TemplateMatchResult, arguments: Map<String, TypedObject>): Boolean =
-        m2mExecution.appliedBindings[rule]?.contains(m2mExecution.bindingIdentity(bindingKey(matched, arguments))) ?: false
+        m2mExecution.appliedBindings[rule]?.contains(m2mExecution.bindingIdentity(bindingKeyAtPlace(m2mExecution, matched, arguments))) ?: false
 
     private fun markApplied(m2mExecution: M2mTransformExecution, rule: M2mTransformPatternRule, matched: TemplateMatchResult, arguments: Map<String, TypedObject>) {
-        m2mExecution.appliedBindings.getOrPut(rule) { mutableSetOf() }.add(m2mExecution.bindingIdentity(bindingKey(matched, arguments)))
+        m2mExecution.appliedBindings.getOrPut(rule) { mutableSetOf() }.add(m2mExecution.bindingIdentity(bindingKeyAtPlace(m2mExecution, matched, arguments)))
     }
 
     private fun sameBinding(a: Map<String, TypedObject>, b: Map<String, TypedObject>): Boolean =
@@ -996,6 +1060,16 @@ class M2mTransformInterpreterCombined(
     /** the variables bound by a match plus the rule's parameter values, as a key for 'applied at most once' */
     private fun bindingKey(matched: TemplateMatchResult, arguments: Map<String, TypedObject>): Map<String, TypedObject> =
         matched.matchedVariables + arguments.mapKeys { "§arg ${it.key}" }
+
+    /** DP56a (David 30 Dec 2026): the trace key includes the owned place the caller gives (see [M2mTransformExecution.ownedPlace]) */
+    private fun bindingKeyAtPlace(m2mExecution: M2mTransformExecution, matched: TemplateMatchResult, arguments: Map<String, TypedObject>): Map<String, TypedObject> {
+        val key = bindingKey(matched, arguments)
+        val place = if (m2mExecution.checkOnly) null else m2mExecution.ownedPlace()
+        return when (place) {
+            null -> key
+            else -> key + mapOf("§place owner" to place.first, "§place property" to m2mExecution.targetAccessorMutator.any(place.second))
+        }
+    }
 
     /**
      * for 'related all' / 'mapped all': element i of each collection argument (as for 'map all' in a 'where' clause),
@@ -1039,16 +1113,30 @@ class M2mTransformInterpreterCombined(
         val targetArg = domainArguments[m2mExecution.targetDomainRef]
         val tgtValue = found[m2mExecution.targetDomainRef]
         return when {
-            targetArg is RootExpression && null != tgtValue -> Pair(true, callerEvc.child(mapOf(targetArg.name to tgtValue)))
+            targetArg is RootExpression && null != tgtValue && "\$something" != targetArg.name -> Pair(true, callerEvc.child(mapOf(targetArg.name to tgtValue)))
             else -> Pair(true, callerEvc)
         }
     }
 
     fun findMatchInMappingRecord(m2mExecution: M2mTransformExecution, record: MappingRecord, source: Map<DomainReference, List<TypedObject>>, arguments: Map<String, TypedObject> = emptyMap()): TypedObject? {
-        val alts = record.alternatives.filterIndexed { i, _ -> sameBinding(record.arguments[i], arguments) }.filter { rec ->
+        val indices = record.alternatives.indices.filter { i -> sameBinding(record.arguments[i], arguments) }.filter { i ->
+            val rec = record.alternatives[i]
             source.all { (k, v) ->
                 val alt = rec[k]!!
                 v.any { M2mTraceKey.same(alt, it) } // the trace: the same object (B25-E)
+            }
+        }
+        // DP56a (David 30 Dec 2026): the trace key includes the owned place the caller gives. A call with an owned place uses only the entry
+        // at that place. A call without one ('ref' property, DP58e X4) takes the entry without an owned place (the 'top' entry, or the one
+        // that all such calls share), else the only owned entry; several owned entries are an ERROR.
+        val alts = when {
+            m2mExecution.checkOnly -> indices.map { record.alternatives[it] }
+            else -> {
+                val owned = m2mExecution.ownedPlace()?.let { (o, p) -> Pair(m2mExecution.targetAccessorMutator.untyped(o), p) }
+                when {
+                    null != owned -> indices.filter { i -> record.places.getOrNull(i)?.let { it.first === owned.first && it.second == owned.second } ?: false }
+                    else -> indices.filter { i -> null == record.places.getOrNull(i) }.ifEmpty { indices }
+                }.map { record.alternatives[it] }
             }
         }
         return when (alts.size) {
@@ -1115,6 +1203,7 @@ class M2mTransformInterpreterCombined(
         domainGraphs: Map<DomainReference, List<TypedObject>>,
         directions: Set<DomainReference>,
         ruleArguments: Map<String, TypedObject>,
+        deleteUnmatched: Boolean,
         executeRule: (m2mExecution: M2mTransformExecution, rule: M2mTransformRule, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) -> Unit
     ): M2mCheckResult {
         // as transformInternal: only the issues of this call are in the result (MT16), the call runs over fronts (A5)
@@ -1127,11 +1216,12 @@ class M2mTransformInterpreterCombined(
         val allGraphs = call.retyped(ruleSet.domainParameter.map { it.name }.toSet().associateWith { domainGraphs[it] ?: emptyList() })
         @Suppress("NAME_SHADOWING") val ruleArguments = ruleArguments.mapValues { (_, v) -> call.retyped(v) }
         val ruleChecks = mutableListOf<M2mRuleCheck>()
+        val unmatched = mutableListOf<M2mCheckBinding>()
         directions.forEach { direction ->
             when {
                 ruleSet.domainParameterByName.containsKey(direction).not() -> issues.error(null, M2mTransformIssues.M2M_102_NOT_A_DIRECTION, "Direction '${direction.value}' is not a domain of transform '${ruleSet.qualifiedName.value}'.")
                 else -> {
-                    val m2mExecution = M2mTransformExecution(ruleSet, direction, domainAccessorMutator, issues, traceListener, allGraphs)
+                    val m2mExecution = M2mTransformExecution(ruleSet, direction, domainAccessorMutator, issues, traceListener, allGraphs, deleteUnmatched)
                     // relations and tables in every direction, a mapping only in its own direction
                     val topRules = ruleSet.topRule.filter { r ->
                         when (r) {
@@ -1142,7 +1232,10 @@ class M2mTransformInterpreterCombined(
                     }
                     m2mExecution.evaluationStep(TraceStepKind.TRANSFORM, ruleSet, ruleArguments, { "check '${ruleSet.qualifiedName.value}' direction '${direction.value}'" }) {
                         call.allFronts.withTypeCache {
+                            warnSourcesOnlyContained(m2mExecution, topRules, allGraphs)
                             topRules.forEach { rule -> executeRule(m2mExecution, rule, allGraphs, ruleArguments) }
+                            // the deletion switch on: check is two-directional, nothing that enforce would delete or remove may be left (J2, (2))
+                            if (deleteUnmatched) unmatchedInCheck(m2mExecution, topRules, allGraphs[direction] ?: emptyList()).forEach { unmatched.add(it) }
                         }
                     }
                     topRules.forEach { rule ->
@@ -1159,7 +1252,7 @@ class M2mTransformInterpreterCombined(
                 }
             }
         }
-        return M2mCheckResult(call.finish(), ruleChecks)
+        return M2mCheckResult(call.finish(), ruleChecks, unmatched)
     }
 
     /**
@@ -1368,8 +1461,15 @@ class M2mTransformInterpreterCombined(
 
                 else -> {
                     val objects = srcObjects + Pair(tgtRef, found.first)
-                    m2mExecution.addRecord(rule, objects, args)
-                    outcome.held.add(M2mCheckBinding(objects, found.second.matchedVariables))
+                    // 'unique domain' (3), (4) on the chosen pairs of the rule (top bindings and calls together)
+                    when (val notUnique = m2mExecution.chooseUniquePair(rule, objects)) {
+                        null -> {
+                            m2mExecution.addRecord(rule, objects, args)
+                            outcome.held.add(M2mCheckBinding(objects, found.second.matchedVariables))
+                        }
+
+                        else -> outcome.notHeld.add(M2mCheckBinding(srcObjects, allVars.matchedVariables, "the partner found is not allowed: $notUnique"))
+                    }
                 }
             }
         }
@@ -1630,7 +1730,7 @@ class M2mTransformInterpreterCombined(
             when (diff) {
                 null -> {
                     val out = when {
-                        null == bound && tgtArg is RootExpression -> evc.child(mapOf(tgtArg.name to cand))
+                        null == bound && tgtArg is RootExpression && "\$something" != tgtArg.name -> evc.child(mapOf(tgtArg.name to cand))
                         else -> evc
                     }
                     return Pair(out, null)
@@ -1710,8 +1810,10 @@ class M2mTransformInterpreterCombined(
      * are the sources: their elements are taken element by element (element i of each), so they must have the same size.
      * In a 'where' ('relate all' / 'map all'), as enforcing does, the source elements for which the rule's 'when' does not hold are
      * skipped (MT-Q34, David 2026-12-19); in a 'when' ('related all' / 'mapped all') every element must hold.
-     * The remaining source elements must be as many as the target elements. If the target is a List or OrderedSet they are matched
-     * in order; any other collection (Set, Bag, Collection) in any order, as a one-to-one matching.
+     * The remaining source elements are related to the target elements by a set of pairs (David 30 Dec 2026, see [M2mCollectionPairs]):
+     * each has a partner, in source order for a List or OrderedSet, several may share one unless the called rule's source domain is 'unique'
+     * or the partners are values in a List or Bag (DP71a); further target elements are allowed with the deletion switch off, with it on
+     * every target element that matches the called rule's pattern must be related.
      */
     private inline fun checkForAllCallInternal(
         m2mExecution: M2mTransformExecution,
@@ -1728,6 +1830,8 @@ class M2mTransformInterpreterCombined(
         val bounds = (call as? RuleWhereForAll)?.bounds ?: CallBoundsDefault.ANY
         val elements = mutableMapOf<DomainReference, List<TypedObject>>()
         var tgtOrdered = true
+        var tgtValuesNotShared = false
+        var tgtCollection: TypedObject? = null
         for ((dr, ex) in call.domainArgumentByDomain) {
             val og = m2mExecution.domainAccessorMutator[dr] ?: error("ObjectGraph not found for domain '${dr.value}'")
             val v = evaluate(og, evc, ex)
@@ -1746,6 +1850,11 @@ class M2mTransformInterpreterCombined(
             elements[dr] = l
             if (dr == tgt && v.type.isCollection) {
                 tgtOrdered = v.type.resolvedDefinitionOrNull?.let { it.conformsTo(StdLibDefault.List) || it.conformsTo(StdLibDefault.OrderedSet) } ?: false
+                tgtCollection = v
+                // DP71a: values in a List or Bag are never shared
+                val kind = v.type.resolvedDefinitionOrNull
+                val setKind = null != kind && (kind.conformsTo(StdLibDefault.Set) || kind.conformsTo(StdLibDefault.OrderedSet))
+                tgtValuesNotShared = setKind.not() && (v.type.typeArguments.firstOrNull()?.type?.let { isValueType(it) } ?: false)
             }
         }
         val sourceRefs = elements.keys.filter { it != tgt }
@@ -1773,31 +1882,76 @@ class M2mTransformInterpreterCombined(
         if (bounds.allows(n).not()) {
             return Pair(null, "$callText does not hold: $n element(s) are related, the call allows ${bounds.min} to ${bounds.max ?: "*"}")
         }
-        if (elements[tgt]!!.size != n) {
-            val skipped = nSource - n
-            val skippedText = if (skipped > 0) ", $skipped source element(s) skipped as '${rule.name.value}' does not apply to them" else ""
-            return Pair(null, "$callText does not hold: the collections have different sizes (${elements.entries.joinToString { "${it.key.value}: ${it.value.size}" }}$skippedText)")
-        }
-        if (tgtOrdered) {
+        // Collection calls by pairs (MT-Q33 as changed by the deletion switch, 'unique domain' and DP71a, David 30 Dec 2026), see M2mCollectionPairs
+        val targets = elements[tgt]!!
+        val tgtOg = m2mExecution.domainAccessorMutator[tgt] ?: error("ObjectGraph not found for domain '${tgt.value}'")
+        val uniqueSource = rule.domainSignature.any { it.isUnique && it.domainRef != tgt }
+        val uniqueTarget = rule.domainSignature.any { it.isUnique && it.domainRef == tgt }
+        var firstReason: String? = null
+        val srcOgs = sourceRefs.map { dr -> Pair(dr, m2mExecution.domainAccessorMutator[dr] ?: error("ObjectGraph not found for domain '${dr.value}'")) }
+        val sameSource = { k1: Int, k2: Int -> srcOgs.all { (dr, og) -> sameObject(og, elements[dr]!![related[k1]], elements[dr]!![related[k2]]) } }
+        val sameTarget = { j1: Int, j2: Int -> sameObject(tgtOg, targets[j1], targets[j2]) }
+        val pairs: List<Pair<Int, Int>>? = if (tgtOrdered && m2mExecution.deleteUnmatched.not()) {
+            // switch off, ordered: each source element takes the first target element after the previous partner (at it, if it may be shared)
+            // that the rule holds for; taking the first is never worse, and the rule is checked at most once per target element
+            val strict = uniqueSource || tgtValuesNotShared
+            val found = mutableListOf<Pair<Int, Int>>()
+            var j = 0
             for (k in 0 until n) {
-                val i = related[k]
-                val (after, reason) = checkOne(m2mExecution, elementCall, callText, rule, evc.child(forAllElementValues(names, elements, tgt, i, k)))
-                if (null == after) return Pair(null, "$callText does not hold for element $i: $reason")
-            }
-        } else {
-            var firstReason: String? = null
-            val compatible = Array(n) { BooleanArray(n) }
-            for (k in 0 until n) {
-                for (j in 0 until n) {
+                var partner = -1
+                while (j < targets.size) {
                     val (after, reason) = checkOne(m2mExecution, elementCall, callText, rule, evc.child(forAllElementValues(names, elements, tgt, related[k], j)))
-                    compatible[k][j] = null != after
-                    if (null == after && null == firstReason) firstReason = reason
+                    if (null != after) {
+                        partner = j
+                        break
+                    }
+                    if (null == firstReason) firstReason = reason
+                    j++
+                }
+                if (partner < 0) break
+                found.add(Pair(k, partner))
+                if (strict) j++
+            }
+            found.takeIf { it.size == n && M2mCollectionPairs.holdsForObjects(it, uniqueSource, uniqueTarget, sameSource, sameTarget) }
+        } else {
+            val compat = Array(n) { BooleanArray(targets.size) }
+            for (k in 0 until n) for (j in targets.indices) {
+                val (after, reason) = checkOne(m2mExecution, elementCall, callText, rule, evc.child(forAllElementValues(names, elements, tgt, related[k], j)))
+                compat[k][j] = null != after
+                if (null == after && null == firstReason) firstReason = reason
+            }
+            val matching = { j: Int -> targetMatchesCalledRule(m2mExecution, rule, tgt, tgtOg, targets[j]) }
+            M2mCollectionPairs.pairs(
+                n, targets.size, tgtOrdered, uniqueSource, uniqueTarget, false, tgtValuesNotShared,
+                compatible = { k, j -> compat[k][j] }, matching = matching, sameSource = sameSource, sameTarget = sameTarget
+            )?.also { p ->
+                // the deletion switch on (J2, recheck3 E2): what the completion leaves in no pair is an extra of this collection, judged at the end
+                if (m2mExecution.deleteUnmatched) {
+                    M2mCollectionPairs.extras(p, n, targets.size, tgtOrdered, uniqueSource, uniqueTarget, tgtValuesNotShared, { k, j -> compat[k][j] }, matching, sameSource, sameTarget)
+                        .forEach { j -> m2mExecution.checkExtraCandidates.add(M2mTransformExecution.ExtraCandidate(tgtCollection, j, targets[j])) }
                 }
             }
-            val unmatched = unmatchedInOneToOne(compatible)
-            if (null != unmatched) {
-                return Pair(null, "$callText does not hold: element ${related[unmatched]} has no partner of its own${firstReason?.let { " (e.g. $it)" } ?: ""}")
+        }
+        // 'unique domain' (3), (4) over all the chosen pairs of the called rule, with those of its other calls and top bindings
+        if (null != pairs && (uniqueSource || uniqueTarget || rule.domainSignature.isEmpty().not())) {
+            for ((k, j) in pairs) {
+                val mapping = sourceRefs.associateWith { elements[it]!![related[k]] } + Pair(tgt, targets[j])
+                val notUnique = m2mExecution.chooseUniquePair(rule, mapping)
+                if (null != notUnique) return Pair(null, "$callText does not hold: element ${related[k]} $notUnique")
             }
+        }
+        if (null == pairs) {
+            val sizes = elements.entries.joinToString { "${it.key.value}: ${it.value.size}" }
+            val skipped = nSource - n
+            val skippedText = if (skipped > 0) ", $skipped source element(s) skipped as '${rule.name.value}' does not apply to them" else ""
+            val how = buildList {
+                if (tgtOrdered) add("in source order")
+                if (uniqueSource) add("no target element for two source elements ('unique' source domain)")
+                if (uniqueTarget) add("one target element for each source element ('unique' target domain)")
+                if (tgtValuesNotShared) add("a place of its own for each source element (values)")
+                if (m2mExecution.deleteUnmatched) add("every matching target element related (deletion switch on)")
+            }.let { if (it.isEmpty()) "" else " (${it.joinToString("; ")})" }
+            return Pair(null, "$callText does not hold: the elements cannot be related$how ($sizes$skippedText)${firstReason?.let { "; e.g. $it" } ?: ""}")
         }
         return Pair(evc, null)
     }
@@ -1949,25 +2103,99 @@ class M2mTransformInterpreterCombined(
         names.entries.associate { (dr, name) -> Pair(name, elements[dr]!![if (dr == tgt) j else i]) }
 
     /** a maximum one-to-one matching of rows to columns (Kuhn's algorithm); null if every row is matched, else the first row that is not */
-    private fun unmatchedInOneToOne(compatible: Array<BooleanArray>): Int? {
-        val n = compatible.size
-        val colOwner = IntArray(n) { -1 }
-        fun tryRow(r: Int, seen: BooleanArray): Boolean {
-            for (c in 0 until n) {
-                if (compatible[r][c] && seen[c].not()) {
-                    seen[c] = true
-                    if (colOwner[c] < 0 || tryRow(colOwner[c], seen)) {
-                        colOwner[c] = r
-                        return true
-                    }
-                }
+    /**
+     * the deletion switch on, check (J2, J3, references (c), DP68a; the same words as for enforce): the extras of direction [m2mExecution].targetDomainRef,
+     * the input objects that match the target template of a top rule and the elements of related collections that no pair takes, worked out as
+     * enforce would ([M2mUnmatchedTargets]); each object enforce would delete and each entry it would remove is returned, those that stay are warned of
+     */
+    private fun unmatchedInCheck(m2mExecution: M2mTransformExecution, topRules: List<M2mTransformRule>, inputs: List<TypedObject>): List<M2mCheckBinding> {
+        val dir = m2mExecution.targetDomainRef
+        val og = m2mExecution.domainAccessorMutator[dir] ?: return emptyList()
+        val partners = m2mExecution.records.values.flatMap { r -> r.alternatives.mapNotNull { it[dir] } }.map { og.untyped(it) }
+        fun isPartner(o: TypedObject) = og.untyped(o).let { u -> partners.any { it === u } }
+        val model = M2mUnmatchedTargets(og, inputs) { isPartner(it) }
+        val top = inputs.filter { o -> isPartner(o).not() && topRules.any { r -> targetMatchesCalledRule(m2mExecution, r, dir, og, o) } }
+            .map { M2mUnmatchedTargets.Candidate(it, null, null, -1) }
+        val inCollections = m2mExecution.checkExtraCandidates.mapNotNull { c ->
+            val owner = c.collection?.let { model.ownerOf(it) } ?: return@mapNotNull null
+            M2mUnmatchedTargets.Candidate(c.element, owner.first, owner.second, c.position)
+        }
+        val outcome = model.outcome(top + inCollections)
+        warnKeptExtras(m2mExecution, og, outcome.kept)
+        return outcome.deleted.map { c -> M2mCheckBinding(mapOf(dir to c.obj), emptyMap(), "${placeText(og, c)} has no source and would be deleted (deletion switch on)") } +
+                outcome.removedEntry.map { c -> M2mCheckBinding(mapOf(dir to c.obj), emptyMap(), "${placeText(og, c)} has no source and would be removed from '${c.property}' (deletion switch on)") }
+    }
+
+    private fun placeText(og: ObjectGraphAccessorMutator, c: M2mUnmatchedTargets.Candidate): String = when (c.owner) {
+        null -> "The '${c.obj.type.typeName.value}' ${valueText(og, c.obj)} of direction"
+        else -> "Element ${c.position} (${valueText(og, c.obj)}) of '${c.property}' of the '${c.owner.type.typeName.value}'"
+    }
+
+    /** the deletion switch on: the extras that stay, each with its WARNING (J3 M2M-128, references (c) M2M-129, recheck4 A6 M2M-130, H3 M2M-131) */
+    private fun warnKeptExtras(m2mExecution: M2mTransformExecution, og: ObjectGraphAccessorMutator, kept: List<M2mUnmatchedTargets.Kept>) {
+        kept.forEach { k ->
+            val what = "The '${k.obj.type.typeName.value}' ${valueText(og, k.obj)}"
+            val other = k.other?.let { "the '${it.type.typeName.value}' ${valueText(og, it)}" } ?: "another object"
+            when (k.reason) {
+                M2mUnmatchedTargets.KeptReason.CONTAINS_PARTNER -> m2mExecution.warnIssue(M2mTransformIssues.M2M_128_EXTRA_CONTAINS_PARTNER, "$what has no source but contains $other, which is related; it is kept.")
+                M2mUnmatchedTargets.KeptReason.REFERRED_TO -> m2mExecution.warnIssue(M2mTransformIssues.M2M_129_EXTRA_REFERRED_TO, "$what has no source but $other, which is kept, refers to it; it is kept.")
+                M2mUnmatchedTargets.KeptReason.HELD_BY_VAL_OR_NOT_NULLABLE -> m2mExecution.warnIssue(M2mTransformIssues.M2M_130_EXTRA_HELD_BY_VAL, "$what has no source but is held by $other in a 'val' or non-nullable property; it is kept.")
+                M2mUnmatchedTargets.KeptReason.ENTRY_NOT_REMOVABLE -> m2mExecution.warnIssue(M2mTransformIssues.M2M_131_ENTRY_NOT_REMOVABLE, "$what is an entry with no source in a collection of $other that cannot be changed; it is kept.")
             }
-            return false
         }
-        for (r in 0 until n) {
-            if (tryRow(r, BooleanArray(n)).not()) return r
+    }
+
+    /**
+     * the deletion switch on, enforce (J2, J3, references (c), DP68a, W2; David 30 Dec 2026): when the run has no ERROR, the extras (input objects that
+     * match the target template of a top rule and elements of related collections that no source relates to, each matching the called rule's pattern)
+     * are worked out as check does ([M2mUnmatchedTargets]); the largest set that nothing kept refers into is deleted with its contents, extra entries of
+     * 'ref' collections are removed, the others stay with a WARNING. The applied targets are then matched again on the changed model (DP52a).
+     * Returns the deleted top-level input objects.
+     * Not yet: further rounds (an object that becomes an extra by a deletion), and judging the end re-check before deleting (D4).
+     */
+    private fun deleteUnmatchedTargets(m2mExecution: M2mTransformExecution, partners: M2mTargetPartners, unowned: List<TypedObject>): List<TypedObject> {
+        if (m2mExecution.issues.errors.isNotEmpty()) return emptyList() // W2: nothing is deleted when the run has an ERROR
+        val og = m2mExecution.targetAccessorMutator
+        val tgt = m2mExecution.targetDomainRef
+        val topRules = m2mExecution.targetTransform.topRule
+        val model = M2mUnmatchedTargets(og, partners.existingRoots + partners.builtTop() + unowned) { partners.isMatchedOrBuilt(it) }
+        val top = partners.existingRoots.filter { o -> partners.isMatchedOrBuilt(o).not() && topRules.any { r -> targetMatchesCalledRule(m2mExecution, r, tgt, og, o) } }
+            .map { M2mUnmatchedTargets.Candidate(it, null, null, -1) }
+        val inCollections = partners.relatedExtrasList().filter { e ->
+            partners.isMatchedOrBuilt(e.element).not() && (e.calledRule as? M2mTransformRule)?.let { targetMatchesCalledRule(m2mExecution, it, tgt, og, e.element) } == true
+        }.map { M2mUnmatchedTargets.Candidate(it.element, it.owner, it.property, it.position) }
+        val outcome = model.outcome(top + inCollections)
+        warnKeptExtras(m2mExecution, og, outcome.kept)
+        if (outcome.isEmpty) return emptyList()
+        model.apply(outcome)
+        outcome.deleted.forEach { c -> m2mExecution.evaluationTrace("deleted (deletion switch on): ${placeText(og, c)}") }
+        recheckAppliedTargets(m2mExecution, partners)
+        return outcome.deleted.filter { null == it.owner }.map { it.obj }
+    }
+
+    /** DP71a: a value has no identity of its own: a primitive, an enum, a value type, a tuple or a collection of values */
+    private fun isValueType(t: TypeInstance): Boolean = when (val d = t.resolvedDefinitionOrNull) {
+        null -> false
+        is PrimitiveType, is EnumType, is ValueType, is TupleType -> true
+        is CollectionType -> t.typeArguments.all { a -> isValueType(a.type) }
+        else -> false
+    }
+
+    /** the same object (by sameness of the untyped object); values by equality */
+    private fun sameObject(og: ObjectGraphAccessorMutator, a: TypedObject, b: TypedObject): Boolean =
+        if (isValueType(a.type) || isValueType(b.type)) og.equalTo(a, b) else og.untyped(a) === og.untyped(b)
+
+    /**
+     * the deletion switch (J2): [el] matches the target template of [rule] (or of a rule that extends it) for domain [tgt], source values ignored,
+     * as the guard of a guided segment does but without the rule's 'when' (see [guideTemplateAccepts])
+     */
+    private fun targetMatchesCalledRule(m2mExecution: M2mTransformExecution, rule: M2mTransformRule, tgt: DomainReference, og: ObjectGraphAccessorMutator, el: TypedObject): Boolean {
+        val overriding = m2mExecution.targetTransform.allRule.filter { r -> r !is M2mTransformAbstractRule && r !== rule && r.extendsRule(rule) { m2mExecution.ruleNamed(it) } }
+        val candidates = when (rule) {
+            is M2mTransformAbstractRule -> overriding.ifEmpty { listOf(rule) }
+            else -> listOf(rule) + overriding
         }
-        return null
+        return candidates.any { r -> guideTemplateAccepts(m2mExecution, og, r, tgt, el, withWhen = false) }
     }
 
     /** C2a (David 28 Dec 2026): a source element that the called rule's templates do not match is skipped, with this warning, in check and enforce */
@@ -2037,11 +2265,71 @@ class M2mTransformInterpreterCombined(
         }
     }
 
+    /**
+     * DP63a (David 30 Dec 2026): a rule applied as 'top' matches only the input objects of its source domains. If no input object of a source
+     * domain has the type of the rule's source template there, but objects of that type are contained in the input objects, a WARNING
+     * (check and enforce alike): the rule probably needs those objects as inputs, or to be called from a 'where'.
+     */
+    private fun warnSourcesOnlyContained(m2mExecution: M2mTransformExecution, topRules: List<M2mTransformRule>, domainGraphs: Map<DomainReference, List<TypedObject>>) {
+        val containedTypes = mutableMapOf<DomainReference, List<TypeInstance>>()
+        fun containedTypesOf(dr: DomainReference): List<TypeInstance> = containedTypes.getOrPut(dr) {
+            val og = m2mExecution.domainAccessorMutator[dr] ?: return@getOrPut emptyList()
+            M2mContainment(og, domainGraphs[dr] ?: emptyList()).contained.map { og.typeFor(og.untyped(it), it.type) }
+        }
+        topRules.filterIsInstance<M2mTransformPatternRule>().forEach { rule ->
+            rule.domainSignature.filter { it.domainRef != m2mExecution.targetDomainRef }.forEach { sig ->
+                val type = sig.variable.type ?: return@forEach
+                val inputs = domainGraphs[sig.domainRef] ?: emptyList()
+                val og = m2mExecution.domainAccessorMutator[sig.domainRef] ?: return@forEach
+                val anyInput = inputs.any { og.isNothing(it).not() && og.typeFor(og.untyped(it), it.type).conformsTo(type) }
+                if (anyInput.not() && containedTypesOf(sig.domainRef).any { it.conformsTo(type) }) {
+                    m2mExecution.issues.warn(
+                        null, M2mTransformIssues.M2M_122_SOURCES_ONLY_CONTAINED,
+                        "No input object of domain '${sig.domainRef.value}' is a '${type.typeName.value}', the source type of top rule '${rule.name.value}', but the input objects contain such objects; a top rule matches only input objects."
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * DP58e X6 (David 30 Dec 2026): the target of a called binding that no object of the target model contains (after every binding has run)
+     * is a top-level object of the model, added after the others, with a WARNING. Only data objects count: values (Strings, numbers, ...),
+     * objects of value types and collections are not objects of the model.
+     */
+    private fun unownedCalledTargets(m2mExecution: M2mTransformExecution, existing: List<TypedObject>): List<TypedObject> {
+        val og = m2mExecution.targetAccessorMutator
+        val td = m2mExecution.targetDomainRef
+        val topTargets = M2MTransformResult(IssueHolder(LanguageProcessorPhase.INTERPRET), m2mExecution.records, td, existing).targets
+        val model = M2mContainment(og, topTargets)
+        // without the whole model, whether an object is contained is not known: nothing is added
+        if (model.isComplete.not()) return emptyList()
+        val result = mutableListOf<TypedObject>()
+        m2mExecution.records.values.filter { it.rule.isTop.not() }.forEach { rec ->
+            rec.alternatives.forEach { alt ->
+                val t = alt[td] ?: return@forEach
+                if (og.isNothing(t)) return@forEach
+                val u = og.untyped(t)
+                // only data objects: not values, value-type objects or collections
+                if (t.type.isCollection || u is Collection<*> || u is Map<*, *>) return@forEach
+                if (og.typeFor(u, t.type).resolvedDefinitionOrNull !is DataType) return@forEach
+                if (model.isInModel(t) || result.any { og.untyped(it) === u }) return@forEach
+                result.add(t)
+                m2mExecution.issues.warn(
+                    null, M2mTransformIssues.M2M_123_CALLED_TARGET_NOT_OWNED,
+                    "The '${t.type.typeName.value}' ${valueText(og, t)} built by rule '${rec.rule.name.value}' is contained in no object of the target model; it is added at the top level."
+                )
+            }
+        }
+        return result
+    }
+
     private inline fun transformInternal(
         targetTransform: M2mTransformRuleSet,
         targetDomainRef: DomainReference,
         ruleArguments: Map<String, TypedObject>,
         domainGraphs: Map<DomainReference, List<TypedObject>>,
+        deleteUnmatched: Boolean,
         executeRule: (m2mExecution: M2mTransformExecution, rule: M2mTransformRule, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) -> Unit
     ): M2MTransformResult {
         // issues raised before this call (earlier transforms on the same interpreter or accessor-mutators) are not part of this result (MT16):
@@ -2053,7 +2341,9 @@ class M2mTransformInterpreterCombined(
         }
         @Suppress("NAME_SHADOWING") val domainGraphs = call.retyped(domainGraphs)
         @Suppress("NAME_SHADOWING") val ruleArguments = ruleArguments.mapValues { (_, v) -> call.retyped(v) }
-        val m2mExecution = M2mTransformExecution(targetTransform, targetDomainRef, domainAccessorMutator, issues, traceListener)
+        val m2mExecution = M2mTransformExecution(targetTransform, targetDomainRef, domainAccessorMutator, issues, traceListener, deleteUnmatched = deleteUnmatched)
+        var unowned = emptyList<TypedObject>()
+        var deletedTop = emptyList<TypedObject>()
         m2mExecution.evaluationStep(TraceStepKind.TRANSFORM, targetTransform, ruleArguments, { "transform '${targetTransform.qualifiedName.value}' to domain '${targetDomainRef.value}'" }) {
             // the types do not change during a transform, so type lookups are cached
             call.allFronts.withTypeCache {
@@ -2064,6 +2354,8 @@ class M2mTransformInterpreterCombined(
                         // #93 (Q1, David 29 Dec 2026): the objects given in the target domain are the existing target model
                         val partners = M2mTargetPartners(m2mExecution.targetAccessorMutator, domainGraphs[targetDomainRef] ?: emptyList())
                         m2mExecution.targetPartners = partners
+                        partners.onBuilt = { o -> m2mExecution.objectBuilt(o) }
+                        warnSourcesOnlyContained(m2mExecution, targetTransform.topRule, domainGraphs)
                         m2mExecution.pendingTopRules.addAll(targetTransform.topRule)
                         targetTransform.topRule.forEach { topRule ->
                             executeRule(m2mExecution, topRule, domainGraphs, ruleArguments)
@@ -2072,17 +2364,24 @@ class M2mTransformInterpreterCombined(
                         retryWaitingUnits(m2mExecution)
                         recheckUsedWhens(m2mExecution)
                         recheckAppliedTargets(m2mExecution, partners)
-                        // Q10: the existing objects that no binding corresponds to are kept, with a WARNING
-                        partners.unmatched().forEach { o ->
-                            m2mExecution.issues.warn(null, M2mTransformIssues.M2M_119_UNMATCHED_TARGET, "The existing '${o.type.typeName.value}' ${valueText(m2mExecution.targetAccessorMutator, o)} corresponds to no binding of the transform; it is kept.")
+                        unowned = unownedCalledTargets(m2mExecution, domainGraphs[targetDomainRef] ?: emptyList())
+                        when {
+                            // Q10, switch off: the existing objects that no binding corresponds to are kept, with a WARNING
+                            deleteUnmatched.not() -> partners.unmatched().forEach { o ->
+                                m2mExecution.issues.warn(null, M2mTransformIssues.M2M_119_UNMATCHED_TARGET, "The existing '${o.type.typeName.value}' ${valueText(m2mExecution.targetAccessorMutator, o)} corresponds to no binding of the transform; it is kept.")
+                            }
+
+                            else -> deletedTop = deleteUnmatchedTargets(m2mExecution, partners, unowned)
                         }
                     }
                 }
             }
         }
         // ID1: the created objects are complete, so what depends on the whole target graph is finished (e.g. identities given by scopes)
-        m2mExecution.targetAccessorMutator.objectGraphComplete(M2MTransformResult(IssueHolder(LanguageProcessorPhase.INTERPRET), m2mExecution.records, targetDomainRef, domainGraphs[targetDomainRef] ?: emptyList()).targets)
-        return M2MTransformResult(call.finish(), m2mExecution.records, targetDomainRef, domainGraphs[targetDomainRef] ?: emptyList())
+        // the deletion switch on: deleted top-level objects are not in the result
+        val given = (domainGraphs[targetDomainRef] ?: emptyList()).filter { g -> deletedTop.none { it === g } }
+        m2mExecution.targetAccessorMutator.objectGraphComplete(M2MTransformResult(IssueHolder(LanguageProcessorPhase.INTERPRET), m2mExecution.records, targetDomainRef, given, unowned).targets)
+        return M2MTransformResult(call.finish(), m2mExecution.records, targetDomainRef, given, unowned)
     }
 
     /**
@@ -2994,15 +3293,16 @@ class M2mTransformInterpreterCombined(
      * whether the template of [rule] for domain [dr] accepts [el], as the guide of a segment: its type, its property templates,
      * and each expression whose variables that template binds itself (e.g. name == 'p_' + n with value == n), and the rule's 'when'
      * if its variables are all bound by that template; an expression or 'when' over variables that only the rule's other domains bind
-     * is not compared here. Only a template claims an element (David 27 Dec 2026): a mapping whose side for [dr] is a construction
-     * (':=') claims none.
+     * is not compared here. A side that only constructs (':=', a mapping's target) accepts the objects of the constructed type
+     * (or a subtype) with the literal values the construction gives (DP60a, David 30 Dec 2026, see [constructionAccepts]).
      */
-    private fun guideTemplateAccepts(m2mExecution: M2mTransformExecution, accessorMutator: ObjectGraphAccessorMutator, rule: M2mTransformRule, dr: DomainReference, el: TypedObject): Boolean {
-        if (rule is M2MTransformMapping && null != rule.findOwnedDomainAssignmentOrNull(dr)) return false
+    private fun guideTemplateAccepts(m2mExecution: M2mTransformExecution, accessorMutator: ObjectGraphAccessorMutator, rule: M2mTransformRule, dr: DomainReference, el: TypedObject, withWhen: Boolean = true): Boolean {
         val tpl = (rule as? M2mTransformPatternRule)?.findOwnedDomainTemplateOrNull(dr)?.rhs
+        val asg = if (null == tpl) (rule as? M2MTransformMapping)?.findOwnedDomainAssignmentOrNull(dr) else null
+        if (null != asg) return constructionAccepts(m2mExecution, accessorMutator, rule, dr, asg.expression, el)
         val variable = rule.findOwnedDomainSignatureOrNull(dr)?.variable
         val type = variable?.type
-        val w = (rule as? M2mTransformPatternRule)?.when_
+        val w = if (withWhen) (rule as? M2mTransformPatternRule)?.when_ else null
         fun whenHolds(vars: Map<String, TypedObject>): Boolean {
             if (null == w) return true
             val all = vars + listOfNotNull(variable?.name?.value?.let { Pair(it, el) })
@@ -3015,6 +3315,28 @@ class M2mTransformInterpreterCombined(
             null == tpl -> whenHolds(emptyMap())
             else -> deferringUnbound(m2mExecution) { matchVariablesFromRhs(m2mExecution, EvaluationContext.of(emptyMap()), accessorMutator, el, tpl) }.alternatives
                 .any { alt -> alt.isMatch && deferredHoldWhereBound(alt) { og, e, ex -> evaluate(m2mExecution, og, e, ex) } && whenHolds(alt.matchedVariables) }
+        }
+    }
+
+    /**
+     * DP60a (David 30 Dec 2026), recheck6 F3: the guard of a constructing side [expression] of [rule] for domain [dr]:
+     * an object of the constructed type (or a subtype) whose properties have the literal values the construction gives,
+     * in the braces or to constructor parameters that are properties ('&p := ..' does not count); every other value is not evaluated
+     * and accepts. A target that is no construction accepts the objects of the domain's type.
+     */
+    private fun constructionAccepts(m2mExecution: M2mTransformExecution, accessorMutator: ObjectGraphAccessorMutator, rule: M2mTransformRule, dr: DomainReference, expression: Expression, el: TypedObject): Boolean {
+        if (el.isNothing) return false
+        val sigType = rule.findOwnedDomainSignatureOrNull(dr)?.variable?.type
+        if (expression !is CreateObjectExpression) return null == sigType || el.type.conformsTo(sigType)
+        val others = domainAccessorMutatorByDomainName.values.filter { it.typesDomain !== accessorMutator.typesDomain }.map { it.typesDomain }
+        val td = m2mExecution.typeNames.lookup(expression.possiblyQualifiedTypeName, (listOf(accessorMutator.typesDomain) + others).distinct())
+        val type = td?.type() ?: sigType
+        if (null != type && el.type.conformsTo(type).not()) return false
+        val literals = expression.constructorArguments.filter { a -> a.isReference.not() && a.rhs is LiteralExpression && null != type?.findAllResolvedPropertyOrNull(PropertyName(a.variable.name)) } +
+                expression.propertyAssignments.filter { a -> a.isReference.not() && a.rhs is LiteralExpression }
+        return literals.all { a ->
+            val expected = evaluate(m2mExecution, accessorMutator, EvaluationContext.of(emptyMap()), a.rhs)
+            accessorMutator.equalTo(el.getProperty(a.variable.name), expected)
         }
     }
 
@@ -3729,6 +4051,7 @@ class M2mTransformInterpreterCombined(
                 m2mExecution.evaluationTrace("mapping '${rule.name.value}' does not map towards '${m2mExecution.targetDomainRef.value}', the call in the 'where' of '${owningRule.name.value}' is skipped, its arguments are not evaluated.")
                 val targetArg = where.domainArgumentByDomain[m2mExecution.targetDomainRef]
                 return when (targetArg) {
+                    is RootExpression if "\$something" == targetArg.name -> evc
                     is RootExpression -> evc.setNamedValue(targetArg.name, m2mExecution.targetAccessorMutator.nothing())
                     else -> evc
                 }
@@ -3762,6 +4085,10 @@ class M2mTransformInterpreterCombined(
                         )
                         evc
                     }
+
+                    // DP61: '$something' binds nothing
+
+                    is RootExpression if "\$something" == targetArg.name -> evc
 
                     is RootExpression -> when (tgtValue) {
                         null -> evc.setNamedValue(targetArg.name, m2mExecution.targetAccessorMutator.nothing())
@@ -3858,6 +4185,10 @@ class M2mTransformInterpreterCombined(
                         evc
                     }
 
+                    // DP61: '$something' binds nothing
+
+                    is RootExpression if "\$something" == targetArg.name -> evc
+
                     is RootExpression -> when (tgtValue) {
                         null -> evc.setNamedValue(targetArg.name, m2mExecution.targetAccessorMutator.nothing())
                         else -> evc.setNamedValue(targetArg.name, tgtValue)
@@ -3942,6 +4273,7 @@ class M2mTransformInterpreterCombined(
         var mappingRecord = m2mExecution.records[rule]
         val match = when {
             null == mappingRecord -> {
+                if (ruleInsideItself(m2mExecution, rule, source, ruleArguments)) return null
                 executeRule(m2mExecution, rule, source, ruleArguments)
                 mappingRecord = m2mExecution.records[rule]
                 mappingRecord?.let { findMatchInMappingRecord(m2mExecution, mappingRecord, source, parameterArguments(rule) { ruleArguments[it] }) }
@@ -3951,6 +4283,7 @@ class M2mTransformInterpreterCombined(
                 val matchFromExisting = findMatchInMappingRecord(m2mExecution, mappingRecord, source, parameterArguments(rule) { ruleArguments[it] })
                 when {
                     null == matchFromExisting -> {
+                        if (ruleInsideItself(m2mExecution, rule, source, ruleArguments)) return null
                         executeRule(m2mExecution, rule, source, ruleArguments)
                         mappingRecord = m2mExecution.records[rule]
                         mappingRecord?.let { findMatchInMappingRecord(m2mExecution, mappingRecord, source, parameterArguments(rule) { ruleArguments[it] }) }
@@ -3962,6 +4295,33 @@ class M2mTransformInterpreterCombined(
         }
 
         return match // the caller warns if nothing matched
+    }
+
+    /**
+     * DP56a "Rule inside itself" (corrected by D7 and recheck2 D8): a call of [rule] with the same source values as an application of it
+     * that is still running, with a target argument or place that comes out of that application, would build again: an ERROR, and the
+     * call is not applied (otherwise two rules can build for each other for ever). Calls that hand on no built object end by "at most once".
+     */
+    private fun ruleInsideItself(m2mExecution: M2mTransformExecution, rule: M2mTransformRule, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>): Boolean {
+        if (m2mExecution.checkOnly || m2mExecution.applicationFrames.isEmpty()) return false
+        val td = m2mExecution.targetDomainRef
+        val src = source.filterKeys { it != td }
+        val args = applicationArguments(m2mExecution, rule) { ruleArguments[it] }
+        val given = listOfNotNull(m2mExecution.placeStack.lastOrNull()?.first) + (source[td] ?: emptyList())
+        val givenKeys = given.filterNot { m2mExecution.targetAccessorMutator.isNothing(it) }.map { M2mSame(m2mExecution.targetAccessorMutator.untyped(it)) }
+        if (givenKeys.isEmpty()) return false
+        val earlier = m2mExecution.applicationFrames.firstOrNull { f ->
+            f.rule === rule &&
+                    src.all { (d, vs) -> f.source[d]?.let { fv -> vs.any { M2mTraceKey.same(it, fv) } } ?: false } &&
+                    f.arguments.keys == args.keys && args.all { (k, v) -> M2mTraceKey.same(v, f.arguments[k]!!) } &&
+                    givenKeys.any { it in f.out }
+        } ?: return false
+        val srcText = earlier.source.entries.joinToString { (d, v) -> valueText(m2mExecution.domainAccessorMutator[d] ?: m2mExecution.targetAccessorMutator, v) }
+        m2mExecution.issues.error(
+            null, M2mTransformIssues.M2M_126_RULE_INSIDE_ITSELF,
+            "Rule '${rule.name.value}' is called again for the same source values ($srcText), with a target object that its earlier application built, and would build again; the call is not applied."
+        )
+        return true
     }
 
     private inline fun evaluateArgumentsInternal(

@@ -369,7 +369,8 @@ data class M2MTransformTableDefault(
 
 data class DomainSignatureDefault(
     override val domainRef: DomainReference,
-    override val variable: VariableDefinition
+    override val variable: VariableDefinition,
+    override val isUnique: Boolean = false
 ) : DomainSignature {
 
 }
@@ -823,7 +824,7 @@ data class M2mTransformTestExpectTargetDefault(
 internal fun VariableDefinition.asStringDefinition(indent: Indent, imports: List<Import>): String = "${name.value}: ${typeRef.asString(indent, imports)}"
 
 internal fun DomainSignature.asStringSignature(indent: Indent, imports: List<Import>): String =
-    "domain ${domainRef.value} ${variable.asStringDefinition(indent, imports)}"
+    "${if (isUnique) "unique " else ""}domain ${domainRef.value} ${variable.asStringDefinition(indent, imports)}"
 
 /** '{ p == rhs ... }', one property template per line */
 internal fun propertyTemplateBlockAsString(propertyTemplate: List<PropertyTemplate>, indent: Indent): String = when {
