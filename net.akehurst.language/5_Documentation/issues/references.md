@@ -431,3 +431,16 @@ association { end cmp var part: List<Part>  end ref var whole: Whole? }
 A part that names its whole (`&whole := 'w'`) is added to `part` of `w`, which owns it; if the part is already owned elsewhere (for example in the
 list of parts of the file), or the whole is inside the part, the name fails and nothing is linked.
 See [Ownership](../dsl/types.md#ownership).
+
+### REF-057
+
+**An object of the sentence refers to an object that has no owner in the sentence (error).**
+Hint: Give the object an owner in the sentence (a 'cmp' property), or refer to it by name (see 'Domains' in the references documentation).
+
+```
+data S { ref var other: T?  cmp var own: T? }
+```
+
+The transform rule `s: S() { other := T() { name := child[0] } }` makes a `T` that only `other` refers to: nothing owns it, so it is not in
+the domain. `s: S() { own := T() { name := child[0] } } modify ($result) { x: S -> other := x.own }` is fine.
+See [Domains](../dsl/references.md#domains).

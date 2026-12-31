@@ -312,7 +312,54 @@ class SemanticAnalyserSimple(
                 checkAndResolveReferences(options, sentenceIdentity, asm, _locationMap, context)
             }
         }
+        checkObjectsOutsideTheDomain(asm)
         return SemanticAnalysisResultDefault(_resolvedReferences, _issues, semanticTags(asm))
+    }
+
+    /**
+     * End of the step (DP85a, DP87a; Part I, Def. Domains): an object that the sentence's objects hold by a reference made from the object itself
+     * (no written name, e.g. set by a transform), or by a link, must be in the domain: contained, through owning properties, in a root.
+     * Otherwise it is an ERROR naming both. (A name resolved by the references finds only objects in the domain.)
+     */
+    private fun checkObjectsOutsideTheDomain(asm: Asm) {
+        val contained = IdentitySet<Any>()
+        val order = mutableListOf<AsmStructure>()
+        fun contain(v: Any?) {
+            when (v) {
+                is AsmReference -> Unit
+                is AsmStructure -> if (contained.add(v)) {
+                    order.add(v)
+                    v.property.values.filterNot { it.isReference }.forEach { contain(it.value) }
+                }
+                is AsmList -> v.elements.forEach { contain(it) }
+                is AsmCollection -> v.elements.forEach { contain(it) }
+                is Collection<*> -> v.forEach { contain(it) }
+                is Map<*, *> -> v.values.forEach { contain(it) }
+                is AsmValue -> Unit
+                else -> Unit
+            }
+        }
+        asm.root.forEach { contain(it) }
+        fun held(v: Any?, holder: AsmStructure, property: String) {
+            when (v) {
+                is AsmReference -> {
+                    val t = v.value
+                    if (null != t && v.reference.part.isEmpty() && contained.contains(t).not()) {
+                        _issues.error(
+                            _locationMap[holder], ReferencesIssues.REF_057_HELD_OUTSIDE_DOMAIN,
+                            "'$property' of '${holder.typeName.value}' refers to a '${t.typeName.value}' that is not contained in the sentence's objects (it has no owner)"
+                        )
+                    }
+                }
+                is AsmStructure -> Unit
+                is AsmList -> v.elements.forEach { held(it, holder, property) }
+                is AsmCollection -> v.elements.forEach { held(it, holder, property) }
+                is Collection<*> -> v.forEach { held(it, holder, property) }
+                is Map<*, *> -> v.entries.forEach { held(it.key, holder, property); held(it.value, holder, property) }
+                else -> Unit
+            }
+        }
+        order.forEach { s -> s.property.values.forEach { p -> held(p.value, s, p.name.value) } }
     }
 
     /**

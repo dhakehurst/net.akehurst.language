@@ -195,5 +195,8 @@ object ReferencesIssues {
     val REF_055_END_READ_BY_KEY = LanguageIssueDefinition("REF-055", "Set that end when the object is created, or let its key read something else (see 'Associations' in the types documentation).")
 
     /** DP75a, G1: a name resolved at an association end would give an object a second owner, or make an object own itself */
+    /** DP85a, DP87a: at the end of a step, an object of the domain holds (by a reference made from an object, or a link) an object with no owner in the domain */
+    val REF_057_HELD_OUTSIDE_DOMAIN = LanguageIssueDefinition("REF-057", "Give the object an owner in the sentence (a 'cmp' property), or refer to it by name (see 'Domains' in the references documentation).")
+
     val REF_056_END_OWNERSHIP = LanguageIssueDefinition("REF-056", "An object has at most one owner and never owns itself: take it out of its other owner, or hold it by 'ref' at both ends (see 'Ownership' in the types documentation).")
 }
