@@ -1156,10 +1156,16 @@ internal class Grammar2TransformRuleSet(
         else  -> StdLibDefault.String
     }
 
+    /** Part IV N1: the type of the rule written for [rule] in the transform, where it differs from the generated type; null if none */
+    private fun writtenRuleTypeOrNull(rule: GrammarRule): TypeInstance? = this.configuration?.writtenRuleTypeOrNull(this.grammar.qualifiedName, rule.name)
+
     private fun typeForRuleItemNonTerminal(ruleItem: NonTerminal, forProperty: Boolean): TypeInstance {
         val refRule = ruleItem.referencedRuleOrNull(this.grammar)
+        val written = refRule?.let { writtenRuleTypeOrNull(it) }
         return when {
             null == refRule -> StdLibDefault.NothingType
+            // N1 (David 31 Dec 2026): a non-terminal has the type of the transform's rule for it, also of a rule written in the transform
+            null != written -> written
             refRule.isLeaf ->StdLibDefault.String
             // A27b: an empty rule 'E = ;' is an ordinary rule, a sequence of no items, its type is the data type E
             refRule.grammar.qualifiedName != this.grammar.qualifiedName && ownerFor(refRule) !== this -> {
@@ -1177,6 +1183,8 @@ internal class Grammar2TransformRuleSet(
         val g2ns = transformForEmbedded(ruleItem)
         //val t = g2ns.g2rs!!.findTypeForRuleName(ruleItem.embeddedGoalName) ?: error("Internal error: type for '${ruleItem.embeddedGoalName}' not found")
         val embeddedGrammarRule = g2ns.grammar.findAllGrammarRuleOrNull(ruleItem.embeddedGoalName) ?: error("Grammar rule named '${ruleItem.embeddedGoalName.value}' not found")
+        // N1, rule-types review Q2: the embedded item has the type of the rule that runs, also of a rule written for it in the transform
+        this.configuration?.writtenRuleTypeOrNull(g2ns.grammar.qualifiedName, embeddedGrammarRule.name)?.let { return it }
         val t = g2ns.g2rs!!.typeForRhs(embeddedGrammarRule, embeddedGrammarRule.rhs) ?: error("Internal error: type for '${ruleItem.embeddedGoalName}' not found")
         return t
     }
@@ -1415,6 +1423,15 @@ internal class Grammar2TransformRuleSet(
         childIndex: Int
     ): PropertyDeclaration? {
         val rhs = refRule?.rhs
+        val written = refRule?.let { writtenRuleTypeOrNull(it) }
+        return when {
+            // N1, R4: a rule with a written rule always gives a property, of the written rule's type
+            null != written -> createUniquePropertyDeclaration(et, propertyNameFor(ruleItem, written.resolvedDefinition), written, childIndex)
+            else -> createPropertyDeclarationForReferencedRuleRhs(rhs, et, ruleItem, childIndex)
+        }
+    }
+
+    private fun createPropertyDeclarationForReferencedRuleRhs(rhs: RuleItem?, et: StructuredType, ruleItem: SimpleItem, childIndex: Int): PropertyDeclaration? {
         return when (rhs) {
             // If rhs is directly  List
             is ListOfItems -> {
@@ -1788,8 +1805,11 @@ internal class Grammar2TransformRuleSet(
                                 val dti = dt.namespace.createTypeInstance(null,dt.qualifiedName)
                                 valueTypes.forEach {
                                     val subType = it.resolvedDefinition as DataType
-                                    subType.addSupertype(dti)
-                                    dt.addSubtype(subType.type())
+                                    // only the types made here: the type of a rule written in the transform is not changed (N1, M6)
+                                    if (typesDomain.findTypeByQualifiedNameOrNull(subType.qualifiedName) === subType) {
+                                        subType.addSupertype(dti)
+                                        dt.addSubtype(subType.type())
+                                    }
                                 }
                                 // a replacing override rule's type is a subtype of the type of the overridden rule, if compatible with it
                                 val overridden = overriddenDataTypeOrNull(choiceRule)
@@ -1975,6 +1995,8 @@ internal class Grammar2TransformRuleSet(
         return when {
             null == refRule -> StdLibDefault.NothingType.toNoActionTrRule()
             refRule.isLeaf -> asmTransformationRule(StdLibDefault.String, RootExpressionDefault.SELF)
+            // N1 (David 31 Dec 2026): the value of a rule with a written rule has the written rule's type
+            null != writtenRuleTypeOrNull(refRule) -> asmTransformationRule(writtenRuleTypeOrNull(refRule)!!, RootExpressionDefault.SELF)
             // A27b: an empty rule 'E = ;' gives its object E() { }
             else -> {
                 val trForRefRule = createOrFindTrRuleForGrammarRule(refRule)
@@ -1986,6 +2008,8 @@ internal class Grammar2TransformRuleSet(
     private fun trRuleForRuleItemEmbedded(ruleItem: Embedded, forProperty: Boolean): AsmTransformationRule {
         val g2ns = transformForEmbedded(ruleItem)
         val g2rs = g2ns.g2rs!!
+        // N1, rule-types review Q2: the embedded item has the type of the rule that runs, also of a rule written for it in the transform
+        this.configuration?.writtenRuleTypeOrNull(g2ns.grammar.qualifiedName, ruleItem.embeddedGoalName)?.let { return asmTransformationRule(it, RootExpressionDefault.SELF) }
         // the goal may be a rule the embedded grammar inherits from a grammar it extends: its type is found where the rule is owned
         val t = g2rs.findTypeForRuleName(ruleItem.embeddedGoalName)
             ?: ruleItem.embeddedGrammarReference.resolved?.findAllGrammarRuleOrNull(ruleItem.embeddedGoalName)?.let { gr -> g2rs.ownerFor(gr).findTypeForRuleName(gr.name) }
@@ -2404,6 +2428,10 @@ internal class Grammar2TransformRuleSet(
         childIndex: Int,
         childAccess: Expression = EXPRESSION_CHILD(childIndex)
     ): VariableAssignmentStatement? {
+        // N1, R4 (David 31 Dec 2026): a rule with a written rule always gives a property, of the written rule's type
+        refRule?.let { writtenRuleTypeOrNull(it) }?.let { written ->
+            return createUniquePropertyDeclarationAndAssignment(et, propertyNameFor(ruleItem, written.resolvedDefinition), written, childIndex, childAccess)
+        }
         val rhs = refRule?.rhs
         return when (rhs) {
             /*
