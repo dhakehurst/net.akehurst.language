@@ -207,6 +207,27 @@ so a type of a language hides a `std` type with the same name (e.g. KerML `Type`
 A type named in the types definition of a language (a property, constructor parameter, supertype, union alternative or type argument) that is not found this way, once the types from the grammar are added, is an error.
 A name with `$` (for example the property names `$value`, `$list` or the type name `Rule$1`) is generated, e.g. by the default transform created from a grammar. Such a name can't be defined by a user: it is an error, unless the semantic analysis option `AglTypes.OPTIONS_KEY_ALLOW_GENERATED_NAMES` is set, which allows the text written by `asString()` for generated types to be parsed back.
 
+## Associations
+
+`association { end characteristics name1: Type1  end characteristics name2: Type2 }` declares a binary association. Each end gives the type at the
+*other* end a property: in `association { end cmp var part: List<Part>  end ref var whole: Whole? }`, `Whole` gets `part` and `Part` gets `whole`.
+The two properties are each other's *opposite*. An end written `end owned ...` belongs to the association: the type at the other end is not changed,
+and the end is read and written through its name like a property, but its value is held outside the objects. Without `owned` the end is an
+ordinary stored property of that type.
+
+These rules are checked when the types are read:
+- An end's type is a `data` type without type parameters, possibly nullable, or a `List`, `Set`, `OrderedSet`, `Bag` or `Collection` of one
+  (not a `Map`, a `ListSeparated` or a nested collection; [TYP-013](../issues/types.md#typ-013)).
+- At most one end is `cmp` ([TYP-052](../issues/types.md#typ-052)), and the opposite of a `cmp` end holds one object, so that an object has one owner:
+  `end ref var whole: Whole?`, not `List<Whole>` ([TYP-053](../issues/types.md#typ-053)).
+- An end's name must not be used by a property or another `owned` end of the type that gets it, of its supertypes or of its subtypes
+  ([TYP-054](../issues/types.md#typ-054)); so the two ends of an association between the same or related types have different names.
+  A subtype's property with the name of an end without `owned` redefines that end.
+- A redefined end keeps the same type, stays stored, and keeps `val`/`var` and `cmp`/`ref` ([TYP-055](../issues/types.md#typ-055)).
+- A key (an `idn` property) may not read an `owned` end ([TYP-050](../issues/types.md#typ-050)).
+
+If an association breaks one of these rules it is not created.
+
 ## Union types
 
 A union type `A | B` holds a value of any of its alternatives. It can be written wherever a type is written

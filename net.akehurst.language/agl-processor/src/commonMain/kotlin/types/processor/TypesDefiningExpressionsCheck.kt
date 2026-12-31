@@ -54,7 +54,7 @@ object TypesDefiningExpressionsCheck {
                 // a type in a supertype cycle (TYP-016) or with a supertype that is not found (TYP-007), both reported elsewhere, is not checked:
                 // its inherited members are not defined; nor is a type that has no defining expression, own or inherited
                 if (supertypesBroken(td) || hasNoDefiningExpression(td)) return@forEach
-                checkType(td, loc, { locationMap?.get(it) }, complete, issues)
+                checkType(td, loc, { locationMap?.get(it) }, definition, complete, issues)
             }
         }
         checkKeyCycles(definition, locationMap, complete, issues)
@@ -132,7 +132,7 @@ object TypesDefiningExpressionsCheck {
         return from(e)
     }
 
-    private fun checkType(td: StructuredType, loc: InputLocation?, locOf: (Any) -> InputLocation?, complete: TypesDomain, issues: IssueHolder) {
+    private fun checkType(td: StructuredType, loc: InputLocation?, locOf: (Any) -> InputLocation?, definition: TypesDomain, complete: TypesDomain, issues: IssueHolder) {
         val exprIssues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
         val resolver = ExpressionTypeResolver(
             complete, td.namespace, exprIssues, strict = true,
@@ -167,7 +167,7 @@ object TypesDefiningExpressionsCheck {
 
         checkDerivedCycles(td, loc, issues)
         checkInheritedExpressions(td, loc, issues)
-        checkDerivedIdentity(td, loc, locOf, issues)
+        checkDerivedIdentity(listOf(definition, complete), td, loc, locOf, issues)
     }
 
     private fun hasNoDefiningExpression(td: TypeDefinition): Boolean {
@@ -359,9 +359,15 @@ object TypesDefiningExpressionsCheck {
     /**
      * W9 (b), A10, I5: a derived 'idn' property's derivation reads, on the same object, only 'val' properties set at creation (a constructor
      * parameter or an initialiser) or derived properties with a derivation that pass the same check; no '\$identity', no '\$self' as a value,
-     * no method of the object (TYP-050). An 'idn' val whose initialiser reads a 'ref' property is TYP-050 (I5).
+     * no method of the object, no association-owned end (DP73a) (TYP-050). An 'idn' val whose initialiser reads a 'ref' property is TYP-050 (I5).
      */
-    private fun checkDerivedIdentity(td: StructuredType, loc: InputLocation?, locOf: (Any) -> InputLocation?, issues: IssueHolder) {
+    /** DP73a: [name] is an association-owned end of [td] (by qualified names: the complete domain may hold copies of the definition's types) */
+    private fun readsOwnedEnd(domains: List<TypesDomain>, td: StructuredType, name: String): Boolean {
+        val names = (listOf(td) + td.allSuperTypes.mapNotNull { it.resolvedDefinitionOrNull }).map { it.qualifiedName }.toSet()
+        return domains.flatMap { it.namespace }.flatMap { it.association }.flatMap { it.ownedProperty }.any { it.name.value == name && it.owner.qualifiedName in names }
+    }
+
+    private fun checkDerivedIdentity(domains: List<TypesDomain>, td: StructuredType, loc: InputLocation?, locOf: (Any) -> InputLocation?, issues: IssueHolder) {
         val tn = td.name.value
         fun bad(p: PropertyDeclaration, visiting: Set<String>): String? {
             val e = E.derivationOf(p)?.let { E.parse(it) } ?: return null
@@ -370,7 +376,11 @@ object TypesDefiningExpressionsCheck {
             E.sameObjectReads(e).forEach { n ->
                 val q = td.findAllPropertyOrNull(PropertyName(n))
                 when {
-                    null == q -> if (td.allMethod.any { it.name.value == n }) return "it calls method '$n'"
+                    null == q -> when {
+                        td.allMethod.any { it.name.value == n } -> return "it calls method '$n'"
+                        // DP73a: association links are never part of a key
+                        readsOwnedEnd(domains, td, n) -> return "it reads the association-owned end '$n'"
+                    }
                     q.isDerived -> when {
                         n in visiting -> {}
                         null == E.derivationOf(q) -> return "it reads derived property '$n', which has no derivation"
