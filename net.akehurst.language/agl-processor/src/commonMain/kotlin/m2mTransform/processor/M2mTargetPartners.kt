@@ -274,6 +274,27 @@ internal class M2mTargetPartners(
         }
     }
 
+    /**
+     * DP55a, DP66a (David 31 Dec 2026): false only when the existing [o] cannot be the partner of a top binding whose root template has [type] and gives
+     * [constructorArgs] and [pivotValues] (values that follow from the binding): as [findTop], by a match of the template's values ([matches]), by identity
+     * at [o]'s own place, by 'idn' key, by pivots; without any of these a top binding finds only an object that matches
+     */
+    fun couldBeTopPartner(o: TypedObject, type: TypeInstance, constructorArgs: Map<String, TypedObject>, pivotValues: Map<String, TypedObject>, matches: (TypedObject) -> Boolean): Boolean {
+        if (typeOf(o).conformsTo(type).not()) return false
+        if (matches(o)) return true
+        val at = _place[key(o)]?.container?.let { og.toTypedObject(it, StdLibDefault.AnyType) }
+        val idAt = og.identityAsIfAt(type, constructorArgs, at)
+        val oid = identityOf(o)
+        if (idAt is TargetIdentity.NotKnown || oid is TargetIdentity.NotKnown) return true
+        if (idAt is TargetIdentity.Known) return oid is TargetIdentity.Known && oid.sameAs(idAt)
+        val idn = idnValues(type, constructorArgs)
+        return when {
+            null != idn -> idn.all { (n, v) -> AglValueEquality.equalIn(og, og.untyped(quietGet(o, n)), og.untyped(v)) }
+            pivotValues.isNotEmpty() -> pivotValues.all { (n, v) -> AglValueEquality.equalIn(og, og.untyped(quietGet(o, n)), og.untyped(v)) }
+            else -> false
+        }
+    }
+
     override fun matched(obj: TypedObject) {
         _matched.add(key(obj))
     }

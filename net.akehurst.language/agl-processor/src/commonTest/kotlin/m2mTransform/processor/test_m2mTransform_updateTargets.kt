@@ -887,6 +887,69 @@ class test_m2mTransform_updateTargets {
         assertTrue(res.targets.none { it.type.typeName.value == "Plain" }, text(res).toString())
     }
 
+    // DP55a/DP66a (David 31 Dec 2026): "could still set" is judged per binding unit, by values: only the asking unit is left out, so another binding of the
+    // same rule counts. Here each binding asks whether the other Disc's size is '1' and sets its own Disc's size to '0' (both '1' before): the two
+    // bindings wait for each other (a closed group), and as the present values would make both true, no answer is justified (D1 (4)): an ERROR for
+    // both, in either order (before: the first to run won, without an ERROR)
+    @Test
+    fun bindings_of_one_rule_that_set_what_the_other_reads_are_an_error_in_any_order() {
+        for (order in listOf("circle a circle b connect a to b connect b to a", "circle a circle b connect b to a connect a to b")) {
+            val ogD = targetGraph(discByLabel)
+            val existing = run(ogD, CIRCLE_TO_DISC, "circle a r 1 circle b r 1")
+            assertTrue(existing.issues.errors.isEmpty(), existing.issues.toString())
+            // Keep makes the existing Discs partners of bindings first ('related' asks the target model as the bindings made it)
+            val rules = """
+                top relation Keep {
+                  domain s c: Circle { name == n }
+                  domain d t: Disc { label == n }
+                }
+                top relation Swap {
+                  domain s k: Connection { source == a  target == b }
+                  domain d t: Disc { label == a  size == '0' }
+                  when { related Other { s := k  d := x } and x.size == '1' }
+                }
+                relation Other {
+                  domain s k: Connection { target == b }
+                  domain d t: Disc { label == b }
+                }
+            """
+            val res = run(ogD, rules, order, existing.targets)
+            assertEquals(2, codes(res).count { it == "M2M-134" }, "$order: ${res.issues}")
+            assertEquals(listOf("1", "1"), existing.targets.map { props(it.untyped, "size").toString() }, order)
+        }
+    }
+
+    // DP55a/DP66a (David 31 Dec 2026): judged by values, a binding waits only for the bindings of the same rule that could set what it reads. Binding a->b
+    // reads Disc b, which no other binding sets, so it does not wait; binding c->a reads Disc a, which a->b sets to '0', so it waits for a->b and is then
+    // false. The same result in either order (before: with c->a first it read '1' and applied, and the end re-check reported an ERROR)
+    @Test
+    fun binding_waits_only_for_bindings_of_its_rule_that_could_set_what_it_reads() {
+        for (order in listOf("circle a circle b circle c connect c to a connect a to b", "circle a circle b circle c connect a to b connect c to a")) {
+            val ogD = targetGraph(discByLabel)
+            val existing = run(ogD, CIRCLE_TO_DISC, "circle a r 1 circle b r 1 circle c r 1")
+            assertTrue(existing.issues.errors.isEmpty(), existing.issues.toString())
+            // Keep makes the existing Discs partners of bindings first ('related' asks the target model as the bindings made it)
+            val rules = """
+                top relation Keep {
+                  domain s c: Circle { name == n }
+                  domain d t: Disc { label == n }
+                }
+                top relation Swap {
+                  domain s k: Connection { source == a  target == b }
+                  domain d t: Disc { label == a  size == '0' }
+                  when { related Other { s := k  d := x } and x.size == '1' }
+                }
+                relation Other {
+                  domain s k: Connection { target == b }
+                  domain d t: Disc { label == b }
+                }
+            """
+            val res = run(ogD, rules, order, existing.targets)
+            assertTrue(res.issues.errors.isEmpty(), "$order: ${res.issues}")
+            assertEquals(listOf("0", "1", "1"), existing.targets.map { props(it.untyped, "size").toString() }, order)
+        }
+    }
+
     // DP58e Z7 (David 30 Dec 2026): the trace key of a binding applied as top includes the owned place its own template gives ('owner == o' through the
     // composite opposite end 'part'); a call that puts the same source at that same place has the same entry, so one Part is built, also for a type
     // without identity, whichever comes first
