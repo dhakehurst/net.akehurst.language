@@ -40,10 +40,6 @@ internal class M2mContainment(val og: ObjectGraphAccessorMutator, roots: List<Ty
         override fun hashCode(): Int = identityHashCodeOf(obj)
     }
 
-    /** false if a composite property could not be read: then [contained] may miss objects */
-    var isComplete: Boolean = true
-        private set
-
     private val _seen = mutableSetOf<Same>()
     private val _contained = mutableListOf<TypedObject>()
     private val _containedKeys = mutableSetOf<Same>()
@@ -71,13 +67,7 @@ internal class M2mContainment(val og: ObjectGraphAccessorMutator, roots: List<Ty
         if (type.resolvedDefinitionOrNull !is StructuredType) return
         AssociationEnds.allProperty(type).filter { it.isComposite && it.isStored }.forEach { p ->
             val before = og.issues.all.toSet()
-            // a property whose type the accessor cannot resolve (e.g. 'List' in a namespace that does not import 'std') cannot be read here
-            val v = try {
-                og.getProperty(obj, p.name.value)
-            } catch (e: IllegalStateException) {
-                isComplete = false
-                return@forEach
-            }
+            val v = og.getProperty(obj, p.name.value)
             if (og.isNothing(v)) og.issues.dropIssuesRaisedSince(LanguageIssueKind.ERROR, before)
             when {
                 og.isNothing(v) -> Unit

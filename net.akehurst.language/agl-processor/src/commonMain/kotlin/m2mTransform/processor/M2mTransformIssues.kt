@@ -305,4 +305,10 @@ object M2mTransformIssues {
 
     /** 'unique domain' (David 30 Dec 2026, (3), (4)): a binding would relate an object of another domain to a second object of the marked domain */
     val M2M_132_NOT_UNIQUE = LanguageIssueDefinition("M2M-132", "Make the source objects relate to different objects, or drop 'unique' if sharing is meant (see 'Unique domains' in the m2m documentation).")
+
+    /** DP66a, D1 (4) (David 30 Dec 2026): an expression in a 'when' reads target values that bindings waiting only for each other could still change, and is true now */
+    val M2M_134_WHEN_READ_MAY_CHANGE = LanguageIssueDefinition("M2M-134", "Break the circle: make the rules read only target values that do not depend on their own answer (see 'Waiting' in the m2m documentation).")
+
+    /** DP58e Z2 (2) (David 30 Dec 2026): several input objects would be the partner of a top binding by identity, each at its own place */
+    val M2M_133_TOP_PARTNER_AMBIGUOUS = LanguageIssueDefinition("M2M-133", "Give the owner of the object in the rule's target template, so that only the objects in that owner are candidates (see 'Updating existing targets' in the m2m documentation).")
 }
