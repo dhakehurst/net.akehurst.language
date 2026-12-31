@@ -4342,6 +4342,16 @@ class M2mTransformInterpreterCombined(
             deferred && anyApplies.not() && anyWait.not() -> Pair(WhenValue.UNKNOWN, null)
             m2mExecution.checkOnly || m2mExecution.recheck -> Pair(WhenValue.FALSE, null)
             aboutAncestor -> Pair(WhenValue.FALSE, null) // answered in place by B2 points 1 and 2
+            // DP55a, D1 (3), (4): in a closed group a possible break counts like a 'not': no answer is justified, the binding is in a run-time ERROR
+            m2mExecution.finalRound && breakWait && anyWait.not() -> {
+                val asking = m2mExecution.whenOwners.firstOrNull()?.name?.value ?: rule.name.value
+                val binding = (m2mExecution.unitStack.firstOrNull() ?: m2mExecution.askingUnits.firstOrNull())?.let { (r, src) -> " (" + mappingBindingText(m2mExecution, r, src) + ")" } ?: ""
+                m2mExecution.issues.error(
+                    null, M2mTransformIssues.M2M_134_WHEN_READ_MAY_CHANGE,
+                    "The 'when' of rule '$asking'$binding cannot be answered: the partner of its call of '${rule.name.value}' could still be changed, so that it no longer matches, by bindings waiting only for each other."
+                )
+                Pair(WhenValue.ERROR, null)
+            }
             anyWait || breakWait -> Pair(WhenValue.WAIT, null)
             anyApplies && m2mExecution.couldStillBuild(rule.findOwnedDomainSignatureOrNull(td)?.variable?.type) { r -> builtTypes(m2mExecution, r) } -> Pair(WhenValue.WAIT, null)
             // DP55a: a unit that is not finished could still change an object so that it becomes a partner

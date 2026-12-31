@@ -919,6 +919,35 @@ class test_m2mTransform_updateTargets {
         }
     }
 
+    // DP55a, D1 (3), (4): the same circle through a call whose template reads the size: each binding's partner could be broken by the other binding,
+    // and in a closed group a possible break counts like a 'not', so no answer is justified: an ERROR for both, in either order (before: false for
+    // both, without an ERROR)
+    @Test
+    fun call_partners_that_the_other_binding_could_break_are_an_error_in_any_order() {
+        for (order in listOf("circle a circle b connect a to b connect b to a", "circle a circle b connect b to a connect a to b")) {
+            val ogD = targetGraph(discByLabel)
+            val existing = run(ogD, CIRCLE_TO_DISC, "circle a r 1 circle b r 1")
+            val rules = """
+                top relation Keep {
+                  domain s c: Circle { name == n }
+                  domain d t: Disc { label == n }
+                }
+                top relation Swap {
+                  domain s k: Connection { source == a  target == b }
+                  domain d t: Disc { label == a  size == '0' }
+                  when { related OtherOne { s := k  d := ${'$'}something } }
+                }
+                relation OtherOne {
+                  domain s k: Connection { target == b }
+                  domain d t: Disc { label == b  size == '1' }
+                }
+            """
+            val res = run(ogD, rules, order, existing.targets)
+            assertEquals(2, codes(res).count { it == "M2M-134" }, "$order: ${res.issues}")
+            assertEquals(listOf("1", "1"), existing.targets.map { props(it.untyped, "size").toString() }, order)
+        }
+    }
+
     // DP55a/DP66a (David 31 Dec 2026): judged by values, a binding waits only for the bindings of the same rule that could set what it reads. Binding a->b
     // reads Disc b, which no other binding sets, so it does not wait; binding c->a reads Disc a, which a->b sets to '0', so it waits for a->b and is then
     // false. The same result in either order (before: with c->a first it read '1' and applied, and the end re-check reported an ERROR)
