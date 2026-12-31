@@ -185,8 +185,8 @@ class test_ObjectMappings {
         assertIs<AsmStructure>(p.self)
         // before S3 the accessor was called with the AsmStructure, a ClassCastException
         assertTrue(asm.isNothing(asm.getProperty(p, "shout")))
-        // the AsmStructure has no stored value for it, reported as for any property with no value
-        assertEquals(listOf("Executing property 'shout' on 'Person' results in null."), issues.errors.map { it.message })
+        // a derived property without a derivation read on an AsmStructure: nothing implements it (issue #84, TE8, EXP-152)
+        assertEquals(listOf("Derived property 'shout' of 'Person' has no derivation, and the object is not a Kotlin object that implements it"), issues.errors.map { it.message })
     }
 
     @Test

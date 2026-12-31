@@ -33,7 +33,6 @@ import net.akehurst.language.asmTransform.asm.*
 import net.akehurst.language.base.api.*
 import net.akehurst.kotlinx.utils.Indent
 import net.akehurst.language.expressions.api.*
-import net.akehurst.language.expressions.processor.METHOD_FILTER_NOT_NOTHING
 import net.akehurst.language.asmTransform.processor.AsmTransformInterpreter
 import net.akehurst.language.expressions.asm.*
 import net.akehurst.language.grammar.api.*
@@ -399,6 +398,10 @@ internal class Grammar2TransformRuleSet(
 
     companion object {
         val defaultConfiguration = TypesDomainFromGrammarConfigurationDefault()
+
+        /** the field of the tuple holding the value of a reading, and the lambda variable, in the generated rule of an '||' choice (DP49) */
+        private const val READING_VALUE = "v"
+        private const val READING_VARIABLE = "x"
 
         val UNNAMED_PRIMITIVE_PROPERTY_NAME = PropertyName("\$value")
         val UNNAMED_LIST_PROPERTY_NAME = PropertyName("\$list")
@@ -1542,7 +1545,9 @@ internal class Grammar2TransformRuleSet(
     /**
      * DP49 (Part IV 'A rule for an || rule' (5)): the generated rule of an '||' choice is, for each alternative with a reading, in order,
      * its generated expression with 'child' = its place '\$ambiguity[k]'; the results form the Ambiguity:
-     * 'Ambiguity(alternative := List(when { \$ambiguity[0] != \$nothing -> e0 else -> \$nothing }, ...).filterNotNothing())'.
+     * 'Ambiguity(alternative := List(when { \$ambiguity[0] != \$nothing -> tuple { v := e0 } else -> \$nothing }, ...)
+     *   .filter({ x -> x != \$nothing }).map({ x -> x.v }))'.
+     * The filter tests the place, not the value, so a reading whose value is \$nothing (e.g. of an alternative 'X?') is kept.
      * The expressions of the alternatives are finished only when all rules are (the rules of concatenations get their assignments later),
      * so the argument is added by [finishAmbiguousRules].
      */
@@ -1566,11 +1571,22 @@ internal class Grammar2TransformRuleSet(
             val readings = alternativeTransforms.mapIndexed { k, tr ->
                 val place = NavigationExpressionDefault(RootExpressionDefault(AsmTransformInterpreter.AMBIGUITY.value), listOf(IndexOperationDefault(listOf(LiteralExpressionDefault(StdLibDefault.Integer.qualifiedTypeName, k.toLong())))))
                 WhenExpressionDefault(
-                    listOf(WhenOptionDefault(InfixExpressionDefault(listOf(place, RootExpressionDefault.NOTHING), listOf("!=")), withChildAs(tr.expression, place))),
+                    listOf(
+                        WhenOptionDefault(
+                            InfixExpressionDefault(listOf(place, RootExpressionDefault.NOTHING), listOf("!=")),
+                            CreateTupleExpressionDefault(listOf(VariableAssignmentStatementDefault(VariableDefinitionDefault(READING_VALUE, null), withChildAs(tr.expression, place))))
+                        )
+                    ),
                     WhenOptionElseDefault(RootExpressionDefault.NOTHING)
                 )
             }
-            val list = NavigationExpressionDefault(FunctionCallDefault(SimpleName("List"), readings), listOf(MethodCallDefault(METHOD_FILTER_NOT_NOTHING, emptyList())))
+            val x = RootExpressionDefault(READING_VARIABLE)
+            val list = NavigationExpressionDefault(
+                FunctionCallDefault(SimpleName("List"), readings), listOf(
+                    MethodCallDefault("filter", listOf(LambdaExpressionDefault(listOf(READING_VARIABLE), InfixExpressionDefault(listOf(x, RootExpressionDefault.NOTHING), listOf("!="))))),
+                    MethodCallDefault("map", listOf(LambdaExpressionDefault(listOf(READING_VARIABLE), NavigationExpressionDefault(x, listOf(PropertyCallDefault(READING_VALUE)))))),
+                )
+            )
             args.add(VariableAssignmentStatementDefault(VariableDefinitionDefault("alternative", null), list))
         }
         _ambiguousToFinish.clear()

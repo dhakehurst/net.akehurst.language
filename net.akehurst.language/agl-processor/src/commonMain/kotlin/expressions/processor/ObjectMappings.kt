@@ -183,7 +183,8 @@ private fun nonNullableElementTypeHoldingNothing(declaredType: TypeInstance, val
     val args = declaredType.typeArguments.map { it.type }
     val element = { t: TypeInstance, v: Any? ->
         when (v) {
-            Unit -> if (t.isNullable) null else t
+            // as for the type itself (DP32.8): a type parameter's type argument is not known here, the static check has decided it
+            Unit -> if (t.isNullable || t is net.akehurst.language.types.asm.TypeParameterReference) null else t
             else -> nonNullableElementTypeHoldingNothing(t, v)
         }
     }
@@ -746,7 +747,7 @@ class AsmSimpleMapping(
 
     /**
      * DP12 (David 28 Dec 2026): this mapping implements every data and value type (as AsmStructures); a constructor parameter
-     * without characteristics sets no property, and agl has no initialisers yet (issue #84), so it is not used: a WARNING
+     * without characteristics sets no property; unless an initialiser of the type or a supertype reads it (issue #84, W15), it is not used: a WARNING
      */
     override fun checkImplementation(typeDef: TypeDefinition): Mapped<Unit> {
         val constructors = when (typeDef) {
@@ -754,11 +755,14 @@ class AsmSimpleMapping(
             is ValueType -> typeDef.constructors
             else -> return Mapped.NotMine
         }
+        val E = net.akehurst.language.types.processor.TypesDefiningExpressions
+        val order = E.initialiserOrder(typeDef)
+        val readByInitialisers = order.flatMap { (_, d) -> d.initialiser?.let { E.parse(it) }?.let { E.sameObjectReads(it) } ?: emptySet() }.toSet()
         val issues = constructors.filter { null == it.execution && null == it.executionSuspend }.flatMap { c ->
-            c.parameters.filter { null == it.property }.map { p ->
+            c.parameters.filter { null == it.property && it.name.value !in readByInitialisers }.map { p ->
                 MappedIssue(
                     LanguageIssueKind.WARNING,
-                    "Constructor parameter '${p.name.value}' of '${typeDef.name.value}' is not marked 'val' or 'var', so it sets no property, and the type has no Kotlin class to use it",
+                    "Constructor parameter '${p.name.value}' of '${typeDef.name.value}' is not marked 'val' or 'var', so it sets no property, no initialiser reads it, and the type has no Kotlin class to use it",
                     definition = net.akehurst.language.types.processor.TypesIssues.TYP_034_UNUSED_CONSTRUCTOR_PARAMETER
                 )
             }

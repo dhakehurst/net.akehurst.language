@@ -221,7 +221,7 @@ internal object AglValueEquality {
                     idn.isEmpty() -> ObjectKind.Same
                     // DP45b, D7d: a key set at resolution: before its references are resolved the object has no key, it equals only itself
                     // (a key that cannot be read then, e.g. a Kotlin getter that throws, is reported at resolution; '==' never fails)
-                    idn.any { it.isDerived } && TypesSemanticAnalyser.keyIsSetAtResolution(type) -> {
+                    idn.any { it.isDerived } && TypesSemanticAnalyser.keyIsSetAtResolution(type, og.typesDomain) -> {
                         val tobj = og.toTypedObject(x, type)
                         val key = when {
                             TupleFieldCoverage.unresolvedReferencesOf(og, tobj, type).isNotEmpty() -> null
