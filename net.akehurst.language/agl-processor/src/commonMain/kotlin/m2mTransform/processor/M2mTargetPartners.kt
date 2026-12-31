@@ -283,6 +283,9 @@ internal class M2mTargetPartners(
 
     override fun built(obj: TypedObject, container: TypedObject?) {
         if (null == container && _builtTop.none { og.untyped(it) === og.untyped(obj) }) _builtTop.add(obj)
+        // Part III, finding the partner: the search covers the objects built in this run; one built for a place has its identity there before the
+        // collection that holds it is set (two source elements of one 'relate all' that share a partner find the one built for the first)
+        if (null != container && og.isNothing(container).not()) og.containedIn(obj, container)
         walk(obj, container?.let { og.untyped(it) }, null, existing = false)
         onBuilt?.invoke(obj)
     }

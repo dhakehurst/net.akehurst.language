@@ -210,6 +210,9 @@ In a related collection the source elements are paired with target elements: eac
 `map all` of `[1, 1, 2]` into an empty `List<Integer>` gives `[1, 1, 2]`. When enforce writes a `List` of an existing object, the old list is cut
 into blocks, a front block of the elements before the first partner and one block for each partner with the elements after it, and the front block,
 then the blocks in source order are written, each new partner as a block of its own; so an element no source relates to keeps its neighbour.
+Source elements that share a partner object (without `unique`) share its place when they are next to each other in source order (source `[A, C, B]`,
+A and C sharing `p`: `[p, q]`); with another partner between them, a `ref` List holds it a second time (`[p, q, p]`), and an owned List or an
+`OrderedSet`, which cannot, gives an error (M2M-135).
 
 With the switch on, an element or object with no source is not deleted (and gets a warning) when
 
@@ -257,6 +260,14 @@ result.ruleCheck   // for each top rule and direction: held, notHeld (each with 
   `partner found by pivot n = 'c' but property size differs: '3' vs '4'` (or the `where` that does not hold);
   otherwise `no object in domain 'd' matches: <template>` or the `where` that does not hold.
 * `related R` / `mapped R` (and `related all` / `mapped all`) in a `when` are checked, never applied.
+* Check looks for one choice of partners for the whole transform: if the first fitting object for each binding does not give a result that holds
+  (e.g. with a `unique` domain, circle `a` takes the disc that circle `b` needs, while another disc would do for `a`), the next choices are tried, in
+  order, until one holds. The reasons reported are those of the first choice. Check stops after 1000 choices for one direction (the parameter
+  `maxCheckChoices` of check and enforce changes that), with a warning (M2M-136); the result may then be wrong.
+* Enforce, on a target that already has objects, takes the choice that check finds: a binding applied as `top` that has several fitting objects
+  takes the one of the first choice for which check holds (or, if there is none, of the first that holds except for unmatched targets). So in the
+  example above enforce gives `a` the other disc instead of reporting M2M-132 for `b`. An abstract `top` rule is checked through the rules that
+  extend it.
 * A `top mapping` is checked only towards its own target domain. A `top table` is checked in every direction:
   each combination of the other domains' objects that a row has must have an object equal to the row's value in the checked domain
   (a combination that no row has is not a binding). A `where` call of a table holds if the first row that has the source values
@@ -453,7 +464,9 @@ domain a class may relate to several tables, but no table relates to two classes
 partner (two classes with one name give one table).
 Check and enforce test it on the pairs they choose, for all the top bindings and calls of the rule together (a pair also counts for the rules the
 rule extends), independent of the deletion switch: a pair against it makes check fail, and in enforce it is an error for the second binding,
-which is not applied (M2M-132).
+which is not applied (M2M-132). The marker works the same on a mapping. With `unique` on the target side, a call for a `ref` property takes the
+partner of the rule's `top` application, or of a call with a `cmp` place, for the same source object, even if the property held another fitting
+object before the run; it keeps that earlier object only if there is no such application.
 
 ## Calling rules
 
@@ -492,17 +505,21 @@ Result: one `Drawing` with the discs `disc-c` and `disc-d`. Items that are not a
 The target and the `where` calls are done in the order their variables need, in a mapping as in a relation. A `where` call runs before a target expression that uses the variable it binds (`domain d l:String := x  where { map Up { s := n  d := x } }`), and after the target is created when it uses the target (`map Up { s := disc.label  d := x }`). The `{ ... }` properties of a constructor are set once the variables they use are bound. If the target and a `where` call each need a variable the other binds, that is an error.
 
 A rule is applied at most once for the same variable binding and the same place: the place is the `cmp` property of the caller's object that
-the call's target is put into, if there is one. A call for a property that is not `cmp` (or with no place) uses the result the rule already has
+the call's target is put into, if there is one (`p == y`, or an element of a collection template, `disc == [ y ]`; in a mapping, a property that its
+target construction sets, `Drawing(name := n) { main := y }`). A call for a property that is not `cmp` (or with no place) uses the result the rule already has
 for those values (the `top` one, or the only one at a place); with several such results it is an error. So a `top` rule that is also called from
 `where` for a `ref` property gives no duplicate targets, but a `top` rule that is also called for a `cmp` property builds two objects, one at the
 top level and one in that property, with a warning (M2M-125); give the type an identity or an `idn` key if one object is meant.
+For a binding applied as `top`, the place is the owner and property its own template gives (`owner == o` through a composite opposite end), or none:
+a `top` binding and a call that puts the same source values at that same place are one application, and build one object.
 A rule that comes back to the same source values with a target object that its own earlier application built, and would build again, is an
 error (M2M-126): otherwise the calls would not end. Give the rule a parameter with a source value that changes, e.g. a depth `n + 1`.
 
 ### Calls whose source does not match
 
 A value given to a `where` call that the called rule's source template does not match is skipped, like one for which the rule's `when` does not hold,
-when enforcing and when checking, with warning M2M-109 naming it: nothing is made for it and the call does not fail.
+when enforcing and when checking, with warning M2M-109 naming it: nothing is made for it and the call does not fail. If its target argument is
+the caller's own target variable, that object is still found or built by the caller's template.
 For `relate all` / `map all` that is each element the template does not match; a source collection that is `$nothing` has no elements.
 
 ### Bounded collection calls
