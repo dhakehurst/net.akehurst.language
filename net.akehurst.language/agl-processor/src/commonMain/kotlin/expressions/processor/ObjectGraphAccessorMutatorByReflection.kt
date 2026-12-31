@@ -299,6 +299,12 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
      * W15 (ii), TE2-TE4, K2: the initialisers of a created AsmStructure, supertypes first, each evaluated with the constructor arguments and the
      * properties initialised before it (no '\$self'), then set on the object
      */
+    /**
+     * set by the interpreter's E-New just before it asks for an object to be created: it runs the initialisers itself (in its own evaluation,
+     * so a failure reaches the creation's catch point, under the creation's type arguments, A4); read and cleared by the next creation
+     */
+    internal var initialisersRunByCaller: Boolean = false
+
     private fun runInitialisers(typeDef: TypeDefinition, created: TypedObject, args: Map<String, TypedObject>) {
         val order = net.akehurst.language.types.processor.TypesDefiningExpressions.initialiserOrder(typeDef)
         if (order.isEmpty()) return
@@ -688,6 +694,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         typeArguments: List<TypeInstance>,
         create: (typeDef: TypeDefinition, args: Map<String, Any>) -> Mapped<Any?>
     ): TypedObject {
+        val byCaller = initialisersRunByCaller
+        initialisersRunByCaller = false
         val typeDef = typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(possiblyQualifiedTypeName)
             ?: error("Cannot createStructureValue, no type found for '$possiblyQualifiedTypeName'")
 
@@ -733,7 +741,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             else -> typedAs(obj, type)
         }
         // issue #84 (TE2, TE7): an object created by agl runs the initialisers; a Kotlin constructor does its own
-        if (typeDef is StructuredType && untyped(created) is AsmStructure) runInitialisers(typeDef, created, allArgs)
+        // (a creation that does not come through the interpreter's E-New, e.g. an m2m template or an API call)
+        if (byCaller.not() && typeDef is StructuredType && untyped(created) is AsmStructure) runInitialisers(typeDef, created, allArgs)
         return created
     }
 
