@@ -129,7 +129,7 @@ class test_m2mTransform_deletionSwitch {
             )
         }
 
-        fun check(ogD: ObjectGraphAccessorMutator, rules: String, source: String, targets: List<TypedObject>, delete: Boolean): M2mCheckResult {
+        fun check(ogD: ObjectGraphAccessorMutator, rules: String, source: String, targets: List<TypedObject>, delete: Boolean, maxChoices: Int = 1000): M2mCheckResult {
             val ogS = objectGraphSimpleAsm(shapes, null, IssueHolder(LanguageProcessorPhase.INTERPRET), LocationMapDefault())
             val m2m = Agl.m2mTransformDomain(M2mTransformString(header(rules)), mapOf(DomainReference("s") to shapes, DomainReference("d") to drawing)).let {
                 assertTrue(it.allIssues.errors.isEmpty(), it.allIssues.toString())
@@ -139,7 +139,8 @@ class test_m2mTransform_deletionSwitch {
                 m2m, mapOf(shapes.name to ogS, drawing.name to ogD),
                 mapOf(DomainReference("s") to input(source), DomainReference("d") to targets),
                 directions = setOf(DomainReference("d")),
-                deleteUnmatched = delete
+                deleteUnmatched = delete,
+                maxCheckChoices = maxChoices
             )
         }
 
@@ -259,6 +260,110 @@ class test_m2mTransform_deletionSwitch {
         val model = run(targetGraph(discByLabel), CIRCLE_TO_DISC, "circle a r 5").targets
         val chk = check(ogD, UNIQUE_CIRCLE, "circle a r 5 circle a r 5", model, delete = false)
         assertFalse(chk.holds, chk.asString())
+    }
+
+    // 'unique domain' in enforce: the ERROR comes before anything is built or changed for the second binding (its partner keeps its values)
+    @Test
+    fun unique_error_comes_before_the_binding_changes_anything() {
+        val ogD = targetGraph(discByLabel)
+        val res = run(ogD, UNIQUE_CIRCLE, "circle a r 5 circle a r 6")
+        assertTrue(codes(res).contains("M2M-132"), res.issues.toString())
+        assertTrue(codes(res).contains("M2M-118").not(), res.issues.toString())
+        assertEquals(1, res.targets.size, res.targets.toString())
+        assertEquals("5", props(res.targets[0].untyped, "size").toString())
+    }
+
+    // 'unique domain' on a mapping (its target written as a construction finds its partner as a relation's does): tested by enforce and check alike
+    private val UNIQUE_CIRCLE_MAPPING = """
+        top mapping CircleToDisc {
+          unique domain s c: Circle { name == n  radius == Radius { number == r } }
+          domain d t: Disc := Disc(label := n) { size := r }
+        }
+    """
+
+    @Test
+    fun second_source_for_one_mapping_partner_is_an_error_with_unique() {
+        val ogD = targetGraph(discByLabel)
+        val res = run(ogD, UNIQUE_CIRCLE_MAPPING, "circle a r 5 circle a r 5")
+        assertTrue(codes(res).contains("M2M-132"), res.issues.toString())
+        val shared = run(targetGraph(discByLabel), UNIQUE_CIRCLE_MAPPING.replace("unique ", ""), "circle a r 5 circle a r 5")
+        assertTrue(shared.issues.errors.isEmpty(), shared.issues.toString())
+        assertEquals(1, shared.targets.size, shared.targets.toString())
+        val chk = check(ogD, UNIQUE_CIRCLE_MAPPING, "circle a r 5 circle a r 5", shared.targets, delete = false)
+        assertFalse(chk.holds, chk.asString())
+        assertTrue(check(ogD, UNIQUE_CIRCLE_MAPPING, "circle a r 5", shared.targets, delete = false).holds)
+    }
+
+    // recheck4 A1, recheck5 D (David 30 Dec 2026): check holds when some choice of partners for the whole transform holds. Circle a fits the discs
+    // x and y, circle b only x (OnlyX); with a 'unique' circle side the first choice (a with x) leaves nothing for b, the next one (a with y) holds
+    private val CHOICE_RULES = """
+        top relation CircleToDiscOfSize {
+          unique domain s c: Circle { name == n  radius == Radius { number == r } }
+          domain d t: Disc { size == r }
+          where { relate OnlyX { s := c  d := t } }
+        }
+        relation OnlyX {
+          domain s c: Circle { name == 'b' }
+          domain d t: Disc { label == 'x' }
+        }
+    """
+
+    @Test
+    fun check_tries_another_choice_of_partners_for_the_whole_transform() {
+        val ogD = targetGraph(discByLabel)
+        val model = run(ogD, CIRCLE_TO_DISC, "circle x r 5 circle y r 5").targets
+        assertEquals(2, model.size)
+        val res = check(ogD, CHOICE_RULES, "circle a r 5 circle b r 5", model, delete = false)
+        assertTrue(res.holds, res.asString())
+        // without the marker both circles may share d1
+        assertTrue(check(ogD, CHOICE_RULES.replace("unique ", ""), "circle a r 5 circle b r 5", model, delete = false).holds)
+        // three circles that need x and y cannot all have a partner of their own: no choice holds
+        val none = check(ogD, CHOICE_RULES, "circle a r 5 circle b r 5 circle c r 5", model, delete = false)
+        assertFalse(none.holds, none.asString())
+        // David 31 Dec 2026: the limit is a parameter; with one choice only, the first choice fails and the WARNING says others were not tried
+        val limited = check(ogD, CHOICE_RULES, "circle a r 5 circle b r 5", model, delete = false, maxChoices = 1)
+        assertFalse(limited.holds, limited.asString())
+        assertTrue(limited.issues.all.any { it.code?.value == "M2M-136" }, limited.issues.toString())
+    }
+
+    // C2a: a 'where' call whose source the called rule does not match is skipped (M2M-109); the caller's own target template still finds or builds
+    // its object (before, the skip gave the target variable \$nothing, and circle a had no Disc)
+    @Test
+    fun skipped_where_call_leaves_the_binding_its_own_target() {
+        val ogD = targetGraph(null)
+        val res = run(ogD, CHOICE_RULES.replace("unique ", ""), "circle a r 5")
+        assertTrue(codes(res).contains("M2M-109"), res.issues.toString())
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertEquals(listOf("5"), res.targets.map { o -> props(o.untyped, "size").toString() })
+    }
+
+    // enforce's choice of P (i) (recheck3 E1, recheck4 A1): a choice that check accepts on the target before the run is taken. Circle a fits the
+    // discs x and y, circle b only x, and the circle side is 'unique' for both rules (they extend one rule); call by call, a would take x first and
+    // b would then be the 'unique' ERROR; the choice that check accepts gives a y and b x
+    private val CHOICE_BY_RULES = """
+        abstract top rule CircleToDisc {
+          unique domain s c: Circle
+          domain d t: Disc
+        }
+        relation AToDisc : CircleToDisc {
+          domain s c: Circle { name == 'a'  radius == Radius { number == r } }
+          domain d t: Disc { size == r }
+        }
+        relation BToX : CircleToDisc {
+          domain s c: Circle { name == 'b' }
+          domain d t: Disc { label == 'x' }
+        }
+    """
+
+    @Test
+    fun enforce_takes_the_choice_of_partners_that_check_accepts() {
+        val ogD = targetGraph(discByLabel)
+        val model = run(ogD, CIRCLE_TO_DISC, "circle x r 5 circle y r 5").targets
+        assertTrue(check(ogD, CHOICE_BY_RULES, "circle a r 5 circle b r 5", model, delete = false).holds)
+        val res = run(ogD, CHOICE_BY_RULES, "circle a r 5 circle b r 5", model)
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertTrue(codes(res).contains("M2M-119").not(), res.issues.toString())
+        assertEquals(listOf("x/5", "y/5"), res.targets.map { o -> props(o.untyped, "label").toString() + "/" + props(o.untyped, "size").toString() })
     }
 
     // recheck3 E3, recheck6 H1: deleting can make a new extra, so deletion is repeated: the two Tables (inputs, also contained in the Schema) have no
