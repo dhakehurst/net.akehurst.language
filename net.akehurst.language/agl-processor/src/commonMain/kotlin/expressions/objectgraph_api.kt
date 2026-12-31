@@ -327,7 +327,11 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
 
     fun createLambdaValue(lambda: (it: TypedObject) -> TypedObject): TypedObject
 
-    fun createStructureValue(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>): TypedObject
+    /**
+     * creates an object of the named type; [typeArguments] are those written in the creation ('Box<Integer>() { }'), kept by an object created
+     * as an AsmStructure, whose run-time type then has them (David 30 Dec 2026); a Kotlin object's type arguments are not known
+     */
+    fun createStructureValue(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>, typeArguments: List<TypeInstance> = emptyList()): TypedObject
 
     /**
      * value of the given PropertyDeclaration or Nothing if no such property exists
@@ -374,7 +378,7 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
     fun identityAsIfAt(type: TypeInstance, constructorArgs: Map<String, TypedObject>, container: TypedObject?): TargetIdentity = TargetIdentity.None
 
     suspend fun createLambdaValueSuspend(lambda: suspend (it: TypedObject) -> TypedObject): TypedObject
-    suspend fun createStructureValueSuspend(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>): TypedObject
+    suspend fun createStructureValueSuspend(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>, typeArguments: List<TypeInstance> = emptyList()): TypedObject
     suspend fun getPropertySuspend(tobj: TypedObject, propertyName: String): TypedObject
     suspend fun getPropertyAsReferenceSuspend(tobj: TypedObject, propertyName: String): TypedObject = getPropertyAsReference(tobj, propertyName)
     suspend fun setPropertySuspend(tobj: TypedObject, propertyName: String, value: TypedObject)

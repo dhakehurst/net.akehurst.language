@@ -260,4 +260,40 @@ class test_m2mTransform_deletionSwitch {
         val chk = check(ogD, UNIQUE_CIRCLE, "circle a r 5 circle a r 5", model, delete = false)
         assertFalse(chk.holds, chk.asString())
     }
+
+    // recheck3 E3, recheck6 H1: deleting can make a new extra, so deletion is repeated: the two Tables (inputs, also contained in the Schema) have no
+    // source; once they are deleted the Schema matches the empty pattern of a top rule and has no source, so it is deleted in the next round
+    @Test
+    fun deletion_is_repeated_until_no_new_extra() {
+        val ogD = targetGraph(null)
+        val build = """
+            top relation SquareToSchema {
+              domain s sq: Square { name == n  point == ps }
+              domain d sc: Schema { name == n  table == ts }
+              where { relate all PointToTableByName { s := ps  d := ts } }
+            }
+            relation PointToTableByName {
+              domain s p: Point { number == x }
+              domain d t: Table { name == 'p' + x }
+            }
+        """
+        val first = run(ogD, build, "square z { 1 2, 3 4 }")
+        assertTrue(first.issues.errors.isEmpty(), first.issues.toString())
+        val schema = first.targets.single()
+        val tables = mutableListOf<TypedObject>().also { l -> ogD.forEachIndexed(ogD.getProperty(schema, "table")) { _, el -> l.add(el) } }
+        assertEquals(2, tables.size)
+        val rules = """
+            top relation CircleToTable {
+              domain s c: Circle { name == n }
+              domain d t: Table { name == n }
+            }
+            top relation SquareToEmptySchema {
+              domain s sq: Square { name == n }
+              domain d sc: Schema { name == n  table == [ ] }
+            }
+        """
+        val res = run(ogD, rules, "circle q r 1", listOf(schema) + tables, delete = true)
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertEquals(listOf("q"), res.targets.map { props(it.untyped, "name").toString() }, res.targets.toString())
+    }
 }

@@ -318,7 +318,7 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
         obj is TypedObject -> obj as TypedObject
         // D9a: a tuple value has the tuple type it was stored at (it keeps its marks), not the bare 'TupleType'
         obj is AsmStructure && obj.qualifiedTypeName == StdLibDefault.TupleType.qualifiedName -> typedAs(obj, tupleTypeAt(obj, ifNotFound))
-        obj is AsmStructure -> typedAs(obj, typeOfQualifiedNameOrNull(obj.qualifiedTypeName) ?: ifNotFound)
+        obj is AsmStructure -> typedAs(obj, typeOfQualifiedNameOrNull(obj.qualifiedTypeName)?.let { runtimeTypeOfStructure(it, obj) } ?: ifNotFound)
         else -> when (obj) {
             is Boolean -> typedAs(obj, StdLibDefault.Boolean)
             is Byte -> typedAs(obj.toLong(), StdLibDefault.Integer)
@@ -462,7 +462,7 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
         }
         alts.firstOrNull { a -> a.resolvedDefinitionOrNull == StdLibDefault.TupleType && a.typeArguments.mapNotNull { (it as? TypeArgumentNamed)?.name?.value }.toSet() == names }
             ?.let { return it.notNullable() }
-        return typeOfQualifiedNameOrNull(obj.qualifiedTypeName) ?: declared
+        return typeFor(obj, declared) // V-Tuple: the tuple type of its fields (AsmStructureTypeMapping)
     }
 
     override fun createTupleValueWithTypes(typeArgs: Map<String, TypeInstance>, args: Map<String, Any>, keepTypedValues: Boolean, markedFields: Set<String>): TypedObject {

@@ -777,3 +777,54 @@ Hint: Give the tuple its marks: a tuple from Kotlin holds a kotlinx Reference at
 
 The read gives `$nothing`. A Kotlin `Map` used as a tuple has no marks, so it can't be a tuple whose type has marked fields
 (see [Tuples](../dsl/expressions.md#tuples)).
+
+### EXP-151
+
+**A method without a body is called on an object created by agl (error).**
+Hint: Give the method a body ('fun m(x: T): R = e'), or create the object from a Kotlin class that implements it (see 'Defining expressions' in the types documentation).
+
+```
+data Item { fun size(): Integer }
+```
+
+`Item() { }.size()` has nothing to run: an object created by agl has no Kotlin code. The call gives `$nothing`.
+See [Defining expressions](../dsl/types.md#defining-expressions).
+
+### EXP-152
+
+**A derived property without a derivation is read on an object created by agl (error).**
+Hint: Give the property a derivation ('drv p: T = e'), or create the object from a Kotlin class that implements it (see 'Defining expressions' in the types documentation).
+
+```
+data Item { drv size: Integer }
+```
+
+The read gives `$nothing`. See [Defining expressions](../dsl/types.md#defining-expressions).
+
+### EXP-153
+
+**Reading a derived property (or calling a method without parameters) of an object leads back to reading it again on the same object (error).**
+Hint: The derivation leads back to itself on the same object, so it would never end: compute it from other properties (see 'Defining expressions' in the types documentation).
+
+```
+data Node {
+  constructor(ref val other: Node)
+  drv x: Integer = other.x
+}
+```
+
+When `other` refers back to the same node, reading `x` reads `x` of the same node again. A cycle within one type is found
+before evaluation ([TYP-045](types.md#typ-045)); one through other objects is found here. The read gives `$nothing`.
+See [Defining expressions](../dsl/types.md#defining-expressions).
+
+### EXP-154
+
+**A `val` that has an initialiser is assigned (error).**
+Hint: Remove the assignment: the initialiser sets the property. To set it from outside, make it a 'var', or a constructor parameter without an initialiser (see 'Defining expressions' in the types documentation).
+
+```
+data A { constructor(n: Integer)  val a: Integer = n }
+```
+
+`A(n := 1) { a := 2 }` is an error: `a` is set only by its initialiser. An initialised `var` may be assigned afterwards.
+See [Defining expressions](../dsl/types.md#defining-expressions).

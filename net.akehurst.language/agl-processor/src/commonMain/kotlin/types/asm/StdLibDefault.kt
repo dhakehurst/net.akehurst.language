@@ -459,13 +459,6 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                         Collection_resolved(self)
                     }
                 }
-                // DP49 (generated '||' rules): the elements that are not \$nothing, a Collection of the same kind with non-nullable element type
-                methodPrimitive("filterNotNothing", "Collection") {
-                    description("The elements of this Collection that are not \$nothing, a Collection of the same kind; the element type is not nullable.")
-                    returnTypeArgument("E")
-                    execution { self, args -> Collection_convert(methodName, self, args) { c -> Collection_filterNotNothing(self, c) } }
-                    executionSuspend { self, args -> Collection_convert(methodName, self, args) { c -> Collection_filterNotNothing(self, c) } }
-                }
                 methodPrimitive("toBag", "Bag") {
                     description("A Bag of the elements of this Collection, duplicates kept.")
                     returnTypeArgument("E")
@@ -1147,16 +1140,6 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
         else -> error("Expected a Collection, got '${self?.let { it::class.simpleName }}'")
     }
 
-    private fun isNothingElement(e: Any?): Boolean = null == e || Unit == e || e is net.akehurst.language.asm.api.AsmNothing
-
-    /** 'filterNotNothing' (DP49): the elements that are not \$nothing, of the kind of [self] (a Map is not changed: its entries are Pairs) */
-    private fun Collection_filterNotNothing(self: Any, elements: Collection<*>): Collection<*> = when (self) {
-        is Map<*, *> -> elements
-        is OrderedSet<*> -> elements.filterNot { isNothingElement(it) }.toOrderedSet()
-        is Set<*> -> elements.filterNot { isNothingElement(it) }.toCollection(LinkedHashSet())
-        is Bag<*> -> elements.filterNot { isNothingElement(it) }.toBag()
-        else -> elements.filterNot { isNothingElement(it) }
-    }
 
     private fun Collection_convert(methodName: String, self: Any, args: List<*>, convert: (Collection<*>) -> Collection<*>): Collection<*> {
         check(args.isEmpty()) { "Method '${methodName}' takes no arguments, received ${args.size}" }

@@ -169,7 +169,7 @@ class ReferenceResolverSimple(
                 val type = _elements.typeOf(element)
                 val td = type.resolvedDefinitionOrNull ?: return
                 val isPending = pending.getOrPut(td) {
-                    _accessor.allResolvedPropertyOf(type).any { it.isIdentity && it.isDerived } && TypesSemanticAnalyser.keyIsSetAtResolution(type)
+                    _accessor.allResolvedPropertyOf(type).any { it.isIdentity && it.isDerived } && TypesSemanticAnalyser.keyIsSetAtResolution(type, typesDomain)
                 }
                 if (isPending.not()) return
                 val name = (_elements.scopePathOf(element)?.joinToString("::") ?: "").let { if (it.isEmpty()) "a '${td.name.value}'" else "'$it' (a '${td.name.value}')" }
@@ -526,6 +526,7 @@ class ReferenceResolverSimple(
                 if (raisedError || dependsOnFailed) {
                     ref.resolutionFailed()
                     _failedInThisRun.add(identityOfReference(ref))
+                    keyOfReference(ref)?.let { _failedKeysInThisRun.add(Pair(unwrapped(self), it)) }
                 }
             }
         }
@@ -617,6 +618,7 @@ class ReferenceResolverSimple(
                         skipsResolved(self, element) -> keepResolved(self, elType, refExpr, element as Reference<*, *>, index)
                         // not found earlier in this run (by another rule reaching the same slot): not looked up again, already reported
                         failedInThisRun(element) -> Unit
+                        failedKeyInThisRun(self, element) -> (element as? ResolvableReference<*, *>)?.resolutionFailed() ?: Unit
                         true == qname?.isEmpty() -> Unit
                         else -> when (qname) {
                         null -> raiseError(self, ReferencesIssues.REF_036_REFERRING_VALUE, "Referring value '${elType.typeName.value}.${refExpr.referringPropertyNavigation}' element $index on element $self is not a String or List<String>")
@@ -635,6 +637,9 @@ class ReferenceResolverSimple(
             if (skipsResolved(self, referringValue)) return keepResolved(self, elType, refExpr, referringValue as Reference<*, *>, null)
             // not found earlier in this run (e.g. one slot of an object reached by two referring properties): not looked up again, already reported
             if (failedInThisRun(referringValue)) return
+            // David 30 Dec 2026: another reference of the same element with the same name failed in this run, e.g. SysML ConjugatedPortTyping
+            // conjugatedPortDefinition and general, made from one written name: it fails too and is not reported again
+            if (failedKeyInThisRun(self, referringValue)) { (referringValue as? ResolvableReference<*, *>)?.resolutionFailed(); return }
             if (referringValue is Reference<*, *>) {
                 // an AsmReference, or the kotlinx reference held by a property of a Kotlin object: the name it holds
                 referringValue = referringValue.reference
@@ -2129,6 +2134,25 @@ class ReferenceResolverSimple(
      * properties, as a property and the property it redefines: SysML ConjugatedPortTyping conjugatedPortDefinition and general)
      */
     private val _failedInThisRun = IdentitySet<Any>()
+
+    /** (element, name) of each reference whose lookup failed (finally) in this run; few, so a list compared by identity of the element */
+    private val _failedKeysInThisRun = mutableListOf<Pair<Any, Any>>()
+
+    /** the name a reference holds (a ReferenceKey, or the String or List of Strings it was made from), null if none */
+    private fun keyOfReference(ref: Any): Any? = (ref as? Reference<*, *>)?.reference?.let { k -> (k as? ReferenceKey)?.part ?: k }
+
+    /**
+     * true if [ref] is an unresolved reference of [self] whose name is that of another reference of [self] that failed (finally) in this run:
+     * an unresolved name is reported once per element and name (David 30 Dec 2026)
+     */
+    private fun failedKeyInThisRun(self: Any, ref: Any?): Boolean {
+        if (ref !is Reference<*, *> || ResolutionState.RESOLVED == ref.resolution) return false
+        val key = keyOfReference(ref) ?: return false
+        val el = unwrapped(self)
+        return _failedKeysInThisRun.any { (s, k) -> s === el && k == key }
+    }
+
+    private fun unwrapped(o: Any): Any = (o as? TypedObject)?.self ?: o
 
     /** true if [ref] is a reference whose lookup failed (finally) earlier in this run */
     private fun failedInThisRun(ref: Any?): Boolean = ref is Reference<*, *> && _failedInThisRun.contains(identityOfReference(ref))

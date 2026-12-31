@@ -37,6 +37,7 @@ import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.expressions.processor.ExpressionTypeResolver
 import net.akehurst.language.grammarTypemodel.api.GrammarTypesNamespace
 import net.akehurst.language.grammarTypemodel.api.META_INFO_DERIVED_FROM_GRAMMAR
+import net.akehurst.language.grammarTypemodel.api.ruleWithoutOwnTypeNoteOrNull
 import net.akehurst.language.types.asm.PropertyDeclarationStored
 import net.akehurst.language.expressions.api.*
 import net.akehurst.language.expressions.asm.NavigationExpressionDefault
@@ -240,6 +241,10 @@ class ReferencesSemanticAnalyser(
             checkIdentityCycles()
     }
 
+    /** rule types (Part IV, Q7): ': rule s has no type of its own; its values have type X' where [typeName] names such a rule's type, else "" */
+    private fun noOwnTypeNote(typeName: String): String =
+        _typesDomain?.ruleWithoutOwnTypeNoteOrNull(typeName)?.let { ": $it" } ?: ""
+
     private fun raiseError(obj: Any?, definition: LanguageIssueDefinition, message: String) {
         val loc = obj?.let { _locationMap?.get(obj) }
         _issues.error(loc, definition, message)
@@ -270,7 +275,7 @@ class ReferencesSemanticAnalyser(
     private fun checkReferredToTypeNames(ref: ReferenceDefinitionDefault, refExpr: ReferenceExpressionPropertyDefault, importedNamespaces: List<TypesNamespace>) {
         writtenTypes(refExpr.refersTo).forEach { (n, referredTo) ->
             when {
-                null == referredTo -> raiseError(n, ReferencesIssues.REF_011_TYPE_NOT_FOUND, "For references in '${ref.inType.key.asString(".")}', referred to type '$n' not found")
+                null == referredTo -> raiseError(n, ReferencesIssues.REF_011_TYPE_NOT_FOUND, "For references in '${ref.inType.key.asString(".")}', referred to type '$n' not found" + noOwnTypeNote("$n"))
                 referredTo.isReferableType.not() -> raiseError(n, ReferencesIssues.REF_012_REFERRED_TYPE_NOT_REFERABLE, "For references in '${ref.inType.key.asString(".")}', referred to type '$n' is not a data type or interface")
                 else -> Unit //OK
             }
@@ -285,7 +290,7 @@ class ReferencesSemanticAnalyser(
             val scopedType = findReferredToType(scopeDef.scopeForType.key.asPossiblyQualifiedName, importedNamespaces)
             if (null == scopedType) {
                 //if (context.rootScope.isMissing(scope.scopeFor, ContextFromTypeModel.TYPE_NAME_FOR_TYPES)) {
-                raiseError(ReferencesSyntaxAnalyser.PropertyValue(scopeDef, "typeReference"), ReferencesIssues.REF_011_TYPE_NOT_FOUND, "Scope type '${scopeDef.scopeForType.key.asString(".")}' not found")
+                raiseError(ReferencesSyntaxAnalyser.PropertyValue(scopeDef, "typeReference"), ReferencesIssues.REF_011_TYPE_NOT_FOUND, "Scope type '${scopeDef.scopeForType.key.asString(".")}' not found" + noOwnTypeNote(scopeDef.scopeForType.key.asString(".")))
             } else {
                 //OK
             }
@@ -297,7 +302,7 @@ class ReferencesSemanticAnalyser(
             //val typeScope = context.rootScope.childScopes[identifiable.typeName]
             when {
                 null == identifiedType -> {
-                    raiseError(ReferencesSyntaxAnalyser.PropertyValue(identifiable, "simpleTypeName"), ReferencesIssues.REF_011_TYPE_NOT_FOUND, "Type to identify '${identifiable.typeDefinition.key.asString(".")}' not found")
+                    raiseError(ReferencesSyntaxAnalyser.PropertyValue(identifiable, "simpleTypeName"), ReferencesIssues.REF_011_TYPE_NOT_FOUND, "Type to identify '${identifiable.typeDefinition.key.asString(".")}' not found" + noOwnTypeNote(identifiable.typeDefinition.key.asString(".")))
                 }
 
                 else -> {
@@ -696,7 +701,7 @@ class ReferencesSemanticAnalyser(
             (null == contextType) -> {
                 raiseError(
                     ReferencesSyntaxAnalyser.PropertyValue(ref, "in"), ReferencesIssues.REF_011_TYPE_NOT_FOUND,
-                    "Referring type '${ref.inType.key.asString(".")}' not found"
+                    "Referring type '${ref.inType.key.asString(".")}' not found" + noOwnTypeNote(ref.inType.key.asString("."))
                 )
             }
 

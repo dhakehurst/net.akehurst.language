@@ -590,6 +590,8 @@ class AsmStructureSimple(
             return id
         }
 
+    override var typeArguments: List<net.akehurst.language.types.api.TypeInstance> = emptyList()
+
     /** true if an identity was given (by the constructor or setIdentity), or generated */
     val hasIdentity: Boolean get() = null != _identity
 

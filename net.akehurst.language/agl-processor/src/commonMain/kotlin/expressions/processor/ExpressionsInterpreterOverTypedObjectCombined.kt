@@ -421,7 +421,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
      * Separation of construct and setProperties needed for M2m interpreter
      */
     fun constructObject(evc: EvaluationContext, expression: CreateObjectExpression): TypedObject =
-        constructObjectInternal(evc, expression, { c, x -> evaluateExpression(c, x) }) { tn, args -> objectGraph.createStructureValue(tn, args) }
+        constructObjectInternal(evc, expression, { c, x -> evaluateExpression(c, x) }) { tn, args, targs -> objectGraph.createStructureValue(tn, args, targs) }
 
     /**
      * Execute a property assignment block for self.
@@ -530,7 +530,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
      * Separation of construct and setProperties needed for M2m interpreter
      */
     suspend fun constructObjectSuspend(evc: EvaluationContext, expression: CreateObjectExpression): TypedObject =
-        constructObjectInternal(evc, expression, { c, x -> evaluateExpressionSuspend(c, x) }) { tn, args -> objectGraph.createStructureValueSuspend(tn, args) }
+        constructObjectInternal(evc, expression, { c, x -> evaluateExpressionSuspend(c, x) }) { tn, args, targs -> objectGraph.createStructureValueSuspend(tn, args, targs) }
 
     /**
      * Execute a property assignment block for self.
@@ -612,7 +612,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     fun evaluateTypeReference(typeReference: TypeReference, preferredTypesDomain: TypesDomain?): TypeInstance = when (typeReference) {
         // union types design (David 26 Dec 2026): the normalised union of the alternatives
         is UnionTypeReference -> unionTypeOf(typeReference, typeReference.alternatives.map { evaluateTypeReference(it, preferredTypesDomain) })
-        is NamedTypeReference -> {
+        is NamedTypeReference -> boundTypeParameterOrNull(typeReference) ?: run {
             val domains = (listOfNotNull(preferredTypesDomain, typesDomain) + otherTypesDomains).distinct()
             val decl = typeLookup?.invoke(typeReference.typeName)
                 ?: domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.typeName) }
@@ -639,6 +639,34 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         else -> error("Unsupported TypeReference ${typeReference::class.simpleName}")
     }
 
+    /**
+     * U3 (expressions-core 'Defaults'): while a default is evaluated, the type parameters of the declaration that gives it stand for the
+     * type arguments of the creation; innermost binding only, as a default sees only its own declaration's type parameters
+     */
+    private val _typeParameterBinding = ArrayDeque<Map<String, TypeInstance>>()
+
+    private inline fun <R> withTypeParameterBinding(binding: Map<TypeParameter, TypeInstance>, body: () -> R): R {
+        _typeParameterBinding.addLast(binding.entries.associate { (tp, ti) -> Pair(tp.name.value, ti) })
+        try {
+            return body()
+        } finally {
+            _typeParameterBinding.removeLast()
+        }
+    }
+
+    /** the type argument bound to the type parameter named by [typeReference] (a simple name with no type arguments), or null */
+    private fun boundTypeParameterOrNull(typeReference: NamedTypeReference): TypeInstance? {
+        val binding = _typeParameterBinding.lastOrNull() ?: return null
+        if (typeReference.typeArguments.isNotEmpty()) return null
+        val bound = binding[typeReference.typeName.value] ?: return null
+        return if (typeReference.isNullable) bound.nullable() else bound
+    }
+
+    /** the parsed default values of parameters, by their text */
+    private val _parsedDefaults = mutableMapOf<String, Expression>()
+
+    private fun parsedDefault(default: String): Expression = _parsedDefaults.getOrPut(default) { parseExpression(default) }
+
     /** the normalised union of [alternatives] (the types of the alternatives of [typeReference]), nullable if [typeReference] is */
     private fun unionTypeOf(typeReference: UnionTypeReference, alternatives: List<TypeInstance>): TypeInstance {
         val ns = alternatives.firstOrNull()?.namespace ?: StdLibDefault.AnyType.namespace
@@ -649,7 +677,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     /** as [evaluateTypeReference], but null if the type (or a type argument) is not found */
     protected fun evaluateTypeReferenceOrNull(typeReference: TypeReference, preferredTypesDomain: TypesDomain?): TypeInstance? = when (typeReference) {
         is UnionTypeReference -> unionTypeOf(typeReference, typeReference.alternatives.map { evaluateTypeReferenceOrNull(it, preferredTypesDomain) ?: return null })
-        is NamedTypeReference -> {
+        is NamedTypeReference -> boundTypeParameterOrNull(typeReference) ?: run {
             val domains = (listOfNotNull(preferredTypesDomain, typesDomain) + otherTypesDomains).distinct()
             val decl = typeLookup?.invoke(typeReference.typeName)
                 ?: domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.typeName) }
@@ -689,6 +717,19 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         // a value of a union type is a value of one of its alternatives
         if (tgtDecl is UnionType) return tgtDecl.alternatives.any { valueConformsTo(obj, it) }
         val objDecl = obj.type.resolvedDefinitionOrNull ?: return false
+        if (tgtDecl is TupleType) {
+            // V-Tuple (Part I): the same fields, each field's value typed by the field's type (a field marked 'ref' must be marked in the value too)
+            if (objDecl !is TupleType) return false
+            val tgtArgs = (tgtType as? TupleTypeInstance)?.typeArguments ?: return false
+            val objArgs = (obj.type as? TupleTypeInstance)?.typeArguments ?: return false
+            if (objArgs.map { it.name }.toSet() != tgtArgs.map { it.name }.toSet()) return false
+            return tgtArgs.all { ta ->
+                when {
+                    ta.isReference -> objArgs.first { it.name == ta.name }.let { it.isReference && it.type.conformsTo(ta.type) }
+                    else -> valueConformsTo(obj.getProperty(ta.name.value), ta.type)
+                }
+            }
+        }
         if (objDecl.conformsTo(tgtDecl).not()) return false
         val tArgs = tgtType.typeArguments.map { it.type }
         if (tArgs.isEmpty()) return true
@@ -1981,7 +2022,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         evc: EvaluationContext,
         expression: CreateObjectExpression,
         eval: (evc: EvaluationContext, expression: Expression) -> TypedObject,
-        createStructureValue: (possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>) -> TypedObject
+        createStructureValue: (possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>, typeArguments: List<TypeInstance>) -> TypedObject
     ): TypedObject {
         val typeDef = typeLookup?.invoke(expression.possiblyQualifiedTypeName)
             ?: typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(expression.possiblyQualifiedTypeName)
@@ -2014,12 +2055,25 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 // FR2 (David 24 Dec 2026): an argument that is \$nothing because its evaluation raised an ERROR (e.g. a property that could not be read)
                 // gives no second ERROR when no constructor fits, the first one reports the cause
                 val argumentFailed = args.any { it.isNothing } && errorsRaised() > errorsBefore
-                val constructorArgs = constructorArgumentsFor(
+                val (constructor, constructorArgs) = constructorArgumentsFor(
                     expression, typeDef, expression.constructorArguments.map { it.variable.name }, args, expression.constructorArguments.map { it.isReference },
                     reportNotFound = argumentFailed.not(), typeArgs = typeArgs
                 ) ?: return objectGraph.nothing() // EC3: the issue is already reported
+                // E-New, 'Defaults' (David 30 Dec 2026: agl evaluates left-out defaults at creation, for every kind of object): each parameter of the
+                // chosen constructor that is left out gets its default, evaluated after the given arguments, in parameter order, with no variables and
+                // no '\$self', under the creation's type arguments (U3); a nullable parameter type (after the type arguments are put in) is a catch point (DP32.8)
+                val subst = typeArgumentMapOf(typeDef, typeArgs)
+                val allArgs = constructorArgs.toMutableMap()
+                constructor?.parameters?.forEach { p ->
+                    val default = p.defaultValue
+                    if (null != default && p.name.value !in constructorArgs) {
+                        allArgs[p.name.value] = withTypeParameterBinding(subst) {
+                            catchFailureIf({ p.typeInstance.withTypeArguments(subst).isNullable }) { eval(EvaluationContext.of(emptyMap()), parsedDefault(default)) }
+                        }
+                    }
+                }
                 // the qualified name of the type found, so the object graph makes an object of that type (EP49)
-                createStructureValue(typeDef.qualifiedName, constructorArgs)
+                createStructureValue(typeDef.qualifiedName, allArgs, typeArgs)
             }
 
             else -> issueErrorReturnNothing(expression, ExpressionsIssues.EXP_122_NOT_CREATABLE, "Cannot create an object of type '${typeDef.qualifiedName.value}', it is not a data type or value type")
@@ -2031,7 +2085,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
      * first by parameter name, otherwise by position.
      * Returns the arguments keyed by parameter name.
      * With no arguments: a declared 0 parameter constructor is required, unless the type declares no constructors.
-     * A parameter with a default value may be left out (MA5); the object graph gives it its default value.
+     * A parameter with a default value may be left out (MA5); E-New evaluates its default (see [constructObjectInternal]).
+     * Returns the constructor chosen (null if the type declares none) with the arguments given.
      */
     private fun constructorArgumentsFor(
         expression: CreateObjectExpression,
@@ -2041,7 +2096,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         argIsReference: List<Boolean> = argNames.map { false },
         reportNotFound: Boolean = true,
         typeArgs: List<TypeInstance> = emptyList()
-    ): Map<String, TypedObject>? {
+    ): Pair<ConstructorDefinition?, Map<String, TypedObject>>? {
         // DP32.8: parameter types with the creation's type arguments put in
         val subst = typeArgumentMapOf(typeDef, typeArgs)
         // RQ3 (David 23 Dec 2026): '&p := e' for a parameter that defines a 'ref' property gives its reference (a name or a reference),
@@ -2063,7 +2118,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         val declared = { constructors.joinToString { c -> "(${c.parameters.joinToString { p -> "${p.name.value}: ${p.typeInstance.signature(null, 0)}" }})" } }
         return when {
             args.isEmpty() -> when {
-                constructors.isEmpty() || constructors.any { c -> c.parameters.all { null != it.defaultValue } } -> emptyMap()
+                constructors.isEmpty() -> Pair(null, emptyMap())
+                constructors.any { c -> c.parameters.all { null != it.defaultValue } } -> Pair(constructors.first { c -> c.parameters.all { null != it.defaultValue } }, emptyMap())
                 else -> null.also { issueError(expression, ExpressionsIssues.EXP_123_CONSTRUCTOR_NOT_FOUND, "Type '${typeDef.qualifiedName.value}' has no declared constructor with 0 parameters, declared constructors are: ${declared()}") } // EC3
             }
 
@@ -2075,7 +2131,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                     }
                 }
                 when {
-                    null != byName -> byName.parameters.filter { argsByName.containsKey(it.name.value) }.associate { p -> Pair(p.name.value, argsByName[p.name.value]!!) }
+                    null != byName -> Pair(byName, byName.parameters.filter { argsByName.containsKey(it.name.value) }.associate { p -> Pair(p.name.value, argsByName[p.name.value]!!) })
                     else -> {
                         val byPosition = constructors.firstOrNull { cons ->
                             cons.parameters.size >= args.size
@@ -2089,7 +2145,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                             )
                             return null
                         }
-                        byPosition.parameters.mapIndexed { idx, pd -> Pair(pd.name.value, args[idx]) }.toMap()
+                        Pair(byPosition, byPosition.parameters.zip(args).associate { (pd, a) -> Pair(pd.name.value, a) })
                     }
                 }
             }

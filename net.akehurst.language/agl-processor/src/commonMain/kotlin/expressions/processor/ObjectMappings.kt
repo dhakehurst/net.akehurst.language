@@ -87,6 +87,7 @@ import net.akehurst.language.types.asm.TypeArgumentNamedSimple
 import net.akehurst.language.types.asm.UnionTypes
 import net.akehurst.language.types.api.TupleTypeInstance
 import net.akehurst.language.types.api.TypeArgumentNamed
+import net.akehurst.language.types.api.PropertyCharacteristic
 import net.akehurst.language.asm.simple.AsmListSimple
 import kotlin.reflect.KMutableProperty1
 import kotlin.coroutines.cancellation.CancellationException
@@ -183,7 +184,8 @@ private fun nonNullableElementTypeHoldingNothing(declaredType: TypeInstance, val
     val args = declaredType.typeArguments.map { it.type }
     val element = { t: TypeInstance, v: Any? ->
         when (v) {
-            Unit -> if (t.isNullable) null else t
+            // as for the type itself (DP32.8): a type parameter's type argument is not known here, the static check has decided it
+            Unit -> if (t.isNullable || t is net.akehurst.language.types.asm.TypeParameterReference) null else t
             else -> nonNullableElementTypeHoldingNothing(t, v)
         }
     }
@@ -352,11 +354,42 @@ class StdMapping(
  * Not handled if the name is not found, the next mapping is asked.
  */
 class AsmStructureTypeMapping(
-    private val typeOfQualifiedNameOrNull: (qualifiedName: QualifiedName) -> TypeInstance?
+    private val typeOfQualifiedNameOrNull: (qualifiedName: QualifiedName) -> TypeInstance?,
+    /** the type of a field value of a tuple */
+    private val typeOfValue: (value: Any?) -> TypeInstance
 ) : ObjectMapping {
     override fun typeOf(obj: Any, ifNotFound: TypeInstance): Mapped<TypeInstance> = when (obj) {
-        is AsmStructure -> typeOfQualifiedNameOrNull(obj.qualifiedTypeName)?.let { Mapped.Handled(it) } ?: Mapped.NotMine
+        // V-Tuple (Part I): a tuple value has the tuple type of its fields, not the bare 'TupleType' its qualified name gives
+        is AsmStructure if obj.qualifiedTypeName == StdLibDefault.TupleType.qualifiedName -> Mapped.Handled(tupleTypeOfValue(obj))
+        is AsmStructure -> typeOfQualifiedNameOrNull(obj.qualifiedTypeName)?.let { Mapped.Handled(runtimeTypeOfStructure(it, obj)) } ?: Mapped.NotMine
         else -> Mapped.NotMine
+    }
+
+    /** the type of tuple value [obj] from its fields: a field marked 'ref' (DP33a) has the type the reference records, the others the type of their value */
+    private fun tupleTypeOfValue(obj: AsmStructure): TypeInstance {
+        val marked = (obj as? AsmStructureSimple)?.markedFields ?: emptySet()
+        val tArgs = obj.property.values.map { p ->
+            val isMarked = p.name in marked
+            val vt = typeOfValue(p.value)
+            val ft = when {
+                isMarked && vt.resolvedDefinitionOrNull == StdLibDefault.Reference -> vt.typeArguments.firstOrNull()?.type ?: StdLibDefault.AnyType
+                else -> vt
+            }
+            TypeArgumentNamedSimple(PropertyName(p.name.value), ft, if (isMarked) setOf(PropertyCharacteristic.REFERENCE) else emptySet())
+        }
+        return StdLibDefault.TupleType.typeTuple(tArgs)
+    }
+}
+
+/**
+ * the run-time type of the structure [obj], whose type without arguments is [type]: with the type arguments of its creation
+ * (Part II E-New, David 30 Dec 2026: agl objects keep their type arguments); [type] if it has none
+ */
+internal fun runtimeTypeOfStructure(type: TypeInstance, obj: AsmStructure): TypeInstance {
+    val td = type.resolvedDefinitionOrNull ?: return type
+    return when {
+        obj.typeArguments.isEmpty() || obj.typeArguments.size != td.typeParameters.size -> type
+        else -> td.type(obj.typeArguments.map { it.asTypeArgument }, type.isNullable)
     }
 }
 
@@ -678,7 +711,7 @@ class AsmSimpleMapping(
             }
             else -> return Mapped.NotMine
         }
-        return td?.let { Mapped.Handled(it.type()) } ?: Mapped.NotMine
+        return td?.let { Mapped.Handled(if (obj is AsmStructure) runtimeTypeOfStructure(it.type(), obj) else it.type()) } ?: Mapped.NotMine
     }
 
     /** the identities of the AsmStructures created by this mapping (only if a [crossReferenceDomain] is given) */
@@ -746,7 +779,7 @@ class AsmSimpleMapping(
 
     /**
      * DP12 (David 28 Dec 2026): this mapping implements every data and value type (as AsmStructures); a constructor parameter
-     * without characteristics sets no property, and agl has no initialisers yet (issue #84), so it is not used: a WARNING
+     * without characteristics sets no property; unless an initialiser of the type or a supertype reads it (issue #84, W15), it is not used: a WARNING
      */
     override fun checkImplementation(typeDef: TypeDefinition): Mapped<Unit> {
         val constructors = when (typeDef) {
@@ -754,11 +787,14 @@ class AsmSimpleMapping(
             is ValueType -> typeDef.constructors
             else -> return Mapped.NotMine
         }
+        val E = net.akehurst.language.types.processor.TypesDefiningExpressions
+        val order = E.initialiserOrder(typeDef)
+        val readByInitialisers = order.flatMap { (_, d) -> d.initialiser?.let { E.parse(it) }?.let { E.sameObjectReads(it) } ?: emptySet() }.toSet()
         val issues = constructors.filter { null == it.execution && null == it.executionSuspend }.flatMap { c ->
-            c.parameters.filter { null == it.property }.map { p ->
+            c.parameters.filter { null == it.property && it.name.value !in readByInitialisers }.map { p ->
                 MappedIssue(
                     LanguageIssueKind.WARNING,
-                    "Constructor parameter '${p.name.value}' of '${typeDef.name.value}' is not marked 'val' or 'var', so it sets no property, and the type has no Kotlin class to use it",
+                    "Constructor parameter '${p.name.value}' of '${typeDef.name.value}' is not marked 'val' or 'var', so it sets no property, no initialiser reads it, and the type has no Kotlin class to use it",
                     definition = net.akehurst.language.types.processor.TypesIssues.TYP_034_UNUSED_CONSTRUCTOR_PARAMETER
                 )
             }

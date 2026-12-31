@@ -60,16 +60,26 @@ class test_AmbiguousChoice {
         assertTrue(types.contains("cmp var str e: Ambiguity<E>"), types)
         val expectedRule = """
             E: Ambiguity(alternative := List(when {
-              ${'$'}ambiguity[0] != ${'$'}nothing -> ${'$'}ambiguity[0][0]
+              ${'$'}ambiguity[0] != ${'$'}nothing -> tuple { v := ${'$'}ambiguity[0][0] }
               else -> ${'$'}nothing
             }, when {
-              ${'$'}ambiguity[1] != ${'$'}nothing -> ${'$'}ambiguity[1][0]
+              ${'$'}ambiguity[1] != ${'$'}nothing -> tuple { v := ${'$'}ambiguity[1][0] }
               else -> ${'$'}nothing
-            }).filterNotNothing()) { }
+            }).filter({ x -> x != ${'$'}nothing }).map({ x -> x.v })) { }
         """.trimIndent()
         val transform = proc.transformDomain.asString()
         assertTrue(transform.contains(expectedRule.lines().first()), transform)
         assertTrue(transform.replace(Regex("\\s+"), " ").contains(expectedRule.replace(Regex("\\s+"), " ")), transform)
+    }
+
+    @Test
+    fun reading_whose_value_is_nothing_is_kept() {
+        // Part IV (5): the filter tests the place, not the value: both readings of the empty text are kept, their values are ${'$'}nothing
+        val proc = processor("S = E 'z' ; E = X? || Y? ; X = 'a' ; Y = 'a' ;")
+        val amb = ambiguityOf(proc, "z", "e")
+        assertEquals(listOf<Any?>(null, null), amb.alternative.map { if (it is net.akehurst.language.asm.api.AsmNothing) null else it })
+        val ambA = ambiguityOf(proc, "a z", "e")
+        assertEquals(listOf("X", "Y"), ambA.alternative.map { (it as AsmStructure).typeName.value })
     }
 
     @Test

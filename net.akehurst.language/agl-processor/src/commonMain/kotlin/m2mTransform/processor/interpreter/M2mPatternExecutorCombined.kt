@@ -76,6 +76,10 @@ class M2mPatternExecutorCombined(
     val templateMatch: ((template: ObjectTemplate, obj: TypedObject, evc: EvaluationContext) -> Boolean)? = null,
     /** DP58e Z1, Z2 (1) (David 30 Dec 2026): for a binding applied as top without an owner, the candidates of which one that already matches the whole template ([rootFullMatch]) is the partner */
     val rootTopCandidates: List<TypedObject>? = null,
+    /** DP58e Z3: as [rootFullMatch], judged on the target as it was before the run (for the input objects that are candidates of a top binding) */
+    val rootFullMatchBefore: ((TypedObject) -> Boolean)? = null,
+    /** DP57a (David 30 Dec 2026): whether the binding's 'where' calls already hold for a candidate partner of the root object (judged before the run) */
+    val rootWhereHoldsBefore: ((TypedObject) -> Boolean)? = null,
     /** DP59a: the variables a 'relate all'/'map all' call of the rule binds (their elements must stay apart in a Set) */
     /** the target variables of the 'relate all'/'map all' calls of the rule, each with whether the called rule's source side is 'unique' (DP59a, DP67a) */
     val forAllTargetNames: Map<String, Boolean> = emptyMap(),
@@ -790,6 +794,8 @@ class M2mPatternExecutorCombined(
         val parent = evc.getOrInParent(parentName) ?: error("$parentName not found")
         targetValueCheck?.check(value, null) { "property '$lhsName' of '${parent.type.typeName.value}'" }
         if (null != partners) {
+            // DP58e X4: a call for a 'ref' property that waits gives no value yet; the property is set at the end of the run
+            if (accessorMutator.isNothing(value) && partners.isDeferred(parent, lhsName)) return
             // the elements of a 'relate all'/'map all' into a collection of an existing object: the elements no source relates to stay
             _forAllLhs[lhsFullName]?.let { v -> if (partners.isExisting(parent)) value = keepExtras(parent, lhsName, value, forAllTargetRule[v]!!, getProperty) }
             val parentType = accessorMutator.typeFor(accessorMutator.untyped(parent), parent.type)
@@ -809,7 +815,7 @@ class M2mPatternExecutorCombined(
                     return
                 }
             }
-            partners.touched(parent, lhsName, bindingText)
+            partners.touched(parent, lhsName, bindingText, value)
         }
         setProperty(parent, lhsName, value)
     }
@@ -910,6 +916,7 @@ class M2mPatternExecutorCombined(
         val placeContainer = fromCaller?.first ?: placeOwner?.let { evc.getOrInParent(it.first) }?.takeIf { accessorMutator.isNothing(it).not() }
         val placeProperty = fromCaller?.second ?: placeOwner?.second
         var identified = false
+        val isTopRoot = isRootObject && null != rootTopCandidates && null == fromCaller
         val partner: TypedObject? = when {
             null == partners || boundVar != null -> null
             isRootObject.not() && null == placeContainer -> null
@@ -919,10 +926,18 @@ class M2mPatternExecutorCombined(
                     it.propertyName.value to (evc.getOrInParent(argValName) ?: error("$argValName not found"))
                 }
                 val pivotValues = pivotProps.mapNotNull { (p, v) -> evc.getOrInParent(v)?.let { Pair(p, it) } }.toMap()
-                val matching = if (isRootObject && null == placeContainer && null != rootFullMatch) {
-                    rootTopCandidates?.firstOrNull { o -> isExistingObjectFor(o, tplType) && rootFullMatch.invoke(o) }
-                } else null
-                if (null != matching) matching else when (val answer = partners.find(tplType, args, placeContainer, placeProperty, pivotValues, if (isRootObject) rootFullMatch else null)) {
+                // DP58e Z2-Z4: the partner of a binding applied as top
+                val answer = when {
+                    isTopRoot -> partners.findTop(
+                        tplType, args, placeContainer, placeProperty, pivotValues,
+                        { o -> isExistingObjectFor(o, tplType) && (rootFullMatchBefore ?: rootFullMatch)?.invoke(o) == true },
+                        { o -> isExistingObjectFor(o, tplType) && rootFullMatch?.invoke(o) == true },
+                        rootWhereHoldsBefore
+                    )
+
+                    else -> partners.find(tplType, args, placeContainer, placeProperty, pivotValues, if (isRootObject) rootFullMatch else null)
+                }
+                when (answer) {
                     is PartnerAnswer.Found -> answer.partner
                     is PartnerAnswer.None -> {
                         identified = answer.identified
@@ -948,12 +963,15 @@ class M2mPatternExecutorCombined(
                     col.type.isCollection -> accessorMutator.forEachIndexed(col) { _, el -> elements.add(el) }
                     identified.not() && isExistingObjectFor(col, tplType) -> elements.add(col)
                 }
-                if (col.type.isCollection.not()) elements.firstOrNull() else elements.firstOrNull { el ->
+                if (col.type.isCollection.not()) elements.firstOrNull() else elements.filter { el ->
                     // an element that matches the whole template (David 30 Dec 2026), as check matches it
                     isExistingObjectFor(el, tplType) && (templateMatch?.invoke(template, el, evc) ?: conArgTemplates.all {
                         val argVal = evc.getOrInParent("$objVarName$${it.propertyName.value}") ?: error("$objVarName$${it.propertyName.value} not found")
                         AglValueEquality.equalIn(accessorMutator, accessorMutator.untyped(getProperty(el, it.propertyName.value)), accessorMutator.untyped(argVal))
                     })
+                }.let { ms ->
+                    // DP57a: of several matches of the root object, one whose 'where' calls already hold; else the first in the order of the collection
+                    if (ms.size > 1 && isRootObject && null != rootWhereHoldsBefore) ms.firstOrNull { rootWhereHoldsBefore.invoke(it) } ?: ms.firstOrNull() else ms.firstOrNull()
                 }
             }
         }
@@ -1065,6 +1083,7 @@ class M2mPatternExecutorCombined(
                 partners.isExisting(resolvedObj) -> partners.matched(resolvedObj)
                 else -> partners.built(resolvedObj, placeContainer)
             }
+            if (isTopRoot && partners.isExisting(resolvedObj).not()) partners.builtForTop(resolvedObj, placeContainer, placeProperty)
         }
         evc.setNamedValue(lhsFullName, resolvedObj)
     }
