@@ -187,4 +187,18 @@ object ReferencesIssues {
 
     /** DP45b, D7d: the key of an object, set at resolution, cannot be set: a reference it holds is not resolved, or reading it fails. */
     val REF_053_KEY_NOT_SET = LanguageIssueDefinition("REF-053", "Resolve the object's references, or make its derived 'idn' readable once they are resolved (see 'Keys' in the types documentation).")
+
+    // --- identity design v5.1 (31 December 2026), Part C; REF-060 onwards ---
+
+    /** rule 1: an identity ('identify', 'globally-identify') on a 'value' type or a singleton. */
+    val REF_060_IDENTITY_ON_VALUE_TYPE = LanguageIssueDefinition("REF-060", "Use content equality: values of a 'value' type compare by their content (see 'Identity' in the references documentation).")
+
+    /** rule 1: 'idn' properties and an identity line whose expression is not exactly those properties. */
+    val REF_061_IDN_AND_LINE_DIFFER = LanguageIssueDefinition("REF-061", "Write one of them: the 'idn' properties, or the line (see 'Identity' in the references documentation).")
+
+    /** rule 1: a type inherits different identity definitions from two supertypes and declares none. */
+    val REF_062_TWO_SUPERTYPE_IDENTITIES = LanguageIssueDefinition("REF-062", "Declare an identity on the type itself (see 'Identity' in the references documentation).")
+
+    /** rule 1: one type is identified by different expressions (in several 'scope' blocks, or by 'identify' and 'globally-identify'). */
+    val REF_063_DIFFERENT_IDENTITY_EXPRESSIONS = LanguageIssueDefinition("REF-063", "Use one expression per type (see 'Identity' in the references documentation).")
 }

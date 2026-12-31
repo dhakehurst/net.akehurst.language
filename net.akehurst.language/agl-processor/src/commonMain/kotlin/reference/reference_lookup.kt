@@ -260,6 +260,17 @@ class CrossReferenceLookup(
         }
     }
 
+    /**
+     * identity design v5.1 rule 1: the identity definitions of the types of [typesDomain], from the 'identify' lines (top-level and in 'scope' blocks),
+     * the 'globally-identify' lines and the 'idn' properties
+     */
+    val identityDefinitions: IdentityDefinitions by lazy {
+        val lines = _everywhere.map { IdentityLine(it.type, IdentityDefinitionKind.SCOPED, it.identifiable.identifiedBy, null, false, it.identifiable) } +
+                _scopes.flatMap { sc -> sc.identifiables.map { IdentityLine(it.type, IdentityDefinitionKind.SCOPED, it.identifiable.identifiedBy, sc.type, false, it.identifiable) } } +
+                _global.map { (t, gid) -> IdentityLine(t, IdentityDefinitionKind.GLOBAL, gid.identifiedBy, null, false, gid) }
+        IdentityDefinitions(lines)
+    }
+
     fun isScopeDefinedFor(typeQualifiedName: QualifiedName): Boolean = _isScopeCache.getOrPut(typeQualifiedName) {
         val type = typesDomain.findTypeByQualifiedNameOrNull(typeQualifiedName)
         when (type) {

@@ -239,6 +239,22 @@ class ReferencesSemanticAnalyser(
                 }
             }
             checkIdentityCycles()
+            checkIdentityDefinitions(asm, typesDomain)
+    }
+
+    /** identity design v5.1 rule 1: the static problems of the identity definitions (Part C) */
+    private fun checkIdentityDefinitions(asm: CrossReferenceDomain, typesDomain: TypesDomain) {
+        val defs = CrossReferenceLookup(asm, typesDomain).identityDefinitions
+        defs.checkAll(typesDomain.namespace.flatMap { it.ownedTypes })
+        defs.problems.forEach { p ->
+            val code = when (p.kind) {
+                IdentityDefinitionProblem.Kind.ON_VALUE_OR_SINGLETON -> ReferencesIssues.REF_060_IDENTITY_ON_VALUE_TYPE
+                IdentityDefinitionProblem.Kind.IDN_AND_LINE_DIFFER -> ReferencesIssues.REF_061_IDN_AND_LINE_DIFFER
+                IdentityDefinitionProblem.Kind.TWO_SUPERTYPE_DEFINITIONS -> ReferencesIssues.REF_062_TWO_SUPERTYPE_IDENTITIES
+                IdentityDefinitionProblem.Kind.DIFFERENT_EXPRESSIONS -> ReferencesIssues.REF_063_DIFFERENT_IDENTITY_EXPRESSIONS
+            }
+            raiseError(p.location, code, p.message)
+        }
     }
 
     /** rule types (Part IV, Q7): ': rule s has no type of its own; its values have type X' where [typeName] names such a rule's type, else "" */

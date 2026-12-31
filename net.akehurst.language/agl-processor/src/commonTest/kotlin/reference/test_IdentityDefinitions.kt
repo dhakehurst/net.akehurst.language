@@ -1,0 +1,229 @@
+/*
+ * Copyright (C) 2026 Dr. David H. Akehurst (http://dr.david.h.akehurst.net)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *          http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+
+package net.akehurst.language.agl.language.reference
+
+import net.akehurst.language.agl.Agl
+import net.akehurst.language.api.processor.CrossReferenceString
+import net.akehurst.language.api.processor.GrammarString
+import net.akehurst.language.api.processor.TypesString
+import net.akehurst.language.base.api.QualifiedName
+import net.akehurst.language.issues.api.LanguageIssue
+import net.akehurst.language.issues.api.LanguageIssueKind
+import net.akehurst.language.reference.asm.CrossReferenceDomainDefault
+import net.akehurst.language.reference.asm.IdentityDefinitionKind
+import net.akehurst.language.reference.processor.ReferencesIssues
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import kotlin.test.fail
+
+/**
+ * identity design v5.1 (decided 31 December 2026), rule 1: at most one identity definition per data type, declared or inherited,
+ * from 'identify', 'globally-identify' or 'idn'; the static problems of Part C for rule 1.
+ */
+class test_IdentityDefinitions {
+
+    private companion object {
+        val grammarStr = """
+            namespace test
+            grammar Test {
+                skip leaf WS = "\s+" ;
+                S = 'a' NAME ;
+                leaf NAME = "[a-z]+" ;
+            }
+        """.trimIndent()
+
+        val types = """
+            interface Named { val name: String }
+            interface Coded { val code: String }
+            data Class : Named { constructor(val name: String) }
+            data Interface : Named { constructor(val name: String) }
+            data Special : Class { constructor(val name: String) }
+            data Both : Named, Coded { constructor(val name: String, val code: String) }
+            data Keyed { constructor(val idn a: String, val idn b: String) }
+            data SubKeyed : Keyed { constructor(val a: String, val b: String, val idn c: String) }
+            data Pkg { constructor(val name: String) cmp var member: List<Class> }
+            value Point(val x: Integer)
+        """.trimIndent()
+
+        class Result(val issues: List<LanguageIssue>, val lookup: net.akehurst.language.reference.asm.CrossReferenceLookup?)
+
+        fun process(references: String): Result {
+            val typesStr = "namespace test.Test\n  import std\n" + types.prependIndent("  ")
+            val refStr = "namespace test.Test\n" + references.trimIndent().prependIndent("  ")
+            val pr = Agl.processorFromStringSimple(GrammarString(grammarStr), typeStr = TypesString(typesStr), referenceStr = CrossReferenceString(refStr))
+            val proc = pr.processor
+            val issues = pr.issues.all.toList() + (proc?.let { it.crossReferenceDomain; it.allIssues.all.toList() } ?: emptyList())
+            val lookup = proc?.let { p -> (p.crossReferenceDomain as? CrossReferenceDomainDefault)?.lookupFor(p.typesDomain) }
+            return Result(issues, lookup)
+        }
+
+        fun assertNoErrors(r: Result) {
+            val errors = r.issues.filter { it.kind == LanguageIssueKind.ERROR }
+            assertTrue(errors.isEmpty(), errors.joinToString("\n"))
+        }
+
+        fun assertRaises(code: String, r: Result, messagePart: String? = null) {
+            val found = r.issues.filter { it.code?.value == code }
+            if (found.isEmpty()) fail("expected an issue $code, got:\n${r.issues.joinToString("\n")}")
+            if (null != messagePart) assertTrue(found.any { it.message.contains(messagePart) }, found.joinToString("\n"))
+        }
+
+        fun Result.definitionOf(typeName: String) = lookup!!.identityDefinitions.definitionFor(lookup.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("test.Test.$typeName"))!!)
+    }
+
+    @Test
+    fun no_line_no_idn__no_definition() {
+        val r = process("identify Class by name")
+        assertNoErrors(r)
+        assertNull(r.definitionOf("Interface"))
+        assertNull(r.definitionOf("Pkg"))
+    }
+
+    @Test
+    fun line__definition_declared_on_the_type_and_inherited_by_subtypes() {
+        val r = process("identify Class by name")
+        assertNoErrors(r)
+        val d = assertNotNull(r.definitionOf("Class"))
+        assertEquals(IdentityDefinitionKind.SCOPED, d.kind)
+        assertEquals("test.Test.Class", d.declaringType.qualifiedName.value)
+        assertSame(d, r.definitionOf("Special"))
+    }
+
+    @Test
+    fun two_lines_with_one_text__two_definitions() {
+        // told apart by declaration, not by text
+        val r = process("identify Class by name\nidentify Interface by name")
+        assertNoErrors(r)
+        assertTrue(r.definitionOf("Class") !== r.definitionOf("Interface"))
+    }
+
+    @Test
+    fun line_on_interface__inherited() {
+        val r = process("identify Named by name")
+        assertNoErrors(r)
+        assertSame(r.definitionOf("Named"), r.definitionOf("Class"))
+        assertSame(r.definitionOf("Named"), r.definitionOf("Interface"))
+    }
+
+    @Test
+    fun subtype_declares_its_own__new_definition() {
+        val r = process("identify Class by name\nidentify Special by name")
+        assertNoErrors(r)
+        assertTrue(r.definitionOf("Class") !== r.definitionOf("Special"))
+    }
+
+    @Test
+    fun globally_identify__global_kind() {
+        val r = process("globally-identify Class by List(name)")
+        assertNoErrors(r)
+        assertEquals(IdentityDefinitionKind.GLOBAL, r.definitionOf("Class")?.kind)
+    }
+
+    @Test
+    fun one_type_in_several_scope_blocks_with_one_expression__one_definition() {
+        val r = process(
+            """
+            scope Pkg { identify Class by name }
+            scope Named { identify Class by name }
+            """
+        )
+        assertNoErrors(r)
+        val d = assertNotNull(r.definitionOf("Class"))
+        assertEquals(2, d.scopeFor.size)
+    }
+
+    @Test
+    fun one_type_in_several_scope_blocks_with_different_expressions__error() {
+        val r = process(
+            """
+            scope Pkg { identify Class by name }
+            scope Named { identify Class by name + 'x' }
+            """
+        )
+        assertRaises(ReferencesIssues.REF_063_DIFFERENT_IDENTITY_EXPRESSIONS.code.value, r, "one expression per type")
+    }
+
+    @Test
+    fun identify_and_globally_identify__error() {
+        val r = process("identify Class by name\nglobally-identify Class by List(name)")
+        assertRaises(ReferencesIssues.REF_063_DIFFERENT_IDENTITY_EXPRESSIONS.code.value, r)
+    }
+
+    @Test
+    fun idn_only__definition_without_a_references_line() {
+        val r = process("identify Class by name")
+        assertNoErrors(r)
+        val d = assertNotNull(r.definitionOf("Keyed"))
+        assertNull(d.expression)
+        assertEquals(listOf("a", "b"), d.idnProperties.map { it.name.value })
+    }
+
+    @Test
+    fun idn_added_in_subtype__new_definition_supertypes_first() {
+        val r = process("identify Class by name")
+        assertNoErrors(r)
+        val d = assertNotNull(r.definitionOf("SubKeyed"))
+        assertTrue(d !== r.definitionOf("Keyed"))
+        assertEquals(listOf("a", "b", "c"), d.idnProperties.map { it.name.value })
+    }
+
+    @Test
+    fun idn_and_line_that_is_exactly_the_idn__ok() {
+        val r = process("identify Keyed by List(a, b)\nidentify SubKeyed by List(a, b, c)")
+        assertNoErrors(r)
+        assertNotNull(r.definitionOf("Keyed"))
+        assertNotNull(r.definitionOf("SubKeyed"))
+    }
+
+    @Test
+    fun idn_added_in_subtype_of_a_type_with_a_line__line_not_repeated__error() {
+        // rule 1: a subtype may add an 'idn' property, with the line then repeated
+        val r = process("identify Keyed by List(a, b)")
+        assertRaises(ReferencesIssues.REF_061_IDN_AND_LINE_DIFFER.code.value, r, "'SubKeyed'")
+    }
+
+    @Test
+    fun idn_and_line_that_differs__error() {
+        val r = process("identify Keyed by a")
+        assertRaises(ReferencesIssues.REF_061_IDN_AND_LINE_DIFFER.code.value, r, "write one of them")
+    }
+
+    @Test
+    fun two_supertypes_with_different_definitions__error() {
+        val r = process("identify Named by name\nidentify Coded by code")
+        assertRaises(ReferencesIssues.REF_062_TWO_SUPERTYPE_IDENTITIES.code.value, r, "'Both'")
+        assertNull(r.definitionOf("Both"))
+    }
+
+    @Test
+    fun two_supertypes_with_different_definitions__type_declares_one__ok() {
+        val r = process("identify Named by name\nidentify Coded by code\nidentify Both by name")
+        assertNoErrors(r)
+        assertNotNull(r.definitionOf("Both"))
+    }
+
+    @Test
+    fun identity_on_value_type__error() {
+        val r = process("identify Point by x")
+        assertRaises(ReferencesIssues.REF_060_IDENTITY_ON_VALUE_TYPE.code.value, r, "'value' type")
+    }
+}
