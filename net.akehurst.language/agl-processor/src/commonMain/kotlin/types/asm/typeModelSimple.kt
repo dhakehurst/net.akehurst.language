@@ -520,7 +520,14 @@ abstract class TypeInstanceAbstract() : TypeInstance {
                 val nameAsGiven = (this as? TypeInstanceSimple)?.qualifiedOrImportedTypeName?.asTypesName() ?: this.typeName.value.asTypesName()
                 val name = when {
                     typeArguments.isEmpty() -> resolvedDefinitionOrNull?.signature(context, currentDepth + 1) ?: nameAsGiven
-                    else -> resolvedDefinitionOrNull?.name?.value?.asTypesName() ?: nameAsGiven
+                    // a type with type arguments follows the same rule as one without (TypeDefinition.isFoundBySimpleNameIn):
+                    // e.g. 'std.List<std.String>' in a namespace that does not import std (David 31 Dec 2026)
+                    else -> resolvedDefinitionOrNull?.let { d ->
+                        when {
+                            null == context || context == d.namespace || d.isFoundBySimpleNameIn(context) -> d.name.value.asTypesName()
+                            else -> d.qualifiedName.asTypesName()
+                        }
+                    } ?: nameAsGiven
                 }
                 return "${name}$args$n"
             }

@@ -58,6 +58,9 @@ class test_AmbiguousChoice {
         val proc = processor("S = E ; E = X || Y ; X = 'a' ; Y = 'a' ;")
         val types = proc.typesDomain.asString().lines().dropWhile { !it.contains("namespace test.Test") }.joinToString("\n") { it.trimEnd() }
         assertTrue(types.contains("cmp var str e: Ambiguity<E>"), types)
+        // Part IV: the readings' type is the join of the alternatives' types, a supertype as for '|'
+        assertTrue(types.contains("data X : E"), types)
+        assertTrue(types.contains("data Y : E"), types)
         val expectedRule = """
             E: Ambiguity(alternative := List(when {
               ${'$'}ambiguity[0] != ${'$'}nothing -> tuple { v := ${'$'}ambiguity[0][0] }
