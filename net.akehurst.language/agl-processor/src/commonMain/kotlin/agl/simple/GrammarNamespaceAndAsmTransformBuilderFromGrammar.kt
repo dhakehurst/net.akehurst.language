@@ -1607,6 +1607,22 @@ internal class Grammar2TransformRuleSet(
                 else -> asmTransformationRule(itemTr.resolvedType, WithExpressionDefault(withContext = EXPRESSION_CHILD(0), expression = itemTr.expression))
             }
         }
+        // Part IV (Q14): the readings' type is the join of the alternatives' types, a union or a supertype as for '|':
+        // when it is the choice's generated data type, the alternatives' data types are its subtypes, as for '|'
+        val readingsDataType = type.typeArguments.firstOrNull()?.type?.resolvedDefinitionOrNull as? DataType
+        if (null != readingsDataType && readingsDataType.namespace == grammarTypeNamespace) {
+            val alternativeDataTypes = alternativeTransforms.map { it.resolvedType.resolvedDefinitionOrNull }
+            if (alternativeDataTypes.all { it is DataType }) {
+                if (choiceSupertypes.none { it === readingsDataType }) choiceSupertypes.add(readingsDataType)
+                val supertype = readingsDataType.namespace.createTypeInstance(null, readingsDataType.qualifiedName)
+                alternativeDataTypes.filterIsInstance<DataType>().distinct().forEach { subType ->
+                    if (subType != readingsDataType && subType.supertypes.none { it.resolvedDefinition == readingsDataType }) {
+                        subType.addSupertype(supertype)
+                        readingsDataType.addSubtype(subType.type())
+                    }
+                }
+            }
+        }
         val args = mutableListOf<VariableAssignmentStatement>()
         _ambiguousToFinish.add(Pair(args, alternativeTransforms))
         return asmTransformationRule(type, CreateObjectExpressionDefault(SimpleName("Ambiguity"), args))
