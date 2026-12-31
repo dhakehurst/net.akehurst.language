@@ -232,7 +232,9 @@ class SyntaxAnalysisStream<AsmType : Any, AsmValueType : Any>(
         val root = pop(1)[0]
         @Suppress("UNCHECKED_CAST")
         // a root value that is a list (e.g. goal rule 'unit = decl*', A33) is held as a plain list of its (untyped) elements
-        syntaxAnalyser.addAsmRoot(syntaxAnalyser.asm, syntaxAnalyser.objectGraph.untyped(root.value!!) as AsmValueType)
+        // a root whose rule failed with no catch point is \$nothing (one error per failure, Part IV)
+        val rootValue = root.value!!.let { if (it.self === net.akehurst.language.expressions.processor.EvaluationFailure) syntaxAnalyser.objectGraph.nothing() else it }
+        syntaxAnalyser.addAsmRoot(syntaxAnalyser.asm, syntaxAnalyser.objectGraph.untyped(rootValue) as AsmValueType)
         setPathsAndLocations()
         done()
         result = SyntaxAnalysisResultDefault(syntaxAnalyser.asm, syntaxAnalyser.issues, syntaxAnalyser.locationMap)

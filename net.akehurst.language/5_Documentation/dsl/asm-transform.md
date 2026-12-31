@@ -56,6 +56,13 @@ The namespace and name are those of the grammar (`example` and `Shapes`). Each r
 | `r: { Type -> p := expr ... }` | modify the object of the first item (`child[0]`) by setting its properties, the result is that object, `Type` is the type of `r` (`{ u: Type -> ... }` names the object `u`) |
 | `r: ... modify (target) { u: T -> p := expr ... }` | after the result of `r` is made, set properties of the objects `target` gives, see [Modify clauses](#modify-clauses) |
 
+### A rule that fails
+
+When the expression of a rule fails with an error (e.g. an index out of range, `child[7]` of a node with two children) and nothing in it catches
+the failure, the error is reported once, at the part of the sentence the rule transforms. A rule that reads that node's value (`child[i]`, or
+`children`) then fails too, without a further error, and so on upwards; a value that failed is never stored as `$nothing` in a property. A rule
+that does not read it is not affected. If the rule of the whole sentence fails, its value is `$nothing`.
+
 ### Change only the type
 
 `r: Type` renames the type of `r` to `Type`, everywhere the default transform uses it, and keeps the default rule.

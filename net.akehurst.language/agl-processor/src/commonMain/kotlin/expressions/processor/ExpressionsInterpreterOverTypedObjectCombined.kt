@@ -143,12 +143,31 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     // the depth of nested evaluateExpression calls, issues are given their context when the outermost one ends
     private var _evaluationDepth = 0
 
+    /** true if the last outermost evaluation failed (its ERROR is reported; its result is \$nothing), see [EvaluationFailure] */
+    var lastEvaluationFailed: Boolean = false
+        private set
+
+    /** one error per failure: reading a failed value fails the evaluation without a new issue */
+    private fun failIfFailedValue(value: TypedObject): TypedObject {
+        if (value.self === EvaluationFailure) throw EvaluationFailedException("it reads a value whose evaluation failed")
+        return value
+    }
+
+    /** as [failIfFailedValue] for 'children', which holds the values of all the children */
+    private fun failIfHoldsFailedValue(name: String, value: TypedObject): TypedObject {
+        if ("children" == name && (value.self as? Collection<*>)?.any { (it as? TypedObject)?.self === EvaluationFailure || it === EvaluationFailure } == true) {
+            throw EvaluationFailedException("it reads a value whose evaluation failed")
+        }
+        return failIfFailedValue(value)
+    }
+
     /**
      * Issues raised while evaluating [expression] (the outermost evaluation) that have no location get the location of 'self'
      * in the object graph (e.g. the element of the user's sentence), and each message quotes the expression. (issue #20, ER7)
      */
     private inline fun withIssueContext(evc: EvaluationContext, expression: Expression, eval: () -> TypedObject): TypedObject {
         _evaluationDepth++
+        if (1 == _evaluationDepth) lastEvaluationFailed = false
         val before = if (1 == _evaluationDepth) issues.mark() else null
         // DP81a: with no catch point, a failure undoes the end writes made since the start of the evaluation
         val endWrites = if (1 == _evaluationDepth) objectGraph.beginEndWriteJournal() else null
@@ -159,7 +178,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             } catch (failure: EvaluationFailedException) {
                 failed = true
                 // Q4: no catch point up to the outermost evaluation, so the evaluation fails; its ERROR is reported, the user of the interpreter carries on
-                if (1 == _evaluationDepth) objectGraph.nothing() else throw failure
+                if (1 == _evaluationDepth) objectGraph.nothing().also { lastEvaluationFailed = true } else throw failure
             }
         } finally {
             if (null != endWrites) objectGraph.endEndWriteJournal(endWrites, failed)
@@ -449,10 +468,10 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         evaluateFunctionCallInternal(evc, expression, { c, x -> evaluateExpression(c, x) }) { f, a, r -> objectGraph.callFunction(f, a, r) }
 
     private fun evaluateRootExpression(evc: EvaluationContext, expression: RootExpression): TypedObject =
-        evaluateRootExpressionInternal(evc, expression) { o, n, r -> if (r) propertyAsReference(o, n) else o.getProperty(n) }
+        evaluateRootExpressionInternal(evc, expression) { o, n, r -> if (r) propertyAsReference(o, n) else failIfHoldsFailedValue(n, o.getProperty(n)) }
 
     private fun evaluateNavigation(evc: EvaluationContext, expression: NavigationExpression): TypedObject =
-        evaluateNavigationInternal(evc, expression, { c, x -> evaluateExpression(c, x) }, { o, n, r -> if (r) propertyAsReference(o, n) else o.getProperty(n) }) { o, n, a -> o.executeMethod(n, a) }
+        evaluateNavigationInternal(evc, expression, { c, x -> evaluateExpression(c, x) }, { o, n, r -> if (r) propertyAsReference(o, n) else failIfHoldsFailedValue(n, o.getProperty(n)) }) { o, n, a -> o.executeMethod(n, a) }
 
     private fun evaluateTernaryCondition(evc: EvaluationContext, expression: TernaryConditionExpression): TypedObject =
         evaluateTernaryConditionInternal(evc, expression) { c, x -> evaluateExpression(c, x) }
@@ -1615,7 +1634,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             idx.type.conformsTo(StdLibDefault.Integer) -> {
                 val i = objectGraph.valueOf(idx) as Long
                 failIfIndexOutOfRange(obj, i)
-                val elem = objectGraph.getFromListWithIndex(obj, i.toInt())
+                val elem = failIfFailedValue(objectGraph.getFromListWithIndex(obj, i.toInt()))
                 castListElement(obj, elem)
             }
 
@@ -2381,3 +2400,11 @@ internal fun evaluateComparisonOperator(objectGraph: ObjectGraphAccessorMutatorC
  * or at the outermost evaluation, so it never leaves the interpreter.
  */
 internal class EvaluationFailedException(message: String) : RuntimeException(message)
+
+/**
+ * The error value ε of an evaluation that failed with no catch point, kept where a later evaluation may read it (e.g. the value of a parse node
+ * whose transform rule failed, Part IV, Def. Evaluation). Reading it fails that evaluation too, silently: one error per failure (David 31 Dec 2026).
+ */
+internal object EvaluationFailure {
+    override fun toString(): String = "<failed>"
+}

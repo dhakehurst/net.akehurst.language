@@ -176,6 +176,8 @@ class AsmTransformInterpreter(
 
             else -> evaluateSelfStatement(evc, trRule.expression)
         }
+        // one error per failure (Part IV, Def. Evaluation): the node's value is the error, which fails a parent that reads it, silently
+        if (exprInterpreter.lastEvaluationFailed) return objectGraph.any(net.akehurst.language.expressions.processor.EvaluationFailure)
         trRule.modifyClauses.forEach { executeModifyClause(evc, result, it) }
         return result
     }
