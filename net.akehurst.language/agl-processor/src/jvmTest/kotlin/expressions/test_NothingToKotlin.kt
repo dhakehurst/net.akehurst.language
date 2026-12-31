@@ -179,7 +179,8 @@ class test_NothingToKotlin {
         assertEquals(1, r.issues.size, r.issues.joinToString("\n"))
         val issue = r.issues.first()
         assertEquals(LanguageIssueKind.ERROR, issue.kind)
-        assertTrue(issue.message.startsWith("Property 'name' of 'nk.NkBox' is not nullable, it cannot be set to \$nothing"), issue.message)
+        // F7 (store check, David 30 Dec 2026): \$nothing does not fit 'name: String', so the mapping is not asked to set it
+        assertEquals(net.akehurst.language.expressions.processor.ExpressionsIssues.EXP_150_STORE_CHECK.code, issue.code, issue.message)
         assertEquals("init", assertIs<NkBox>(r.value.self).name)
     }
 

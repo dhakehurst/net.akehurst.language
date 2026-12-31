@@ -751,6 +751,13 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 allElements(obj, StdLibDefault.Pair.type(listOf(tArgs[0].asTypeArgument, tArgs[1].asTypeArgument)))
 
             tgtDecl is CollectionType && 1 == tArgs.size -> allElements(obj, tArgs[0])
+            // David 30 Dec 2026: an object whose run-time type does not say its type arguments (a Kotlin object, e.g. a std Ambiguity) fits when
+            // each stored property whose declared type uses a type parameter holds a value that fits that type under the arguments of 'tgtType'
+            obj.type.typeArguments.isEmpty() && objDecl == tgtDecl && objDecl is StructuredType ->
+                resolvedPropertiesOf(tgtType).values
+                    .filter { it.isDerived.not() && isFullyResolved(it.original.typeInstance).not() }
+                    .all { valueConformsTo(obj.getProperty(it.name.value), it.typeInstance) }
+
             else -> false
         }
     }
