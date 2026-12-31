@@ -238,6 +238,79 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
 
     private val _identityInterpreter by lazy { ExpressionsInterpreterOverTypedObjectCombined(this) }
 
+    // --- issue #84: defining expressions on objects created by agl (AsmStructures); a Kotlin object uses its Kotlin implementation (TE7) ---
+    private val _definingInterpreter by lazy { ExpressionsInterpreterOverTypedObjectCombined(this) }
+
+    /** TE6, TE10a, E-PropD/E-Call's set R: the (object, member) pairs being read, a derived property by name, a parameterless method as 'name()' */
+    private val _membersBeingRead = mutableListOf<Pair<Any, String>>()
+
+    private fun withMemberRead(obj: AsmStructure, member: String, body: () -> TypedObject): TypedObject {
+        if (_membersBeingRead.any { it.first === obj && it.second == member }) return issueErrorReturnNothing(
+            null, ExpressionsIssues.EXP_153_MEMBER_REENTERED,
+            "Reading '$member' of '${obj.typeName.value}'  leads back to reading it again on the same object"
+        )
+        _membersBeingRead.add(Pair(obj, member))
+        try {
+            return body()
+        } finally {
+            _membersBeingRead.removeAt(_membersBeingRead.lastIndex)
+        }
+    }
+
+    /**
+     * TE6, TE8: a derived property read on an AsmStructure: its derivation (of the object's run-time declaration) evaluated on the object, each time.
+     * Without a derivation: a run-time ERROR, unless the structure holds a value of that name (set by whoever built it), which is read as before.
+     */
+    private fun derivedOnAglObject(tobj: TypedObject, obj: AsmStructure, property: PropertyDeclarationResolved, propertyName: String): TypedObject? {
+        val derivation = net.akehurst.language.types.processor.TypesDefiningExpressions.derivationOf(property)
+        return when {
+            null != derivation -> {
+                val e = net.akehurst.language.types.processor.TypesDefiningExpressions.parse(derivation)
+                    ?: return issueErrorReturnNothing(null, ExpressionsIssues.EXP_152_DERIVED_WITHOUT_DERIVATION, "The derivation of '$propertyName' does not parse: '$derivation'")
+                withMemberRead(obj, propertyName) { _definingInterpreter.evaluateExpression(EvaluationContext.ofSelf(tobj), e) }
+            }
+            obj.property.containsKey(PropertyValueName(propertyName)) -> null
+            else -> issueErrorReturnNothing(
+                null, ExpressionsIssues.EXP_152_DERIVED_WITHOUT_DERIVATION,
+                "Derived property '$propertyName' of '${obj.typeName.value}' has no derivation, and the object is not a Kotlin object that implements it"
+            )
+        }
+    }
+
+    /** TE9, TE10a: the body of a method called on an AsmStructure, evaluated with '\$self' and the arguments (left-out ones take their defaults, DP32.10a) */
+    private fun bodyOnAglObject(tobj: TypedObject, obj: AsmStructure, method: MethodDefinitionResolved, body: String, args: List<TypedObject>): TypedObject {
+        val e = net.akehurst.language.types.processor.TypesDefiningExpressions.parse(body)
+            ?: return issueErrorReturnNothing(null, ExpressionsIssues.EXP_151_METHOD_WITHOUT_BODY, "The body of method '${method.name.value}' does not parse: '$body'")
+        val params = method.original.parameters
+        val values = params.mapIndexedNotNull { i, p ->
+            val v = args.getOrNull(i) ?: method.original.firstDeclarationsOfDefault(i).firstOrNull()?.parameters?.get(i)?.defaultValue?.let { d ->
+                _definingInterpreter.evaluateStr(EvaluationContext.of(emptyMap()), d)
+            }
+            v?.let { Pair(p.name.value, it) }
+        }.toMap()
+        val ctx = EvaluationContext.ofSelf(tobj, values)
+        return when {
+            params.isEmpty() -> withMemberRead(obj, "${method.name.value}()") { _definingInterpreter.evaluateExpression(ctx, e) }
+            else -> _definingInterpreter.evaluateExpression(ctx, e)
+        }
+    }
+
+    /**
+     * W15 (ii), TE2-TE4, K2: the initialisers of a created AsmStructure, supertypes first, each evaluated with the constructor arguments and the
+     * properties initialised before it (no '\$self'), then set on the object
+     */
+    private fun runInitialisers(typeDef: TypeDefinition, created: TypedObject, args: Map<String, TypedObject>) {
+        val order = net.akehurst.language.types.processor.TypesDefiningExpressions.initialiserOrder(typeDef)
+        if (order.isEmpty()) return
+        val env = args.toMutableMap()
+        order.forEach { (name, decl) ->
+            val e = net.akehurst.language.types.processor.TypesDefiningExpressions.parse(decl.initialiser!!) ?: return@forEach
+            val v = _definingInterpreter.evaluateExpression(EvaluationContext.of(env), e)
+            env[name] = v
+            setProperty(created, name, v)
+        }
+    }
+
     /** ID2 (David 15 Dec 2026): an object other than an AsmStructure stores no identity, its declared global identity is evaluated whenever needed */
     override fun globalIdentityOf(obj: TypedObject): List<String>? {
         val self = obj.self.let { if (it is AsmReference) it.value ?: it else it }
@@ -398,8 +471,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             }
         }
 
-    override fun createStructureValue(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>): TypedObject =
-        createStructureValueInternal(possiblyQualifiedTypeName, constructorArgs) { td, args ->
+    override fun createStructureValue(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>, typeArguments: List<TypeInstance>): TypedObject =
+        createStructureValueInternal(possiblyQualifiedTypeName, constructorArgs, typeArguments) { td, args ->
             ask(null) { it.create(td, args) }
         }
 
@@ -550,8 +623,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         return TypedLambdaAny(this, lambdaType, lmb, null, lambda)
     }
 
-    override suspend fun createStructureValueSuspend(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>): TypedObject =
-        createStructureValueInternal(possiblyQualifiedTypeName, constructorArgs) { td, args ->
+    override suspend fun createStructureValueSuspend(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>, typeArguments: List<TypeInstance>): TypedObject =
+        createStructureValueInternal(possiblyQualifiedTypeName, constructorArgs, typeArguments) { td, args ->
             askSuspend(null) { it.createSuspend(td, args) }
         }
 
@@ -612,6 +685,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
     private inline fun createStructureValueInternal(
         possiblyQualifiedTypeName: PossiblyQualifiedName,
         constructorArgs: Map<String, TypedObject>,
+        typeArguments: List<TypeInstance>,
         create: (typeDef: TypeDefinition, args: Map<String, Any>) -> Mapped<Any?>
     ): TypedObject {
         val typeDef = typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(possiblyQualifiedTypeName)
@@ -622,10 +696,11 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             return createTupleValue(constructorArgs)
         }
 
+        var allArgs: Map<String, TypedObject> = constructorArgs
         val obj = when (typeDef) {
             is SingletonType -> typeDef.objectInstance()
             is StructuredType -> {
-                val allArgs = constructorArgs + defaultConstructorArgs(typeDef, constructorArgs.keys)
+                allArgs = constructorArgs + defaultConstructorArgs(typeDef, constructorArgs.keys)
                 val v = (create(
                     typeDef,
                     // plain values (deep unwrap, as for method and function arguments), e.g. a List argument is not a List<TypedObject>
@@ -648,12 +723,18 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             is UnionType -> error("Should not create an instance of a UnionType")
             else -> error("Unsupported subtype of TypeDefinition: '${typeDef::class.simpleName}'")
         }
-        val type = typeDef.type()
+        // David 30 Dec 2026: an AsmStructure keeps the type arguments of its creation, its run-time type has them; a Kotlin object's are not known
+        val keepsTypeArguments = obj is AsmStructureSimple && typeArguments.isNotEmpty() && typeArguments.size == typeDef.typeParameters.size
+        if (keepsTypeArguments) (obj as AsmStructureSimple).typeArguments = typeArguments
+        val type = if (keepsTypeArguments) typeDef.type(typeArguments.map { it.asTypeArgument }) else typeDef.type()
         addCreatedStructure(type, obj)
-        return when {
+        val created = when {
             obj is TypedObject -> obj
             else -> typedAs(obj, type)
         }
+        // issue #84 (TE2, TE7): an object created by agl runs the initialisers; a Kotlin constructor does its own
+        if (typeDef is StructuredType && untyped(created) is AsmStructure) runInitialisers(typeDef, created, allArgs)
+        return created
     }
 
     /**
@@ -747,6 +828,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                                 else -> issueErrorReturnNothing(null, ExpressionsIssues.EXP_133_PROPERTY_NOT_FOUND, "Property '$propertyName' not found on a Reference.")
                             }
                         }
+                        // issue #84: a derived property of an object created by agl
+                        if (obj is AsmStructure && null != typeProp && typeProp.isDerived) derivedOnAglObject(tobj, obj, typeProp, propertyName)?.let { return it }
                         val typeDef = propRes?.let { resolvedDefinitionOrNullOf(tobj.type) ?: tobj.type.resolvedDefinitionOrNull }
                         // BT2: an exception from a bound accessor is an ERROR, the read gives \$nothing
                         val read = try {
@@ -1001,6 +1084,9 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         return try {
             when {
                 null != argIssue -> issueErrorReturnNothing(null, ExpressionsIssues.EXP_139_METHOD_ARGUMENTS, argIssue)
+                // issue #84 (TE9): a method with a body on an object created by agl
+                null != methRes && untyped(tobj) is AsmStructure && null != net.akehurst.language.types.processor.TypesDefiningExpressions.bodyOf(methRes) ->
+                    bodyOnAglObject(tobj, untyped(tobj) as AsmStructure, methRes, net.akehurst.language.types.processor.TypesDefiningExpressions.bodyOf(methRes)!!, args)
                 // typed values are passed as they are, and the result is not re-typed
                 null != methRes && hasTypedExecution(methRes.original) -> typedExecution(methRes.original, tobj, args)
                 else -> executeMethodUntypedInternal(tobj, methRes, methodName, args, call)
@@ -1088,10 +1174,14 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                             else -> issueErrorReturnNothing(null, ExpressionsIssues.EXP_142_METHOD_NULL, "Calling method '$methodName' on '${obj::class.simpleName}' results in null.")
                         }
 
-                    Mapped.NotMine -> when (methResOriginal) {
-                        is MethodDefinitionDerived -> TODO()
-                        // should have found execution if there is one
-                        is MethodDefinitionPrimitive -> when {
+                    Mapped.NotMine -> when {
+                        // issue #84 (TE9, round-4 B6): an object created by agl has no other implementation of a method without a body
+                        obj is AsmStructure && null == net.akehurst.language.types.processor.TypesDefiningExpressions.bodyOf(methResOriginal) -> issueErrorReturnNothing(
+                            null, ExpressionsIssues.EXP_151_METHOD_WITHOUT_BODY,
+                            "Method '$methodName' of '${obj.typeName.value}' has no body, and the object is not a Kotlin object that implements it"
+                        )
+                        // TE7: a Kotlin object uses its Kotlin implementation, the body is not used
+                        methResOriginal is MethodDefinitionDerived || methResOriginal is MethodDefinitionPrimitive -> when {
                             methResOriginal.returnType.isNullable -> nothing()
                             else -> issueErrorReturnNothing(null, ExpressionsIssues.EXP_143_NO_METHOD_EXECUTION, "No execution found for method '${methResOriginal}'.")
                         }
