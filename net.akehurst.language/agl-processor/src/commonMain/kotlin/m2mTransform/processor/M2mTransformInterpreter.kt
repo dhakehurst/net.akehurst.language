@@ -311,6 +311,24 @@ class M2mTransformExecution(
      */
     var preferredTopPartners: Map<M2mTransformRule, List<Pair<Map<DomainReference, TypedObject>, TypedObject>>> = emptyMap()
 
+    /**
+     * enforce's choice of P (i), (ii) (David 31 Dec 2026, 16:56 CET): the pairs of the calls and collection calls in the choice that check accepts on the
+     * target before the run (the called rule, its source objects, the partner); a called binding with several matches takes one of these partners
+     */
+    var preferredCallPairs: List<Triple<M2mTransformRule, Map<DomainReference, TypedObject>, TypedObject>> = emptyList()
+
+    /**
+     * the partners [preferredCallPairs] gives a called binding of [rule] (or of a rule it extends, as check judges the called rule) for [sources];
+     * empty if none
+     */
+    fun preferredCallPartners(rule: M2mTransformRule, sources: Map<DomainReference, TypedObject>): List<TypedObject> =
+        preferredCallPairs.filter { (r, srcs, _) ->
+            (r === rule || rule.extendsRule(r) { n -> targetTransform.findAllRuleOrNull(n) }) && srcs.size == sources.size && sources.all { (d, o) ->
+                val am = domainAccessorMutator[d]
+                srcs[d]?.let { s -> null != am && am.untyped(s) === am.untyped(o) } == true
+            }
+        }.map { it.third }
+
     /** the partner [preferredTopPartners] gives the binding of [rule] for [sources], null if none */
     fun preferredTopPartner(rule: M2mTransformRule, sources: Map<DomainReference, TypedObject>): TypedObject? =
         preferredTopPartners[rule]?.firstOrNull { (srcs, _) ->
@@ -335,10 +353,11 @@ class M2mTransformExecution(
     var choiceExhaustedAt = -1
 
     /** the number of fitting candidates to pass over at the next choice point */
-    fun nextChoiceSkip(): Int = choicePreset.getOrElse(choiceTaken.size) { 0 }
+    fun nextChoiceSkip(): Int = if (0 < probing) 0 else choicePreset.getOrElse(choiceTaken.size) { 0 }
 
     /** the next choice point took the fitting candidate after [skipped] others; [hasMore]: a later candidate could still fit; [found]: one was taken */
     fun choiceMade(skipped: Int, hasMore: Boolean, found: Boolean) {
+        if (0 < probing) return
         if (found.not() && skipped > 0 && choiceExhausted.not()) {
             choiceExhausted = true
             choiceExhaustedAt = choiceTaken.size
@@ -614,9 +633,36 @@ class M2mTransformExecution(
      */
     fun chooseUniquePair(rule: M2mTransformRule, mapping: Map<DomainReference, TypedObject>): String? =
         uniquePairConflict(rule, mapping) ?: run {
-            uniqueRules(rule).filter { r -> r.domainSignature.any { it.isUnique } }.forEach { r -> _uniquePairs.getOrPut(r) { mutableListOf() }.add(mapping) }
+            if (0 == probing) uniqueRules(rule).filter { r -> r.domainSignature.any { it.isUnique } }.forEach { r -> _uniquePairs.getOrPut(r) { mutableListOf() }.add(mapping) }
             null
         }
+
+    /**
+     * check mode, while > 0: a call is only tried (the elements of a collection call, judged against the pairs chosen before it); it makes no choice
+     * point and chooses no pair ('unique' pairs, [checkPairs]), so that what is tried does not count as chosen
+     */
+    var probing: Int = 0
+
+    /** check mode: [block] only tries calls (see [probing]) */
+    inline fun <T> probe(block: () -> T): T {
+        probing++
+        try {
+            return block()
+        } finally {
+            probing--
+        }
+    }
+
+    /**
+     * check mode, enforce's choice of P (i), (ii) (David 31 Dec 2026, 16:56 CET): the pairs this check chose for the calls and collection calls
+     * (rule, the source objects, the partner), in the order chosen; enforce prefers them when a call has several matches
+     */
+    val checkPairs = mutableListOf<Triple<M2mTransformRule, Map<DomainReference, TypedObject>, TypedObject>>()
+
+    /** check mode: the pair of [rule] with the [sources] and [partner] is chosen by a call or a collection call */
+    fun chooseCheckPair(rule: M2mTransformRule, sources: Map<DomainReference, TypedObject>, partner: TypedObject) {
+        if (0 == probing) checkPairs.add(Triple(rule, sources, partner))
+    }
 
     private fun uniqueRules(rule: M2mTransformRule): List<M2mTransformRule> =
         listOf(rule) + targetTransform.allRule.filter { r -> r !== rule && rule.extendsRule(r) { n -> targetTransform.findAllRuleOrNull(n) } }
