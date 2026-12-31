@@ -315,7 +315,19 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
                 val value = rootList(embeddedAsm).last()
                 removeAsmRoot(asm, value)
                 value?.let { setLocationFor(value, nodeInfo, sentence) }
-                stack.push(ChildData(nodeInfo, objectGraph.toTypedObject(value, StdLibDefault.AnyType)))
+                val innerValue = objectGraph.toTypedObject(value, StdLibDefault.AnyType)
+                // a grammar rule whose right-hand side is one embedded item ('query = Queries::query') has no node of its own (the runtime rule is the
+                // embedded rule): its transform rule is evaluated here, with child[0] the embedded root's value (Part IV: a non-terminal gives the value of
+                // the transform's rule for it, everywhere)
+                val outer = syntaxAnalyserStack.peek()
+                val rr = nodeInfo.node.rule as RuntimeRule
+                val outerTr = if (rr.isPseudo) null else outer.findTrRuleForGrammarRuleNamedOrNull(rr.tag)
+                val nodeValue = when (outerTr) {
+                    null -> innerValue
+                    else -> outer.createValueFromBranch(sentence, DownData2(nodeInfo.path, NodeTrRules(outerTr)), nodeInfo, listOf(ChildData(nodeInfo, innerValue)))
+                        ?.also { v -> if (v.self !== value) setLocationFor(v.self, nodeInfo, sentence) }
+                }
+                stack.push(ChildData(nodeInfo, nodeValue))
             }
 
             override fun skip(skipData: TreeData) {

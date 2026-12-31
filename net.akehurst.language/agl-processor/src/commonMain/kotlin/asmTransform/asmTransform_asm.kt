@@ -69,6 +69,20 @@ class AsmTransformDomainDefault(
      */
     internal val namedMarkedTupleFields = mutableListOf<net.akehurst.language.agl.simple.TupleFieldCoverage.NamedField>()
 
+    /**
+     * DP32.7 (David 30 Dec 2026): where a written rule gives a name ('p := e', e a String, List<String> or reference) to a property derived
+     * from the grammar or created, which the references definition may change into a 'ref' property later; recorded by the semantic analysis
+     * of a written transform; the processor gives an ERROR (use '&p := e') for each whose property became 'ref'
+     */
+    internal val namesGivenToInferredProperties = mutableListOf<NameGivenToInferredProperty>()
+
+    internal class NameGivenToInferredProperty(
+        val ownerType: net.akehurst.language.types.api.TypeDefinition,
+        val propertyName: String,
+        val location: net.akehurst.language.sentence.api.InputLocation?,
+        val where: String
+    )
+
     companion object Companion {
         fun fromString(context: SentenceContext, transformStr: AsmTransformString): ProcessResult<AsmTransformDomain> {
             val proc = Agl.registry.agl.asmTransform.processor ?: error("Asm-Transform language not found!")
