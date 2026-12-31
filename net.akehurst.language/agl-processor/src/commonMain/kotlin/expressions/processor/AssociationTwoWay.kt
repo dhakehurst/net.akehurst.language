@@ -170,9 +170,47 @@ internal object AssociationTwoWay {
      * makes the [writes]; the first always, each other one only where the end does not hold its planned objects already
      * (a bound Kotlin class updates the opposite end itself, assumption A7)
      */
-    fun apply(store: AssociationEndStore, writes: List<EndWrite>) {
+    fun apply(store: AssociationEndStore, writes: List<EndWrite>, journal: EndWriteJournal? = null) {
         writes.forEachIndexed { i, w ->
-            if (0 == i || sameObjects(store.read(w.holder, w.end), w.value).not()) store.write(w.holder, w.end, w.value)
+            val before = store.read(w.holder, w.end)
+            if (0 == i || sameObjects(before, w.value).not()) {
+                journal?.record(w.holder, w.end, before)
+                store.write(w.holder, w.end, w.value)
+            }
         }
+    }
+
+    /** the value of an empty [end]: an empty collection of its kind, or null for a single-valued end */
+    fun emptyOf(end: EndOfAssociation): Any? = if (end.isMany) ofKind(end, emptyList()) else null
+}
+
+/**
+ * DP81a: the two-way writes of association ends made during the parts of an evaluation that are being recorded, so that an ERROR
+ * can undo those made since the nearest catch point. Each entry holds an end's value before a write; undoing writes them back, latest first.
+ */
+internal class EndWriteJournal {
+    private class Entry(val holder: Any, val end: EndOfAssociation, val before: Any?)
+
+    private val _entries = mutableListOf<Entry>()
+    private var _depth = 0
+
+    fun begin(): Int {
+        _depth++
+        return _entries.size
+    }
+
+    fun record(holder: Any, end: EndOfAssociation, before: Any?) {
+        if (0 < _depth) _entries.add(Entry(holder, end, before))
+    }
+
+    fun end(mark: Int, undo: Boolean, store: AssociationEndStore) {
+        if (undo) {
+            while (_entries.size > mark) {
+                val e = _entries.removeAt(_entries.lastIndex)
+                store.write(e.holder, e.end, e.before)
+            }
+        }
+        _depth--
+        if (0 == _depth) _entries.clear()
     }
 }

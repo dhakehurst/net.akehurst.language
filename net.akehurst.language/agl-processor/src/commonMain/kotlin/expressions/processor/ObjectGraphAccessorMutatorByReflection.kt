@@ -702,7 +702,87 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             )
             return
         }
-        AssociationTwoWay.apply(associationEndStore, writes)
+        // G1: no object may come to own itself
+        writes.filter { it.end.isComposite }.forEach { w ->
+            val added = AssociationTwoWay.objectsIn(w.value)
+            ownedByItselfOrNull(w.holder, added)?.let { child ->
+                issueOwnsItself(w.holder, w.end.name, child)
+                return
+            }
+        }
+        AssociationTwoWay.apply(associationEndStore, writes, _endWriteJournal)
+    }
+
+    /** DP81a: this front's record of end writes (a front serves one call, A2) */
+    private val _endWriteJournal = EndWriteJournal()
+
+    override fun beginEndWriteJournal(): Int = _endWriteJournal.begin()
+
+    override fun endEndWriteJournal(mark: Int, undo: Boolean) = _endWriteJournal.end(mark, undo, associationEndStore)
+
+    /**
+     * G1 (nothing owns itself): one of [children] that is [owner] itself or owns [owner], directly or through other objects,
+     * by 'cmp' properties or 'cmp' ends; null if there is none
+     */
+    private fun ownedByItselfOrNull(owner: Any, children: List<Any>): Any? = children.firstOrNull { c ->
+        val visited = net.akehurst.language.agl.simple.IdentityMap<Any, Unit>()
+        val todo = ArrayDeque<Any>().also { it.add(c) }
+        var found = false
+        while (todo.isNotEmpty() && found.not()) {
+            val x = todo.removeFirst()
+            when {
+                x === owner -> found = true
+                null != visited[x] -> Unit
+                else -> {
+                    visited[x] = Unit
+                    todo.addAll(ownedChildrenOf(x))
+                }
+            }
+        }
+        found
+    }
+
+    /** the objects that [obj] owns directly: those held by its 'cmp' properties and 'cmp' ends */
+    private fun ownedChildrenOf(obj: Any): List<Any> {
+        if (obj is AsmPrimitive || obj is String || obj is Number || obj is Boolean) return emptyList()
+        val td = typeFor(obj, StdLibDefault.AnyType).resolvedDefinitionOrNull as? StructuredType ?: return emptyList()
+        if (td is TupleType) return emptyList()
+        return compositePropertiesOf(td).flatMap { name ->
+            val end = EndOfAssociation.findOrNull(typesDomain, td, name)
+            val stored = when {
+                null != end -> associationEndStore.read(obj, end)
+                obj is AsmStructure -> obj.getPropertyOrNull(PropertyValueName(name))
+                else -> {
+                    val type = typeFor(obj, StdLibDefault.AnyType)
+                    val p = findAllResolvedPropertyOrNull(type, PropertyName(name))
+                    (ask(obj) { it.getProperty(obj, type.resolvedDefinitionOrNull, p, name) } as? Mapped.Handled)?.value
+                }
+            }
+            AssociationTwoWay.objectsIn(stored)
+        }
+    }
+
+    private var _compositePropertiesCache = mapOf<QualifiedName, List<String>>()
+
+    /** the stored 'cmp' properties of [td], with its 'cmp' association-owned ends */
+    private fun compositePropertiesOf(td: StructuredType): List<String> {
+        _compositePropertiesCache[td.qualifiedName]?.let { return it }
+        val props = td.allProperty.filter { it.isStored && it.isComposite }.map { it.name.value }
+        val ownedEnds = typesDomain.namespace.flatMap { it.association }.flatMap { a -> a.ownedProperty.map { it.name.value } }.distinct().mapNotNull { n ->
+            EndOfAssociation.findOrNull(typesDomain, td, n)?.takeIf { it.isOwnedByAssociation && it.isComposite }?.name
+        }
+        val result = (props + ownedEnds).distinct()
+        _compositePropertiesCache = _compositePropertiesCache + (td.qualifiedName to result)
+        return result
+    }
+
+    private fun issueOwnsItself(owner: Any, propertyName: String, child: Any) {
+        val ownerType = typeFor(owner, StdLibDefault.AnyType).typeName.value
+        val how = if (child === owner) "itself" else "an object that owns it"
+        issues.error(
+            null, ExpressionsIssues.EXP_156_OWNS_ITSELF,
+            "Setting '$propertyName' of '$ownerType' would make it own $how: nothing is set"
+        )
     }
 
     private var _keyReadPropertiesCache = mapOf<QualifiedName, Set<String>>()
@@ -725,7 +805,9 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             val stored = associationEndStore.read(obj, end)
             if (AssociationTwoWay.objectsIn(stored).isNotEmpty()) {
                 val writes = AssociationTwoWay.plan(associationEndStore, obj, end, stored, old = emptyList())
-                AssociationTwoWay.apply(associationEndStore, writes.drop(1))
+                // DP81a: undoing leaves the new object holding no link to an object that existed before
+                _endWriteJournal.record(obj, end, AssociationTwoWay.emptyOf(end))
+                AssociationTwoWay.apply(associationEndStore, writes.drop(1), _endWriteJournal)
             }
         }
     }
@@ -1179,6 +1261,13 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                                 "Setting property '$propertyName' of '${obj::class.simpleName}': the Kotlin collection merges '$merged' with an element that is not equal to it by agl '=='"
                             )
                             return
+                        }
+                        // G1: no object may come to own itself
+                        if (true == propRes?.let { it.isStored && it.isComposite }) {
+                            ownedByItselfOrNull(obj, AssociationTwoWay.objectsIn(uv))?.let { child ->
+                                issueOwnsItself(obj, propertyName, child)
+                                return
+                            }
                         }
                         set(obj, typeDef, propRes, propertyName, r, uv)
                     }

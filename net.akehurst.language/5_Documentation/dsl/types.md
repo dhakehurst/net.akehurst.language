@@ -207,6 +207,13 @@ so a type of a language hides a `std` type with the same name (e.g. KerML `Type`
 A type named in the types definition of a language (a property, constructor parameter, supertype, union alternative or type argument) that is not found this way, once the types from the grammar are added, is an error.
 A name with `$` (for example the property names `$value`, `$list` or the type name `Rule$1`) is generated, e.g. by the default transform created from a grammar. Such a name can't be defined by a user: it is an error, unless the semantic analysis option `AglTypes.OPTIONS_KEY_ALLOW_GENERATED_NAMES` is set, which allows the text written by `asString()` for generated types to be parsed back.
 
+## Ownership
+
+A `cmp` property, a tuple field marked `cmp` and a `cmp` association end own the objects they hold (a stored property whose type can hold
+anything and is left unmarked counts as `cmp`). No object may own itself, directly or through other objects: with
+`data Node { cmp var child: List<Node> }`, `n.child := List(n)` is an error, and so is `b.child := List(a)` when `a` already owns `b`.
+Such a write is an error and sets nothing ([EXP-156](../issues/expressions.md#exp-156)).
+
 ## Associations
 
 `association { end characteristics name1: Type1  end characteristics name2: Type2 }` declares a binary association. Each end gives the type at the

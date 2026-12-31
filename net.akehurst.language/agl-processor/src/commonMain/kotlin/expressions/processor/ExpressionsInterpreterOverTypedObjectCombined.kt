@@ -149,14 +149,19 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     private inline fun withIssueContext(evc: EvaluationContext, expression: Expression, eval: () -> TypedObject): TypedObject {
         _evaluationDepth++
         val before = if (1 == _evaluationDepth) issues.mark() else null
+        // DP81a: with no catch point, a failure undoes the end writes made since the start of the evaluation
+        val endWrites = if (1 == _evaluationDepth) objectGraph.beginEndWriteJournal() else null
+        var failed = false
         try {
             return try {
                 eval()
             } catch (failure: EvaluationFailedException) {
+                failed = true
                 // Q4: no catch point up to the outermost evaluation, so the evaluation fails; its ERROR is reported, the user of the interpreter carries on
                 if (1 == _evaluationDepth) objectGraph.nothing() else throw failure
             }
         } finally {
+            if (null != endWrites) objectGraph.endEndWriteJournal(endWrites, failed)
             _evaluationDepth--
             if (null != before && issues.issuesRaisedSince(before).isNotEmpty()) {
                 val loc = evc.self?.let { self -> locationMap[self.self] }
@@ -173,12 +178,19 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
      * a failure of the evaluation (e.g. a failed 'as', its ERROR is already reported) gives \$nothing there; otherwise the failure goes on outwards.
      * [expectedIsNullable] is only called when the evaluation fails.
      */
-    private inline fun catchFailureIf(expectedIsNullable: () -> Boolean, eval: () -> TypedObject): TypedObject =
+    private inline fun catchFailureIf(expectedIsNullable: () -> Boolean, eval: () -> TypedObject): TypedObject {
+        // DP81a: a failure undoes the end writes made since this point
+        val mark = objectGraph.beginEndWriteJournal()
+        var failed = false
         try {
-            eval()
+            return eval()
         } catch (failure: EvaluationFailedException) {
-            if (expectedIsNullable()) objectGraph.nothing() else throw failure
+            failed = true
+            return if (expectedIsNullable()) objectGraph.nothing() else throw failure
+        } finally {
+            objectGraph.endEndWriteJournal(mark, failed)
         }
+    }
 
     /**
      * E1a (David 28 Dec 2026): the result of a call of a function defined in the expression language, '[body]' evaluated in [evc]

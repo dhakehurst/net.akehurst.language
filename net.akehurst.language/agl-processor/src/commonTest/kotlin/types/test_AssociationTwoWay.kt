@@ -43,10 +43,13 @@ class test_AssociationTwoWay {
               data Tag { drv idn id: String = item.toString() }
               data Item { }
               data Part { }
+              data Node { cmp var child: List<Node> }
+              data Folder { }
               association { end ref var car: List<Car>  end ref var owner: Person? }
               association { end ref var passport: Passport?  end ref var holder: Person? }
               association { end cmp var part: List<Part>  end ref var whole: Whole? }
               association { end ref var item: Item?  end ref var tag: Tag? }
+              association { end cmp var sub: List<Folder>  end ref var parent: Folder? }
               association { end owned ref var friend: List<Person>  end owned ref var friendOf: List<Car> }
         """.trimIndent()
 
@@ -166,6 +169,93 @@ class test_AssociationTwoWay {
         assertEquals(listOf("EXP-155"), issues.errors.map { it.code?.value })
         assertEquals(emptyList(), am.objects(i, "tag"))
         assertEquals(emptyList(), am.objects(t, "item"))
+    }
+
+    @Test
+    fun cmp_property_holding_its_owner__EXP_156() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        val n = am.new("Node")
+        am.setProperty(n, "child", am.list(n))
+        assertEquals(listOf("EXP-156"), issues.errors.map { it.code?.value })
+        assertEquals(emptyList(), am.objects(n, "child"))
+    }
+
+    @Test
+    fun cmp_property_closing_a_cycle__EXP_156() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        val a = am.new("Node")
+        val b = am.new("Node")
+        am.setProperty(a, "child", am.list(b))
+        assertEquals(emptyList(), issues.errors.map { it.code?.value })
+        am.setProperty(b, "child", am.list(a))
+        assertEquals(listOf("EXP-156"), issues.errors.map { it.code?.value })
+        assertEquals(emptyList(), am.objects(b, "child"))
+    }
+
+    @Test
+    fun cmp_end_set_as_the_opposite__EXP_156() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        val f = am.new("Folder")
+        am.setProperty(f, "parent", f) // would put f into its own 'sub'
+        assertEquals(listOf("EXP-156"), issues.errors.map { it.code?.value })
+        assertEquals(emptyList(), am.objects(f, "sub"))
+        assertEquals(emptyList(), am.objects(f, "parent"))
+    }
+
+    @Test
+    fun cmp_end_in_a_tree_is_fine() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        val r = am.new("Folder")
+        val s = am.new("Folder")
+        val t = am.new("Folder")
+        am.setProperty(s, "parent", r)
+        am.setProperty(t, "parent", s)
+        assertEquals(emptyList(), issues.errors.map { it.code?.value })
+        am.setProperty(r, "parent", t) // r would own itself through s and t
+        assertEquals(listOf("EXP-156"), issues.errors.map { it.code?.value })
+        assertEquals(listOf(untypedOf(am, t)), am.objects(s, "sub"))
+    }
+
+    @Test
+    fun created_object_links_its_owner() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        val p = am.new("Person")
+        val evc = net.akehurst.language.objectgraph.api.EvaluationContext.of(mapOf("p" to p))
+        net.akehurst.language.expressions.processor.ExpressionsInterpreterOverTypedObjectCombined(am).evaluateStr(evc, "Car() { owner := p }")
+        assertEquals(emptyList(), issues.errors.map { it.code?.value })
+        assertEquals(1, am.objects(p, "car").size)
+    }
+
+    @Test
+    fun an_error_undoes_the_end_writes__DP81a() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        val p = am.new("Person")
+        val evc = net.akehurst.language.objectgraph.api.EvaluationContext.of(mapOf("p" to p))
+        // the failed 'as' fails the evaluation, which has no catch point: the link from the new car to p is undone
+        net.akehurst.language.expressions.processor.ExpressionsInterpreterOverTypedObjectCombined(am).evaluateStr(evc, "Car() { owner := p } as Person")
+        assertTrue(issues.errors.isNotEmpty())
+        assertEquals(emptyList(), am.objects(p, "car"))
+    }
+
+    @Test
+    fun an_error_undoes_a_relink__DP81a() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        val p1 = am.new("Person")
+        val c = am.new("Car")
+        am.setProperty(c, "owner", p1)
+        val evc = net.akehurst.language.objectgraph.api.EvaluationContext.of(mapOf("c" to c))
+        // relinks c to a new person, then fails: c stays with p1
+        net.akehurst.language.expressions.processor.ExpressionsInterpreterOverTypedObjectCombined(am).evaluateStr(evc, "Person() { car := List(c) } as Car")
+        assertTrue(issues.errors.isNotEmpty())
+        assertEquals(listOf(untypedOf(am, p1)), am.objects(c, "owner"))
+        assertEquals(listOf(untypedOf(am, c)), am.objects(p1, "car"))
     }
 
     private fun untypedOf(am: ObjectGraphAccessorMutator, o: TypedObject): Any = am.untyped(o)

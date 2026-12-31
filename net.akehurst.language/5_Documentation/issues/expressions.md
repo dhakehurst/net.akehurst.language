@@ -884,3 +884,16 @@ association { end ref var item: Item?  end ref var tag: Tag? }
 
 With `t` a `Tag`, `i.tag := t` would also set `t.item`, and so change the key of `t`. Nothing is set.
 See [Associations](../dsl/types.md#associations).
+
+### EXP-156
+
+**A write would make an object own itself (error).**
+Hint: An object cannot own itself: take it out of its owner first, or hold it by a 'ref' property (see 'Ownership' in the types documentation).
+
+```
+data Node { cmp var child: List<Node> }
+```
+
+With `a` owning `b` (`a.child := List(b)`), `b.child := List(a)` would make `a` own itself through `b`. Nothing is set.
+The same holds for a `cmp` association end, also when it is set as the opposite of the end written.
+See [Ownership](../dsl/types.md#ownership).
