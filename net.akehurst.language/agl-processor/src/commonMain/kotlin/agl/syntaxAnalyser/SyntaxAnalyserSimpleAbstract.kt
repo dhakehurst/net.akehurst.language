@@ -122,7 +122,7 @@ abstract class SyntaxAnalyserSimpleAbstract<A : Asm>(
             override fun endBranch(nodeInfo: SpptDataNodeInfo) {
                 val opt = nodeInfo.alt.option
                 val numChildren = nodeInfo.numChildrenAlternatives[opt]!!
-                val children = stack.pop(numChildren)
+                val children = stack.popN(numChildren)
                 val adjChildren = children.reversed()
                 val downData = downStack.pop()
                 val value: AsmValue? = when {
