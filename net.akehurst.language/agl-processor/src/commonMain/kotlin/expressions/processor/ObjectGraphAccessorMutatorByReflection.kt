@@ -611,10 +611,124 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         return StdLibDefault.Reference.type(listOf(t.asTypeArgument))
     }
 
-    override fun setProperty(tobj: TypedObject, propertyName: String, value: TypedObject) =
-        setPropertyInternal(tobj, propertyName, value, ::setLinkEnd) { obj, td, p, n, r, v ->
-            askUnit(obj) { it.setProperty(obj, td, p, n, r, v) }
+    override fun setProperty(tobj: TypedObject, propertyName: String, value: TypedObject) {
+        val end = associationEndOrNull(tobj, propertyName)
+        when (end) {
+            null -> setPropertyInternal(tobj, propertyName, value, ::setLinkEnd) { obj, td, p, n, r, v ->
+                askUnit(obj) { it.setProperty(obj, td, p, n, r, v) }
+            }
+
+            else -> setAssociationEnd(tobj, end, value)
         }
+    }
+
+    // --- association ends: the two-way write (DP69a, DP70) ---
+
+    private var _associationEndCache = mapOf<Pair<QualifiedName, String>, EndOfAssociation?>()
+
+    /** the association end that [propertyName] of [tobj] is for, or null */
+    private fun associationEndOrNull(tobj: TypedObject, propertyName: String): EndOfAssociation? {
+        val td = resolvedDefinitionOrNullOf(tobj.type) ?: tobj.type.resolvedDefinitionOrNull ?: return null
+        if (td !is StructuredType || td is TupleType) return null
+        val key = Pair(td.qualifiedName, propertyName)
+        return if (_associationEndCache.containsKey(key)) _associationEndCache[key] else {
+            val e = EndOfAssociation.findOrNull(typesDomain, td, propertyName)
+            _associationEndCache = _associationEndCache + (key to e)
+            e
+        }
+    }
+
+    /** the ends without 'owned' whose property a [td] object has (set by its constructor, initialisers or a creation block) */
+    private fun classOwnedEndsOf(td: StructuredType): List<EndOfAssociation> {
+        _classOwnedEndsCache[td.qualifiedName]?.let { return it }
+        val hasAssociations = typesDomain.namespace.any { it.association.isNotEmpty() }
+        val ends = when {
+            hasAssociations.not() -> emptyList()
+            else -> td.allProperty.mapNotNull { p -> EndOfAssociation.findOrNull(typesDomain, td, p.name.value)?.takeIf { it.isOwnedByAssociation.not() } }
+        }
+        _classOwnedEndsCache = _classOwnedEndsCache + (td.qualifiedName to ends)
+        return ends
+    }
+
+    private var _classOwnedEndsCache = mapOf<QualifiedName, List<EndOfAssociation>>()
+
+    /** reads and writes an end's stored value: association-owned ends in the link store, others as properties (names are kept) */
+    private val associationEndStore = object : AssociationEndStore {
+        override fun read(holder: Any, end: EndOfAssociation): Any? = when {
+            end.isOwnedByAssociation -> linkEnd(end.association, end.end, holder)
+            holder is AsmStructure -> holder.getPropertyOrNull(PropertyValueName(end.name))
+            else -> {
+                val type = typeFor(holder, StdLibDefault.AnyType)
+                val p = findAllResolvedPropertyOrNull(type, PropertyName(end.name))
+                (ask(holder) { it.getProperty(holder, type.resolvedDefinitionOrNull, p, end.name) } as? Mapped.Handled)?.value
+            }
+        }
+
+        override fun write(holder: Any, end: EndOfAssociation, value: Any?) {
+            when {
+                end.isOwnedByAssociation -> setLinkEnd(end.association, end.end, holder, value)
+                else -> {
+                    val type = typeFor(holder, StdLibDefault.AnyType)
+                    val p = findAllResolvedPropertyOrNull(type, PropertyName(end.name))
+                    val isRef = p?.isReference ?: false
+                    when {
+                        // an agl object holds a 'ref' collection as parsing makes it: references, each resolved to its object (DP32.2a)
+                        isRef && holder is AsmStructure && value is Collection<*> -> holder.setProperty(
+                            PropertyValueName(end.name),
+                            net.akehurst.language.asm.simple.AsmListSimple(value.filterNotNull().map { el -> if (el is AsmStructure) AsmReferenceSimple.toStructure(el) else el })
+                        )
+
+                        else -> askUnit(holder) { it.setProperty(holder, type.resolvedDefinitionOrNull, p, end.name, isRef, value ?: Unit) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun setAssociationEnd(tobj: TypedObject, end: EndOfAssociation, value: TypedObject) {
+        val holder = untyped(tobj)
+        val v = if (resolvedDefinitionOf(value.type) == StdLibDefault.NothingType.resolvedDefinition) null else untyped(value)
+        val writes = AssociationTwoWay.plan(associationEndStore, holder, end, v)
+        // W16 (c): an end that a key reads is set only by the constructor; one write is all or nothing
+        val refused = writes.firstOrNull { w ->
+            w.end.isOwnedByAssociation.not() && w.end.name in keyReadPropertiesOf(w.holder)
+                    && AssociationTwoWay.sameObjects(associationEndStore.read(w.holder, w.end), w.value).not()
+        }
+        if (null != refused) {
+            val how = if (refused === writes.first()) "" else ", as the opposite of '${end.name}'"
+            issues.error(
+                null, ExpressionsIssues.EXP_155_END_READ_BY_KEY,
+                "Setting '${end.name}' of '${typeNameForIssue(tobj)}' would change the association end '${refused.end.name}' of '${typeFor(refused.holder, StdLibDefault.AnyType).typeName.value}'$how, which its key reads: nothing is set"
+            )
+            return
+        }
+        AssociationTwoWay.apply(associationEndStore, writes)
+    }
+
+    private var _keyReadPropertiesCache = mapOf<QualifiedName, Set<String>>()
+
+    /** the properties of [holder]'s type that its key reads: its 'idn' properties and what their derivations read on the same object */
+    private fun keyReadPropertiesOf(holder: Any): Set<String> {
+        val td = typeFor(holder, StdLibDefault.AnyType).resolvedDefinitionOrNull as? StructuredType ?: return emptySet()
+        _keyReadPropertiesCache[td.qualifiedName]?.let { return it }
+        val e = net.akehurst.language.types.processor.TypesDefiningExpressions
+        val result = td.allProperty.filter { it.isIdentity }.flatMap { p ->
+            listOf(p.name.value) + (e.derivationOf(p)?.let { e.parse(it) }?.let { e.sameObjectReads(it) } ?: emptySet())
+        }.toSet()
+        _keyReadPropertiesCache = _keyReadPropertiesCache + (td.qualifiedName to result)
+        return result
+    }
+
+    /** E-New: a new object's ends were set without their opposites; writes the opposites (Part II, E-New) */
+    private fun writeOppositesOfNew(td: StructuredType, obj: Any) {
+        classOwnedEndsOf(td).forEach { end ->
+            val stored = associationEndStore.read(obj, end)
+            if (AssociationTwoWay.objectsIn(stored).isNotEmpty()) {
+                val writes = AssociationTwoWay.plan(associationEndStore, obj, end, stored, old = emptyList())
+                AssociationTwoWay.apply(associationEndStore, writes.drop(1))
+            }
+        }
+    }
 
     // --- Suspend ---
     override suspend fun createLambdaValueSuspend(lambda: suspend (it: TypedObject) -> TypedObject): TypedObject {
@@ -634,7 +748,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         }
 
     override suspend fun setPropertySuspend(tobj: TypedObject, propertyName: String, value: TypedObject) =
-        setPropertyInternal(tobj, propertyName, value, { a, e, o, v -> setLinkEndSuspend(a, e, o, v) }) { obj, td, p, n, r, v ->
+        // an association end is written by the non-suspending two-way write (its opposites are other objects' properties)
+        if (null != associationEndOrNull(tobj, propertyName)) setProperty(tobj, propertyName, value) else setPropertyInternal(tobj, propertyName, value, { a, e, o, v -> setLinkEndSuspend(a, e, o, v) }) { obj, td, p, n, r, v ->
             askUnitSuspend(obj) { it.setPropertySuspend(obj, td, p, n, r, v) }
         }
 
@@ -734,6 +849,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         }
         // issue #84 (TE2, TE7): an object created by agl runs the initialisers; a Kotlin constructor does its own
         if (typeDef is StructuredType && untyped(created) is AsmStructure) runInitialisers(typeDef, created, allArgs)
+        if (typeDef is StructuredType) writeOppositesOfNew(typeDef, untyped(created))
         return created
     }
 

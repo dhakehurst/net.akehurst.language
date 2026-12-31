@@ -321,4 +321,7 @@ object ExpressionsIssues {
 
     /** Q5, F7: the store check, a value that does not fit the property's type in the run-time type of the object (a subtype may narrow a 'val'). */
     val EXP_150_STORE_CHECK = LanguageIssueDefinition("EXP-150", "Give a value of the property's type in the object's own type: a subtype may redefine a 'val' with a narrower type (see 'Setting properties' in the expressions documentation).")
+
+    /** A write would change an association end that a key reads, after the object's constructor has ended (W16 c). */
+    val EXP_155_END_READ_BY_KEY = LanguageIssueDefinition("EXP-155", "Set the end when the object is created, or let the key read something else (see 'Associations' in the types documentation).")
 }

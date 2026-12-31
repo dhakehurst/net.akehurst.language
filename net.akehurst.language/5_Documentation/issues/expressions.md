@@ -870,3 +870,17 @@ modify ($result.item) { u: A -> p := 1 }
 
 sets `p` of each `A` to `1`, but `1` is not a `String`, so `p` of a `B` is not set
 (see [Setting properties](../dsl/expressions.md#setting-properties)).
+
+### EXP-155
+
+**A write would change an association end that a key reads, after the object was created (error).**
+Hint: Set the end when the object is created, or let the key read something else (see 'Associations' in the types documentation).
+
+```
+data Tag { drv idn id: String = item.toString() }
+data Item { }
+association { end ref var item: Item?  end ref var tag: Tag? }
+```
+
+With `t` a `Tag`, `i.tag := t` would also set `t.item`, and so change the key of `t`. Nothing is set.
+See [Associations](../dsl/types.md#associations).

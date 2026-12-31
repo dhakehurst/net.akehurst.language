@@ -228,6 +228,14 @@ These rules are checked when the types are read:
 
 If an association breaks one of these rules it is not created.
 
+Setting an end also sets its opposite: `c.owner := p` adds `c` to `p.car`, and removes it from the `car` of its previous owner;
+`p.car := List(c2)` clears `owner` of each car that `p` no longer holds. Where the opposite holds one object, an object that is linked again
+is first unlinked from its previous object. Entries that a write adds to a `List` or `OrderedSet` end come at its end. A name that is not
+resolved yet links nothing. Ends tell objects apart by identity: two different objects that are equal (`==`) are two different link ends.
+An end written `owned` holds each object once and never `$nothing`. An end that a key reads is set only when the object is created; a later write
+that would change it, also from the other side, is an error and sets nothing ([EXP-155](../issues/expressions.md#exp-155)).
+For a Kotlin class bound to a type, its own code keeps the two ends in step (its setters update the opposite end).
+
 ## Union types
 
 A union type `A | B` holds a value of any of its alternatives. It can be written wherever a type is written
