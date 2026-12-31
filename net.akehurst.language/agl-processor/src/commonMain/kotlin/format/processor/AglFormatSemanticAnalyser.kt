@@ -17,6 +17,7 @@
 
 package net.akehurst.language.format.processor
 
+import net.akehurst.language.grammarTypemodel.api.ruleWithoutOwnTypeNoteOrNull
 import net.akehurst.language.types.asm.UnionTypes
 import net.akehurst.language.expressions.processor.ExpressionsIssues
 import net.akehurst.language.issues.api.LanguageIssueDefinition
@@ -263,7 +264,8 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
                 else -> rule.forTypeName.typeDefinition.resolved = ruleType
             }
             when {
-                null == ruleType || null == domain -> issueError(rule, AglFormatIssues.FMT_007_RULE_TYPE_NOT_FOUND, "Type '${typeName.value}' of format rule '${typeName.value} -> ...' not found in the types of the language", null)
+                null == ruleType || null == domain -> issueError(rule, AglFormatIssues.FMT_007_RULE_TYPE_NOT_FOUND, "Type '${typeName.value}' of format rule '${typeName.value} -> ...' not found in the types of the language" +
+                        (typesDomains.firstNotNullOfOrNull { it.ruleWithoutOwnTypeNoteOrNull(typeName.value) }?.let { ": $it" } ?: ""), null)
                 else -> {
                     val vias = mutableListOf<PossiblyQualifiedName>()
                     checkRuleExpressionTypes(formatDomain, rule, domain, ruleType, paramTypes, vias)

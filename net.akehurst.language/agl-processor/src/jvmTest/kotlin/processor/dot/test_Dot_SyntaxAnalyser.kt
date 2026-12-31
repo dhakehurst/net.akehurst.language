@@ -47,9 +47,6 @@ class test_Dot_SyntaxAnalyser {
             namespace net.akehurst.language.example.dot.Dot
               import std
               import net.akehurst.language.example.dot.Xml
-              data A_list_sep {
-                var str ${'$'}choice: std.String?
-              }
               data Assign : Stmt {
                 cmp var str id: ID
                 cmp var str id2: ID
@@ -59,7 +56,7 @@ class test_Dot_SyntaxAnalyser {
                 cmp var str id2: ID
               }
               data Attr_list {
-                cmp var str attr_list_content: ListSeparated<A_list_sep | Attr, Attr, A_list_sep>
+                cmp var str attr_list_content: ListSeparated<(Attr | std.String)?, Attr, std.String?>
               }
               data Attr_stmt : Stmt {
                 var str attr_type: std.String
@@ -140,9 +137,6 @@ class test_Dot_SyntaxAnalyser {
                 cmp var str ws: WS?
                 cmp var str name: NAME
                 cmp var str ws2: WS?
-              }
-              data File {
-                cmp var str element: Element?
               }
               data NAME {
                 

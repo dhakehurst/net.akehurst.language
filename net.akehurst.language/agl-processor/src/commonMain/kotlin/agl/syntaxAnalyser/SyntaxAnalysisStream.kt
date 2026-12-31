@@ -208,7 +208,24 @@ class SyntaxAnalysisStream<AsmType : Any, AsmValueType : Any>(
         root.cell.embeddedIn = cell
         if (null != value) locations.add(Located(value, cell, node))
         val typed = value?.let { syntaxAnalyser.objectGraph.toTypedObject(it, StdLibDefault.AnyType) }
-        stack.add(Item(NodeInfo(node, 1), typed, cell))
+        // as walkTree: a grammar rule whose right-hand side is one embedded item has no node of its own, its transform rule is evaluated here
+        val info = NodeInfo(node, 1)
+        val outer = sa
+        val outerTr = if (node.rule.isPseudo) null else outer.findTrRuleForGrammarRuleNamedOrNull(node.rule.tag)
+        val nodeValue = when (outerTr) {
+            null -> typed
+            else -> {
+                val downData = outer.resolveCompressed(PATH_NOT_KNOWN, outerTr, info)
+                outer.createValueFromBranch(sentence, downData, info, listOf(ChildData(info, typed))).also { v ->
+                    val self = v?.self
+                    if (null != self && self !== value) {
+                        if (self is AsmStructureSimple) structures.add(Pair(self, cell))
+                        locations.add(Located(self, cell, node))
+                    }
+                }
+            }
+        }
+        stack.add(Item(info, nodeValue, cell))
     }
 
     override fun finished(issues: IssueCollection<LanguageIssue>) {

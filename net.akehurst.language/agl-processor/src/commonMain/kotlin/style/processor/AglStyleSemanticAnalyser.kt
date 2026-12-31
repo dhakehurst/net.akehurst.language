@@ -17,6 +17,7 @@
 
 package net.akehurst.language.style.processor
 
+import net.akehurst.language.grammarTypemodel.api.ruleWithoutOwnTypeNoteOrNull
 import net.akehurst.language.issues.api.LanguageIssueDefinition
 import net.akehurst.language.grammar.api.GrammarRuleNameExt.asGrammarRuleName
 import net.akehurst.language.base.api.ReferenceKeyExt.asPossiblyQualifiedName
@@ -205,7 +206,7 @@ class AglStyleSemanticAnalyser() : SemanticAnalyser<AglStyleDomain, SentenceCont
             when (type) {
                 null -> {
                     sel.typeDefinition.resolutionFailed()
-                    _issues.error(loc, AglStyleIssues.STY_008_TYPE_NOT_FOUND, "Type '${name.value}' not found for style rule")
+                    _issues.error(loc, AglStyleIssues.STY_008_TYPE_NOT_FOUND, "Type '${name.value}' not found for style rule" + (typesDomain.ruleWithoutOwnTypeNoteOrNull(name.value)?.let { ": $it" } ?: ""))
                 }
 
                 else -> sel.typeDefinition.resolved = type

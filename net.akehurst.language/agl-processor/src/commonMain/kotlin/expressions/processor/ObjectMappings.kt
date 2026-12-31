@@ -87,6 +87,7 @@ import net.akehurst.language.types.asm.TypeArgumentNamedSimple
 import net.akehurst.language.types.asm.UnionTypes
 import net.akehurst.language.types.api.TupleTypeInstance
 import net.akehurst.language.types.api.TypeArgumentNamed
+import net.akehurst.language.types.api.PropertyCharacteristic
 import net.akehurst.language.asm.simple.AsmListSimple
 import kotlin.reflect.KMutableProperty1
 import kotlin.coroutines.cancellation.CancellationException
@@ -353,11 +354,30 @@ class StdMapping(
  * Not handled if the name is not found, the next mapping is asked.
  */
 class AsmStructureTypeMapping(
-    private val typeOfQualifiedNameOrNull: (qualifiedName: QualifiedName) -> TypeInstance?
+    private val typeOfQualifiedNameOrNull: (qualifiedName: QualifiedName) -> TypeInstance?,
+    /** the type of a field value of a tuple */
+    private val typeOfValue: (value: Any?) -> TypeInstance
 ) : ObjectMapping {
     override fun typeOf(obj: Any, ifNotFound: TypeInstance): Mapped<TypeInstance> = when (obj) {
+        // V-Tuple (Part I): a tuple value has the tuple type of its fields, not the bare 'TupleType' its qualified name gives
+        is AsmStructure if obj.qualifiedTypeName == StdLibDefault.TupleType.qualifiedName -> Mapped.Handled(tupleTypeOfValue(obj))
         is AsmStructure -> typeOfQualifiedNameOrNull(obj.qualifiedTypeName)?.let { Mapped.Handled(runtimeTypeOfStructure(it, obj)) } ?: Mapped.NotMine
         else -> Mapped.NotMine
+    }
+
+    /** the type of tuple value [obj] from its fields: a field marked 'ref' (DP33a) has the type the reference records, the others the type of their value */
+    private fun tupleTypeOfValue(obj: AsmStructure): TypeInstance {
+        val marked = (obj as? AsmStructureSimple)?.markedFields ?: emptySet()
+        val tArgs = obj.property.values.map { p ->
+            val isMarked = p.name in marked
+            val vt = typeOfValue(p.value)
+            val ft = when {
+                isMarked && vt.resolvedDefinitionOrNull == StdLibDefault.Reference -> vt.typeArguments.firstOrNull()?.type ?: StdLibDefault.AnyType
+                else -> vt
+            }
+            TypeArgumentNamedSimple(PropertyName(p.name.value), ft, if (isMarked) setOf(PropertyCharacteristic.REFERENCE) else emptySet())
+        }
+        return StdLibDefault.TupleType.typeTuple(tArgs)
     }
 }
 
