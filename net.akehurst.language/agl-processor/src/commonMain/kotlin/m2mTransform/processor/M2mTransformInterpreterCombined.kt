@@ -862,7 +862,14 @@ class M2mTransformInterpreterCombined(
             val whereTargetArgName = (call.domainArgumentByDomain[m2mExecution.targetDomainRef] as? RootExpression)?.name
             // Determine direction strictly by checking if the variable is already bound in our environment context
             val isWhereTargetAlreadyBound = whereTargetArgName != null && varsAfterWhen.getOrInParent(whereTargetArgName) != null
-            val whereOutputs = if (isWhereTargetAlreadyBound || whereTargetArgName == null) emptyList() else listOf(whereTargetArgName)
+            // Part III, nested waits: a call given the rule's own target variable is about the object the rule's template resolves (built or found):
+            // the template comes first and the call is enforced on that object (before, the call ran first, built another object and replaced the
+            // partner). Only if the template cannot build the object alone (a constructor value it does not give) does the call give it (mode
+            // analysis: the call whose result the template's constructor values need runs first); the call then has the rule's own place
+            val isOwnTarget = m2mExecution.checkOnly.not() && whereTargetArgName != null &&
+                    whereTargetArgName == rule.findOwnedDomainSignatureOrNull(m2mExecution.targetDomainRef)?.variable?.name?.value
+            val ownTargetFirst = isOwnTarget && (rule.findOwnedDomainTemplateOrNull(m2mExecution.targetDomainRef)?.rhs as? ObjectTemplate)?.let { templateBuildsAlone(it) } == true
+            val whereOutputs = if (isWhereTargetAlreadyBound || ownTargetFirst || whereTargetArgName == null) emptyList() else listOf(whereTargetArgName)
             val whereInputs = call.ruleArgumentNames + call.domainArgumentNames - whereOutputs
             val description = call.asString() // <-- Replace with your AST property
 
@@ -870,10 +877,12 @@ class M2mTransformInterpreterCombined(
             // so the call runs after that object is resolved
             val place = whereTargetArgName?.let { y -> if (m2mExecution.checkOnly) null else targetPlaceOf(rule, m2mExecution.targetDomainRef, y) }
             val inputs = if (null != place && place.first !in whereInputs) whereInputs + place.first else whereInputs
+            // the own target built by the call: at the place the rule's caller gives the rule's object
+            val ownPlace = if (isOwnTarget && ownTargetFirst.not()) m2mExecution.placeStack.lastOrNull() else null
             val step = ExecutionStepCombined(description, inputs, whereOutputs, { evc ->
-                withPlace(m2mExecution, place, evc) { executeWhere(m2mExecution, rule, call, evc) }
+                withPlace(m2mExecution, place, evc, ownPlace) { executeWhere(m2mExecution, rule, call, evc) }
             }, { evc ->
-                withPlace(m2mExecution, place, evc) { executeWhereSuspend(m2mExecution, rule, call, evc) }
+                withPlace(m2mExecution, place, evc, ownPlace) { executeWhereSuspend(m2mExecution, rule, call, evc) }
             })
 
             steps.add(step)
@@ -882,8 +891,21 @@ class M2mTransformInterpreterCombined(
         return steps
     }
 
-    private inline fun withPlace(m2mExecution: M2mTransformExecution, place: Pair<String, String>?, evc: EvaluationContext, body: () -> Unit) {
-        m2mExecution.placeStack.add(place?.let { (v, p) -> evc.getOrInParent(v)?.let { Pair(it, p) } })
+    /** whether the object template [tmpl] gives every constructor value one of its type's constructors needs (one without a default, not nullable) */
+    private fun templateBuildsAlone(tmpl: ObjectTemplate): Boolean {
+        val ctors = when (val def = tmpl.type?.resolvedDefinitionOrNull) {
+            is DataType -> def.constructors
+            is ValueType -> def.constructors
+            null -> return false
+            else -> return true
+        }
+        if (ctors.isEmpty()) return true
+        val given = tmpl.propertyTemplate.map { it.propertyName.value }.toSet()
+        return ctors.any { c -> c.parameters.all { p -> p.name.value in given || null != p.defaultValue || p.typeInstance.isNullable } }
+    }
+
+    private inline fun withPlace(m2mExecution: M2mTransformExecution, place: Pair<String, String>?, evc: EvaluationContext, given: Pair<TypedObject, String>? = null, body: () -> Unit) {
+        m2mExecution.placeStack.add(place?.let { (v, p) -> evc.getOrInParent(v)?.let { Pair(it, p) } } ?: given)
         try {
             body()
         } finally {
@@ -3674,7 +3696,7 @@ class M2mTransformInterpreterCombined(
                             // DP65a (David 30 Dec 2026): with a 'when' call that binds a partner, each partner gives a binding (the binding includes it)
                             val bindingSite = bindingCallSite(m2mExecution, rule)
                             if (null == bindingSite && isAlreadyApplied(m2mExecution, rule, allVars, parameterArguments(rule) { ruleArguments[it] })) return@map Unit
-                            val evcForWhen = EvaluationContext.of(ruleArguments + allVars.matchedVariables)
+                            val evcForWhen = EvaluationContext.of(ruleArguments + allVars.matchedVariables + givenTargetVariables(m2mExecution, rule, source))
                             val unitKey = Pair<M2mTransformRule, Map<DomainReference, TypedObject>>(rule, bindingSourceObjects(m2mExecution, rule, allVars))
                             if (isErroredTopBinding(m2mExecution, rule, unitKey.second)) return@map Unit
                             val excluded = mutableListOf<TypedObject>()
@@ -4454,6 +4476,20 @@ class M2mTransformInterpreterCombined(
         } finally {
             if (push) m2mExecution.askingUnits.removeLast()
         }
+    }
+
+    /**
+     * enforce: a call that gives the called relation its target object ('relate R { s := r  d := t }' with 't' bound, e.g. the caller's own target):
+     * the binding is about that object, so its target variable holds it and its template is enforced on it (Part III, nested waits; before, the
+     * given object was left out and the call built another one)
+     */
+    private fun givenTargetVariables(m2mExecution: M2mTransformExecution, rule: M2MTransformRelation, source: Map<DomainReference, List<TypedObject>>): Map<String, TypedObject> {
+        // a top rule is given the whole target model for its target domain: only a call (inside a unit) gives a target object
+        if (m2mExecution.checkOnly || m2mExecution.unitStack.isEmpty()) return emptyMap()
+        val td = m2mExecution.targetDomainRef
+        val given = source[td]?.singleOrNull()?.takeIf { m2mExecution.targetAccessorMutator.isNothing(it).not() } ?: return emptyMap()
+        val names = listOfNotNull(rule.findOwnedDomainSignatureOrNull(td)?.variable?.name?.value, rule.findOwnedDomainTemplateOrNull(td)?.rhs?.identifier?.value)
+        return names.associateWith { given }
     }
 
     /** enforce: a top binding whose 'when' gave an ERROR is in a run-time ERROR: it is not applied in a later pass (DP65a further bindings, B2 retries) */
