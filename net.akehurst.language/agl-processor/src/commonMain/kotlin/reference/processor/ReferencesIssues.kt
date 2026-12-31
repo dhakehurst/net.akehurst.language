@@ -201,4 +201,16 @@ object ReferencesIssues {
 
     /** rule 1: one type is identified by different expressions (in several 'scope' blocks, or by 'identify' and 'globally-identify'). */
     val REF_063_DIFFERENT_IDENTITY_EXPRESSIONS = LanguageIssueDefinition("REF-063", "Use one expression per type (see 'Identity' in the references documentation).")
+
+    /** rule 3: an identity reads '$owner', '$container', '$identity', '$qualifiedIdentity' or a reference itself ('&p'). */
+    val REF_064_IDENTITY_READS_FORBIDDEN = LanguageIssueDefinition("REF-064", "Read a 'val' set when the object is built, or 'target.name' instead of '&target' (see 'Identity' in the references documentation).")
+
+    /** rule 3: an identity reads an association-owned end. */
+    val REF_065_IDENTITY_READS_ASSOCIATION_END = LanguageIssueDefinition("REF-065", "Read a class-owned end set when the object is built (see 'Identity' in the references documentation).")
+
+    /** rule 3: an identity of a supplied (not grammar-made) type reads a property that is not 'val'. */
+    val REF_066_IDENTITY_READS_VAR = LanguageIssueDefinition("REF-066", "Make the property 'val': it is part of the identity and cannot change after the object is built (see 'Identity' in the references documentation).")
+
+    /** rule 3, DP101a: an identity line in an extending language makes a grammar property 'val' that the replaced type has as 'var'. */
+    val REF_067_IDENTITY_VAL_OVER_INHERITED_VAR = LanguageIssueDefinition("REF-067", "Put the 'identify' line in the base language's references file (see 'Identity' in the references documentation).")
 }

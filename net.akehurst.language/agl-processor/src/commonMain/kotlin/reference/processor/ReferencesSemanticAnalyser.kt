@@ -39,6 +39,7 @@ import net.akehurst.language.grammarTypemodel.api.GrammarTypesNamespace
 import net.akehurst.language.grammarTypemodel.api.META_INFO_DERIVED_FROM_GRAMMAR
 import net.akehurst.language.grammarTypemodel.api.ruleWithoutOwnTypeNoteOrNull
 import net.akehurst.language.types.asm.PropertyDeclarationStored
+import net.akehurst.language.types.processor.TypesDefiningExpressions
 import net.akehurst.language.expressions.api.*
 import net.akehurst.language.expressions.asm.NavigationExpressionDefault
 import net.akehurst.language.expressions.asm.PropertyCallDefault
@@ -116,15 +117,19 @@ class ReferencesSemanticAnalyser(
             // EP36/EP37: a property derived from the grammar that refers to something becomes a 'ref' property of the referred to type(s);
             // the referring properties are collected by a first pass, then the definition is checked against the changed types
             _collectReferringProperties = mutableMapOf()
+            _collectIdentityValProperties = mutableSetOf()
             checkAll(asm, typesDomain)
             val referring = _collectReferringProperties!!
+            val identityVals = _collectIdentityValProperties!!
             _collectReferringProperties = null
+            _collectIdentityValProperties = null
             _issues.clear()
             _resolvedReferences.clear()
             _containerTypes.clear()
             _containerTypesNamespace = null
             changeToReferenceProperties(referring)
             checkAll(asm, typesDomain)
+            changeToValProperties(identityVals)
         } else {
             _issues.raise(
                 LanguageIssueKind.WARNING,
@@ -333,6 +338,9 @@ class ReferencesSemanticAnalyser(
                 else -> identifiable.identifiedByAlternatives.forEach { identifiedBy ->
                     checkTypeNames(identifiedBy, ReferencesSyntaxAnalyser.PropertyValue(identifiable, "expression"), msgStart, importedNamespaces)
                     checkOwnIdentityNotUsed(identifiedBy, ReferencesSyntaxAnalyser.PropertyValue(identifiable, "expression"), "$msgStart, identify '${identifiable.typeDefinition.key.asString(".")}'")
+                    if (identifiedBy === identifiable.identifiedBy) {
+                        checkIdentityReads(identifiedType, identifiedBy, ReferencesSyntaxAnalyser.PropertyValue(identifiable, "expression"), "$msgStart, identify '${identifiable.typeDefinition.key.asString(".")}'")
+                    }
                     recordIdentityReads(identifiedType, identifiedBy)
                     // the properties navigated to must exist (a later one may be a property of a subtype, see missingProperties);
                     // the type resolver is used only to report why when one does not
@@ -432,6 +440,7 @@ class ReferencesSemanticAnalyser(
             else -> {
                 val what = "In 'globally-identify ${gid.typeDefinition.key.asString(".")}'"
                 checkOwnIdentityNotUsed(gid.identifiedBy, exprLoc, what)
+                checkIdentityReads(identifiedType, gid.identifiedBy, exprLoc, what)
                 recordIdentityReads(identifiedType, gid.identifiedBy)
                 val missing = missingProperties(gid.identifiedBy, identifiedType)
                 when {
@@ -446,6 +455,87 @@ class ReferencesSemanticAnalyser(
                                 || t.resolvedDefinitionOrNull == StdLibDefault.ReferenceKey
                         if (!isListOfString) raiseError(exprLoc, ReferencesIssues.REF_014_IDENTITY_TYPE, "$what, '${gid.identifiedBy.asString()}' has type '${t.signature(null, 0)}', it must be a List<String> or a ReferenceKey")
                     }
+                }
+            }
+        }
+    }
+
+    /** rule 3: grammar-made properties read by an identity, which become 'val' (collected by the first pass, changed between the passes) */
+    private var _collectIdentityValProperties: MutableSet<PropertyDeclaration>? = null
+
+    /**
+     * identity design v5.1 rule 3 (Part C): an identity reads no '$owner', '$container', '$identity', '$qualifiedIdentity' and no reference itself
+     * ('&p'); on its object no association-owned end; a property of a supplied type that it reads (also through derived properties) is a 'val';
+     * a grammar-made property that it reads becomes a 'val'.
+     */
+    private fun checkIdentityReads(identifiedType: TypeDefinition, expr: Expression, location: Any, what: String) {
+        val forbidden = setOf("\$owner", "\$container", PropertyCallDefault.IDENTITY, "\$qualifiedIdentity")
+        fun walkForbidden(e: Expression) {
+            when (e) {
+                is RootExpression -> when {
+                    e.name in forbidden -> raiseError(location, ReferencesIssues.REF_064_IDENTITY_READS_FORBIDDEN, "$what, '${expr.asString()}' reads '${e.name}'")
+                    e.asReference -> raiseError(location, ReferencesIssues.REF_064_IDENTITY_READS_FORBIDDEN, "$what, '${expr.asString()}' reads the reference '&${e.name}' itself")
+                }
+
+                is NavigationExpression -> e.parts.forEach { p ->
+                    when {
+                        p is PropertyCall && p.propertyName in forbidden -> raiseError(location, ReferencesIssues.REF_064_IDENTITY_READS_FORBIDDEN, "$what, '${expr.asString()}' reads '${p.propertyName}'")
+                        p is PropertyCall && p.asReference -> raiseError(location, ReferencesIssues.REF_064_IDENTITY_READS_FORBIDDEN, "$what, '${expr.asString()}' reads the reference '&${p.propertyName}' itself")
+                    }
+                }
+
+                else -> Unit
+            }
+            TypesDefiningExpressions.subExpressions(e).forEach { walkForbidden(it) }
+        }
+        walkForbidden(expr)
+        val st = identifiedType as? StructuredType ?: return
+        val visited = mutableSetOf<String>()
+        fun checkReads(e: Expression) {
+            TypesDefiningExpressions.sameObjectReads(e).forEach { n ->
+                if (!visited.add(n)) return@forEach
+                if (null != _typesDomain?.findAssociationOwnedEndOrNull(st.type(), PropertyName(n))) {
+                    raiseError(location, ReferencesIssues.REF_065_IDENTITY_READS_ASSOCIATION_END, "$what, '${expr.asString()}' reads '$n', an association-owned end")
+                    return@forEach
+                }
+                val q = st.findAllPropertyOrNull(PropertyName(n)) ?: return@forEach // a missing property is reported by missingProperties
+                when {
+                    q.isDerived -> TypesDefiningExpressions.derivationOf(q)?.let { TypesDefiningExpressions.parse(it) }?.let { checkReads(it) }
+                    q.isReadWrite.not() -> Unit
+                    isDerivedFromGrammar(q) -> _collectIdentityValProperties?.add(TypesDefiningExpressions.declarationOf(q))
+                    else -> raiseError(location, ReferencesIssues.REF_066_IDENTITY_READS_VAR, "$what, '${expr.asString()}' reads '$n', a 'var' property of '${q.owner.name.value}'")
+                }
+            }
+        }
+        checkReads(expr)
+    }
+
+    /**
+     * rule 3: the grammar-made properties read by identities become 'val', in every type that has them in the subtype family
+     * (identity review A14); DP101a: a 'var' with the same name in a supertype that is not made 'val' too is an ERROR
+     */
+    private fun changeToValProperties(props: Set<PropertyDeclaration>) {
+        val changed = mutableSetOf<PropertyDeclaration>()
+        fun change(pd: PropertyDeclaration) {
+            val stored = pd as? PropertyDeclarationStored ?: return
+            if (!changed.add(stored)) return
+            stored.changeToReadOnly()
+        }
+        props.forEach { pd ->
+            change(pd)
+            // the same grammar-made property in the subtypes (redefinitions), so that the family agrees
+            val owner = pd.owner as? StructuredType ?: return@forEach
+            allSubtypesOf(owner).forEach { sub -> (sub as? StructuredType)?.property?.firstOrNull { it.name == pd.name && isDerivedFromGrammar(it) }?.let { change(it) } }
+        }
+        changed.forEach { pd ->
+            val owner = pd.owner as? StructuredType ?: return@forEach
+            owner.supertypes.mapNotNull { it.resolvedDefinitionOrNull as? StructuredType }.forEach { sup ->
+                val inherited = sup.findAllPropertyOrNull(pd.name)
+                if (null != inherited && inherited.isReadWrite && TypesDefiningExpressions.declarationOf(inherited) !in changed) {
+                    raiseError(
+                        null, ReferencesIssues.REF_067_IDENTITY_VAL_OVER_INHERITED_VAR,
+                        "An identity of '${owner.name.value}' reads '${pd.name.value}', which becomes a 'val', but '${sup.name.value}' (replaced or extended) has it as a 'var'"
+                    )
                 }
             }
         }

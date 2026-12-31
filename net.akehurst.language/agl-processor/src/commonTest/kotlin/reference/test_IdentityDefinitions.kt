@@ -46,7 +46,8 @@ class test_IdentityDefinitions {
             namespace test
             grammar Test {
                 skip leaf WS = "\s+" ;
-                S = 'a' NAME ;
+                S = 'a' NAME thing* ;
+                thing = 'thing' NAME ;
                 leaf NAME = "[a-z]+" ;
             }
         """.trimIndent()
@@ -62,14 +63,17 @@ class test_IdentityDefinitions {
             data SubKeyed : Keyed { constructor(val a: String, val b: String, val idn c: String) }
             data Pkg { constructor(val name: String) cmp var member: List<Class> }
             value Point(val x: Integer)
+            data Mutable { constructor() var label: String }
+            data Derived { constructor(val first: String, val second: String) drv full: String = first + second }
+            data DerivedVar { constructor() var part: String drv full: String = part }
         """.trimIndent()
 
         class Result(val issues: List<LanguageIssue>, val lookup: net.akehurst.language.reference.asm.CrossReferenceLookup?)
 
-        fun process(references: String): Result {
+        fun process(references: String, withTypes: Boolean = true): Result {
             val typesStr = "namespace test.Test\n  import std\n" + types.prependIndent("  ")
             val refStr = "namespace test.Test\n" + references.trimIndent().prependIndent("  ")
-            val pr = Agl.processorFromStringSimple(GrammarString(grammarStr), typeStr = TypesString(typesStr), referenceStr = CrossReferenceString(refStr))
+            val pr = Agl.processorFromStringSimple(GrammarString(grammarStr), typeStr = if (withTypes) TypesString(typesStr) else null, referenceStr = CrossReferenceString(refStr))
             val proc = pr.processor
             val issues = pr.issues.all.toList() + (proc?.let { it.crossReferenceDomain; it.allIssues.all.toList() } ?: emptyList())
             val lookup = proc?.let { p -> (p.crossReferenceDomain as? CrossReferenceDomainDefault)?.lookupFor(p.typesDomain) }
@@ -225,5 +229,45 @@ class test_IdentityDefinitions {
     fun identity_on_value_type__error() {
         val r = process("identify Point by x")
         assertRaises(ReferencesIssues.REF_060_IDENTITY_ON_VALUE_TYPE.code.value, r, "'value' type")
+    }
+
+    // --- rule 3: what an identity may read ---
+
+    @Test
+    fun reads_var_of_supplied_type__error() {
+        val r = process("identify Mutable by label")
+        assertRaises(ReferencesIssues.REF_066_IDENTITY_READS_VAR.code.value, r, "'label'")
+    }
+
+    @Test
+    fun reads_vals_through_derived_property__ok() {
+        assertNoErrors(process("identify Derived by full"))
+    }
+
+    @Test
+    fun reads_var_through_derived_property__error() {
+        val r = process("identify DerivedVar by full")
+        assertRaises(ReferencesIssues.REF_066_IDENTITY_READS_VAR.code.value, r, "'part'")
+    }
+
+    @Test
+    fun reads_owner__error() {
+        val r = process("identify Class by \$owner")
+        assertRaises(ReferencesIssues.REF_064_IDENTITY_READS_FORBIDDEN.code.value, r, "'\$owner'")
+    }
+
+    @Test
+    fun reads_qualified_identity__error() {
+        val r = process("identify Class by \$self.\$qualifiedIdentity")
+        assertRaises(ReferencesIssues.REF_064_IDENTITY_READS_FORBIDDEN.code.value, r)
+    }
+
+    @Test
+    fun grammar_made_property_read_by_identity__becomes_val() {
+        val r = process("identify Thing by name", withTypes = false)
+        assertNoErrors(r)
+        val t = r.lookup!!.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("test.Test.Thing")) as net.akehurst.language.types.api.StructuredType
+        val p = t.findAllPropertyOrNull(net.akehurst.language.types.api.PropertyName("name"))!!
+        assertTrue(p.isReadOnly, "expected 'val': ${p}")
     }
 }
