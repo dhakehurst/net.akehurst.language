@@ -53,6 +53,7 @@ class test_m2mTransform_refCalls {
               import std
               data Disc {
                 constructor(val label: String)
+                var size: String?
               }
               data Drawing {
                 constructor(val name: String)
@@ -280,5 +281,47 @@ class test_m2mTransform_refCalls {
         // the Drawing with the Disc 9 and that Disc are kept, unmatched
         assertEquals(listOf("M2M-119", "M2M-119"), codes(res))
         assertEquals("9", og.getProperty(og.getProperty(nine, "main"), "label").untyped.toString())
+    }
+
+    // DP57a at any depth (David 31 Dec 2026, 16:57 CET): the 'where' calls of a called rule count too. Both Drawings named c have a big Disc, so the
+    // call RadiusToBigDisc holds for both; only its own call RadiusToDisc tells them apart. Judged one level deep, the first Drawing (9) would be taken
+    @Test
+    fun of_several_matches_the_one_whose_nested_where_calls_hold_is_the_partner() {
+        val og = targetGraph()
+        val build = """
+            top relation CircleToDrawing {
+              domain s c: Circle { name == n  radius == r }
+              domain d dr: Drawing { name == n  main == m }
+              where { relate RadiusToBigDisc { s := r  d := m } }
+            }
+            relation RadiusToBigDisc {
+              domain s r: Radius { number == x }
+              domain d t: Disc { label == x  size == 'big' }
+            }
+        """
+        val nine = run(og, build, "circle c r 9").targets.single()
+        val five = run(og, build, "circle c r 5").targets.single()
+        val rules = """
+            top relation CircleToDrawing {
+              domain s c: Circle { name == n  radius == r }
+              domain d dr: Drawing { name == n  main == m }
+              where { relate RadiusToBigDisc { s := r  d := m } }
+            }
+            relation RadiusToBigDisc {
+              domain s r: Radius { number == x }
+              domain d t: Disc { size == 'big' }
+              where { relate RadiusToDisc { s := r  d := t } }
+            }
+        """ + RADIUS_TO_DISC
+        // circle q has no Drawing yet, so no choice of partners that check accepts exists before the run (enforce's choice of P (i), (ii)
+        // do not apply) and the binding for circle c goes by DP57a
+        val res = run(og, rules, "circle c r 5 circle q r 7", listOf(nine, five))
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        // only the Drawing q is built; the Drawing with the Disc 9 is kept, unmatched, and keeps its Disc
+        assertEquals(3, res.targets.size, res.targets.toString())
+        assertTrue(res.issues.warnings.any { it.code?.value == "M2M-119" && it.message.contains("'Drawing'") && it.message.contains("'9'") }, res.issues.toString())
+        assertTrue(res.issues.warnings.none { it.code?.value == "M2M-119" && it.message.contains("'Drawing'") && it.message.contains("'5'") }, res.issues.toString())
+        assertEquals("9", og.getProperty(og.getProperty(nine, "main"), "label").untyped.toString())
+        assertEquals("5", og.getProperty(og.getProperty(five, "main"), "label").untyped.toString())
     }
 }
