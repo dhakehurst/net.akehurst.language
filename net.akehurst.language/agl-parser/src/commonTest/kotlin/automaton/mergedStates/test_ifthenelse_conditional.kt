@@ -93,7 +93,6 @@ class test_ifthenelse_conditional : test_AutomatonAbstract() {
             state(ifthen, oN, 3)   // ifthen = 'if' expr 'then' . expr
             state(ifthenelse, oN, 3)   // ifthenelse = 'if' expr 'then' . expr 'else' expr
             state(ifthen, oN, ER)   // ifthen = 'if' expr 'then' expr .
-            state(ifthenelse, oN, 4)   // created for the prefix-merged member set of preference rules (formal proof §11.6)
             state(conditional, o0, ER)   // conditional = ifthen .
             state(expr, o1, ER)   // expr = conditional .
             state(S, oN, ER)   // S = expr .
@@ -111,7 +110,6 @@ class test_ifthenelse_conditional : test_AutomatonAbstract() {
             trans(GRAFT) { src(expr, o0, ER); tgt(ifthen, oN, 2); lhg(_t4);  prevPair(RP(rG, oN, SR), RP(ifthen, oN, 1)) }
             trans(GRAFT) { src(expr, o0, ER); tgt(ifthenelse, oN, 2); lhg(_t4);  prevPair(RP(rG, oN, SR), RP(ifthenelse, oN, 1)) }
             trans(GRAFT) { src(expr, o0, ER); tgt(ifthen, oN, ER); lhg(RT);  prevPair(RP(rG, oN, SR), RP(ifthen, oN, 3)) }
-            trans(GRAFT) { src(expr, o0, ER); tgt(ifthenelse, oN, 4); lhg(_t6);  prevPair(RP(rG, oN, SR), RP(ifthenelse, oN, 3)) }   // created for the prefix-merged member set of preference rules (formal proof §11.6)
             trans(WIDTH) { src(ifthen, oN, 2); tgt(_t4, oN, ER); lhg(setOf(_t8,_t3)); ctx(rG, oN, SR) }
             trans(WIDTH) { src(ifthenelse, oN, 2); tgt(_t4, oN, ER); lhg(setOf(_t8,_t3)); ctx(rG, oN, SR) }
             trans(GRAFT) { src(_t4, oN, ER); tgt(ifthen, oN, 3); lhg(setOf(_t8,_t3));  prevPair(RP(rG, oN, SR), RP(ifthen, oN, 2)) }
@@ -152,7 +150,6 @@ class test_ifthenelse_conditional : test_AutomatonAbstract() {
             state(ifthen, oN, 3)   // ifthen = 'if' expr 'then' . expr
             state(ifthenelse, oN, 3)   // ifthenelse = 'if' expr 'then' . expr 'else' expr
             state(ifthenelse, oN, 4)   // ifthenelse = 'if' expr 'then' expr . 'else' expr
-            state(ifthen, oN, ER)   // created for the prefix-merged member set of preference rules (formal proof §11.6)
             state(_t6, oN, ER)   // 'else'
             state(ifthenelse, oN, 5)   // ifthenelse = 'if' expr 'then' expr 'else' . expr
             state(ifthenelse, oN, ER)   // ifthenelse = 'if' expr 'then' expr 'else' expr .
@@ -173,7 +170,6 @@ class test_ifthenelse_conditional : test_AutomatonAbstract() {
             trans(GRAFT) { src(expr, o0, ER); tgt(ifthen, oN, 2); lhg(_t4);  prevPair(RP(rG, oN, SR), RP(ifthen, oN, 1)) }
             trans(GRAFT) { src(expr, o0, ER); tgt(ifthenelse, oN, 2); lhg(_t4);  prevPair(RP(rG, oN, SR), RP(ifthenelse, oN, 1)) }
             trans(GRAFT) { src(expr, o0, ER); tgt(ifthenelse, oN, 4); lhg(_t6);  prevPair(RP(rG, oN, SR), RP(ifthenelse, oN, 3)) }
-            trans(GRAFT) { src(expr, o0, ER); tgt(ifthen, oN, ER); lhg(RT);  prevPair(RP(rG, oN, SR), RP(ifthen, oN, 3)) }   // created for the prefix-merged member set of preference rules (formal proof §11.6)
             trans(GRAFT) { src(expr, o0, ER); tgt(ifthenelse, oN, ER); lhg(RT);  prevPair(RP(rG, oN, SR), RP(ifthenelse, oN, 5)) }
             trans(WIDTH) { src(ifthen, oN, 2); tgt(_t4, oN, ER); lhg(setOf(_t8,_t3)); ctx(rG, oN, SR) }
             trans(WIDTH) { src(ifthenelse, oN, 2); tgt(_t4, oN, ER); lhg(setOf(_t8,_t3)); ctx(rG, oN, SR) }
@@ -231,7 +227,8 @@ class test_ifthenelse_conditional : test_AutomatonAbstract() {
 
             trans(WIDTH) { src(rG, oN, SR); tgt(_t8, oN, ER); lhg(EOT); ctx(rG, oN, SR) }
             trans(WIDTH) { src(rG, oN, SR); tgt(_t3, oN, ER); lhg(setOf(_t8,_t3)); ctx(rG, oN, SR) }
-            trans(HEIGHT) { src(_t8, oN, ER); tgt(expr, o0, ER); lhg(setOf(RT), setOf(RT)); lhg(setOf(_t6), setOf(_t6)); lhg(setOf(_t4), setOf(_t4));  prevPair(RP(rG, oN, SR), RP(ifthen, oN, 1)); prevPair(RP(rG, oN, SR), RP(ifthenelse, oN, 1)); prevPair(RP(ifthen, oN, 3), RP(ifthen, oN, 1)); prevPair(RP(ifthenelse, oN, 3), RP(ifthenelse, oN, 1)); prevPair(RP(ifthenelse, oN, 3), RP(ifthen, oN, 1)); prevPair(RP(ifthen, oN, 3), RP(ifthenelse, oN, 1)); prevPair(RP(ifthenelse, oN, 3), RP(ifthenelse, oN, 3)); prevPair(RP(ifthen, oN, 3), RP(ifthenelse, oN, 3)); prevPair(RP(ifthenelse, oN, 3), RP(ifthen, oN, 3)); prevPair(RP(ifthenelse, oN, 3), RP(ifthenelse, oN, 5)); prevPair(RP(ifthen, oN, 3), RP(ifthenelse, oN, 5)); prevPair(RP(ifthen, oN, 3), RP(ifthen, oN, 3)) }
+            // the outer ifthenelse is grown to its else part and refused when it completes (the preference never reads the next token)
+            trans(HEIGHT) { src(_t8, oN, ER); tgt(expr, o0, ER); lhg(setOf(RT), setOf(RT)); lhg(setOf(_t6), setOf(_t6)); lhg(setOf(_t4), setOf(_t4));  prevPair(RP(rG, oN, SR), RP(ifthen, oN, 1)); prevPair(RP(rG, oN, SR), RP(ifthenelse, oN, 1)); prevPair(RP(ifthen, oN, 3), RP(ifthen, oN, 1)); prevPair(RP(ifthenelse, oN, 3), RP(ifthenelse, oN, 1)); prevPair(RP(ifthenelse, oN, 3), RP(ifthen, oN, 1)); prevPair(RP(ifthen, oN, 3), RP(ifthenelse, oN, 1)); prevPair(RP(ifthenelse, oN, 3), RP(ifthenelse, oN, 3)); prevPair(RP(ifthen, oN, 3), RP(ifthenelse, oN, 3)); prevPair(RP(ifthenelse, oN, 3), RP(ifthen, oN, 3)); prevPair(RP(ifthenelse, oN, 3), RP(ifthenelse, oN, 5)); prevPair(RP(ifthen, oN, 3), RP(ifthenelse, oN, 5)); prevPair(RP(rG, oN, SR), RP(ifthenelse, oN, 5)) }
             trans(HEIGHT) { src(_t3, oN, ER); tgt(ifthen, oN, 1); lhg(setOf(_t8,_t3), setOf(RT,EOT,_t6));  prevPair(RP(rG, oN, SR), RP(rG, oN, SR)); prevPair(RP(rG, oN, SR), RP(ifthen, oN, 3)); prevPair(RP(rG, oN, SR), RP(ifthenelse, oN, 3)) }
             trans(HEIGHT) { src(_t3, oN, ER); tgt(ifthenelse, oN, 1); lhg(setOf(_t8,_t3), setOf(RT,EOT,_t6));  prevPair(RP(rG, oN, SR), RP(rG, oN, SR)); prevPair(RP(rG, oN, SR), RP(ifthen, oN, 3)); prevPair(RP(rG, oN, SR), RP(ifthenelse, oN, 3)) }
             trans(WIDTH) { src(ifthen, oN, 1); tgt(_t8, oN, ER); lhg(_t4); ctx(RP(rG, oN, SR),RP(ifthen, oN, 3),RP(ifthenelse, oN, 3)) }
@@ -240,9 +237,9 @@ class test_ifthenelse_conditional : test_AutomatonAbstract() {
             trans(WIDTH) { src(ifthenelse, oN, 1); tgt(_t3, oN, ER); lhg(setOf(_t8,_t3)); ctx(RP(rG, oN, SR),RP(ifthenelse, oN, 3),RP(ifthen, oN, 3)) }
             trans(GRAFT) { src(expr, o0, ER); tgt(ifthen, oN, 2); lhg(_t4);  prevPair(RP(rG, oN, SR), RP(ifthen, oN, 1)); prevPair(RP(ifthen, oN, 3), RP(ifthen, oN, 1)); prevPair(RP(ifthenelse, oN, 3), RP(ifthen, oN, 1)) }
             trans(GRAFT) { src(expr, o0, ER); tgt(ifthenelse, oN, 2); lhg(_t4);  prevPair(RP(rG, oN, SR), RP(ifthenelse, oN, 1)); prevPair(RP(ifthenelse, oN, 3), RP(ifthenelse, oN, 1)); prevPair(RP(ifthen, oN, 3), RP(ifthenelse, oN, 1)) }
-            trans(GRAFT) { src(expr, o0, ER); tgt(ifthen, oN, ER); lhg(RT);  prevPair(RP(ifthenelse, oN, 3), RP(ifthen, oN, 3)); prevPair(RP(ifthen, oN, 3), RP(ifthen, oN, 3)) }
+            trans(GRAFT) { src(expr, o0, ER); tgt(ifthen, oN, ER); lhg(RT);  prevPair(RP(ifthenelse, oN, 3), RP(ifthen, oN, 3)) }
             trans(GRAFT) { src(expr, o0, ER); tgt(ifthenelse, oN, 4); lhg(_t6);  prevPair(RP(ifthenelse, oN, 3), RP(ifthenelse, oN, 3)); prevPair(RP(ifthen, oN, 3), RP(ifthenelse, oN, 3)) }
-            trans(GRAFT) { src(expr, o0, ER); tgt(ifthenelse, oN, ER); lhg(RT);  prevPair(RP(ifthenelse, oN, 3), RP(ifthenelse, oN, 5)); prevPair(RP(ifthen, oN, 3), RP(ifthenelse, oN, 5)) }
+            trans(GRAFT) { src(expr, o0, ER); tgt(ifthenelse, oN, ER); lhg(RT);  prevPair(RP(ifthenelse, oN, 3), RP(ifthenelse, oN, 5)); prevPair(RP(ifthen, oN, 3), RP(ifthenelse, oN, 5)); prevPair(RP(rG, oN, SR), RP(ifthenelse, oN, 5)) }
             trans(WIDTH) { src(ifthen, oN, 2); tgt(_t4, oN, ER); lhg(setOf(_t8,_t3)); ctx(RP(rG, oN, SR),RP(ifthen, oN, 3),RP(ifthenelse, oN, 3)) }
             trans(WIDTH) { src(ifthenelse, oN, 2); tgt(_t4, oN, ER); lhg(setOf(_t8,_t3)); ctx(RP(rG, oN, SR),RP(ifthen, oN, 3),RP(ifthenelse, oN, 3)) }
             trans(GRAFT) { src(_t4, oN, ER); tgt(ifthen, oN, 3); lhg(setOf(_t8,_t3));  prevPair(RP(rG, oN, SR), RP(ifthen, oN, 2)); prevPair(RP(ifthen, oN, 3), RP(ifthen, oN, 2)); prevPair(RP(ifthenelse, oN, 3), RP(ifthen, oN, 2)) }
@@ -251,19 +248,22 @@ class test_ifthenelse_conditional : test_AutomatonAbstract() {
             trans(WIDTH) { src(ifthen, oN, 3); tgt(_t3, oN, ER); lhg(setOf(_t8,_t3)); ctx(RP(rG, oN, SR),RP(ifthen, oN, 3),RP(ifthenelse, oN, 3)) }
             trans(WIDTH) { src(ifthenelse, oN, 3); tgt(_t8, oN, ER); lhg(_t6); ctx(RP(rG, oN, SR),RP(ifthenelse, oN, 3),RP(ifthen, oN, 3)) }
             trans(WIDTH) { src(ifthenelse, oN, 3); tgt(_t3, oN, ER); lhg(setOf(_t8,_t3)); ctx(RP(rG, oN, SR),RP(ifthenelse, oN, 3),RP(ifthen, oN, 3)) }
-            trans(HEIGHT) { src(ifthen, oN, ER); tgt(conditional, o0, ER); lhg(setOf(RT), setOf(RT));  prevPair(RP(rG, oN, SR), RP(rG, oN, SR)) }
-            trans(HEIGHT) { src(conditional, o0, ER); tgt(expr, o1, ER); lhg(setOf(RT), setOf(RT));  prevPair(RP(rG, oN, SR), RP(rG, oN, SR)) }
+            // the new preference rules never read the next token: the inner ifthen is grown under the outer ifthenelse too, and the
+            // outer ifthenelse is refused when it completes (shared-beginning pair, dangling else)
+            trans(HEIGHT) { src(ifthen, oN, ER); tgt(conditional, o0, ER); lhg(setOf(RT), setOf(RT)); lhg(setOf(_t6), setOf(_t6));  prevPair(RP(rG, oN, SR), RP(rG, oN, SR)); prevPair(RP(rG, oN, SR), RP(ifthenelse, oN, 3)) }
+            trans(HEIGHT) { src(conditional, o0, ER); tgt(expr, o1, ER); lhg(setOf(RT), setOf(RT)); lhg(setOf(_t6), setOf(_t6));  prevPair(RP(rG, oN, SR), RP(rG, oN, SR)); prevPair(RP(rG, oN, SR), RP(ifthenelse, oN, 3)) }
             trans(GRAFT) { src(expr, o1, ER); tgt(ifthenelse, oN, 4); lhg(_t6);  prevPair(RP(rG, oN, SR), RP(ifthenelse, oN, 3)) }
             trans(HEIGHT) { src(expr, o1, ER); tgt(S, oN, ER); lhg(setOf(RT), setOf(RT));  prevPair(RP(rG, oN, SR), RP(rG, oN, SR)) }
             trans(GRAFT) { src(expr, o1, ER); tgt(ifthen, oN, ER); lhg(RT);  prevPair(RP(rG, oN, SR), RP(ifthen, oN, 3)) }
-            trans(WIDTH) { src(ifthenelse, oN, 4); tgt(_t6, oN, ER); lhg(setOf(_t8,_t3)); ctx(RP(ifthenelse, oN, 3),RP(ifthen, oN, 3)) }
-            trans(GRAFT) { src(_t6, oN, ER); tgt(ifthenelse, oN, 5); lhg(setOf(_t8,_t3));  prevPair(RP(ifthenelse, oN, 3), RP(ifthenelse, oN, 4)); prevPair(RP(ifthen, oN, 3), RP(ifthenelse, oN, 4)) }
-            trans(WIDTH) { src(ifthenelse, oN, 5); tgt(_t8, oN, ER); lhg(RT); ctx(RP(ifthenelse, oN, 3),RP(ifthen, oN, 3)) }
-            trans(WIDTH) { src(ifthenelse, oN, 5); tgt(_t3, oN, ER); lhg(setOf(_t8,_t3)); ctx(RP(ifthenelse, oN, 3),RP(ifthen, oN, 3)) }
-            trans(HEIGHT) { src(ifthenelse, oN, ER); tgt(conditional, o1, ER); lhg(setOf(RT), setOf(RT)); lhg(setOf(_t6), setOf(_t6));  prevPair(RP(rG, oN, SR), RP(ifthenelse, oN, 3)); prevPair(RP(rG, oN, SR), RP(ifthen, oN, 3)) }
+            trans(WIDTH) { src(ifthenelse, oN, 4); tgt(_t6, oN, ER); lhg(setOf(_t8,_t3)); ctx(RP(rG, oN, SR),RP(ifthenelse, oN, 3),RP(ifthen, oN, 3)) }
+            trans(GRAFT) { src(_t6, oN, ER); tgt(ifthenelse, oN, 5); lhg(setOf(_t8,_t3));  prevPair(RP(ifthenelse, oN, 3), RP(ifthenelse, oN, 4)); prevPair(RP(ifthen, oN, 3), RP(ifthenelse, oN, 4)); prevPair(RP(rG, oN, SR), RP(ifthenelse, oN, 4)) }
+            trans(WIDTH) { src(ifthenelse, oN, 5); tgt(_t8, oN, ER); lhg(RT); ctx(RP(rG, oN, SR),RP(ifthenelse, oN, 3),RP(ifthen, oN, 3)) }
+            trans(WIDTH) { src(ifthenelse, oN, 5); tgt(_t3, oN, ER); lhg(setOf(_t8,_t3)); ctx(RP(rG, oN, SR),RP(ifthenelse, oN, 3),RP(ifthen, oN, 3)) }
+            trans(HEIGHT) { src(ifthenelse, oN, ER); tgt(conditional, o1, ER); lhg(setOf(RT), setOf(RT)); lhg(setOf(_t6), setOf(_t6));  prevPair(RP(rG, oN, SR), RP(ifthenelse, oN, 3)); prevPair(RP(rG, oN, SR), RP(ifthen, oN, 3)); prevPair(RP(rG, oN, SR), RP(rG, oN, SR)) }
             // with context tags (formal definition Prop partialtags) the nodes of ifthen and ifthenelse are split by context, each with its own lookahead,
             // so the inner conditional is grown on to expr only under the outer ifthen (under the outer ifthenelse it needs an 'else' after it)
-            trans(HEIGHT) { src(conditional, o1, ER); tgt(expr, o1, ER); lhg(setOf(RT), setOf(RT));  prevPair(RP(rG, oN, SR), RP(ifthen, oN, 3)) }
+            // the new preference rules: the outer ifthenelse (with the else) is grown up to the goal too, where its pending pair is refused
+            trans(HEIGHT) { src(conditional, o1, ER); tgt(expr, o1, ER); lhg(setOf(RT), setOf(RT));  prevPair(RP(rG, oN, SR), RP(ifthen, oN, 3)); prevPair(RP(rG, oN, SR), RP(rG, oN, SR)) }
             trans(GOAL) { src(S, oN, ER); tgt(rG, oN, ER); lhg(EOT);  prevPair(RP(rG, oN, SR), RP(rG, oN, SR)) }
         }
 

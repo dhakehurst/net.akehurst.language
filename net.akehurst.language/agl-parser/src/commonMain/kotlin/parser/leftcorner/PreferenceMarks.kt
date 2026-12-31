@@ -1,0 +1,429 @@
+/**
+ * Copyright (C) 2026 Dr. David H. Akehurst (http://dr.david.h.akehurst.net)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *         http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package net.akehurst.language.parser.leftcorner
+
+import net.akehurst.language.agl.runtime.graph.GrowingNodeIndex
+import net.akehurst.language.agl.runtime.graph.PrefChild
+import net.akehurst.language.agl.runtime.graph.PrefElem
+import net.akehurst.language.agl.runtime.graph.PrefEntry
+import net.akehurst.language.agl.runtime.graph.PrefListChild
+import net.akehurst.language.agl.runtime.graph.PrefMarkComplete
+import net.akehurst.language.agl.runtime.graph.PrefMarkIncomplete
+import net.akehurst.language.agl.runtime.graph.PrefMarkList
+import net.akehurst.language.agl.runtime.structure.RuntimeRule
+import net.akehurst.language.automaton.leftcorner.ParserState
+import net.akehurst.language.automaton.leftcorner.ParserStateSet
+import net.akehurst.language.automaton.leftcorner.PreferenceAnalysis
+import net.akehurst.language.parser.api.Assoc
+import net.akehurst.language.parser.api.OptionNum
+
+/**
+ * The preference rules on finished subtrees (formal definition, Section "Preference rules on finished subtrees").
+ * Every node carries a mark (Def marks), computed bottom-up from the marks of its children at each (Height) and (Graft);
+ * a step is refused when it decides a refused pair of Def refused (Prop markcheck). The check reads only the head's mark,
+ * the previous node's mark and the target, never the next token or another stack, and a (Height) never reads the mark of the
+ * context, so it is a local filter that needs no context tags (Prop marklocal).
+ *
+ * Every check of a node H is made at the step that completes H, except the conditions on the place of H and on the parent of a
+ * two-element spine line, which become pending entries of H, decided where the chain of H stops. Some checks are made earlier,
+ * as soon as all their conditions are decided (this only saves work): the entries of a child whose chain stops when it is attached.
+ */
+internal class PreferenceMarks(stateSet: ParserStateSet) {
+
+    companion object {
+        /** the value of a step that is refused */
+        val REFUSED = Any()
+
+        /**
+         * Switch between the preference rules on finished subtrees (true, the formal definition) and the earlier next-token filter
+         * (false, formal definition Section impl-pref). Only for comparing the two while the earlier filter is still in the code.
+         */
+        var enabled: Boolean = true
+    }
+
+    private val a: PreferenceAnalysis = stateSet.core.preference
+    val active: Boolean = enabled && a.active
+    private val places = if (active) a.placesFor(stateSet.canonicalUserGoalRule) else null
+    private val goalRule: RuntimeRule? = if (active) stateSet.goalRule as RuntimeRule else null
+
+    /** number of steps refused (for measurements) */
+    var refused = 0L; private set
+
+    private fun refuse(): Any {
+        refused++
+        return REFUSED
+    }
+
+    // ---------------- children ----------------
+
+    /** what a parent keeps of the complete [head] as a child, and the operators it contributes to the parent (Def prefrule: operators read) */
+    private fun asChild(head: GrowingNodeIndex): Pair<PrefChild, Set<RuntimeRule>> {
+        val nonEmpty = head.isEmptyMatch.not()
+        val rule = head.state.firstRule
+        if (rule.isTerminal) {
+            val ops = if (a.operatorTerminals.contains(rule)) setOf(rule) else emptySet()
+            return Pair(if (nonEmpty) PrefChild.PLAIN else PrefChild.EMPTY, ops)
+        }
+        val m = head.prefMark as? PrefMarkComplete ?: return Pair(if (nonEmpty) PrefChild.PLAIN else PrefChild.EMPTY, emptySet())
+        // the operators read by a child whose item symbol derives a finite set of texts; m.ops is empty for the others
+        return Pair(PrefChild(nonEmpty, m.left, m.right, m.entries), m.ops)
+    }
+
+    /** the elements with no place yet get the place [place] and the parent rule [parent]: the chain of their node stops here */
+    private fun placed(s: Set<PrefElem>, place: RuntimeRule, parent: RuntimeRule): Set<PrefElem> =
+        if (s.none { null == it.place }) s else s.mapTo(HashSet(s.size)) { if (null == it.place) it.copy(place = place, parent = parent) else it }
+
+    /** some entry of [entries] refuses when the chain stops with the place [place] and the parent [parent] */
+    private fun decides(entries: Set<PrefEntry>, place: RuntimeRule, parent: RuntimeRule): Boolean =
+        entries.any { (null == it.place || a.epsDerives(place, it.place)) && (null == it.parent || it.parent == parent) }
+
+    /** an entry without a parent condition whose place condition fits [place] at once: a place higher up derives [place] (Def marks) */
+    private fun fitsAtOnce(entries: Set<PrefEntry>, place: RuntimeRule): Boolean =
+        entries.any { null == it.parent && null != it.place && a.epsDerives(place, it.place) }
+
+    // ---------------- steps ----------------
+
+    /** HEIGHT of [head] into a new node of [target]: the mark of the new node, or [REFUSED] */
+    fun height(head: GrowingNodeIndex, target: ParserState): Any? {
+        val rp = target.rulePosition.first()
+        val rule = rp.rule as RuntimeRule
+        val (child, ops) = asChild(head)
+        val place = head.state.firstRule
+        return when {
+            rule.isList -> {
+                // the chain of a child stops at a list
+                if (decides(child.entries, place, rule)) return refuse()
+                val lc = if (child.nonEmpty) PrefListChild(false, placed(child.left, place, rule), placed(child.right, place, rule)) else null
+                val m = PrefMarkList(ops, lc, null, emptySet(), emptySet())
+                if (target.isAtEnd) completeList(rule, rp.option, m) else m
+            }
+
+            rule.isOptional -> {
+                if (decides(child.entries, place, rule)) return refuse()
+                completeNonList(rule, rp.option, PrefMarkIncomplete(ops, listOf(child)))
+            }
+
+            else -> {
+                if (child.nonEmpty && fitsAtOnce(child.entries, place)) return refuse()
+                if (child.nonEmpty && target.isAtEnd.not() && firstOperandRefusedAtHeight(target, child)) return refuse()
+                val m = PrefMarkIncomplete(ops, listOf(child))
+                if (target.isAtEnd) completeNonList(rule, rp.option, m) else m
+            }
+        }
+    }
+
+    /**
+     * The edge pair at the first operand of the new node H, decided at the (Height) that makes H when all its conditions are known
+     * already (only saves work): one rule position in the target, its rule and option have one line (so its rank is known before the
+     * operators are read), H is sure to get a second non-empty child, its line has no spine, and every place of H derives the operand.
+     * It reads the head's mark and the target only.
+     */
+    private fun firstOperandRefusedAtHeight(target: ParserState, child: PrefChild): Boolean {
+        if (child.right.isEmpty()) return false
+        val rps = target.rulePosition
+        val rp = rps.first()
+        if (rps.any { it.rule != rp.rule || it.option != rp.option }) return false
+        val rule = rp.rule as RuntimeRule
+        val sure = sureFirstOperand(rule, rp.option) ?: return false
+        val (lam, y, h) = sure
+        for (e in placed(child.right, y, rule)) {
+            val el = rankedLine(h.second, e) ?: continue
+            if (below(el, h.first, true) && fits(e, rule, y) && places!!.alwaysTakes(rule, y)) return true
+        }
+        return false
+    }
+
+    private val _sureFirstOperand = HashMap<Pair<RuntimeRule, OptionNum>, Triple<Set<Int>, RuntimeRule, Pair<PreferenceAnalysis.BlockLine, PreferenceAnalysis.Block>>?>()
+
+    /**
+     * For a node of [rule], [option] whose first child is non-empty: its lines (when it has exactly one line), its first item when that is an
+     * operand with a block, and its line in that block, when the node is sure to have a second non-empty child and the line has no spine.
+     */
+    private fun sureFirstOperand(rule: RuntimeRule, option: OptionNum) = _sureFirstOperand.getOrPut(Pair(rule, option)) {
+        val lines = a.linesOf(rule, option)
+        val body = a.body(rule, option)
+        when {
+            1 != lines.size || null == body || body.size < 2 -> null
+            (1 until body.size).all { a.nullable.contains(body[it]) } -> null
+            a.isOperand(body[0]).not() -> null
+            else -> {
+                val blk = a.blockOf(body[0])
+                val h = blk?.lineFor(setOf(lines[0].id))
+                if (null == blk || null == h || null != h.spineParent) null else Triple(setOf(lines[0].id), body[0], Pair(h, blk))
+            }
+        }
+    }
+
+    private val _staticDrop = HashMap<Pair<Any, ParserState>, Boolean>()
+
+    /**
+     * Static drop (formal definition, "The next token only saves work", (1)): a (Height) of a non-empty head into [target] in the context
+     * [member] (a rule position of the previous node) that makes, for every rule position of the target, a node C that is sure to be on the
+     * left-most spine of the last operand of the context's node H and refused there: H's last item is next, H is sure to have a non-empty
+     * child before it, H and C each have one line (no spine), C is open on the left and sure to get a second non-empty child, C is below H
+     * at its last operand, the symbols fit and every place of H derives the operand. Only removes steps that the check on marks removes.
+     */
+    fun staticHeightDrop(member: net.akehurst.language.agl.runtime.structure.RulePositionRuntime, target: ParserState): Boolean = _staticDrop.getOrPut(Pair(member, target)) {
+        val hRule = member.rule as RuntimeRule
+        val hBody = a.body(hRule, member.option)
+        val p = member.position
+        val hLines = a.linesOf(hRule, member.option)
+        when {
+            target.isAtEnd -> false
+            null == hBody || 1 != hLines.size || p <= 0 || p != hBody.size - 1 -> false
+            (0 until p).all { a.nullable.contains(hBody[it]) } -> false
+            else -> {
+                val y = hBody[p]
+                val blk = if (a.isOperand(y)) a.blockOf(y) else null
+                val h = blk?.lineFor(setOf(hLines[0].id))
+                if (null == blk || null == h || null != h.spineParent || places!!.alwaysTakes(hRule, y).not()) false
+                else target.rulePosition.all { trp ->
+                    val cRule = trp.rule as RuntimeRule
+                    val cBody = a.body(cRule, trp.option)
+                    val cLines = a.linesOf(cRule, trp.option)
+                    val el = if (1 == cLines.size) blk.lineOf(cLines[0].id) else null
+                    when {
+                        null == cBody || cBody.size < 2 || null == el || null != el.spineParent -> false
+                        a.isOperand(cBody[0]).not() -> false
+                        (1 until cBody.size).all { a.nullable.contains(cBody[it]) } -> false
+                        below(el, h, false).not() -> false
+                        else -> a.epsDerives(cBody[0], hRule) && a.epsDerives(y, cBody[0])
+                    }
+                }
+            }
+        }
+    }
+
+    /** GRAFT of [head] into [previous], making a node of [target]: the mark of the new node, or [REFUSED] */
+    fun graft(previous: GrowingNodeIndex, head: GrowingNodeIndex, target: ParserState): Any? {
+        val rp = target.rulePosition.first()
+        val rule = rp.rule as RuntimeRule
+        val (child, ops) = asChild(head)
+        val place = head.state.firstRule
+        return when {
+            rule.isList -> {
+                val pm = previous.prefMark as? PrefMarkList ?: PrefMarkList.EMPTY
+                if (decides(child.entries, place, rule)) return refuse()
+                val sep = rule.isListSeparated && 1 == previous.numNonSkipChildren % 2
+                val m0 = if (ops.isEmpty()) pm else pm.copy(ops = pm.ops + ops)
+                val m = if (child.nonEmpty) {
+                    val lc = PrefListChild(sep, placed(child.left, place, rule), placed(child.right, place, rule))
+                    when {
+                        null == m0.first -> m0.copy(first = lc)
+                        null == m0.last -> m0.copy(last = lc)
+                        m0.last.separator -> m0.copy(last = lc)
+                        // the earlier last item is now a middle item: a non-empty child before it (the first) and after it (this one)
+                        else -> m0.copy(middleLeft = m0.middleLeft + m0.last.left, middleRight = m0.middleRight + m0.last.right, last = lc)
+                    }
+                } else m0
+                if (target.isAtEnd) completeList(rule, rp.option, m) else m
+            }
+
+            else -> {
+                val pm = previous.prefMark as? PrefMarkIncomplete ?: PrefMarkIncomplete(emptySet(), emptyList())
+                var c = child
+                if (child.nonEmpty && child.entries.isNotEmpty()) {
+                    if (pm.children.any { it.nonEmpty }) {
+                        // a non-empty child before this one: the chain of this child stops here; the entries with no parent condition are
+                        // decided now (the members of a merged previous have the same item symbols), the others when the node completes
+                        if (child.entries.any { null == it.parent && (null == it.place || a.epsDerives(place, it.place)) }) return refuse()
+                        c = child.copy(entries = child.entries.filterTo(HashSet()) { null != it.parent })
+                    } else if (fitsAtOnce(child.entries, place)) return refuse()
+                }
+                val m = PrefMarkIncomplete(if (ops.isEmpty()) pm.ops else pm.ops + ops, pm.children + c)
+                if (target.isAtEnd) completeNonList(rule, rp.option, m) else m
+            }
+        }
+    }
+
+    /** GOAL: the chain of the root of the tree stops at the goal, its place is the start symbol (Def spine); true if refused */
+    fun goalRefused(head: GrowingNodeIndex): Boolean {
+        val m = head.prefMark as? PrefMarkComplete ?: return false
+        if (m.entries.isEmpty()) return false
+        return decides(m.entries, head.state.firstRule, goalRule!!).also { if (it) refused++ }
+    }
+
+    // ---------------- completion ----------------
+
+    /** the line of [block] that ranks the element [e], null if it is not ranked there (a spine line whose parent is not the element's) */
+    private fun rankedLine(block: PreferenceAnalysis.Block, e: PrefElem): PreferenceAnalysis.BlockLine? {
+        val bl = block.lineFor(e.lines) ?: return null
+        return if (null != bl.spineParent && bl.spineParent != e.parent) null else bl
+    }
+
+    /** L (line [l]) is below H (line [h]) at H's first operand ([first]) or last operand (Def refused) */
+    private fun below(l: PreferenceAnalysis.BlockLine, h: PreferenceAnalysis.BlockLine, first: Boolean): Boolean = when {
+        l.rank < h.rank -> true
+        l.rank > h.rank -> false
+        first -> Assoc.RIGHT == h.assoc
+        else -> Assoc.LEFT == h.assoc
+    }
+
+    /** conditions (1) and (2) of an edge or list pair: [e] is open towards H, and the symbols fit (X ⇒ε* H's rule, Y ⇒ε* X) */
+    private fun fits(e: PrefElem, hRule: RuntimeRule, y: RuntimeRule): Boolean {
+        val x = a.openItem(e.rule, e.option, e.open) ?: return false
+        return a.epsDerives(x, hRule) && a.epsDerives(y, x)
+    }
+
+    /**
+     * A pair of H (rule [hRule], line [h]) whose conditions other than the place of H hold: refused now if every place of H derives
+     * [placeMust] and H's line has no spine, otherwise a pending entry of H.
+     */
+    private fun pair(hRule: RuntimeRule, h: PreferenceAnalysis.BlockLine, placeMust: RuntimeRule, entries: MutableSet<PrefEntry>): Boolean {
+        val always = places!!.alwaysTakes(hRule, placeMust)
+        return when {
+            always && null == h.spineParent -> true
+            else -> {
+                entries.add(PrefEntry(if (always) null else placeMust, h.spineParent))
+                false
+            }
+        }
+    }
+
+    /** the lines read by a node of [rule] with [option] that read the operators [ops] (Def prefrule, C1); empty: unranked */
+    private fun linesRead(rule: RuntimeRule, option: OptionNum, ops: Set<RuntimeRule>): Set<Int> {
+        val lines = a.linesOf(rule, option)
+        return when {
+            lines.isEmpty() -> emptySet()
+            1 == lines.size -> setOf(lines[0].id)
+            else -> lines.filter { l -> l.operators.any { ops.contains(it) } }.mapTo(HashSet()) { it.id }
+        }
+    }
+
+    private fun result(left: Set<PrefElem>, right: Set<PrefElem>, entries: Set<PrefEntry>, ops: Set<RuntimeRule>): PrefMarkComplete? =
+        if (left.isEmpty() && right.isEmpty() && entries.isEmpty() && ops.isEmpty()) null else PrefMarkComplete(left, right, entries, ops)
+
+    /** the node of [rule], [option] with the children of [inc] completes: its mark, or [REFUSED] */
+    private fun completeNonList(rule: RuntimeRule, option: OptionNum, inc: PrefMarkIncomplete): Any? {
+        val body = a.body(rule, option) ?: error("Internal Error: no body for ${rule.tag} $option")
+        val ch = inc.children
+        val ne = ch.indices.filter { ch[it].nonEmpty }
+        val stops = a.stopsChain(rule) || ne.size >= 2
+        val entries = HashSet<PrefEntry>()
+        var left: Set<PrefElem>
+        var right: Set<PrefElem>
+        if (ne.isEmpty()) {
+            left = emptySet(); right = emptySet()
+        } else if (stops.not()) {
+            // one non-empty child, in a choice or concatenation: the chain goes on, the sets and entries pass up unchanged
+            val c = ch[ne[0]]
+            left = c.left; right = c.right; entries.addAll(c.entries)
+        } else {
+            for (i in ne) if (decides(ch[i].entries, body[i], rule)) return refuse()
+            left = placed(ch[ne.first()].left, body[ne.first()], rule)
+            right = placed(ch[ne.last()].right, body[ne.last()], rule)
+        }
+        val ops = inc.ops
+        if (ne.size >= 2) {
+            val lam = linesRead(rule, option, ops)
+            if (lam.isNotEmpty()) {
+                val f = ne.first()
+                val l = ne.last()
+                val yF = body[f]
+                val yL = body[l]
+                val fOperand = a.isOperand(yF)
+                val lOperand = a.isOperand(yL)
+                // edge pair at the first operand: L in R(f), open on the right
+                if (fOperand) a.blockOf(yF)?.let { blk ->
+                    val h = blk.lineFor(lam)
+                    if (null != h) for (e in placed(ch[f].right, yF, rule)) {
+                        val el = rankedLine(blk, e) ?: continue
+                        if (below(el, h, true) && fits(e, rule, yF) && pair(rule, h, yF, entries)) return refuse()
+                    }
+                }
+                // edge pair at the last operand: L in L(l), open on the left
+                if (lOperand) a.blockOf(yL)?.let { blk ->
+                    val h = blk.lineFor(lam)
+                    if (null != h) for (e in placed(ch[l].left, yL, rule)) {
+                        val el = rankedLine(blk, e) ?: continue
+                        if (below(el, h, false) && fits(e, rule, yL) && pair(rule, h, yL, entries)) return refuse()
+                    }
+                }
+                // shared-beginning pairs (dangling else): L in R(c), c at the index q of L's last non-empty child, with a non-empty child before c
+                for (q in ne) {
+                    if (q == f) continue
+                    val rc = ch[q].right
+                    if (rc.isEmpty()) continue
+                    val blk = a.blockOf(body[q]) ?: continue
+                    val h = blk.lineFor(lam) ?: continue
+                    for (e in placed(rc, body[q], rule)) {
+                        if (e.open != q) continue
+                        val lBody = a.body(e.rule, e.option) ?: continue
+                        if (lBody.size >= body.size || lBody != body.subList(0, lBody.size)) continue
+                        if ((q + 1 until lBody.size).any { ch[it].nonEmpty }) continue
+                        val el = rankedLine(blk, e) ?: continue
+                        if (el.rank >= h.rank) continue
+                        val pl = e.place ?: continue
+                        if (a.epsDerives(pl, rule).not()) continue
+                        if (pair(rule, h, e.rule, entries)) return refuse()
+                    }
+                }
+                // the node's own element (named, two non-empty children, open on that side)
+                if (fOperand) left = left + PrefElem(rule, option, lam, f, null, null)
+                if (lOperand) right = right + PrefElem(rule, option, lam, l, null, null)
+            }
+        }
+        return result(left, right, entries, if (a.isFinite(rule)) ops else emptySet())
+    }
+
+    /** the list node of [rule], [option] with the mark [m] completes: its mark, or [REFUSED] */
+    private fun completeList(rule: RuntimeRule, option: OptionNum, m: PrefMarkList): Any? {
+        val first = m.first
+        val last = m.last ?: m.first
+        var left = first?.left ?: emptySet()
+        var right = last?.right ?: emptySet()
+        val entries = HashSet<PrefEntry>()
+        if (null != first && null != m.last) {
+            val lam = linesRead(rule, option, m.ops)
+            if (lam.isNotEmpty()) {
+                val lastC = m.last
+                val yF = a.listItem(rule, first.separator)!!
+                val yL = a.listItem(rule, lastC.separator)!!
+                val fOperand = a.isOperand(yF)
+                val lOperand = a.isOperand(yL)
+                if (fOperand) a.blockOf(yF)?.let { blk ->
+                    val h = blk.lineFor(lam)
+                    if (null != h) for (e in first.right) {
+                        val el = rankedLine(blk, e) ?: continue
+                        if (below(el, h, true) && fits(e, rule, yF) && pair(rule, h, yF, entries)) return refuse()
+                    }
+                }
+                if (lOperand) a.blockOf(yL)?.let { blk ->
+                    val h = blk.lineFor(lam)
+                    if (null != h) for (e in lastC.left) {
+                        val el = rankedLine(blk, e) ?: continue
+                        if (below(el, h, false) && fits(e, rule, yL) && pair(rule, h, yL, entries)) return refuse()
+                    }
+                }
+                // middle items, for min <= 2 only (strictly below: associativity selects only at the first and last operand)
+                if (a.listMin(rule) <= 2 && (m.middleLeft.isNotEmpty() || m.middleRight.isNotEmpty())) {
+                    val y = a.listItem(rule, false)!!
+                    if (a.isOperand(y)) a.blockOf(y)?.let { blk ->
+                        val h = blk.lineFor(lam)
+                        if (null != h) for (e in m.middleLeft + m.middleRight) {
+                            val el = rankedLine(blk, e) ?: continue
+                            if (el.rank < h.rank && fits(e, rule, y) && pair(rule, h, y, entries)) return refuse()
+                        }
+                    }
+                }
+                if (fOperand) left = left + PrefElem(rule, option, lam, if (first.separator) 1 else 0, null, null)
+                if (lOperand) right = right + PrefElem(rule, option, lam, if (lastC.separator) 1 else 0, null, null)
+            }
+        }
+        return result(left, right, entries, if (a.isFinite(rule)) m.ops else emptySet())
+    }
+}

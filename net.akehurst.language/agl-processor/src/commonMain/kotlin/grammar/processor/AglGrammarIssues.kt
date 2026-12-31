@@ -116,4 +116,25 @@ object AglGrammarIssues {
      * The formal definition does not cover such a cycle through an embedding (future work), and the parser cannot build it.
      */
     val GRM_027_EMBEDDING_CYCLE = LanguageIssueDefinition("GRM-027", "Make the embedded rule read some text before it leads back, or refer to the rule without embedding it.")
+
+    /**
+     * A rule (with option) is named with other lines (other operator sets) in another preference block.
+     * The formal definition (consistent blocks) needs the same lines in every block, or a sentence could lose all its trees.
+     */
+    val GRM_042_PREFERENCE_LINES_DIFFER = LanguageIssueDefinition("GRM-042", "Name the rule with the same lines (the same operators after 'on') in every preference block that names it.")
+
+    /**
+     * A rule that has a preference line with a spine (`A <- B`) has another line, or a spine with another parent.
+     * A spine only switches pairs off; with a second line the rank of a node could change when the tree is rotated.
+     */
+    val GRM_043_PREFERENCE_SPINE_WITH_OTHER_LINE = LanguageIssueDefinition("GRM-043", "Give the alternative of a spine line no other line, and the same parent everywhere (`A <- B` with `A <- C` is fine, `A <- B` with `D <- B` or with `B` is not).")
+
+    /** A preference line has another associativity in another preference block. */
+    val GRM_044_PREFERENCE_ASSOCIATIVITY_DIFFERS = LanguageIssueDefinition("GRM-044", "Give the line the same associativity in every preference block that names it.")
+
+    /** The orders of the preference blocks, taken together, form a cycle: one line binds tighter than another in one block and looser in another. */
+    val GRM_045_PREFERENCE_ORDER_CYCLE = LanguageIssueDefinition("GRM-045", "Order these lines the same way in every preference block that names them.")
+
+    /** A preference line is never part of a pair of nodes that the block can compare, so it has no effect. */
+    val GRM_046_PREFERENCE_LINE_NO_EFFECT = LanguageIssueDefinition("GRM-046", "Remove the line, or put it in the block of a rule that the alternative can be an operand of.")
 }

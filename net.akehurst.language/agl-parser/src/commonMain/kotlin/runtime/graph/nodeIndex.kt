@@ -27,6 +27,11 @@ import net.akehurst.language.sppt.treedata.CompleteTreeDataNode
 import net.akehurst.language.sppt.treedata.contextTag
 
 
+/** the context tag of a complete node with a preference mark: the context (or null) and the mark, both part of the forest node */
+internal data class PrefTag(val context: Any?, val mark: Any) {
+    override fun toString(): String = "${context ?: ""}$mark"
+}
+
 /*
  A node that is still growing is identified by
   - the state (and state set)
@@ -66,7 +71,12 @@ internal class GrowingNodeIndex(
      * (one child with text, which is L or L again) or, with no child with text, hold an empty L. Part of the identity, so the versions
      * of a node (L again or not) are separate nodes.
      */
-    val pathVersion: Set<RuntimeRule>? = null
+    val pathVersion: Set<RuntimeRule>? = null,
+    /**
+     * The mark of the preference rules (formal definition Def marks, Prop marklocal), null for an empty mark or when the rule set has
+     * no preference rules. Part of the identity, also of the forest node of a complete node (it is part of its context tag).
+     */
+    val prefMark: Any? = null
 ) {
 
     companion object {
@@ -103,7 +113,8 @@ internal class GrowingNodeIndex(
         val rule = runtimeState.state.firstRule
         val option = runtimeState.optionList[0]
         // the context tag: the state of the previous nodes, in a grammar whose forest is contextual (formal definition Def contextual forest)
-        val tag = if (runtimeState.state.isContextTagged) stateBelowPrevious else null
+        val tag0 = if (runtimeState.state.isContextTagged) stateBelowPrevious else null
+        val tag = if (null == prefMark) tag0 else PrefTag(tag0, prefMark)
         CompleteTreeDataNode(rule, startPosition, nextInputPositionAfterSkip, nextInputPositionBeforeSkip, option, dynamicPriority, false, tag)
         //CompleteNodeIndex(runtimeState.state, startPosition, nextInputPositionBeforeSkip, nextInputPositionAfterSkip)
     }
@@ -120,7 +131,7 @@ internal class GrowingNodeIndex(
 
     val dynamicPriority:List<Int> get() = childrenPriorities.map { it.get(0) }
 
-    private val _hashCode = arrayOf(runtimeState, startPosition, nextInputPositionAfterSkip, numNonSkipChildren, stateBelowPrevious, listEmpty, listLastEmpty, pathText, pathVersion).contentHashCode()
+    private val _hashCode = arrayOf(runtimeState, startPosition, nextInputPositionAfterSkip, numNonSkipChildren, stateBelowPrevious, listEmpty, listLastEmpty, pathText, pathVersion, prefMark).contentHashCode()
 
     val isComplete: Boolean get() = runtimeState.isAtEnd
     val isGoal: Boolean get() = runtimeState.state.isGoal
@@ -144,6 +155,7 @@ internal class GrowingNodeIndex(
             this.listLastEmpty != other.listLastEmpty -> false
             this.pathText != other.pathText -> false
             this.pathVersion != other.pathVersion -> false
+            this.prefMark != other.prefMark -> false
             else -> true
         }
     }
@@ -158,7 +170,8 @@ internal class GrowingNodeIndex(
         val below = stateBelowPrevious?.let { ",below=${it.number.value}" } ?: ""
         val e = (if (listEmpty) ",e" else "") + (if (listLastEmpty) ",z" else "")
         val v = pathVersion?.let { ",t=$pathText,v=${it.joinToString("|") { r -> r.tag }}" } ?: ""
-        return "GNI{state=${runtimeState.state},lhs=$ctStr,sp=${startPosition},np=$nextInputPositionAfterSkip,nc=$numNonSkipChildren$below$e$v}"
+        val pm = prefMark?.let { ",pm=$it" } ?: ""
+        return "GNI{state=${runtimeState.state},lhs=$ctStr,sp=${startPosition},np=$nextInputPositionAfterSkip,nc=$numNonSkipChildren$below$e$v$pm}"
     }
 
 }

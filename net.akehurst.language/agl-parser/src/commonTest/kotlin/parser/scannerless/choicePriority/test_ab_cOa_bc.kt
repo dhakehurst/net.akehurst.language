@@ -103,7 +103,7 @@ class test_ab_cOa_bc : test_LeftCornerParserAbstract() {
         val (sppt,issues) = super.testFail(rrs,goal, sentence,1)
         assertNull(sppt)
         assertEquals(listOf(
-            parseError(InputLocation(2, 3, 1, 1, null),sentence, setOf("a_bc"), setOf("'c'"))
+            parseError(InputLocation(2, 3, 1, 1, null),sentence, setOf("a_bc", "ab"), setOf("'c'"))
         ),issues.errors)
     }
 

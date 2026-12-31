@@ -77,12 +77,21 @@ class AutomatonCore(
         }
     }
 
+    /** the static part of the preference rules (formal definition, preference rules on finished subtrees) */
+    internal val preference: PreferenceAnalysis by lazy { PreferenceAnalysis(this.runtimeRuleSet) }
+
+    /**
+     * true when the earlier next-token filter (formal definition Section impl-pref) is used for the preference rules of this rule set:
+     * only then are there recording states and context tags for preference. The preference rules on finished subtrees need neither.
+     */
+    internal val usesPreferenceFilter: Boolean get() = net.akehurst.language.parser.leftcorner.PreferenceMarks.enabled.not()
+
     /**
      * A rule position of a recording state of the preference filter (Def fpref, Def admissible): its item B has a preference rule
      * and the graft of B completes the rule.
      */
     internal fun isPreferenceRecordingPosition(rp: RulePositionRuntime): Boolean =
-        rp.isAtEnd.not() && rp.next().any { it.isAtEnd } && rp.items.any { it.isNonTerminal && null != this.runtimeRuleSet.precedenceRulesFor(it) }
+        usesPreferenceFilter && rp.isAtEnd.not() && rp.next().any { it.isAtEnd } && rp.items.any { it.isNonTerminal && null != this.runtimeRuleSet.precedenceRulesFor(it) }
 
     /**
      * The rule options whose nodes are tagged with their context (formal definition Def contextual forest, Prop partialtags):
@@ -102,14 +111,14 @@ class AutomatonCore(
             val rhs = r.rhs
             if (rhs is RuntimeRuleRhsList) {
                 val item = listItemOf(rhs)
-                if (null != rrs.precedenceRulesFor(item) || isSelfNestingCandidate(r)) res[r] = null
+                if ((usesPreferenceFilter && null != rrs.precedenceRulesFor(item)) || isSelfNestingCandidate(r)) res[r] = null
                 continue
             }
             val opts = mutableSetOf<OptionNum>()
             for (rp0 in r.rulePositionsAtStart) {
                 val body = bodyOf(rp0)
                 val x0 = body.firstOrNull() ?: continue
-                val first = x0.isNonTerminal && (null != rrs.precedenceRulesFor(x0) || (unitDerivesStatic(x0, r) && unitDerivesStatic(r, x0)))
+                val first = x0.isNonTerminal && ((usesPreferenceFilter && null != rrs.precedenceRulesFor(x0)) || (unitDerivesStatic(x0, r) && unitDerivesStatic(r, x0)))
                 val recording = (1 until body.size).any { p -> isPreferenceRecordingPosition(RulePositionRuntime(r, rp0.option, p)) }
                 if (first || recording) opts.add(rp0.option)
             }

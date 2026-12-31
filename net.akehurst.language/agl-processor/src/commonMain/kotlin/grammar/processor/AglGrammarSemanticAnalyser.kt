@@ -16,6 +16,8 @@
 
 package net.akehurst.language.grammar.processor
 
+import net.akehurst.language.agl.runtime.structure.PreferenceLineRef
+import net.akehurst.language.agl.runtime.structure.PreferenceRuleIssue
 import net.akehurst.language.base.api.ReferenceKeyExt.asPossiblyQualifiedName
 import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.base.api.DefinitionReference
@@ -129,6 +131,9 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                     this.checkProductiveRules(grammar)
                 }
                 this.checkOptions(grammar)
+                if (this@AglGrammarSemanticAnalyser._issues.errors.isEmpty() && allRhsResolvable(grammar)) {
+                    this.checkPreferenceConsistency(grammar)
+                }
                 if (this@AglGrammarSemanticAnalyser._issues.errors.isEmpty() && _analyseAmbiguities) {
                     this.checkForAmbiguities(grammar, automatonKind)
                 }
@@ -931,6 +936,61 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * The checks of the preference rules that need the grammar's derivations (formal definition, Def prefrule and Def prefblocks):
+     * the same lines in every block (GRM-042), the spine limit (GRM-043), the same associativity (GRM-044), no cycle in the orders
+     * of the blocks (GRM-045), and a warning for a line that has no effect (GRM-046).
+     * A finding is reported at a line of this grammar's own preference rules; one that involves only inherited lines is reported
+     * when the grammar that has them is checked.
+     */
+    private fun checkPreferenceConsistency(grammar: Grammar) {
+        val prefRules = grammar.allResolvedPreferenceRuleRule
+        if (prefRules.none { it.optionList.isNotEmpty() }) return
+        val rrs = ConverterToRuntimeRules(grammar).runtimeRuleSet
+        val own = grammar.preferenceRule.toSet()
+        fun ruleOf(ref: PreferenceLineRef) = prefRules[ref.block]
+        fun optionOf(ref: PreferenceLineRef) = prefRules[ref.block].optionList[ref.line]
+        fun forText(ref: PreferenceLineRef) = when (val fi = ruleOf(ref).forItem) {
+            is NonTerminal -> fi.ruleReference.value
+            is Terminal -> fi.id
+            else -> fi.toString()
+        }
+        fun describe(ref: PreferenceLineRef) = "'${optionOf(ref).asString().trim()}' in 'preference ${forText(ref)}'"
+        for (issue in rrs.preferenceRuleIssues()) {
+            val refs = listOf(issue.at) + issue.related
+            val at = refs.firstOrNull { own.contains(ruleOf(it)) } ?: continue
+            val others = refs.filter { it != at }
+            val po = optionOf(at)
+            val line = describe(at)
+            when (issue.kind) {
+                PreferenceRuleIssue.Kind.INCONSISTENT_LINES -> issueError(
+                    po, AglGrammarIssues.GRM_042_PREFERENCE_LINES_DIFFER,
+                    "Preference option $line: the rule is named with other lines than in ${others.joinToString { describe(it) }}"
+                )
+
+                PreferenceRuleIssue.Kind.SPINE_WITH_OTHER_LINE -> issueError(
+                    po, AglGrammarIssues.GRM_043_PREFERENCE_SPINE_WITH_OTHER_LINE,
+                    "Preference option $line: the alternative has a spine line, so it may have no other line: ${others.joinToString { describe(it) }}"
+                )
+
+                PreferenceRuleIssue.Kind.INCONSISTENT_ASSOCIATIVITY -> issueError(
+                    po, AglGrammarIssues.GRM_044_PREFERENCE_ASSOCIATIVITY_DIFFERS,
+                    "Preference option $line has another associativity than ${others.joinToString { describe(it) }}"
+                )
+
+                PreferenceRuleIssue.Kind.ORDER_CYCLE -> issueError(
+                    po, AglGrammarIssues.GRM_045_PREFERENCE_ORDER_CYCLE,
+                    "Preference option $line: the preference blocks order these lines in a cycle: ${(listOf(at) + others).joinToString { describe(it) }}"
+                )
+
+                PreferenceRuleIssue.Kind.NO_EFFECT -> issueWarn(
+                    po, AglGrammarIssues.GRM_046_PREFERENCE_LINE_NO_EFFECT,
+                    "Preference option $line has no effect: a node of the alternative is never compared with another node in this block"
+                )
             }
         }
     }

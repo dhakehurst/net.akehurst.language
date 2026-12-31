@@ -53,7 +53,13 @@ internal class ParseGraph(
     /** (own rule set number, canonical rule set number) when the parsed rule set shares a canonical rule set: both number the terminals of one grammar */
     private val ruleSetAlias: Pair<Int, Int>? = null,
     /** the read-out checks that the root has a repetition-free tree (see AutomatonCore.checksRepetitionFree) */
-    private val checksRepetitionFree: Boolean = false
+    private val checksRepetitionFree: Boolean = false,
+    /**
+     * Later line wins (formal definition Def refused, PF4): the rank of an alternative (option) of a choice node in the preference
+     * block of the choice rule, null when no line names it. A ranked alternative comes before an unranked one, a later line before an
+     * earlier one; otherwise the option order decides.
+     */
+    private val choiceOptionRank: ((RuntimeRule, OptionNum) -> Int?)? = null
 ) {
 
     companion object {
@@ -742,7 +748,10 @@ internal class ParseGraph(
         kwResolve(y)
         val ax = this.treeData.complete.childrenFor(x).firstOrNull() ?: return 0
         val ay = this.treeData.complete.childrenFor(y).firstOrNull() ?: return 0
-        if (rx.isChoice && ax.first != ay.first) return ax.first.compareTo(ay.first)
+        if (rx.isChoice && ax.first != ay.first) {
+            val pf4 = compareByLine(rx, ax.first, ay.first)
+            return if (0 != pf4) pf4 else ax.first.compareTo(ay.first)
+        }
         val c = compareGrowingAlternatives(ax.second, ay.second, listKindOf(rx))
         if (0 != c || ax.second.size != ay.second.size) return c
         for (i in ax.second.indices) {
@@ -900,7 +909,8 @@ internal class ParseGraph(
         stateOfPrevious: ParserState?, // the state of the previous nodes of the new node; null: it has none (the start node)
         listEmpty: Boolean = false, // flag e of a list node (Def minempty)
         listLastEmpty: Boolean = false, // bit z of a separated list node: the last child is empty
-        path: Pair<Int, Set<RuntimeRule>>? = null // the version of a node on the path of a list's items (see GrowingNodeIndex.pathVersion)
+        path: Pair<Int, Set<RuntimeRule>>? = null, // the version of a node on the path of a list's items (see GrowingNodeIndex.pathVersion)
+        prefMark: Any? = null // the preference mark (see GrowingNodeIndex.prefMark)
     ): GrowingNodeIndex {
         val listSize = GrowingNodeIndex.listSize(state.runtimeRules.first(), numNonSkipChildren)
         return GrowingNodeIndex(
@@ -916,7 +926,8 @@ internal class ParseGraph(
             listEmpty = listEmpty,
             listLastEmpty = listLastEmpty,
             pathText = path?.first ?: 0,
-            pathVersion = path?.second
+            pathVersion = path?.second,
+            prefMark = prefMark
         )
     }
 
@@ -1220,7 +1231,8 @@ internal class ParseGraph(
             previous.listEmpty,
             previous.listLastEmpty,
             previous.pathText,
-            previous.pathVersion
+            previous.pathVersion,
+            previous.prefMark
         )
         if (null == this.treeData.growingChainOf(node)) this.treeData.copyGrowingChildren(previous, node)
         indexIncomplete(node)
@@ -1394,8 +1406,24 @@ internal class ParseGraph(
         }
     }
 
+    /** later line wins (PF4): > 0 when option [a] of the choice [rule] comes first, < 0 when [b] does, 0 when the lines do not decide */
+    private fun compareByLine(rule: RuntimeRule, a: OptionNum, b: OptionNum): Int {
+        val f = choiceOptionRank ?: return 0
+        val ra = f(rule, a)
+        val rb = f(rule, b)
+        return when {
+            null == ra && null == rb -> 0
+            null == rb -> 1
+            null == ra -> -1
+            else -> ra.compareTo(rb)
+        }
+    }
+
     private fun mergeDecisionOnPriority(existingParent: SpptDataNode, newParent: SpptDataNode, reasonList:List<MergeReason>, ifEqual: (reasonList:List<MergeReason>) -> MergeDecision): MergeDecision {
         if (Debug.CHECK) check(existingParent.rule.isChoice && newParent.rule.isChoice && existingParent.rule == newParent.rule) //are we comparing things with a choice
+        val byLine = compareByLine(newParent.rule as RuntimeRule, newParent.option, existingParent.option)
+        if (byLine > 0) return MergeDecision(reasonList + MergeReason.CHOICE_RULE_PRIORITY, MergeChoice.PREFER_NEW, "later preference line")
+        if (byLine < 0) return MergeDecision(reasonList + MergeReason.CHOICE_RULE_PRIORITY, MergeChoice.PREFER_EXISTING, "later preference line")
         val newReasonList = reasonList+MergeReason.CHOICE_RULE_PRIORITY
         val existingPriority = existingParent.option.asIndex
         val newPriority = newParent.option.asIndex
@@ -1588,6 +1616,7 @@ internal class ParseGraph(
         previous: GrowingNodeIndex,
         parentState: ParserState,
         parentRuntimeLookaheadSet: Set<LookaheadSet>,
+        prefMark: Any? = null, // the preference mark of the new node (see PreferenceMarks)
 //        buildSPPT: Boolean //TODO:
     ): Boolean {
         if (Debug.CHECK) check(head.isComplete)
@@ -1609,7 +1638,8 @@ internal class ParseGraph(
             previous.state,
             parentState.firstRule.isListSimple && head.isEmptyMatch,
             parentState.firstRule.isListSeparated && head.isEmptyMatch,
-            pathFirst(parentState, head)
+            pathFirst(parentState, head),
+            prefMark
         )
         return if (parent.isComplete) {
             val newParent = parent.complete
@@ -1668,6 +1698,7 @@ internal class ParseGraph(
         prevClass: PrevClass<GrowingNodeIndex>?, // the class of previous's previous set the graft is taken for; null: previous is the start node
         newParentState: ParserState,
         newParentRuntimeLookaheadSet: Set<LookaheadSet>,
+        prefMark: Any? = null, // the preference mark of the new node (see PreferenceMarks)
         //buildSPPT: Boolean  //TODO:
     ): Boolean {
         if (Debug.CHECK) check(head.isComplete)
@@ -1699,7 +1730,8 @@ internal class ParseGraph(
                 else -> false
             },
             newParentState.firstRule.isListSeparated && head.isEmptyMatch,
-            pathNext(newParentState, previous, head)
+            pathNext(newParentState, previous, head),
+            prefMark
         )
 
         return if (parent.isComplete) {

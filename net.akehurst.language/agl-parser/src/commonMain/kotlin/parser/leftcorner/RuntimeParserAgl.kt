@@ -119,8 +119,18 @@ internal class RuntimeParserAgl(
     // both are terminals of the same grammar for the keyword conditions
     val graph = ParseGraph(
         sentence, scanner, this.stateSet.number, this.stateSet.runtimeRuleSet.family?.let { Pair(this.stateSet.runtimeRuleSet.number, it.canonical.number) },
-        this.stateSet.core.checksRepetitionFree
+        this.stateSet.core.checksRepetitionFree,
+        if (PreferenceMarks.enabled && this.stateSet.core.preference.active) { r, o -> this.stateSet.core.preference.choiceOptionRank(r, o) } else null
     ).also { it.checkInterrupt = { this.checkForTerminationRequest() } }
+
+    // the preference rules on finished subtrees (formal definition, Def marks, Prop markcheck)
+    private val prefMarks = PreferenceMarks(this.stateSet)
+
+    /** the earlier next-token filter decides the preference rules (only when switched back to it, see [PreferenceMarks.enabled]) */
+    private val usesPreferenceFilter: Boolean get() = PreferenceMarks.enabled.not()
+
+    /** the preference rules of a rule named in some line: the drops (N1)-(N3) never target such a rule (formal definition, sec:pref) */
+    private fun namedInPreference(rule: RuntimeRule): Boolean = this.stateSet.core.preference.isNamed(rule)
 
     // memo of matchedLookahead's resolved sets, a pure function of the lookahead sets (one parse)
     private val _matchedLookaheadByTransition = ResolvedLookaheadMemo<Transition, Pair<ParseGraph.ResolvedLookahead, LookaheadSetPart>>()
@@ -864,8 +874,10 @@ internal class RuntimeParserAgl(
             else -> false
         }
         if (unbounded.not()) return false
-        // not for a head with a preference rule (formal definition: the drops need a head without one, as (N1) and (N2); break-it B3)
-        if (null != this.stateSet.precedenceRulesFor(head.state)) return false
+        // not for a head with a preference rule (formal definition: the drops need a head without one, as (N1) and (N2); break-it B3);
+        // with the preference rules on finished subtrees: not when a line names the target rule (formal definition, sec:pref)
+        if (usesPreferenceFilter && null != this.stateSet.precedenceRulesFor(head.state)) return false
+        if (usesPreferenceFilter.not() && namedInPreference(list)) return false
         // not for an empty head (formal definition (N3), W8): an empty first item can be needed, e.g. S = 'b' 'b' 'a' | [S / 'a']* on 'a'
         if (head.startPosition == head.nextInputPositionBeforeSkip) return false
         return head.state.rulePosition.all { rp ->
@@ -1018,7 +1030,9 @@ internal class RuntimeParserAgl(
         val r = rules.singleOrNull() ?: return false
         return when {
             trgs.isEmpty() || trhs.isEmpty() -> false
-            null != this.stateSet.precedenceRulesFor(head.state) -> false
+            usesPreferenceFilter && null != this.stateSet.precedenceRulesFor(head.state) -> false
+            // a drop never targets a rule named in a preference line (formal definition, sec:pref)
+            usesPreferenceFilter.not() && namedInPreference(r) -> false
             else -> {
                 val nestItem = selfNestingListItem(rules)
                 when {
@@ -1046,8 +1060,8 @@ internal class RuntimeParserAgl(
      * they are a candidate through; [HeightDrops.keptFor]: the heights kept for only some of those members, with those members (the node
      * the height makes stands for them only). Static: no guard and no runtime lookahead is read (G2), so the drops are a local filter.
      */
-    private fun heightDrops(head: GrowingNodeIndex, previousState: ParserState, candidates: List<Transition>): HeightDrops {
-        if (null != this.stateSet.precedenceRulesFor(head.state)) return HeightDrops.NONE
+    private fun heightDrops(head: GrowingNodeIndex, previousState: ParserState, candidates: List<Transition>, withPreference: Boolean): HeightDrops {
+        if (usesPreferenceFilter && null != this.stateSet.precedenceRulesFor(head.state)) return HeightDrops.NONE
         if (candidates.none { it.action == ParseAction.HEIGHT }) return HeightDrops.NONE
         val candidateFor = HashMap<Transition, MutableList<RulePositionRuntime?>>()
         val keptFor = HashMap<Transition, MutableList<RulePositionRuntime?>>()
@@ -1059,7 +1073,7 @@ internal class RuntimeParserAgl(
                 val dropped = heightOnlyNests(head, rules, trgs, trhs)
                 for (h in trhs) {
                     candidateFor.getOrPut(h) { mutableListOf() }.add(rp)
-                    if (dropped.not()) keptFor.getOrPut(h) { mutableListOf() }.add(rp)
+                    if (dropped.not() && (withPreference.not() || prefStaticDrop(head, rp ?: previousState.rulePosition.first(), h).not())) keptFor.getOrPut(h) { mutableListOf() }.add(rp)
                 }
             }
         }
@@ -1068,6 +1082,10 @@ internal class RuntimeParserAgl(
         val partly = keptFor.filter { (h, kept) -> kept.size < candidateFor[h]!!.size }.mapValues { (_, kept) -> kept.filterNotNull() }
         return if (droppedAll.isEmpty() && partly.isEmpty()) HeightDrops.NONE else HeightDrops(droppedAll, partly)
     }
+
+    /** the static drop of the preference rules for the height [tr] of a non-empty [head] in the context [member] (see [PreferenceMarks.staticHeightDrop]) */
+    private fun prefStaticDrop(head: GrowingNodeIndex, member: RulePositionRuntime, tr: Transition): Boolean =
+        prefMarks.active && head.isEmptyMatch.not() && prefMarks.staticHeightDrop(member, tr.target)
 
     private class HeightDrops(val dropped: Set<Transition>, val keptFor: Map<Transition, List<RulePositionRuntime>>) {
         companion object {
@@ -1089,7 +1107,7 @@ internal class RuntimeParserAgl(
             .filterNot { nestsListAtStart(head, it) || listEmptyStepNotAllowed(head, previous, it) }
         // the drops (N1), (N2) are decided on the candidates, before any guard is read (formal definition, the drops read no guard, G2),
         // in a merged previous for each rule position by itself (C5 (a))
-        val drops = heightDrops(head, previous.state, candidates)
+        val drops = heightDrops(head, previous.state, candidates, parseArgs.noPreference.not())
         val transitions = candidates.minus(drops.dropped)
         // take each transition at most once, even when it is a choice for more than one rule position of a merged previous
         val taken = mutableMapOf<Transition, Boolean>()
@@ -1110,7 +1128,7 @@ internal class RuntimeParserAgl(
         // (as resolvePrecedence does with sibling stacks when states are not merged).
         // Without preference rules, choose separately for each rule position, as if previous were not merged.
         val resolvedPerPrevRp = when {
-            parseArgs.noPreference.not() && null != this.stateSet.precedenceRulesFor(head.state) -> {
+            usesPreferenceFilter && parseArgs.noPreference.not() && null != this.stateSet.precedenceRulesFor(head.state) -> {
                 val resolved = resolveTransitionAmbiguity(runtimeContext, transitions, possibleEndOfText, parseArgs)
                 transitionsByPreviousRulePosition(previous.state, resolved)
             }
@@ -1302,6 +1320,8 @@ internal class RuntimeParserAgl(
                     // at the end of the text (e.g. the position given to expectedAt) every continuation is still possible,
                     // so preference rules (which choose by the next token) must not drop any
                     atEnd -> transitions
+                    // the preference rules on finished subtrees are checked on the marks when a step is taken (see PreferenceMarks)
+                    usesPreferenceFilter.not() -> transitions
                     // no preference rule for the head: the filter keeps every candidate (Def 55), so no static guard is needed
                     null == this.stateSet.precedenceRulesFor(runtimeContext.head.state) -> transitions
                     // error recovery viability run: the core rules, no filter (formal proof Def relaxed)
@@ -1871,6 +1891,7 @@ internal class RuntimeParserAgl(
                     val atEnd = growArgs.allowEOTAfterSkip && this.graph.scanner.isEnd(sentence, head.nextInputPositionAfterSkip)
                     val hasLh = atEnd || lhWithMatch.isNotEmpty()//TODO: if(transition.lookaheadGuard.includesUP) {
                     if (growArgs.noLookahead || hasLh) {
+                        if (growArgs.noPreference.not() && prefMarks.active && prefMarks.goalRefused(head)) return false
                         if (Debug.OUTPUT_RUNTIME) Debug.debug(Debug.IndentDelta.NONE) { "For $head\n  taking: $transition" }
                         this.graph.growNextChild(
                             head = head,
@@ -2120,12 +2141,15 @@ internal class RuntimeParserAgl(
                             }
                         }.toSet()
                     }
+                    val prefMark = if (parseArgs.noPreference || prefMarks.active.not()) null else prefMarks.height(head, transition.target)
+                    if (PreferenceMarks.REFUSED === prefMark) return false
                     if (Debug.OUTPUT_RUNTIME) Debug.debug(Debug.IndentDelta.NONE) { "For $head\n  taking: $transition" }
                     this.graph.createWithFirstChild(
                         head = head,
                         previous = previous,
                         parentState = transition.target,
                         parentRuntimeLookaheadSet = newRuntimeLhs,
+                        prefMark = prefMark,
 //                         buildSPPT = parseArgs.buildTree
                     )
                 } else {
@@ -2149,6 +2173,8 @@ internal class RuntimeParserAgl(
                     val lhWithMatch = matchedLookahead(transition, head.nextInputPositionAfterSkip, possibleEndOfText, runtimeLhs, parseArgs.allowEOTAfterSkip)
                     val hasLh = lhWithMatch.first//isNotEmpty()//TODO: if(transition.lookaheadGuard.includesUP) {
                     if (parseArgs.noLookahead || hasLh) {
+                        val prefMark = if (parseArgs.noPreference || prefMarks.active.not()) null else prefMarks.graft(previous, head, transition.target)
+                        if (PreferenceMarks.REFUSED === prefMark) return false
                         if (Debug.OUTPUT_RUNTIME) Debug.debug(Debug.IndentDelta.NONE) { "For $head\n  taking: $transition" }
                         this.graph.growNextChild(
                             head = head,
@@ -2156,6 +2182,7 @@ internal class RuntimeParserAgl(
                             prevClass = prevClass,
                             newParentState = transition.target,
                             newParentRuntimeLookaheadSet = runtimeLhs,
+                            prefMark = prefMark,
 //                            buildSPPT = parseArgs.buildTree
                         )
                     } else {

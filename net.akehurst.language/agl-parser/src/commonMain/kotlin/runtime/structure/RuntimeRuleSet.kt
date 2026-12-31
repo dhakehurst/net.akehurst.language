@@ -25,6 +25,7 @@ import net.akehurst.language.automaton.api.Automaton
 import net.akehurst.language.automaton.api.AutomatonKind
 import net.akehurst.language.automaton.leftcorner.AutomatonCore
 import net.akehurst.language.automaton.leftcorner.ParserStateSet
+import net.akehurst.language.automaton.leftcorner.PreferenceAnalysis
 import net.akehurst.language.parser.api.PrefRule
 import net.akehurst.language.parser.api.Rule
 import net.akehurst.language.parser.api.RuleSet
@@ -645,6 +646,9 @@ class RuntimeRuleSet(
             }
         }
     }
+
+    /** the build-time checks of the preference rules (formal definition, Def prefrule and Def prefblocks) */
+    fun preferenceRuleIssues(): List<PreferenceRuleIssue> = PreferenceAnalysis(this).staticIssues()
 
     fun findRuntimeRule(tag: String): RuntimeRule {
         return this.rulesByTag[tag] ?: error("Internal Error: RuntimeRule '${tag}' not found")
