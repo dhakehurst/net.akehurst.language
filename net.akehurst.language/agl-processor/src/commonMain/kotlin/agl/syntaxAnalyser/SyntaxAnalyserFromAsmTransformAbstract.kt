@@ -249,7 +249,7 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
                 if (skipDepth > 0) return
                 val opt = nodeInfo.alt.option
                 val numChildren = nodeInfo.numChildrenAlternatives[opt]!!
-                val adjChildren = stack.pop(numChildren)
+                val adjChildren = stack.popN(numChildren)
                 val downData = downStack.pop()
                 val ambiguousRhs = ((nodeInfo.node.rule as? RuntimeRule)?.rhs as? RuntimeRuleRhsChoice)?.takeIf { it.choiceKind == RuntimeRuleChoiceKind.AMBIGUOUS }
                 if (null != ambiguousRhs) {
