@@ -498,10 +498,10 @@ class test_CompletionProviderDefault_datatypes {
             }
             // the property a leaf gives a value to is found from the child the rhs of a user transform rule reads (RI-Q1 a)
             for ((name, rule) in listOf(
-                "child[i]" to "typeReference: TypeReference() { &type := child[0] typeArguments := child[1] }",
-                "assignments in another order" to "typeReference: TypeReference() { typeArguments := child[1] &type := child[0] }",
-                "cast" to "typeReference: TypeReference() { &type := child[0] as String typeArguments := child[1] }",
-                "with" to "typeReference: TypeReference() { &type := with(child[0]) ${'$'}self typeArguments := child[1] }",
+                "child[i]" to "typeReference: TypeReference() { &type := child[0] typeArguments := child[1].child[0] }",
+                "assignments in another order" to "typeReference: TypeReference() { typeArguments := child[1].child[0] &type := child[0] }",
+                "cast" to "typeReference: TypeReference() { &type := child[0] as String typeArguments := child[1].child[0] }",
+                "with" to "typeReference: TypeReference() { &type := with(child[0]) ${'$'}self typeArguments := child[1].child[0] }",
             )) {
                 testData("with reference model, user transform rule, $name") {
                     grammarStr(GRAMMAR)
@@ -537,7 +537,7 @@ class test_CompletionProviderDefault_datatypes {
                     #override-default-transform
                     namespace test
                     asm-transform Test {
-                        typeReference: TypeReference() { &type := 'X' typeArguments := child[1] }
+                        typeReference: TypeReference() { &type := 'X' typeArguments := child[1].child[0] }
                     }
                     """.trimIndent()
                 )

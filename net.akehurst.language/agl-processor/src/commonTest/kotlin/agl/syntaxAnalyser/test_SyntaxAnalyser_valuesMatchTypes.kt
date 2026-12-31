@@ -297,4 +297,79 @@ class test_SyntaxAnalyser_valuesMatchTypes {
         val issue = errors.firstOrNull { it.code?.value == "REF-011" }
         assertTrue(null != issue && issue.message.contains("rule 's' has no type of its own; its values have type 'test.Test.X?'"), errors.toString())
     }
+
+    // Part IV N1, R4 (David 31 December 2026): a generated rule that uses a rule with a written rule uses the written rule's type
+    private fun processWritten(grammar: String, rules: String, sentence: String, vararg options: String): Triple<net.akehurst.language.types.api.TypesDomain, String, String> {
+        val transform = (listOf("#override-default-transform") + options).joinToString("\n") + "\nnamespace test\nasm-transform Test {\n" + rules + "\n}"
+        val res = Agl.processorFromStringSimple(GrammarString(grammar), transformStr = AsmTransformString(transform))
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        val proc = res.processor!!
+        assertTrue(proc.allIssues.errors.isEmpty(), proc.allIssues.toString())
+        val r = proc.process(sentence)
+        assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
+        val s = proc.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("test.Test.S")) as DataType
+        val props = s.property.joinToString(" ") { "${it.name.value}: ${it.typeInstance.signature(s.namespace, 0)}" }
+        return Triple(proc.typesDomain, props, r.asm!!.asString().trim().replace(Regex("\\s+"), " "))
+    }
+
+    @Test
+    fun property_of_a_rule_with_a_written_rule__has_the_written_rule_type__choice() {
+        val (_, props, asm) = processWritten(
+            """
+            namespace test
+            grammar Test { skip leaf WS = "\s+" ; S = E ; E = X | Y ; X = 'x' ; Y = 'y' ; }
+            """.trimIndent(), "E: tuple { x := 1 }", "x"
+        )
+        assertEquals("e: TupleType<x:Integer>", props)
+        assertEquals("test.Test.S() { e := tuple { x := 1 } }", asm)
+    }
+
+    @Test
+    fun property_of_a_rule_with_a_written_rule__has_the_written_rule_type__no_generated_type() {
+        val (types, props, _) = processWritten(
+            """
+            namespace test
+            grammar Test { skip leaf WS = "\s+" ; S = E ; E = X Y? ; X = 'x' ; Y = 'y' ; }
+            """.trimIndent(), "E: tuple { x := 1 }", "x"
+        )
+        assertEquals("e: TupleType<x:Integer>", props)
+        assertEquals(null, types.findTypeByQualifiedNameOrNull(QualifiedName("test.Test.E")), "no type E")
+    }
+
+    @Test
+    fun property_of_a_rule_with_a_written_rule__has_the_written_rule_type__created_type() {
+        val (_, props, asm) = processWritten(
+            """
+            namespace test
+            grammar Test { skip leaf WS = "\s+" ; S = E 'z' ; E = X Y? ; X = 'x' ; Y = 'y' ; }
+            """.trimIndent(), "E: E2() { x := child[0] }", "x z", "#create-missing-types"
+        )
+        assertEquals("e: E2", props)
+        assertEquals("test.Test.S() { e := test.Test.E2() { x := test.Test.X() { } } }", asm)
+    }
+
+    @Test
+    fun list_optional_and_tuple_of_a_rule_with_a_written_rule__have_the_written_rule_type() {
+        val (_, props, asm) = processWritten(
+            """
+            namespace test
+            grammar Test { skip leaf WS = "\s+" ; S = E* ';' E? (E 'z')? ; E = X Y? ; X = 'x' ; Y = 'y' ; }
+            """.trimIndent(), "E: tuple { x := 1 }", "x x ; x"
+        )
+        assertEquals("e: List<TupleType<x:Integer>> e2: TupleType<x:Integer>? \$group: TupleType<e:TupleType<x:Integer>>?", props)
+        assertEquals("test.Test.S() { e := List( tuple { x := 1 }, tuple { x := 1 } ) e2 := tuple { x := 1 } \$group := \$nothing }", asm)
+    }
+
+    @Test
+    fun rule_that_gives_no_property__gives_one_with_a_written_rule() {
+        // R4: 'As = 'a'*' gives no property, but with a written rule it does
+        val (_, props, asm) = processWritten(
+            """
+            namespace test
+            grammar Test { skip leaf WS = "\s+" ; S = As ';' ; As = 'a'* ; }
+            """.trimIndent(), "As: tuple { n := children.size }", "a a ;"
+        )
+        assertEquals("as: TupleType<n:Integer>", props)
+        assertEquals("test.Test.S() { as := tuple { n := 2 } }", asm)
+    }
 }
