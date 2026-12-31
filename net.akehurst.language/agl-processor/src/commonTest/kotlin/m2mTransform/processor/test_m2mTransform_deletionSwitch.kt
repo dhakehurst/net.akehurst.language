@@ -67,6 +67,10 @@ class test_m2mTransform_deletionSwitch {
                 constructor(val name: String)
                 ref var table: Table?
               }
+              data Board {
+                constructor(val name: String)
+                cmp var disc: Set<Disc>
+              }
         """.trimIndent()
 
         val shapes by lazy { shapesProcessor.typesDomain }
@@ -400,5 +404,58 @@ class test_m2mTransform_deletionSwitch {
         val res = run(ogD, rules, "circle q r 1", listOf(schema) + tables, delete = true)
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         assertEquals(listOf("q"), res.targets.map { props(it.untyped, "name").toString() }, res.targets.toString())
+    }
+
+    // enforce's choice of P (i) for a collection call (David 31 Dec 2026, 16:56 CET): the pairs of a 'relate all' come from the choice that check
+    // accepts on the target before the run. Point 1 fits the discs 7 and 8, point 3 only 7, and the point side is 'unique' (both rules extend one);
+    // element by element, point 1 would take 7 and point 3 would then be the 'unique' ERROR; the choice that check accepts gives 1 -> 8, 3 -> 7
+    private val COLLECTION_CHOICE_RULES = """
+        top relation SquareToBoard {
+          domain s sq: Square { name == n  point == ps }
+          domain d b: Board { name == n  disc == ds }
+          where { relate all PointToDisc { s := ps  d := ds } }
+        }
+        abstract rule PointToDisc {
+          unique domain s p: Point
+          domain d t: Disc
+        }
+        relation OneToDisc : PointToDisc {
+          domain s p: Point { number == '1'  number2 == y }
+          domain d t: Disc { size == y }
+        }
+        relation ThreeToSeven : PointToDisc {
+          domain s p: Point { number == '3' }
+          domain d t: Disc { label == '7' }
+        }
+    """
+
+    private val BUILD_BOARD = """
+        top relation SquareToBoard {
+          domain s sq: Square { name == n  point == ps }
+          domain d b: Board { name == n  disc == ds }
+          where { relate all PointToNamedDisc { s := ps  d := ds } }
+        }
+        relation PointToNamedDisc {
+          domain s p: Point { number == x  number2 == y }
+          domain d t: Disc { label == x  size == y }
+        }
+    """
+
+    @Test
+    fun enforce_takes_the_pairs_of_a_collection_call_that_check_accepts() {
+        val ogD = targetGraph(null)
+        val model = run(ogD, BUILD_BOARD, "square z { 7 2, 8 2 }")
+        assertTrue(model.issues.errors.isEmpty(), model.issues.toString())
+        assertEquals(1, model.targets.size)
+        // the discs as a Set (the property's kind); enforce stores the List of the 'relate all' variable as it is (found 31 Dec 2026, reported)
+        val board = model.targets[0].untyped as AsmStructure
+        board.setProperty(PropertyValueName("disc"), LinkedHashSet(props(board, "disc") as List<*>))
+        val chk = check(ogD, COLLECTION_CHOICE_RULES, "square z { 1 2, 3 4 }", model.targets, delete = false)
+        assertTrue(chk.holds, chk.asString())
+        val res = run(ogD, COLLECTION_CHOICE_RULES, "square z { 1 2, 3 4 }", model.targets)
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertEquals(1, res.targets.size, res.targets.toString())
+        val discs = (props(res.targets[0].untyped, "disc") as Collection<*>).map { props(it, "label").toString() + "/" + props(it, "size").toString() }.sorted()
+        assertEquals(listOf("7/2", "8/2"), discs)
     }
 }

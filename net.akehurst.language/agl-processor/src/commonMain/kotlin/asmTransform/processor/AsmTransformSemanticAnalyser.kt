@@ -1328,9 +1328,16 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                 }
             }
 
-            // self is the parse node of the rule (as for the property assignments of a created object), so 'children', 'child', '\$alternative' can be used
-            expr is CreateTupleExpression -> exprTypeResolver.typeFor(expr, AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE)
-            expr is CastExpression -> exprTypeResolver.typeFor(expr, AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE)
+            // self is the parse node of the rule (as for the property assignments of a created object), so 'children', 'child', '\$alternative' can be used;
+            // they, and the places '\$ambiguity[k]' of an '||' rule, are typed from the grammar rule (Part IV, DP49)
+            expr is CreateTupleExpression -> {
+                setChildTypes(exprTypeResolver, trs, trr)
+                exprTypeResolver.typeFor(expr, AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE)
+            }
+            expr is CastExpression -> {
+                setChildTypes(exprTypeResolver, trs, trr)
+                exprTypeResolver.typeFor(expr, AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE)
+            }
             else -> unsupportedRuleExpression(trr)
         }
         return exprType

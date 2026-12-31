@@ -50,6 +50,61 @@ internal object M2mCollectionPairs {
         return p?.takeIf { holdsForObjects(it, uniqueSource, uniqueTarget, sameSource, sameTarget) }
     }
 
+    /**
+     * enforce's choice of P (David 31 Dec 2026, 16:56 CET) and check's choice of partners for the whole transform (recheck4 A1, recheck5 D): with the
+     * switch off, the sets P (each source element one pair) in order, source element 0 first, each in target order, up to [limit] of them.
+     * [allowed] (k, j): the pair breaks no 'unique' marker against the pairs chosen outside this call. Null if more than [budget] steps were needed
+     * (the caller then takes the one P of [pairs]).
+     */
+    fun enumerate(
+        nSource: Int,
+        nTarget: Int,
+        ordered: Boolean,
+        uniqueSource: Boolean,
+        uniqueTarget: Boolean,
+        valuesNotShared: Boolean,
+        compatible: (k: Int, j: Int) -> Boolean,
+        allowed: (k: Int, j: Int) -> Boolean,
+        sameSource: (k1: Int, k2: Int) -> Boolean,
+        sameTarget: (j1: Int, j2: Int) -> Boolean,
+        limit: Int,
+        budget: Int = 100_000
+    ): List<List<Pair<Int, Int>>>? {
+        val strict = uniqueSource || valuesNotShared
+        val result = mutableListOf<List<Pair<Int, Int>>>()
+        val chosen = mutableListOf<Pair<Int, Int>>()
+        var steps = 0
+        var overBudget = false
+        fun fits(k: Int, j: Int): Boolean {
+            for ((kb, jb) in chosen) {
+                if (valuesNotShared && ordered.not() && jb == j) return false
+                if (uniqueSource && sameTarget(j, jb) && sameSource(k, kb).not()) return false
+                if (uniqueTarget && sameSource(k, kb) && sameTarget(j, jb).not()) return false
+            }
+            return true
+        }
+
+        fun dfs(k: Int, minJ: Int) {
+            if (k == nSource) {
+                result.add(chosen.toList())
+                return
+            }
+            for (j in (if (ordered) minJ else 0) until nTarget) {
+                if (++steps > budget) {
+                    overBudget = true
+                    return
+                }
+                if (compatible(k, j).not() || allowed(k, j).not() || fits(k, j).not()) continue
+                chosen.add(Pair(k, j))
+                dfs(k + 1, if (strict) j + 1 else j)
+                chosen.removeAt(chosen.lastIndex)
+                if (overBudget || result.size >= limit) return
+            }
+        }
+        if (limit > 0) dfs(0, 0)
+        return if (overBudget) null else result
+    }
+
     /** (3) and (4) by object, for one object at several positions */
     fun holdsForObjects(p: List<Pair<Int, Int>>, uniqueSource: Boolean, uniqueTarget: Boolean, sameSource: (Int, Int) -> Boolean, sameTarget: (Int, Int) -> Boolean): Boolean {
         for (a in p.indices) for (b in a + 1 until p.size) {
