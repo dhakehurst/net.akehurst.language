@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.types.asm.viewsAsSupertype
 import kotlin.time.Instant
 import net.akehurst.language.types.asm.UnionTypes
 import net.akehurst.language.issues.api.LanguageIssueDefinition
@@ -2073,7 +2074,33 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                     }
                 }
                 // the qualified name of the type found, so the object graph makes an object of that type (EP49)
-                createStructureValue(typeDef.qualifiedName, allArgs, typeArgs)
+                val byReflection = objectGraph as? ObjectGraphAccessorMutatorByReflection
+                byReflection?.initialisersRunByCaller = true
+                val created = createStructureValue(typeDef.qualifiedName, allArgs, typeArgs)
+                byReflection?.initialisersRunByCaller = false
+                // E-New, issue #84 (W15 ii, TE2-TE4, K2, A4): an object made by agl gets its initialisers, supertypes first, each evaluated with the
+                // arguments (given and defaults) and the properties initialised before it, no '\$self', under the creation's type arguments as seen by the
+                // declaring type; a Kotlin constructor does its own (TE7)
+                if (typeDef is StructuredType && created.self is net.akehurst.language.asm.api.AsmStructure) {
+                    val order = net.akehurst.language.types.processor.TypesDefiningExpressions.initialiserOrder(typeDef)
+                    if (order.isNotEmpty()) {
+                        val createdType = typeDef.type(typeArgs.map { it.asTypeArgument })
+                        val env = allArgs.toMutableMap()
+                        for ((name, decl) in order) {
+                            val e = net.akehurst.language.types.processor.TypesDefiningExpressions.parse(decl.initialiser!!) ?: continue
+                            val owner = decl.owner
+                            val binding = when {
+                                owner == typeDef -> subst
+                                owner.typeParameters.isEmpty() || typeArgs.isEmpty() -> emptyMap()
+                                else -> createdType.viewsAsSupertype(owner).firstOrNull()?.let { v -> owner.typeParameters.zip(v.typeArguments.map { it.type }).toMap() } ?: emptyMap()
+                            }
+                            val v = withTypeParameterBinding(binding) { eval(EvaluationContext.of(env.toMap()), e) }
+                            env[name] = v
+                            objectGraph.setProperty(created, name, v)
+                        }
+                    }
+                }
+                created
             }
 
             else -> issueErrorReturnNothing(expression, ExpressionsIssues.EXP_122_NOT_CREATABLE, "Cannot create an object of type '${typeDef.qualifiedName.value}', it is not a data type or value type")
