@@ -500,8 +500,22 @@ class M2mTransformExecution(
     /** DP65a: for a binding 'when' call, the partners that already gave a binding of the asking source match (left out to find a further one) */
     internal val excludedPartners = mutableMapOf<RuleCall, List<TypedObject>>()
 
-    /** DP65a: the binding 'when' call of a rule (cache) */
-    internal val bindingCallSiteCache = mutableMapOf<M2mTransformRule, Pair<RuleWhen, String>?>()
+    /** DP65a: for a binding 'when' call, the partner it must give (the earlier calls of the combination being searched) */
+    internal val forcedPartners = mutableMapOf<RuleCall, TypedObject>()
+
+    /** DP65a: the binding 'when' calls of a rule, with the variable each binds (cache) */
+    internal val bindingCallSiteCache = mutableMapOf<M2mTransformRule, List<Pair<RuleWhen, String>>>()
+
+    /**
+     * DP65a (David 31 Dec 2026): an application of a called rule with binding 'when' calls: its rule, source values (with the target object it is about),
+     * arguments, the place and the top binding of its unit; applied again in the further-binding rounds so that a later partner gives a further binding
+     */
+    internal class CalledApplication(
+        val rule: M2mTransformRule, val source: Map<DomainReference, List<TypedObject>>, val ruleArguments: Map<String, TypedObject>,
+        val place: Pair<TypedObject, String>?, val topUnit: Pair<M2mTransformRule, Map<DomainReference, TypedObject>>
+    )
+
+    internal val calledApplications = mutableListOf<CalledApplication>()
 
     /** DP55a: what a rule's target template reads: type, property, and whether the property is one of the root object's (the partner's) */
     internal val readPairsCache = mutableMapOf<M2mTransformRule, List<Triple<TypeInstance, String, Boolean>>>()

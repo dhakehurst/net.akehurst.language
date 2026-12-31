@@ -406,7 +406,7 @@ class M2mTransformInterpreterCombined(
     private fun recordUsedWhen(m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, when_: Expression, evc: EvaluationContext, result: Pair<Boolean, EvaluationContext>) {
         if (m2mExecution.checkOnly || m2mExecution.recheck || m2mExecution.relatedInProgress.isNotEmpty() || m2mExecution.preEvaluationPath.isNotEmpty() || m2mExecution.whenWaited) return
         // DP65a: the search for a further partner is not an answer enforce used again; the first answer is re-checked
-        if (m2mExecution.excludedPartners.values.any { it.isNotEmpty() }) return
+        if (m2mExecution.excludedPartners.values.any { it.isNotEmpty() } || m2mExecution.forcedPartners.isNotEmpty()) return
         // only a call can give another answer on the final models: the source models do not change
         if (M2mWhenCalls.hasCall(when_).not()) return
         val bound = result.second.allVisibleNamedValues().filterKeys { null == evc.getOrInParent(it) }
@@ -1484,12 +1484,20 @@ class M2mTransformInterpreterCombined(
                 }.map { record.alternatives[it] }
             }
         }
-        return when (alts.size) {
+        // DP65a (David 31 Dec 2026): bindings that differ only in their 'when' partners can give the same target object; that is one result
+        val td = m2mExecution.targetDomainRef
+        val results = alts.fold(emptyList<Map<DomainReference, TypedObject>>()) { acc, a ->
+            when {
+                acc.any { b -> null != a[td] && null != b[td] && M2mTraceKey.same(a[td]!!, b[td]!!) } -> acc
+                else -> acc + a
+            }
+        }
+        return when (results.size) {
             0 -> null
-            1 -> alts.first()[m2mExecution.targetDomainRef]
+            1 -> results.first()[td]
             else -> {
                 //TODO: handle multiple matches from where
-                m2mExecution.errorIssue("Rule '${record.rule.name.value}' has ${alts.size} results for the same source values, cannot choose one.")
+                m2mExecution.errorIssue("Rule '${record.rule.name.value}' has ${results.size} results for the same source values, cannot choose one.")
                 null
             }
         }
@@ -2981,11 +2989,13 @@ class M2mTransformInterpreterCombined(
                         resolveDeferredRefCalls(m2mExecution, executeRule)
                         // DP65a: a partner that appeared after a binding call was answered gives a further binding: the top rules with such a call
                         // are applied again (bindings already applied are skipped) until no further binding comes
-                        val withBindingCall = targetTransform.topRule.filter { null != bindingCallSite(m2mExecution, it) }
+                        val withBindingCall = targetTransform.topRule.filter { bindingCallSites(m2mExecution, it).isNotEmpty() }
                         var rounds = 0
-                        while (withBindingCall.isNotEmpty() && rounds++ < 100) {
+                        while ((withBindingCall.isNotEmpty() || m2mExecution.calledApplications.isNotEmpty()) && rounds++ < 100) {
                             val before = m2mExecution.appliedBindings.values.sumOf { it.size }
                             withBindingCall.forEach { r -> executeRule(m2mExecution, r, domainGraphs, ruleArguments) }
+                            // DP65a (David 31 Dec 2026): called rules too
+                            reapplyCalledApplications(m2mExecution)
                             retryWaitingUnits(m2mExecution)
                             resolveDeferredRefCalls(m2mExecution, executeRule)
                             if (m2mExecution.appliedBindings.values.sumOf { it.size } == before) break
@@ -3693,60 +3703,80 @@ class M2mTransformInterpreterCombined(
                         try {
                             if (allVars.isMatch.not()) return@map Unit // a variable shared by domains has different values: no match
                             if (deferredHoldInternal(allVars.deferred, EvaluationContext.of(ruleArguments + allVars.matchedVariables), evaluate).not()) return@map Unit
-                            // DP65a (David 30 Dec 2026): with a 'when' call that binds a partner, each partner gives a binding (the binding includes it)
-                            val bindingSite = bindingCallSite(m2mExecution, rule)
-                            if (null == bindingSite && isAlreadyApplied(m2mExecution, rule, allVars, parameterArguments(rule) { ruleArguments[it] })) return@map Unit
+                            // DP65a (David 30 and 31 Dec 2026): with 'when' calls that bind partners, each combination of partners gives a binding (the binding includes them)
+                            val sites = bindingCallSites(m2mExecution, rule)
+                            if (sites.isEmpty() && isAlreadyApplied(m2mExecution, rule, allVars, parameterArguments(rule) { ruleArguments[it] })) return@map Unit
                             val evcForWhen = EvaluationContext.of(ruleArguments + allVars.matchedVariables + givenTargetVariables(m2mExecution, rule, source))
                             val unitKey = Pair<M2mTransformRule, Map<DomainReference, TypedObject>>(rule, bindingSourceObjects(m2mExecution, rule, allVars))
                             if (isErroredTopBinding(m2mExecution, rule, unitKey.second)) return@map Unit
-                            val excluded = mutableListOf<TypedObject>()
-                            while (true) {
+                            val recordsBefore = m2mExecution.records[rule]?.alternatives?.size ?: 0
+                            // the search for the combinations, depth first in the order of the calls: a frame fixes the partners of the calls before
+                            // call 'i' and holds the partners of call 'i' already taken with them
+                            val frames = mutableListOf(BindingSearchFrame(0, emptyMap()))
+                            var firstAsk = true
+                            while (frames.isNotEmpty()) {
+                                val f = frames.last()
+                                val site = sites.getOrNull(f.i)
                                 m2mExecution.whenWaited = false
                                 val errorsBeforeWhen = m2mExecution.errorsRaisedCount()
                                 val whenResult = rule.when_?.let { w ->
                                     askingAs(m2mExecution, unitKey) {
-                                        when (bindingSite) {
-                                            null -> executeWhen(m2mExecution, rule, w, evcForWhen)
-                                            else -> {
-                                                m2mExecution.excludedPartners[bindingSite.first] = excluded.toList()
-                                                try {
-                                                    executeWhen(m2mExecution, rule, w, evcForWhen)
-                                                } finally {
-                                                    m2mExecution.excludedPartners.remove(bindingSite.first)
-                                                }
-                                            }
+                                        m2mExecution.forcedPartners.putAll(f.fixed)
+                                        site?.let { m2mExecution.excludedPartners[it.first] = f.taken.toList() }
+                                        try {
+                                            executeWhen(m2mExecution, rule, w, evcForWhen)
+                                        } finally {
+                                            f.fixed.keys.forEach { m2mExecution.forcedPartners.remove(it) }
+                                            site?.let { m2mExecution.excludedPartners.remove(it.first) }
                                         }
                                     }
                                 } ?: Pair(true, evcForWhen)
                                 if (whenResult.first.not() && m2mExecution.errorsRaisedCount() > errorsBeforeWhen) markErroredTopBinding(m2mExecution, rule, unitKey.second)
-                                val bound = bindingSite?.let { whenResult.second.getOrInParent(it.second) }?.takeIf { whenResult.first }
-                                val keyVars = if (null != bound) allVars.withVariable("§when ${bindingSite.second}", bound) else allVars
+                                val wasFirst = firstAsk
+                                firstAsk = false
                                 when {
-                                    // B2 / nested waits (1'): the binding (a unit, with the bindings its 'where' calls reach) waits for an answer
+                                    // B2 / nested waits (1'): the binding (a unit, with the bindings its 'where' calls reach) waits for an answer;
+                                    // a later partner of a binding call gives a further binding (DP65a), so only the first question postpones the unit
                                     waitsForAnswer(m2mExecution, rule, unitKey.second, whenResult) -> {
-                                        if (excluded.isEmpty()) postponeOrReport(m2mExecution, rule, unitKey.second, ruleArguments)
-                                        break
+                                        if (wasFirst) postponeOrReport(m2mExecution, rule, unitKey.second, ruleArguments)
+                                        frames.removeLast()
+                                        continue
                                     }
 
-                                    whenResult.first -> {
-                                        if (null == bindingSite || isAlreadyApplied(m2mExecution, rule, keyVars, parameterArguments(rule) { ruleArguments[it] }).not()) {
-                                            markApplied(m2mExecution, rule, keyVars, parameterArguments(rule) { ruleArguments[it] })
-                                            val whereClauseSteps = compileRelationWhereClause(m2mExecution, rule, whenResult.second)
-                                            enterUnitBinding(m2mExecution, rule, unitKey)
-                                            try {
-                                                executeRelationMainBody(m2mExecution, rule, alt, whenResult.second, whereClauseSteps)
-                                            } finally {
-                                                m2mExecution.unitStack.removeLast()
-                                            }
-                                        }
+                                    whenResult.first.not() -> {
+                                        if (wasFirst) m2mExecution.evaluationTrace("when clause evaluated to false for target domain ref '${m2mExecution.targetDomainRef.value}' of rule '${rule.name}'.")
+                                        frames.removeLast()
+                                        continue
                                     }
-
-                                    else -> m2mExecution.evaluationTrace("when clause evaluated to false for target domain ref '${m2mExecution.targetDomainRef.value}' of rule '${rule.name}'.")
                                 }
-                                // DP65a: look for a further partner, leaving out those found
-                                if (null == bound || excluded.any { M2mTraceKey.same(it, bound) }) break
-                                excluded.add(bound)
+                                if (null != site) {
+                                    // DP65a: the partner of call 'i'; the next search leaves it out
+                                    val bound = whenResult.second.getOrInParent(site.second)
+                                    if (null == bound || f.taken.any { M2mTraceKey.same(it, bound) }) {
+                                        frames.removeLast()
+                                        continue
+                                    }
+                                    f.taken.add(bound)
+                                    if (f.i < sites.lastIndex) {
+                                        frames.add(BindingSearchFrame(f.i + 1, f.fixed + Pair<RuleCall, TypedObject>(site.first, bound)))
+                                        continue
+                                    }
+                                } else frames.removeLast()
+                                // a binding: one combination of partners (or the only binding, without binding calls)
+                                val keyVars = sites.fold(allVars) { acc, (_, v) -> whenResult.second.getOrInParent(v)?.let { acc.withVariable("§when $v", it) } ?: acc }
+                                if (sites.isEmpty() || isAlreadyApplied(m2mExecution, rule, keyVars, parameterArguments(rule) { ruleArguments[it] }).not()) {
+                                    markApplied(m2mExecution, rule, keyVars, parameterArguments(rule) { ruleArguments[it] })
+                                    val whereClauseSteps = compileRelationWhereClause(m2mExecution, rule, whenResult.second)
+                                    enterUnitBinding(m2mExecution, rule, unitKey)
+                                    try {
+                                        executeRelationMainBody(m2mExecution, rule, alt, whenResult.second, whereClauseSteps)
+                                    } finally {
+                                        m2mExecution.unitStack.removeLast()
+                                    }
+                                }
                             }
+                            // DP65a: a called application with binding calls is applied again in the further-binding rounds (a later partner gives a further binding)
+                            if (sites.isNotEmpty()) rememberCalledApplication(m2mExecution, rule, source, ruleArguments, recordsBefore)
                         } finally {
                             markTopBindingTried(m2mExecution, rule, bindingSourceObjects(m2mExecution, rule, allVars))
                         }
@@ -4305,8 +4335,11 @@ class M2mTransformInterpreterCombined(
                 val tgtName = chosen.findOwnedDomainSignatureOrNull(td)?.variable?.name?.value
                 // DP65a: the partners that already gave a binding of the asking source match are left out, to find a further one
                 val excluded = if (m2mExecution.checkOnly) null else m2mExecution.excludedPartners[call]
+                // DP65a: the partner fixed for this call by the combination being searched
+                val forced = if (m2mExecution.checkOnly) null else m2mExecution.forcedPartners[call]
                 for (cand in valuesOf(td, tgtType)) {
                     if (null != excluded && excluded.any { M2mTraceKey.same(it, cand) }) continue
+                    if (null != forced && M2mTraceKey.same(forced, cand).not()) continue
                     for (aevc in alts) {
                         val matches = when (chosen) {
                             is M2MTransformMapping -> mappingTarget(chosen)?.let { (_, tgtExpr) ->
@@ -4361,15 +4394,19 @@ class M2mTransformInterpreterCombined(
     }
 
     /**
-     * DP65a: the one 'when' call of [rule] that binds a partner (a single call, not 'related all', that binds a target variable), with that variable;
-     * null if there is none or more than one (several binding calls keep one binding per source match)
+     * DP65a (David 30 and 31 Dec 2026): the 'when' calls of [rule] that bind a partner (a single call, not 'related all', that binds a target variable),
+     * each with that variable, in written order; every one of them gives bindings (a binding for each combination of partners)
      */
-    private fun bindingCallSite(m2mExecution: M2mTransformExecution, rule: M2mTransformRule): Pair<RuleWhen, String>? = m2mExecution.bindingCallSiteCache.getOrPut(rule) {
-        if (m2mExecution.checkOnly) return@getOrPut null
-        val sites = M2mWhenCalls.sites((rule as? M2mTransformPatternRule)?.when_).filter { it.binds }
-        val single = sites.singleOrNull()?.takeIf { it.call is RuleWhenRelationHolds || it.call is RuleWhenMappingHolds }
-        val v = (single?.call?.domainArgumentByDomain?.get(m2mExecution.targetDomainRef) as? RootExpression)?.name?.takeIf { it.startsWith("\$").not() }
-        if (null != single && null != v && rule.domainSignature.none { it.variable.name.value == v }) Pair(single.call, v) else null
+    private fun bindingCallSites(m2mExecution: M2mTransformExecution, rule: M2mTransformRule): List<Pair<RuleWhen, String>> = m2mExecution.bindingCallSiteCache.getOrPut(rule) {
+        if (m2mExecution.checkOnly) return@getOrPut emptyList()
+        M2mWhenCalls.sites((rule as? M2mTransformPatternRule)?.when_).filter { it.binds }
+            .filter { it.call is RuleWhenRelationHolds || it.call is RuleWhenMappingHolds }
+            .mapNotNull { site ->
+                val v = (site.call.domainArgumentByDomain[m2mExecution.targetDomainRef] as? RootExpression)?.name?.takeIf { it.startsWith("\$").not() }
+                if (null != v && rule.domainSignature.none { it.variable.name.value == v }) Pair(site.call as RuleWhen, v) else null
+            }
+            // a variable bound by an earlier call is given to the later ones, which then bind nothing
+            .distinctBy { it.second }
     }
 
     /**
@@ -4500,6 +4537,40 @@ class M2mTransformInterpreterCombined(
         val given = source[td]?.singleOrNull()?.takeIf { m2mExecution.targetAccessorMutator.isNothing(it).not() } ?: return emptyMap()
         val names = listOfNotNull(rule.findOwnedDomainSignatureOrNull(td)?.variable?.name?.value, rule.findOwnedDomainTemplateOrNull(td)?.rhs?.identifier?.value)
         return names.associateWith { given }
+    }
+
+    /**
+     * DP65a: remembers an application of a called rule (inside a unit) with binding 'when' calls, with the target object it is about (the target given by
+     * the call, else the partner its first binding recorded), so that the further-binding rounds apply it again
+     */
+    private fun rememberCalledApplication(m2mExecution: M2mTransformExecution, rule: M2mTransformRule, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>, recordsBefore: Int) {
+        if (m2mExecution.checkOnly || m2mExecution.unitStack.isEmpty()) return
+        val td = m2mExecution.targetDomainRef
+        val target = source[td]?.singleOrNull()?.takeIf { m2mExecution.targetAccessorMutator.isNothing(it).not() }
+            ?: m2mExecution.records[rule]?.alternatives?.getOrNull(recordsBefore)?.get(td)
+            ?: return
+        val src = source.filterKeys { it != td } + Pair(td, listOf(target))
+        val place = m2mExecution.placeStack.lastOrNull()
+        val already = m2mExecution.calledApplications.any { a ->
+            a.rule === rule && a.source.keys == src.keys && a.source.all { (d, l) -> src[d]!!.size == l.size && l.zip(src[d]!!).all { (x, y) -> M2mTraceKey.same(x, y) } }
+        }
+        if (already.not()) m2mExecution.calledApplications.add(M2mTransformExecution.CalledApplication(rule, src, ruleArguments, place, m2mExecution.unitStack.first()))
+    }
+
+    /** DP65a: the remembered called applications applied again, inside their unit and at their place, so that partners found since give further bindings */
+    private fun reapplyCalledApplications(m2mExecution: M2mTransformExecution) {
+        for (a in m2mExecution.calledApplications.toList()) {
+            m2mExecution.unitBuilt.clear()
+            m2mExecution.unitAsked.clear()
+            m2mExecution.unitStack.add(a.topUnit)
+            m2mExecution.placeStack.add(a.place)
+            try {
+                executeRule(m2mExecution, a.rule, a.source, a.ruleArguments)
+            } finally {
+                m2mExecution.placeStack.removeAt(m2mExecution.placeStack.lastIndex)
+                m2mExecution.unitStack.removeLast()
+            }
+        }
     }
 
     /** enforce: a top binding whose 'when' gave an ERROR is in a run-time ERROR: it is not applied in a later pass (DP65a further bindings, B2 retries) */
@@ -5796,3 +5867,6 @@ private class ForAllElementCall(
 
 /** C2a / MT-Q34: how a called rule applies to the source values of one element of a call */
 internal enum class SourceApplies { APPLIES, WHEN_FALSE, NOT_MATCHING }
+
+/** DP65a: a frame of the search for the combinations of partners of a rule's binding 'when' calls: the partners fixed for the calls before call [i], and the partners of call [i] already taken with them */
+internal class BindingSearchFrame(val i: Int, val fixed: Map<RuleCall, TypedObject>, val taken: MutableList<TypedObject> = mutableListOf())

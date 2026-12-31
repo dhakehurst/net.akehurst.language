@@ -862,6 +862,73 @@ class test_m2mTransform_updateTargets {
         assertEquals(listOf("a", "b"), plains, text(res).toString())
     }
 
+    // DP65a (David 31 Dec 2026, "as Part III"): every binding call in a 'when' gives bindings: with two binding calls, a binding for each combination
+    // of partners (two Discs for each call: four Plains)
+    @Test
+    fun two_binding_when_calls_give_a_binding_for_each_combination() {
+        val rules = """
+            top relation Copy {
+              domain s c: Circle { name == n }
+              domain d p: Plain { label == n  size == x.size + y.size }
+              when { related AnyDisc { s := c  d := x } and related AnyDisc2 { s := c  d := y } }
+            }
+            relation AnyDisc {
+              domain s c: Circle { name == n }
+              domain d t: Disc { label == n }
+            }
+            relation AnyDisc2 {
+              domain s c: Circle { name == n }
+              domain d t: Disc { label == n }
+            }
+            top relation DiscA {
+              domain s c: Circle { name == n }
+              domain d t: Disc { label == n  size == 'a' }
+            }
+            top relation DiscB {
+              domain s c: Circle { name == n }
+              domain d t: Disc { label == n  size == 'b' }
+            }
+        """
+        val res = run(targetGraph(null), rules, "circle c r 5")
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        val plains = res.targets.filter { it.type.typeName.value == "Plain" }.map { props(it.untyped, "size").toString() }.sorted()
+        assertEquals(listOf("aa", "ab", "ba", "bb"), plains, text(res).toString())
+    }
+
+    // DP65a (David 31 Dec 2026): a partner that appears later gives a further binding for a called rule too. CopyTo is called by the Drawing's rule, before
+    // the Disc b exists; when Disc b is there, CopyTo gets a further binding, which sets the tag of the same Drawing (the application it belongs to)
+    @Test
+    fun later_partner_gives_a_further_binding_of_a_called_rule() {
+        val rules = """
+            top relation CircleToDrawing {
+              domain s c: Circle { name == n }
+              domain d dr: Drawing { name == n }
+              where { relate Tags { s := c  d := dr } }
+            }
+            relation Tags {
+              domain s c: Circle { name == n }
+              domain d dr: Drawing { tag == [ ... x.size ... ] }
+              when { related AnyDisc { s := c  d := x } }
+            }
+            relation AnyDisc {
+              domain s c: Circle { name == n }
+              domain d t: Disc { label == n }
+            }
+            top relation DiscA {
+              domain s c: Circle { name == n }
+              domain d t: Disc { label == n  size == 'a' }
+            }
+            top relation DiscB {
+              domain s c: Circle { name == n }
+              domain d t: Disc { label == n  size == 'b' }
+            }
+        """
+        val res = run(targetGraph(null), rules, "circle c r 5")
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        val dr = res.targets.single { it.type.typeName.value == "Drawing" }
+        assertEquals(listOf("a", "b"), (props(dr.untyped, "tag") as Collection<*>).map { it.toString() }.sorted(), text(res).toString())
+    }
+
     // DP66a (David 30 Dec 2026): an expression in a 'when' that reads a target object waits while a unit that is not finished can still set what it reads
     @Test
     fun when_expression_reading_the_target_waits_for_later_units() {
