@@ -447,9 +447,8 @@ class test_m2mTransform_deletionSwitch {
         val model = run(ogD, BUILD_BOARD, "square z { 7 2, 8 2 }")
         assertTrue(model.issues.errors.isEmpty(), model.issues.toString())
         assertEquals(1, model.targets.size)
-        // the discs as a Set (the property's kind); enforce stores the List of the 'relate all' variable as it is (found 31 Dec 2026, reported)
-        val board = model.targets[0].untyped as AsmStructure
-        board.setProperty(PropertyValueName("disc"), LinkedHashSet(props(board, "disc") as List<*>))
+        // the discs are held as a Set, the property's kind (not the List of the 'relate all' variable)
+        assertTrue(props(model.targets[0].untyped, "disc") is Set<*>, props(model.targets[0].untyped, "disc").toString())
         val chk = check(ogD, COLLECTION_CHOICE_RULES, "square z { 1 2, 3 4 }", model.targets, delete = false)
         assertTrue(chk.holds, chk.asString())
         val res = run(ogD, COLLECTION_CHOICE_RULES, "square z { 1 2, 3 4 }", model.targets)

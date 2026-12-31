@@ -2189,7 +2189,7 @@ class test_m2mTransformInterpreterCombined {
                         element("Schema") {
                             propertyString("name", "pkg1")
                             // an unset collection property (Package.elements) reads as an empty collection
-                            propertyListOfElement("table") {}
+                            propertySetOfElement("table") {}
                         }
                     }
                 }
@@ -2203,7 +2203,7 @@ class test_m2mTransformInterpreterCombined {
                     target("rdbms") {
                         element("Schema") {
                             propertyString("name", "pkg1")
-                            propertyListOfElement("table") {}
+                            propertySetOfElement("table") {}
                         }
                     }
                 }
@@ -2222,7 +2222,7 @@ class test_m2mTransformInterpreterCombined {
                     target("rdbms") {
                         element("Schema") {
                             propertyString("name", "pkg1")
-                            propertyListOfElement("table") {}
+                            propertySetOfElement("table") {}
                         }
                     }
                 }
@@ -2242,7 +2242,7 @@ class test_m2mTransformInterpreterCombined {
                     target("rdbms") {
                         element("Schema") {
                             propertyString("name", "pkg1")
-                            propertyListOfElement("table") {}
+                            propertySetOfElement("table") {}
                         }
                     }
                 }
@@ -2265,7 +2265,7 @@ class test_m2mTransformInterpreterCombined {
                     target("rdbms") {
                         element("Schema") {
                             propertyString("name", "pkg1")
-                            propertyListOfElement("table") {}
+                            propertySetOfElement("table") {}
                         }
                     }
                 }
@@ -2286,11 +2286,11 @@ class test_m2mTransformInterpreterCombined {
                     target("rdbms", resolveReferences = true, failIfIssues = true, context = contextAsmSimple(), sentenceId = 0) {
                         element("Schema") {
                             propertyString("name", "pkg1")
-                            propertyListOfElement("table") {
+                            propertySetOfElement("table") {
                                 element("Table") {
                                     referenceByLocator("schema", "scope:/pkg1")
                                     propertyString("name", "Cls1")
-                                    propertyListOfElement("column") {
+                                    propertySetOfElement("column") {
                                         element("Column") {
                                             referenceByLocator("owner", "scope:/pkg1/Cls1")
                                             propertyString("name", "_id")
@@ -2325,11 +2325,11 @@ class test_m2mTransformInterpreterCombined {
                     target("rdbms", resolveReferences = true, failIfIssues = false, context = contextAsmSimple(), sentenceId = 0) {
                         element("Schema") {
                             propertyString("name", "pkg1")
-                            propertyListOfElement("table") {
+                            propertySetOfElement("table") {
                                 element("Table") {
                                     referenceByLocator("schema", "scope:/pkg1")
                                     propertyString("name", "Cls1")
-                                    propertyListOfElement("column") {
+                                    propertySetOfElement("column") {
                                         element("Column") {
                                             referenceByLocator("owner", "scope:/pkg1/Cls1")
                                             propertyString("name", "_id")
