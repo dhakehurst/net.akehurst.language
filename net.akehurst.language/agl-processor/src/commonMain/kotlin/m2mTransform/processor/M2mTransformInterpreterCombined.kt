@@ -110,7 +110,7 @@ class M2mTransformInterpreterCombined(
 ) {
 
     companion object {
-        /** recheck5 D: the most choices of partners that check tries for one direction before it gives up (WARNING M2M-136) */
+        /** recheck5 D: by default, the most choices of partners that check tries for one direction before it gives up (WARNING M2M-136); a parameter of check and enforce (David 31 Dec 2026) */
         const val MAX_CHECK_CHOICES = 1000
 
         /**
@@ -140,8 +140,8 @@ class M2mTransformInterpreterCombined(
      * @param targetDomainRef reference to the domain that is the target of the transformation
      * @param domainGraphs the objects for each source domain, keyed by the domain reference
      */
-    fun transform(targetTransform: M2mTransformRuleSet, targetDomainRef: DomainReference, ruleArguments: Map<String, TypedObject>, domainGraphs: Map<DomainReference, List<TypedObject>>, deleteUnmatched: Boolean = false): M2MTransformResult =
-        transformInternal(targetTransform, targetDomainRef, ruleArguments, domainGraphs, deleteUnmatched) { x, r, s, a -> executeRule(x, r, s, a) }
+    fun transform(targetTransform: M2mTransformRuleSet, targetDomainRef: DomainReference, ruleArguments: Map<String, TypedObject>, domainGraphs: Map<DomainReference, List<TypedObject>>, deleteUnmatched: Boolean = false, maxCheckChoices: Int = MAX_CHECK_CHOICES): M2MTransformResult =
+        transformInternal(targetTransform, targetDomainRef, ruleArguments, domainGraphs, deleteUnmatched, maxCheckChoices) { x, r, s, a -> executeRule(x, r, s, a) }
 
     /**
      * checks (QVT 'checkonly') that the objects of the domains are consistent with each other: nothing is created or changed.
@@ -157,9 +157,10 @@ class M2mTransformInterpreterCombined(
         domainGraphs: Map<DomainReference, List<TypedObject>>,
         directions: Set<DomainReference> = ruleSet.domainParameter.map { it.name }.toSet(),
         ruleArguments: Map<String, TypedObject> = emptyMap(),
-        deleteUnmatched: Boolean = false
+        deleteUnmatched: Boolean = false,
+        maxCheckChoices: Int = MAX_CHECK_CHOICES
     ): M2mCheckResult =
-        checkInternal(ruleSet, domainGraphs, directions, ruleArguments, deleteUnmatched) { x, r, s, a -> executeRule(x, r, s, a) }
+        checkInternal(ruleSet, domainGraphs, directions, ruleArguments, deleteUnmatched, maxCheckChoices) { x, r, s, a -> executeRule(x, r, s, a) }
 
     private fun checkRelationOwn(m2mExecution: M2mTransformExecution, rule: M2MTransformRelation, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) =
         checkRelationOwnInternal(
@@ -518,8 +519,8 @@ class M2mTransformInterpreterCombined(
      * @param targetDomainRef reference to the domain that is the target of the transformation
      * @param domainGraphs the objects for each source domain, keyed by the domain reference
      */
-    suspend fun transformSuspend(targetTransform: M2mTransformRuleSet, targetDomainRef: DomainReference, ruleArguments: Map<String, TypedObject>, domainGraphs: Map<DomainReference, List<TypedObject>>, deleteUnmatched: Boolean = false): M2MTransformResult =
-        transformInternal(targetTransform, targetDomainRef, ruleArguments, domainGraphs, deleteUnmatched) { x, r, s, a -> executeRuleSuspend(x, r, s, a) }
+    suspend fun transformSuspend(targetTransform: M2mTransformRuleSet, targetDomainRef: DomainReference, ruleArguments: Map<String, TypedObject>, domainGraphs: Map<DomainReference, List<TypedObject>>, deleteUnmatched: Boolean = false, maxCheckChoices: Int = MAX_CHECK_CHOICES): M2MTransformResult =
+        transformInternal(targetTransform, targetDomainRef, ruleArguments, domainGraphs, deleteUnmatched, maxCheckChoices) { x, r, s, a -> executeRuleSuspend(x, r, s, a) }
 
     /** as [check] */
     suspend fun checkSuspend(
@@ -527,9 +528,10 @@ class M2mTransformInterpreterCombined(
         domainGraphs: Map<DomainReference, List<TypedObject>>,
         directions: Set<DomainReference> = ruleSet.domainParameter.map { it.name }.toSet(),
         ruleArguments: Map<String, TypedObject> = emptyMap(),
-        deleteUnmatched: Boolean = false
+        deleteUnmatched: Boolean = false,
+        maxCheckChoices: Int = MAX_CHECK_CHOICES
     ): M2mCheckResult =
-        checkInternal(ruleSet, domainGraphs, directions, ruleArguments, deleteUnmatched) { x, r, s, a -> executeRuleSuspend(x, r, s, a) }
+        checkInternal(ruleSet, domainGraphs, directions, ruleArguments, deleteUnmatched, maxCheckChoices) { x, r, s, a -> executeRuleSuspend(x, r, s, a) }
 
     private suspend fun checkRelationOwnSuspend(m2mExecution: M2mTransformExecution, rule: M2MTransformRelation, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) =
         checkRelationOwnInternal(
@@ -1509,6 +1511,7 @@ class M2mTransformInterpreterCombined(
         directions: Set<DomainReference>,
         ruleArguments: Map<String, TypedObject>,
         deleteUnmatched: Boolean,
+        maxCheckChoices: Int,
         executeRule: (m2mExecution: M2mTransformExecution, rule: M2mTransformRule, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) -> Unit
     ): M2mCheckResult {
         // as transformInternal: only the issues of this call are in the result (MT16), the call runs over fronts (A5)
@@ -1535,10 +1538,10 @@ class M2mTransformInterpreterCombined(
                         }
                     }
                     val dirUnmatched = mutableListOf<M2mCheckBinding>()
-                    val (m2mExecution, search) = searchCheckChoice(call, ruleSet, direction, domainAccessorMutator, issues, allGraphs, ruleArguments, deleteUnmatched, topRules, dirUnmatched, false, executeRule)
+                    val (m2mExecution, search) = searchCheckChoice(call, ruleSet, direction, domainAccessorMutator, issues, allGraphs, ruleArguments, deleteUnmatched, maxCheckChoices, topRules, dirUnmatched, false, executeRule)
                     if (search == CheckChoiceSearch.LIMIT) issues.warn(
                         null, M2mTransformIssues.M2M_136_CHECK_CHOICES_LIMIT,
-                        "Check of direction '${direction.value}' tried $MAX_CHECK_CHOICES choices of partners and none held; other choices were not tried, so the transform may hold for one of them."
+                        "Check of direction '${direction.value}' tried $maxCheckChoices choices of partners and none held; other choices were not tried, so the transform may hold for one of them."
                     )
                     unmatched.addAll(dirUnmatched)
                     topRules.forEach { rule ->
@@ -1573,6 +1576,7 @@ class M2mTransformInterpreterCombined(
         domainGraphs: Map<DomainReference, List<TypedObject>>,
         ruleArguments: Map<String, TypedObject>,
         deleteUnmatched: Boolean,
+        maxCheckChoices: Int,
         executeRule: (m2mExecution: M2mTransformExecution, rule: M2mTransformRule, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) -> Unit
     ): Map<M2mTransformRule, List<Pair<Map<DomainReference, TypedObject>, TypedObject>>> {
         if (domainGraphs[targetDomainRef].isNullOrEmpty() || ruleSet.domainParameterByName.containsKey(targetDomainRef).not()) return emptyMap()
@@ -1586,7 +1590,7 @@ class M2mTransformInterpreterCombined(
         val allGraphs = ruleSet.domainParameter.map { it.name }.toSet().associateWith { domainGraphs[it] ?: emptyList() }
         val marks = call.marks()
         val errorsBefore = call.errorCount()
-        val (x, search) = searchCheckChoice(call, ruleSet, targetDomainRef, domainAccessorMutator, issues, allGraphs, ruleArguments, deleteUnmatched, topRules, mutableListOf(), true, executeRule)
+        val (x, search) = searchCheckChoice(call, ruleSet, targetDomainRef, domainAccessorMutator, issues, allGraphs, ruleArguments, deleteUnmatched, maxCheckChoices, topRules, mutableListOf(), true, executeRule)
         val accepted = (search == CheckChoiceSearch.HELD || search == CheckChoiceSearch.HELD_EXCEPT_UNMATCHED) && call.errorCount() == errorsBefore
         call.dropSince(marks)
         if (accepted.not()) return emptyMap()
@@ -1613,6 +1617,7 @@ class M2mTransformInterpreterCombined(
         allGraphs: Map<DomainReference, List<TypedObject>>,
         ruleArguments: Map<String, TypedObject>,
         deleteUnmatched: Boolean,
+        maxCheckChoices: Int,
         topRules: List<M2mTransformRule>,
         dirUnmatched: MutableList<M2mCheckBinding>,
         exceptUnmatched: Boolean,
@@ -1654,7 +1659,7 @@ class M2mTransformInterpreterCombined(
                     break
                 }
 
-                null == next || tries >= MAX_CHECK_CHOICES -> {
+                null == next || tries >= maxCheckChoices -> {
                     result = when {
                         null != exceptUnmatchedPreset -> CheckChoiceSearch.HELD_EXCEPT_UNMATCHED
                         null != next -> CheckChoiceSearch.LIMIT
@@ -2852,6 +2857,7 @@ class M2mTransformInterpreterCombined(
         ruleArguments: Map<String, TypedObject>,
         domainGraphs: Map<DomainReference, List<TypedObject>>,
         deleteUnmatched: Boolean,
+        maxCheckChoices: Int,
         executeRule: (m2mExecution: M2mTransformExecution, rule: M2mTransformRule, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) -> Unit
     ): M2MTransformResult {
         // issues raised before this call (earlier transforms on the same interpreter or accessor-mutators) are not part of this result (MT16):
@@ -2864,7 +2870,7 @@ class M2mTransformInterpreterCombined(
         @Suppress("NAME_SHADOWING") val domainGraphs = call.retyped(domainGraphs)
         @Suppress("NAME_SHADOWING") val ruleArguments = ruleArguments.mapValues { (_, v) -> call.retyped(v) }
         val m2mExecution = M2mTransformExecution(targetTransform, targetDomainRef, domainAccessorMutator, issues, traceListener, deleteUnmatched = deleteUnmatched)
-        m2mExecution.preferredTopPartners = preferredTopPartners(call, targetTransform, targetDomainRef, domainAccessorMutator, issues, domainGraphs, ruleArguments, deleteUnmatched, executeRule)
+        m2mExecution.preferredTopPartners = preferredTopPartners(call, targetTransform, targetDomainRef, domainAccessorMutator, issues, domainGraphs, ruleArguments, deleteUnmatched, maxCheckChoices, executeRule)
         var unowned = emptyList<TypedObject>()
         var deletedTop = emptyList<TypedObject>()
         m2mExecution.evaluationStep(TraceStepKind.TRANSFORM, targetTransform, ruleArguments, { "transform '${targetTransform.qualifiedName.value}' to domain '${targetDomainRef.value}'" }) {

@@ -129,7 +129,7 @@ class test_m2mTransform_deletionSwitch {
             )
         }
 
-        fun check(ogD: ObjectGraphAccessorMutator, rules: String, source: String, targets: List<TypedObject>, delete: Boolean): M2mCheckResult {
+        fun check(ogD: ObjectGraphAccessorMutator, rules: String, source: String, targets: List<TypedObject>, delete: Boolean, maxChoices: Int = 1000): M2mCheckResult {
             val ogS = objectGraphSimpleAsm(shapes, null, IssueHolder(LanguageProcessorPhase.INTERPRET), LocationMapDefault())
             val m2m = Agl.m2mTransformDomain(M2mTransformString(header(rules)), mapOf(DomainReference("s") to shapes, DomainReference("d") to drawing)).let {
                 assertTrue(it.allIssues.errors.isEmpty(), it.allIssues.toString())
@@ -139,7 +139,8 @@ class test_m2mTransform_deletionSwitch {
                 m2m, mapOf(shapes.name to ogS, drawing.name to ogD),
                 mapOf(DomainReference("s") to input(source), DomainReference("d") to targets),
                 directions = setOf(DomainReference("d")),
-                deleteUnmatched = delete
+                deleteUnmatched = delete,
+                maxCheckChoices = maxChoices
             )
         }
 
@@ -319,6 +320,10 @@ class test_m2mTransform_deletionSwitch {
         // three circles that need x and y cannot all have a partner of their own: no choice holds
         val none = check(ogD, CHOICE_RULES, "circle a r 5 circle b r 5 circle c r 5", model, delete = false)
         assertFalse(none.holds, none.asString())
+        // David 31 Dec 2026: the limit is a parameter; with one choice only, the first choice fails and the WARNING says others were not tried
+        val limited = check(ogD, CHOICE_RULES, "circle a r 5 circle b r 5", model, delete = false, maxChoices = 1)
+        assertFalse(limited.holds, limited.asString())
+        assertTrue(limited.issues.all.any { it.code?.value == "M2M-136" }, limited.issues.toString())
     }
 
     // C2a: a 'where' call whose source the called rule does not match is skipped (M2M-109); the caller's own target template still finds or builds

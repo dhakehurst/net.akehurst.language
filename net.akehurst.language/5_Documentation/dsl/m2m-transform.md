@@ -262,8 +262,8 @@ result.ruleCheck   // for each top rule and direction: held, notHeld (each with 
 * `related R` / `mapped R` (and `related all` / `mapped all`) in a `when` are checked, never applied.
 * Check looks for one choice of partners for the whole transform: if the first fitting object for each binding does not give a result that holds
   (e.g. with a `unique` domain, circle `a` takes the disc that circle `b` needs, while another disc would do for `a`), the next choices are tried, in
-  order, until one holds. The reasons reported are those of the first choice. Check stops after 1000 choices for one direction, with a warning
-  (M2M-136); the result may then be wrong.
+  order, until one holds. The reasons reported are those of the first choice. Check stops after 1000 choices for one direction (the parameter
+  `maxCheckChoices` of check and enforce changes that), with a warning (M2M-136); the result may then be wrong.
 * Enforce, on a target that already has objects, takes the choice that check finds: a binding applied as `top` that has several fitting objects
   takes the one of the first choice for which check holds (or, if there is none, of the first that holds except for unmatched targets). So in the
   example above enforce gives `a` the other disc instead of reporting M2M-132 for `b`. An abstract `top` rule is checked through the rules that

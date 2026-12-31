@@ -949,8 +949,8 @@ The second binding is not applied. See [Unique domains](../dsl/m2m-transform.md#
 
 ### M2M-136
 
-**Check tried 1000 choices of partners for one direction, none held, and other choices were not tried (warning).**
-Hint: The check result may be wrong: make the partners easier to tell apart (identities, 'idn' keys or more template values), so that fewer choices fit (see 'Checking relations' in the m2m documentation).
+**Check tried as many choices of partners for one direction as `maxCheckChoices` allows (1000 by default), none held, and other choices were not tried (warning).**
+Hint: The check result may be wrong: make the partners easier to tell apart (identities, 'idn' keys or more template values), so that fewer choices fit, or give a larger 'maxCheckChoices' (see 'Checking relations' in the m2m documentation).
 
 The transform may hold for a choice that was not tried. See [Checking relations](../dsl/m2m-transform.md#checking-relations).
 
