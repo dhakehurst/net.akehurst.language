@@ -684,6 +684,9 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                             net.akehurst.language.asm.simple.AsmListSimple(value.filterNotNull().map { el -> if (el is AsmStructure) AsmReferenceSimple.toStructure(el) else el })
                         )
 
+                        // and a single 'ref' value as a reference resolved to its object
+                        isRef && holder is AsmStructure && value is AsmStructure -> holder.setProperty(PropertyValueName(end.name), AsmReferenceSimple.toStructure(value))
+
                         else -> askUnit(holder) { it.setProperty(holder, type.resolvedDefinitionOrNull, p, end.name, isRef, value ?: Unit) }
                     }
                 }
@@ -717,6 +720,27 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             }
         }
         AssociationTwoWay.apply(associationEndStore, writes, _endWriteJournal)
+    }
+
+    /** W16 (c): true if the key of [holder] reads its property [endName] */
+    internal fun isReadByKey(holder: Any, endName: String): Boolean = endName in keyReadPropertiesOf(holder)
+
+    /** the objects [holder] holds at [end], and true if it also holds a name that is not resolved (or failed) there */
+    internal fun objectsAtEnd(holder: Any, end: EndOfAssociation): Pair<List<Any>, Boolean> {
+        val stored = associationEndStore.read(holder, end)
+        val elements = AssociationTwoWay.elementsOf(stored)
+        val objects = elements.mapNotNull { AssociationTwoWay.targetOf(it) }
+        return Pair(objects, objects.size < elements.count { null != it && Unit != it && it !is net.akehurst.language.asm.api.AsmNothing })
+    }
+
+    /**
+     * Resolution with ends (DP75a): [holder]'s own reference at [end] now refers to [target]; adds [holder] to the opposite end of [target]
+     * (at the end of a List or OrderedSet, DP77a), where it is not already
+     */
+    internal fun linkOppositeByResolution(holder: Any, end: EndOfAssociation, target: Any) {
+        val opp = end.oppositeEnd
+        val stored = associationEndStore.read(target, opp)
+        if (AssociationTwoWay.objectsIn(stored).none { it === holder }) associationEndStore.write(target, opp, AssociationTwoWay.with(stored, holder, opp))
     }
 
     /** DP81a: this front's record of end writes (a front serves one call, A2) */

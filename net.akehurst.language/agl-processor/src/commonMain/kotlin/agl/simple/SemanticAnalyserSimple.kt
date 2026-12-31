@@ -412,6 +412,8 @@ class SemanticAnalyserSimple(
             _specialValuesFor = resolver::specialValuesFor
             // the types do not change while the references are resolved, so lookups on types are cached (the identifying and import expressions are evaluated very often)
             _accessor.withTypeCache { resolver.walk(asm.root) }
+            // DP75a: the opposite ends of the names resolved at association ends are linked together, after every lookup
+            _accessor.withTypeCache { resolver.linkAssociationEnds() }
             resolver.reportUncoveredTupleFieldReferences(asm.root)
             _accessor.withTypeCache { resolver.reportKeysNotSet(asm.root) }
             _accessor.withTypeCache { resolver.rebuildCollections(asm.root) }

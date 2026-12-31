@@ -187,4 +187,13 @@ object ReferencesIssues {
 
     /** DP45b, D7d: the key of an object, set at resolution, cannot be set: a reference it holds is not resolved, or reading it fails. */
     val REF_053_KEY_NOT_SET = LanguageIssueDefinition("REF-053", "Resolve the object's references, or make its derived 'idn' readable once they are resolved (see 'Keys' in the types documentation).")
+
+    /** DP75a: names resolved at association ends would give a single-valued end two different objects; nothing is linked for them */
+    val REF_054_END_CONFLICT = LanguageIssueDefinition("REF-054", "Give the single-valued end one object: remove one of the names, or make the end a collection (see 'Associations' in the types documentation).")
+
+    /** DP75a, W16 (c): a name resolved at an association end would change an end that the key of the other object reads */
+    val REF_055_END_READ_BY_KEY = LanguageIssueDefinition("REF-055", "Set that end when the object is created, or let its key read something else (see 'Associations' in the types documentation).")
+
+    /** DP75a, G1: a name resolved at an association end would give an object a second owner, or make an object own itself */
+    val REF_056_END_OWNERSHIP = LanguageIssueDefinition("REF-056", "An object has at most one owner and never owns itself: take it out of its other owner, or hold it by 'ref' at both ends (see 'Ownership' in the types documentation).")
 }

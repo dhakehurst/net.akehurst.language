@@ -241,6 +241,12 @@ is first unlinked from its previous object. Entries that a write adds to a `List
 resolved yet links nothing. Ends tell objects apart by identity: two different objects that are equal (`==`) are two different link ends.
 An end written `owned` holds each object once and never `$nothing`. An end that a key reads is set only when the object is created; a later write
 that would change it, also from the other side, is an error and sets nothing ([EXP-155](../issues/expressions.md#exp-155)).
+When references are resolved, a name at an end also links the opposite end. All the names of one resolution are looked up first, on the model as
+it was before, and then linked together, so the result does not depend on their order. A name fails, with an error and nothing linked for it,
+if its link would give a single-valued end two objects, counting the links already there, those of the other names and a name there that is not
+resolved ([REF-054](../issues/references.md#ref-054)), if it would change an end that the other object's key reads
+([REF-055](../issues/references.md#ref-055)), or if an object would then have two owners or own itself ([REF-056](../issues/references.md#ref-056)).
+Names on both sides that agree (`person p c` and `car c owner p`) make one link. A `val` end may be linked by resolution.
 For a Kotlin class bound to a type, its own code keeps the two ends in step (its setters update the opposite end).
 
 ## Union types
