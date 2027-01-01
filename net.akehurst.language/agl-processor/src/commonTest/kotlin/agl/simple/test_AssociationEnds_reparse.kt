@@ -155,4 +155,52 @@ class test_AssociationEnds_reparse {
 
     @Test
     fun reparse_owner_file__person_file_first__single_end() = reparse(carIsList = false, personFileFirst = true)
+
+    // identity review V4 (rule 10 (i)): a name that found nothing in its own step is tried again at the end of later steps
+
+    @Test
+    fun name_of_another_file_found_in_a_later_step__resolved_and_linked() {
+        val processor = processor(true)
+        val context = contextAsmSimple()
+        fun process(id: String, sentence: String) = processor.process(sentence, Agl.options { parse { sentenceIdentity { id } }; semanticAnalysis { sentenceContext(context) } })
+        val a = process("A", "car c owner p")
+        assertEquals(listOf<String?>("REF-037"), a.allIssues.errors.map { it.code?.value }, a.allIssues.toString())
+        val b = process("B", "person p")
+        assertEquals(emptyList(), b.allIssues.errors.toList(), b.allIssues.toString())
+        val p = named(model(b.asm), "person", "p")
+        val c = named(model(a.asm), "car", "c")
+        assertEquals(listOf(p), objects(c, "owner"))
+        assertEquals(listOf(c), objects(p, "car"))
+    }
+
+    @Test
+    fun name_of_another_file_still_not_found__no_new_error() {
+        val processor = processor(true)
+        val context = contextAsmSimple()
+        fun process(id: String, sentence: String) = processor.process(sentence, Agl.options { parse { sentenceIdentity { id } }; semanticAnalysis { sentenceContext(context) } })
+        val a = process("A", "car c owner p")
+        val b = process("B", "person q")
+        assertEquals(emptyList(), b.allIssues.errors.toList(), b.allIssues.toString())
+        assertEquals(emptyList(), objects(named(model(a.asm), "car", "c"), "owner"))
+        // still tried again in the step after
+        val b2 = process("C", "person p")
+        assertEquals(emptyList(), b2.allIssues.errors.toList(), b2.allIssues.toString())
+        assertEquals(listOf(named(model(b2.asm), "person", "p")), objects(named(model(a.asm), "car", "c"), "owner"))
+    }
+
+    @Test
+    fun name_of_a_file_parsed_again__not_tried_again() {
+        // D1: the names of the old objects of a file parsed again are not tried again
+        val processor = processor(true)
+        val context = contextAsmSimple()
+        fun process(id: String, sentence: String) = processor.process(sentence, Agl.options { parse { sentenceIdentity { id } }; semanticAnalysis { sentenceContext(context) } })
+        val a1 = process("A", "car c owner p")
+        val a2 = process("A", "car d")
+        val b = process("B", "person p")
+        assertEquals(emptyList(), b.allIssues.errors.toList(), b.allIssues.toString())
+        val p = named(model(b.asm), "person", "p")
+        assertEquals(emptyList(), objects(p, "car"))
+        assertEquals(emptyList(), objects(named(model(a1.asm), "car", "c"), "owner"))
+        assertTrue(a2.allIssues.errors.isEmpty(), a2.allIssues.toString())
+    }
 }

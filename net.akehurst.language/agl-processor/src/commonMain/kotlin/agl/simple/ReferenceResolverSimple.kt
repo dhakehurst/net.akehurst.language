@@ -63,6 +63,7 @@ import net.akehurst.language.reference.api.withWhenOptions
 import net.akehurst.language.reference.api.ScopeImport
 import net.akehurst.language.reference.api.ScopeImportKind
 import net.akehurst.language.reference.asm.IdentityIndex
+import net.akehurst.language.reference.asm.UnresolvedNames
 import net.akehurst.language.reference.asm.CrossReferenceDomainDefault
 import net.akehurst.language.reference.asm.ReferenceExpressionCollectionDefault
 import net.akehurst.language.reference.asm.ReferenceExpressionPropertyDefault
@@ -277,6 +278,8 @@ class ReferenceResolverSimple(
     val resolvedReferences = mutableListOf<ResolvedReference>()
 
     private fun raiseError(element: Any, definition: LanguageIssueDefinition, message: String) {
+        // V4: a name tried again keeps the ERROR of its own step; nothing new is reported for it
+        if (_retrying) return
         _issues.error(
             _locationMap.get(element), definition,//TODO: should be property location
             message
@@ -909,6 +912,10 @@ class ReferenceResolverSimple(
                 //raiseError(self, "No target of type(s) ${refExpr.refersToTypeDefinition.map { it.name }} found for referring value '${list}' in scope of element '$self'")
                 val referringProperty = refExpr.referringPropertyPath.propertyFor(self, type, index)
                 createReference(self, referringProperty, null, qName)
+                // V4: a plain lookup (no 'from', not global) that finds nothing is tried again at the end of later steps
+                if (null == chain && null == fromScopes && isGlobal.not() && _retrying.not()) {
+                    _unresolvedNames.add(UnresolvedNames.Entry(self, refExpr, index, qName, scope.scopePath, _lastCreatedReference))
+                }
             }
 
             1 < targets.size -> {
@@ -997,6 +1004,49 @@ class ReferenceResolverSimple(
                     else -> createReference(self, referringProperty, target, qName)
                 }
             }
+        }
+    }
+
+    // ---- names of other sentences tried again (identity review V4, rule 10 (i)) ----
+
+    private var _retrying = false
+    private var _lastCreatedReference: ResolvableReference<*, *>? = null
+    private val _unresolvedNames = mutableListOf<UnresolvedNames.Entry>()
+
+    /** V4: the names of this sentence that found nothing in this step and are still unresolved, to be tried again at the end of later steps */
+    val unresolvedNames: List<UnresolvedNames.Entry>
+        get() = _unresolvedNames.filter { e -> e.reference?.let { it.resolution != ResolutionState.RESOLVED } ?: true }
+            .distinctBy { IdentityKey<Any>(it.reference ?: it) }
+
+    /**
+     * V4, rule 10 (i): tries again the names of other sentences of the domain that found nothing in their own step ([entries], by sentence),
+     * looked up from the scope they were in, on the scopes as they are now; a name found is resolved (and, at an association end, linked with the
+     * links of this step, DP75a). No ERROR is reported for a name that still finds nothing (it has the one of its own step).
+     * Gives, by sentence, the entries that are still unresolved.
+     */
+    fun retryUnresolved(entries: List<Pair<Any, List<UnresolvedNames.Entry>>>): List<Pair<Any, List<UnresolvedNames.Entry>>> {
+        val outer = _retrying
+        _retrying = true
+        try {
+            return entries.map { (sentence, list) ->
+                val root = sentenceContext.scopeForSentence[sentence]
+                val still = list.filter { e ->
+                    when {
+                        null == root -> false // the sentence is gone
+                        e.reference?.resolution == ResolutionState.RESOLVED -> false
+                        else -> {
+                            val scope = chainFrom(root, e.scopePath).last()
+                            val type = _accessor.typeFor(e.holder, StdLibDefault.AnyType)
+                            val before = resolvedReferences.size
+                            handleCreateReference(scope, scope, null, null, e.holder, type, e.referenceExpression, e.name, e.index)
+                            resolvedReferences.size == before
+                        }
+                    }
+                }
+                Pair(sentence, still)
+            }
+        } finally {
+            _retrying = outer
         }
     }
 
@@ -2321,6 +2371,7 @@ class ReferenceResolverSimple(
                 elementAt(ap.value, index) as? AsmReference
             }
         }
+        _lastCreatedReference = ref
         ref?.let {
             _lookedUpNameOf[it] = lookedUpName
             if (null == refersTo) _createdUnresolved.add(Pair(it, dependsOnFailed))

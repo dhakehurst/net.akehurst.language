@@ -176,7 +176,18 @@ class ObjectIdentities(
     /** the objects found in a circle of identities that hold each other (rule 3: they have no identity), since the last [clearCircles] */
     val objectsInCircles: List<Any> get() = _inCircle.keys
 
-    fun clearCircles() = _inCircle.clear()
+    fun clearCircles() {
+        _inCircle.clear()
+        _holdsContained.clear()
+    }
+
+    private val _holdsContained = mutableListOf<Pair<Any, Any>>()
+
+    /**
+     * W9: the (object, contained object) pairs found since the last [clearCircles] where the identity of the object holds, at the end of a step,
+     * an object that the object itself contains (possible only through a lookup property, which no static test sees): the object has no identity
+     */
+    val objectsHoldingContained: List<Pair<Any, Any>> get() = _holdsContained
 
     /** the objects, held in an identity, whose identity is not known yet, found by the last evaluation */
     private var _sawWaiting = false
@@ -384,6 +395,17 @@ class ObjectIdentities(
     private fun heldObject(o: Any, moment: Moment): Any? {
         val t = accessor.typeFor(o, StdLibDefault.AnyType).resolvedDefinitionOrNull
         if (t is ValueType) return o // compared by content
+        // W9: an identity may not hold an object that its own object contains (seen here only at the end of a step, where the owners are known)
+        if (moment == Moment.END_OF_STEP) _stack.lastOrNull()?.let { self ->
+            var c = ownerOf(o)
+            while (null != c) {
+                if (c === self) {
+                    if (_holdsContained.none { it.first === self && it.second === o }) _holdsContained.add(Pair(self, o))
+                    return null
+                }
+                c = ownerOf(c)
+            }
+        }
         if (null == definitionOf(o)) return o
         return when (moment) {
             Moment.CONSTRUCTION -> WAITING

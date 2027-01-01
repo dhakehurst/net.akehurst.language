@@ -176,4 +176,62 @@ class test_ValueLookupSearch {
         val r = process("pkg P { class A } pkg Q { use P.A use P.A }", "identify Use by key.cls.id")
         assertEquals(listOf<String?>("REF-077"), codes(r), r.allIssues.toString())
     }
+
+    @Test
+    fun identity_holding_its_own_contained_object_through_a_lookup__REF_068_at_the_end_of_the_step__no_identity() {
+        // W9: 'identify Pkg by key.cls' holds the class that the package itself contains, found through the lookup; no static test sees it
+        val grammar = GrammarString(
+            """
+            namespace test
+            grammar Test {
+                skip leaf WS = "\s+" ;
+                unit = pkg* ;
+                pkg = 'pkg' ID 'by' ID '.' ID '{' cls* '}' ;
+                cls = 'class' ID ;
+                leaf ID = "[A-Za-z_][A-Za-z0-9_]*" ;
+            }
+            """.trimIndent()
+        )
+        val types = TypesString(
+            """
+            namespace test.model
+              import std
+              data Unit { cmp var pkg: List<Pkg> }
+              data Pkg {
+                val id: String
+                val key: Key
+                cmp var cls: List<Cls>
+              }
+              data Cls { val id: String }
+              value Key(val context: String, val name: String) {
+                drv cls: Cls? = lookup(context, name)
+              }
+            """.trimIndent()
+        )
+        val transform = AsmTransformString(
+            """
+            namespace test
+              asm-transform Test {
+                import-types test.model
+                unit: Unit() { pkg := children }
+                pkg: Pkg() { id := child[1]  key := Key(context := child[3], name := child[5]) { }  cls := with(child[7]) children as List<Cls> }
+                cls: Cls() { id := child[1] }
+              }
+            """.trimIndent()
+        )
+        val refs = CrossReferenceString(
+            """
+            namespace test.model
+                identify Pkg by key.cls
+                refer-to Pkg by id
+                scope Pkg { refer-to Cls by id }
+            """.trimIndent()
+        )
+        val res = Agl.processorFromStringSimple(grammar, typeStr = types, transformStr = transform, referenceStr = refs)
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        val r = res.processor!!.process("pkg P by P.A { class A }", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+        assertEquals(listOf<String?>("REF-068"), codes(r), r.allIssues.toString())
+        val pkg = r.asm!!.root.first().let { (it as AsmStructure).getProperty(net.akehurst.language.asm.api.PropertyValueName("pkg")) as List<*> }.single() as AsmStructureSimple
+        assertSame(ObjectIdentity.None, pkg.objectIdentity)
+    }
 }

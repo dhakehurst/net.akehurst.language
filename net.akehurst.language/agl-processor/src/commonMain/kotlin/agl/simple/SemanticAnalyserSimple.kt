@@ -461,6 +461,12 @@ class SemanticAnalyserSimple(
                 // give the same value again (an implementation may skip those whose inputs did not change, TODO: timing on large models)
                 elements.forEach { it.objectIdentity = null }
                 elements.forEach { identities.identityOf(it, moment) }
+                identities.objectsHoldingContained.forEach { (o, held) ->
+                    _issues.error(
+                        _locationMap[o], ReferencesIssues.REF_068_IDENTITY_HOLDS_CONTAINED,
+                        "The identity of this '${(o as? AsmStructure)?.qualifiedTypeName?.value ?: o::class.simpleName}' holds a '${(held as? AsmStructure)?.qualifiedTypeName?.value ?: held::class.simpleName}' that the object itself contains (found through a lookup), so it has no identity"
+                    )
+                }
                 identities.objectsInCircles.forEach { o ->
                     _issues.error(
                         _locationMap[o], ReferencesIssues.REF_048_IDENTITY_CYCLE,
@@ -675,8 +681,14 @@ class SemanticAnalyserSimple(
             _accessor.installValueLookupSearch(ValueLookupSearch { c, n, t, roots -> resolver.searchValueLookup(c, n, t, roots) })
             // the types do not change while the references are resolved, so lookups on types are cached (the identifying and import expressions are evaluated very often)
             _accessor.withTypeCache { resolver.walk(asm.root) }
+            // V4, rule 10 (i): the names of other sentences that found nothing in their own step are tried again, before the links are made
+            val sid = sentenceId ?: NULL_SENTENCE_IDENTIFIER
+            if (resolve) _accessor.withTypeCache {
+                resolver.retryUnresolved(context.unresolvedNames.otherSentences(sid)).forEach { (s, still) -> context.unresolvedNames.setSentence(s, still) }
+            }
             // DP75a: the opposite ends of the names resolved at association ends are linked together, after every lookup
             _accessor.withTypeCache { resolver.linkAssociationEnds() }
+            if (resolve) context.unresolvedNames.setSentence(sid, resolver.unresolvedNames)
             resolver.reportUncoveredTupleFieldReferences(asm.root)
             _accessor.withTypeCache { resolver.reportKeysNotSet(asm.root) }
             // rule 10 (ii)-(iv): identities, index, duplicates, stored Sets
