@@ -297,14 +297,14 @@ class test_SemanticAnalyserSimple_datatypes {
         assertTrue(result1.allIssues.isEmpty(), result1.allIssues.toString())
         assertNotNull(result1.asm)
 
-        // process again, should have semantic error because same definition is found in different location
+        // process again, should have semantic error because same definition is found in different location (identity rule 7, REF-077)
         val result2 = processor.process(sentence = sentence, Agl.options {
             parse { sentenceIdentity { 2 } }
             semanticAnalysis { sentenceContext(context) }
         })
 
         val expected = setOf(
-            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(0, 1, 1, 16, 2), ReferencesIssues.REF_032_ALREADY_IN_SCOPE.code,"'String' with type 'test.Test.Primitive' already exists in scope /", ReferencesIssues.REF_032_ALREADY_IN_SCOPE.hint),
+            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(0, 1, 1, 16, 2), ReferencesIssues.REF_077_DUPLICATE_IDENTITY.code, "The identity 'String' of this 'test.Test.Primitive' is also the identity of 1 other object(s) in the domain (a duplicate)", ReferencesIssues.REF_077_DUPLICATE_IDENTITY.hint),
         )
 
         assertEquals(expected, result2.allIssues.all)
@@ -321,7 +321,7 @@ class test_SemanticAnalyserSimple_datatypes {
     fun duplicate_in_one_sentence__fail() {
         val sentence = "primitive String\nprimitive String"
         val expected = listOf(
-            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(17, 1, 2, 16, null), ReferencesIssues.REF_032_ALREADY_IN_SCOPE.code, "'String' with type 'test.Test.Primitive' already exists in scope /", ReferencesIssues.REF_032_ALREADY_IN_SCOPE.hint),
+            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(17, 1, 2, 16, null), ReferencesIssues.REF_077_DUPLICATE_IDENTITY.code, "The identity 'String' of this 'test.Test.Primitive' is also the identity of 1 other object(s) in the domain (a duplicate)", ReferencesIssues.REF_077_DUPLICATE_IDENTITY.hint),
         )
         assertEquals(expected, errorsFor(sentence))
         // same with a sentence identity
@@ -333,7 +333,8 @@ class test_SemanticAnalyserSimple_datatypes {
         val sentence = "primitive String datatype A { x : String x : String }"
         val errors = errorsFor(sentence)
         assertEquals(1, errors.size, errors.toString())
-        assertTrue(errors[0].message.startsWith("'x' with type 'test.Test.Property' already exists in scope"), errors.toString())
+        // identity rule 7 (REF-077) replaces REF-032 for a type with an identity
+        assertTrue(errors[0].message.startsWith("The identity 'A::x' of this 'test.Test.Property' is also the identity of 1 other object(s)"), errors.toString())
         assertEquals(41, errors[0].location?.position)
     }
 

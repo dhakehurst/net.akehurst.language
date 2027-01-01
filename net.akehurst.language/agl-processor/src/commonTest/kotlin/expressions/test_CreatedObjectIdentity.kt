@@ -77,11 +77,16 @@ class test_CreatedObjectIdentity {
                     constructor_ { parameter(setOf(), "name", "String") }
                     propertyOf(setOf(CMP, VAR), "id", "List", true) { typeArgument("String") }
                 }
+                // identity design rule 9: a type whose identity is a 'globally-identify' (and has no 'refer-to' line) is looked up through the identity index
+                data("GCls") {
+                    supertype("Cls")
+                    constructor_ { parameter(setOf(), "name", "String") }
+                }
                 // I5: references generated for a property by names (scope path) and by global identity
                 data("Use") {
                     constructor_ { parameter(setOf(), "name", "String") }
                     propertyOf(setOf(REF, VAR), "byName", "Cls", true)
-                    propertyOf(setOf(REF, VAR), "byGid", "Cls", true)
+                    propertyOf(setOf(REF, VAR), "byGid", "GCls", true)
                 }
                 data("Qual") {
                     constructor_ {
@@ -101,12 +106,12 @@ class test_CreatedObjectIdentity {
                 identify("Qual", "List(p, q)")
                 identify("Pkg", "name")
                 identify("Cls", "name")
-                globallyIdentify("Cls", "id")
+                globallyIdentify("GCls", "id")
                 identify("Use", "name")
                 globalPrefix("_g")
                 reference("Use") {
                     property("byName", listOf("Cls"), null)
-                    property("byGid", listOf("Cls"), null, byGlobalIdentifier = true)
+                    property("byGid", listOf("GCls"), null)
                 }
                 scope("Pkg") {
                     identify("Cls", "name")
@@ -131,6 +136,7 @@ class test_CreatedObjectIdentity {
     private fun item(name: String, code: String) = og.createStructureValue(QualifiedName("t.Item"), mapOf("name" to str(name), "code" to str(code)))
     private fun pkg(name: String) = og.createStructureValue(QualifiedName("t.Pkg"), mapOf("name" to str(name)))
     private fun cls(name: String) = og.createStructureValue(QualifiedName("t.Cls"), mapOf("name" to str(name)))
+    private fun gcls(name: String) = og.createStructureValue(QualifiedName("t.GCls"), mapOf("name" to str(name)))
     private fun path(o: TypedObject) = (o.self as AsmStructure).semanticQualifiedPath
     private fun scopePath(o: TypedObject) = (o.self as AsmStructure).semanticScopePath
 
@@ -240,7 +246,7 @@ class test_CreatedObjectIdentity {
     @Test
     fun declared_global_identity_replaces_the_deduced_identity() {
         val p = pkg("p1")
-        val c = cls("a")
+        val c = gcls("a")
         // no declared identity yet: the deduced one
         assertEquals(listOf("a"), path(c))
         og.setProperty(c, "id", list(str("x"), str("y")))
@@ -257,7 +263,7 @@ class test_CreatedObjectIdentity {
     @Test
     fun declared_global_identity_without_value_keeps_the_deduced_identity() {
         val p = pkg("p1")
-        val c = cls("a")
+        val c = gcls("a")
         og.setProperty(p, "cls", list(c))
         assertEquals(listOf("p1", "a"), path(c))
         assertTrue(issues.errors.isEmpty(), issues.toString())
@@ -271,7 +277,7 @@ class test_CreatedObjectIdentity {
     fun declared_global_identity_same_as_another_identity_is_an_error() {
         val p1 = pkg("p1")
         val px = pkg("x")
-        val c = cls("a")
+        val c = gcls("a")
         og.setProperty(c, "id", list(str("x")))
         og.setProperty(p1, "cls", list(c))
         og.objectGraphComplete(listOf(p1, px))
@@ -297,7 +303,7 @@ class test_CreatedObjectIdentity {
     @Test
     fun generated_reference_by_global_identifier_is_the_declared_global_identity() {
         val p = pkg("p1")
-        val c = cls("a")
+        val c = gcls("a")
         og.setProperty(c, "id", list(str("x"), str("y")))
         og.setProperty(p, "cls", list(c))
         val u = og.createStructureValue(QualifiedName("t.Use"), mapOf("name" to str("u")))
@@ -312,7 +318,7 @@ class test_CreatedObjectIdentity {
     fun generated_reference_by_global_identifier_to_a_target_without_one_is_an_error() {
         // I11: a global identity is needed where a generated reference is by global identity
         val p = pkg("p1")
-        val c = cls("a")
+        val c = gcls("a")
         og.setProperty(p, "cls", list(c))
         val u = og.createStructureValue(QualifiedName("t.Use"), mapOf("name" to str("u")))
         og.setProperty(u, "byGid", c)
@@ -320,6 +326,6 @@ class test_CreatedObjectIdentity {
         assertEquals(emptyList(), ref.reference.part)
         og.objectGraphComplete(listOf(p, u))
         assertEquals(1, issues.errors.size, issues.toString())
-        assertTrue(issues.errors.first().message.contains("'t.Cls' has no global identity ('globally-identify'), but a reference to it is 'by global-identifier'"), issues.toString())
+        assertTrue(issues.errors.first().message.contains("'t.GCls' has no global identity ('globally-identify'), but a reference to it is looked up by global identity"), issues.toString())
     }
 }

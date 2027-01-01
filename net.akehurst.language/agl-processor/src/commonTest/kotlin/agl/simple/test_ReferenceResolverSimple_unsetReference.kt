@@ -68,7 +68,7 @@ class test_ReferenceResolverSimple_unsetReference {
         val referenceStr = CrossReferenceString(
             """
             namespace test.Test
-              identify Def by name
+              refer-to Def by name
               references {
                 in Def { property general refers-to Def }
               }

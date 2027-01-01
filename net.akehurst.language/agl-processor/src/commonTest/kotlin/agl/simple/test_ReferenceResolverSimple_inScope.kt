@@ -57,8 +57,8 @@ class test_ReferenceResolverSimple_inScope {
             """
             namespace test.Test
                 identify Def by id
-                identify Port by id in-scope &owner.reference
-                identify Part by id in-scope &owner.reference
+                refer-to Port by id in-scope &owner.reference
+                refer-to Part by id in-scope &owner.reference
 
                 scope Def { }
 
@@ -109,7 +109,7 @@ class test_ReferenceResolverSimple_inScope {
     @Test
     fun reference_dsl_asString_parses_again() {
         val asString = processor.crossReferenceDomain.asString()
-        assertTrue(asString.contains("identify Port by id in-scope &owner.reference"), asString)
+        assertTrue(asString.contains("refer-to Port by id in-scope &owner.reference"), asString)
         val again = Agl.processorFromStringSimple(grammarDefinitionStr = grammarStr, referenceStr = CrossReferenceString(asString))
         assertTrue(again.issues.errors.isEmpty(), "$asString\n${again.issues}")
         assertEquals(asString, again.processor!!.crossReferenceDomain.asString())
@@ -181,7 +181,7 @@ class test_ReferenceResolverSimple_inScope {
             """
             namespace test.Test
                 identify Def by id
-                identify Port by id in-scope 1
+                refer-to Port by id in-scope 1
             """.trimIndent()
         )
         assertEquals(listOf("In root scope, in-scope of 'Port', '1' has type 'std.Integer', it must be a String, a List<String> or a ReferenceKey (a name path)"), errs)
@@ -193,7 +193,7 @@ class test_ReferenceResolverSimple_inScope {
             """
             namespace test.Test
                 identify Def by id
-                identify Port by id in-scope nosuch
+                refer-to Port by id in-scope nosuch
             """.trimIndent()
         )
         assertEquals(1, errs.size, errs.toString())
@@ -206,7 +206,7 @@ class test_ReferenceResolverSimple_inScope {
             """
             namespace test.Test
                 identify Def by id
-                identify Port by id in-scope owner
+                refer-to Port by id in-scope owner
                 scope Def { }
                 references {
                     in Connect {

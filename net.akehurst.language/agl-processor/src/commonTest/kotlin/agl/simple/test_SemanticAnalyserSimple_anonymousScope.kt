@@ -70,8 +70,9 @@ class test_SemanticAnalyserSimple_anonymousScope {
     @Test
     fun duplicate_in_one_unnamed_block__fail() {
         val errors = errorsFor("block { block x { } block x { } }")
+        // identity rule 7 (REF-077) replaces REF-032 for a type with an identity; the unnamed block has none and stands as itself (rule 6)
         assertEquals(1, errors.size, errors.toString())
-        assertTrue(errors[0].startsWith("'x' with type 'test.Test.Block' already exists in scope"), errors.toString())
+        assertTrue(errors[0].startsWith("The identity '<Block>::x' of this 'test.Test.Block' is also the identity of 1 other object(s)"), errors.toString())
     }
 
     @Test

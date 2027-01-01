@@ -89,6 +89,14 @@ class DeclarationsForNamespaceBuilder(
         _rootIdentifiables.add(i)
     }
 
+    /** 'refer-to T by e' (identity design rule 9): a name to find objects of T by, no identity */
+    fun referTo(typeName: String, expressionStr: String) {
+        val exprResult = Agl.registry.agl.expressions.processor!!.process(expressionStr)
+        check(exprResult.allIssues.errors.isEmpty()) { exprResult.allIssues.toString() }
+        val expression = exprResult.asm ?: error("No expression created from given expressionStr")
+        _rootIdentifiables.add(IdentifiableDefault(typeName.asPossiblyQualifiedName, expression, referTo = true))
+    }
+
     /** 'globally-identify T by e' */
     fun globallyIdentify(typeName: String, expressionStr: String) {
         val exprResult = Agl.registry.agl.expressions.processor!!.process(expressionStr)
@@ -136,6 +144,14 @@ class ScopeDefinitionBuilder(
         _identifiables.add(i)
     }
 
+    /** 'refer-to T by e' (identity design rule 9): a name to find objects of T by, no identity */
+    fun referTo(typeName: String, expressionStr: String) {
+        val exprResult = Agl.registry.agl.expressions.processor!!.process(expressionStr)
+        check(exprResult.allIssues.errors.isEmpty()) { exprResult.allIssues.toString() }
+        val expression = exprResult.asm ?: error("No expression created from given expressionStr")
+        _identifiables.add(IdentifiableDefault(typeName.asPossiblyQualifiedName, expression, referTo = true))
+    }
+
     fun build(): ScopeDefinition {
         val result = ScopeDefinitionDefault(_forTypeName)
         result.identifiables.addAll(_identifiables)
@@ -149,8 +165,8 @@ class ReferenceDefinitionBuilder(
 ) {
     val _refExpressionList = mutableListOf<ReferenceExpression>()
 
-    /** 'property p refers-to T from e', or 'property p refers-to T by global-identifier' when [byGlobalIdentifier] */
-    fun property(referringPropertyStr: String, refersToTypes: List<String>, fromExpressionStr: String?, byGlobalIdentifier: Boolean = false) {
+    /** 'property p refers-to T from e', with 'by x' when [identifiedByStr] is given (identity design rule 9) */
+    fun property(referringPropertyStr: String, refersToTypes: List<String>, fromExpressionStr: String?, identifiedByStr: String? = null) {
         val exprResult = Agl.registry.agl.expressions.processor!!.process(referringPropertyStr)
         check(exprResult.allIssues.errors.isEmpty()) { exprResult.allIssues.toString() }
         val refPropNav = exprResult.asm?.let {
@@ -167,7 +183,12 @@ class ReferenceDefinitionBuilder(
             fromResult.asm?.let { if (it is NavigationExpression) it else null } ?: error("Navigation not created from given fromExpressionStr")
         }
 
-        _refExpressionList.add(ReferenceExpressionPropertyDefault(refPropNav, refersToTypes.map { it.asPossiblyQualifiedName }.asTypeOrGroupReferences(), fromNav, byGlobalIdentifier = byGlobalIdentifier))
+        val identifiedBy = identifiedByStr?.let {
+            val byResult = Agl.registry.agl.expressions.processor!!.process(it)
+            check(byResult.allIssues.errors.isEmpty()) { byResult.allIssues.toString() }
+            byResult.asm ?: error("Expression not created from given identifiedByStr")
+        }
+        _refExpressionList.add(ReferenceExpressionPropertyDefault(refPropNav, refersToTypes.map { it.asPossiblyQualifiedName }.asTypeOrGroupReferences(), fromNav, identifiedBy = identifiedBy))
     }
 
     fun collection() {

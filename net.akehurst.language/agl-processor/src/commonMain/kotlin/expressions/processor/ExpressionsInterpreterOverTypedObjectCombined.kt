@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.reference.asm.ObjectIdentity
 import net.akehurst.language.types.asm.viewsAsSupertype
 import kotlin.time.Instant
 import net.akehurst.language.types.asm.UnionTypes
@@ -515,6 +516,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     private fun evaluateCreateObject(evc: EvaluationContext, expression: CreateObjectExpression): TypedObject =
         constructObject(evc, expression).also { self ->
             propertyAssignmentBlock(evc, self, expression.propertyAssignments)
+            // identity design v5.1 (E-New): the identity is computed when the constructor, initialisers and block have run
+            if (objectGraph.isNothing(self).not()) objectGraph.objectConstructed(self.self)
         }
 
     // --- Suspending API ---
@@ -624,6 +627,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     private suspend fun evaluateCreateObjectSuspend(evc: EvaluationContext, expression: CreateObjectExpression): TypedObject =
         constructObjectSuspend(evc, expression).also { self ->
             propertyAssignmentBlockSuspend(evc, self, expression.propertyAssignments)
+            // identity design v5.1 (E-New): the identity is computed when the constructor, initialisers and block have run
+            if (objectGraph.isNothing(self).not()) objectGraph.objectConstructed(self.self)
         }
 
     // --- Shared, not dependent on suspend ---
@@ -1257,38 +1262,38 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         }
     }
 
-    /** R7: the semantic identity of [obj] (its 'globally-identify' value or its scope path, see [ObjectGraphAccessorMutator.globalIdentityOf]), null if it has none (yet) */
-    private fun identityOrNull(obj: TypedObject): List<String>? = when {
+    /** identity design v5.1: the identity of [obj] if it has one (rules 2-4), null if it has none (yet) or no identity is computed here */
+    private fun knownIdentityOrNull(obj: TypedObject): ObjectIdentity.Known? = when {
         objectGraph.isNothing(obj) -> null
-        else -> (obj.accessor as? ObjectGraphAccessorMutator ?: objectGraph).globalIdentityOf(obj)
+        else -> (obj.accessor as? ObjectGraphAccessorMutator ?: objectGraph).objectIdentityOf(obj.self) as? ObjectIdentity.Known
     }
 
-    /** R7 (B25-E, David 28 Dec 2026): '.\$identity', a List<String>, or \$nothing when the object has no semantic identity (yet) */
-    private fun evaluateIdentityOf(obj: TypedObject): TypedObject = when (val id = identityOrNull(obj)) {
+    /** a part of an identity as an agl value: a List as a List, other values (Strings, numbers, qualified identities, objects) as they are */
+    private fun identityPartValue(v: Any?): TypedObject = when (v) {
+        null, Unit -> objectGraph.nothing()
+        is List<*> -> objectGraph.createCollection(StdLibDefault.List.type(listOf(StdLibDefault.AnyType.asTypeArgument)), v.map { identityPartValue(it) })
+        else -> objectGraph.toTypedObject(v, StdLibDefault.AnyType)
+    }
+
+    /** rule 2: '.\$identity', always a List, or \$nothing when the object has no identity (yet) */
+    private fun evaluateIdentityOf(obj: TypedObject): TypedObject = when (val id = knownIdentityOrNull(obj)) {
+        null -> objectGraph.nothing()
+        else -> identityPartValue(id.identity)
+    }
+
+    /** rule 6: '.\$qualifiedIdentity', compared exactly by '==', or \$nothing */
+    private fun evaluateQualifiedIdentityOf(obj: TypedObject): TypedObject = when (val id = knownIdentityOrNull(obj)) {
+        null -> objectGraph.nothing()
+        else -> objectGraph.toTypedObject(id.qualified, StdLibDefault.AnyType)
+    }
+
+    /** rule 6: '.\$qualifiedPath', the qualified identity as names (a parent without identity as '<TypeName>'), for display; or \$nothing */
+    private fun evaluateQualifiedPathOf(obj: TypedObject): TypedObject = when (val id = knownIdentityOrNull(obj)) {
         null -> objectGraph.nothing()
         else -> objectGraph.createCollection(
             StdLibDefault.List.type(listOf(StdLibDefault.String.asTypeArgument)),
-            id.map { objectGraph.createPrimitiveValue(StdLibDefault.String.qualifiedTypeName, it) }
+            id.qualified.path { o -> objectGraph.typeFor(o, StdLibDefault.AnyType).typeName.value }.map { objectGraph.createPrimitiveValue(StdLibDefault.String.qualifiedTypeName, it) }
         )
-    }
-
-    /**
-     * R7 (B25-E, David 28 Dec 2026): 'a.sameIdentityAs(b)': false if either has no semantic identity; otherwise true if the runtime type of one
-     * conforms to that of the other (related types) and their identities are equal
-     */
-    private fun evaluateSameIdentityAs(a: TypedObject, b: TypedObject): TypedObject {
-        val ia = identityOrNull(a)
-        val ib = identityOrNull(b)
-        val same = when {
-            null == ia || null == ib -> false
-            ia != ib -> false
-            else -> {
-                val ta = a.accessor.typeFor(a.self, a.type)
-                val tb = b.accessor.typeFor(b.self, b.type)
-                ta.conformsTo(tb) || tb.conformsTo(ta)
-            }
-        }
-        return objectGraph.createPrimitiveValue(StdLibDefault.Boolean.qualifiedTypeName, same)
     }
 
     private fun evaluateRuntimeTypeOf(obj: TypedObject): TypedObject = when {
@@ -1329,12 +1334,13 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                     is PropertyCall -> when {
                         it.propertyName == PropertyCallDefault.TYPE -> evaluateRuntimeTypeOf(acc)
                         it.propertyName == PropertyCallDefault.IDENTITY -> evaluateIdentityOf(acc)
+                        it.propertyName == PropertyCallDefault.QUALIFIED_IDENTITY -> evaluateQualifiedIdentityOf(acc)
+                        it.propertyName == PropertyCallDefault.QUALIFIED_PATH -> evaluateQualifiedPathOf(acc)
                         it.propertyName.startsWith("\$") -> evaluateSpecialProperty(acc, it.propertyName) ?: evaluatePropertyNameInternal(acc, PropertyName(it.propertyName), it.asReference, getProperty)
                         else -> evaluatePropertyNameInternal(acc, PropertyName(it.propertyName), it.asReference, getProperty)
                     }
                     is MethodCall -> when {
                         METHOD_TO_ENUM == it.methodName && it.typeArguments.isNotEmpty() -> evaluateToEnum(acc, it.typeArguments[0])
-                        METHOD_SAME_IDENTITY_AS == it.methodName && 1 == it.arguments.size -> evaluateSameIdentityAs(acc, eval(evc, it.arguments[0]))
                         else -> evaluateMethodCallInternal(evc, acc, MethodName(it.methodName), it.arguments, eval, executeMethod)
                     }
                     is IndexOperation -> evaluateIndexOperationInternal(evc, acc, it.indices, eval)

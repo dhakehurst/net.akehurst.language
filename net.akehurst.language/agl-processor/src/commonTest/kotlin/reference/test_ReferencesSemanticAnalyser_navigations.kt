@@ -79,10 +79,10 @@ class test_ReferencesSemanticAnalyser_navigations {
         val errors = errorsFor(
             refs(
                 """
-                identify Alias by id alias-for target.id
+                refer-to Alias by id alias-for target.id
                 import-into-scope Imp element id recursive id == 'r' when ${'$'}owner != ${'$'}nothing
                 scope Block {
-                    identify Block by id visibility vis
+                    refer-to Block by id visibility vis
                     import forall member of-type Imp element id visibility 'public' when id != 'x'
                     inherit forall ${'$'}owner members-of ${'$'}container.id
                 }
@@ -113,13 +113,13 @@ class test_ReferencesSemanticAnalyser_navigations {
 
     @Test
     fun visibility_unknown_property() {
-        val errors = errorsFor(refs("scope Block { identify Block by id visibility nope }"))
+        val errors = errorsFor(refs("scope Block { refer-to Block by id visibility nope }"))
         assertEquals(listOf("In scope for type 'Block', visibility of 'Block', 'nope': type 'Block' has no property 'nope'"), errors)
     }
 
     @Test
     fun alias_for_unknown_property() {
-        val errors = errorsFor(refs("identify Alias by id alias-for target.nope"))
+        val errors = errorsFor(refs("refer-to Alias by id alias-for target.nope"))
         assertEquals(listOf("In root scope, alias-for of 'Alias', 'target.nope': type 'Target' has no property 'nope'"), errors)
     }
 

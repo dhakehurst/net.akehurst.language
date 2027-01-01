@@ -70,7 +70,7 @@ class test_ReferencesSemanticAnalyser_containerType {
         val errors = errorsFor(
             """
             namespace test.Test
-                identify Thing by id visibility ${'$'}container.vis
+                refer-to Thing by id visibility ${'$'}container.vis
             """.trimIndent()
         )
         assertEquals(emptyList(), errors)
@@ -82,7 +82,7 @@ class test_ReferencesSemanticAnalyser_containerType {
         val errors = errorsFor(
             """
             namespace test.Test
-                identify Item by id visibility ${'$'}container.vis
+                refer-to Item by id visibility ${'$'}container.vis
             """.trimIndent()
         )
         assertEquals(1, errors.size, errors.toString())
@@ -93,7 +93,7 @@ class test_ReferencesSemanticAnalyser_containerType {
         val errors = errorsFor(
             """
             namespace test.Test
-                identify Item by id visibility (${'$'}container as? PkgMember).vis
+                refer-to Item by id visibility (${'$'}container as? PkgMember).vis
             """.trimIndent()
         )
         assertEquals(emptyList(), errors)

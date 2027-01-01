@@ -56,7 +56,7 @@ namespace SysML.Systems.DefinitionAndUsage
 
     // SysML: the names of a Usage are those of an Element (as the KerML references, repeated here, as the nearest identify of a type is used),
     // and the SysML naming features below
-    identify Usage by declaredName | declaredShortName
+    refer-to Usage by declaredName | declaredShortName
         | when { $self is Feature -> when {
                 ownedRelationship.filter({ r -> r is Redefinition }).size == 0 -> $nothing
                 // before resolution the name is the written name of the reference (its last part); after it, the resolved Feature (its declared name)
@@ -89,7 +89,7 @@ namespace SysML.Systems.DefinitionAndUsage
 
     // SysML 8.2.2.12 (Note 1), 8.3.12.2 ConjugatedPortDefinition::effectiveName: the ConjugatedPortDefinition owned by a PortDefinition P
     // is named '~' followed by the name of P (Element::name = effectiveName()); it has no name if P has none
-    identify ConjugatedPortDefinition by '~' + ($owner as? PortDefinition).declaredName
+    refer-to ConjugatedPortDefinition by '~' + ($owner as? PortDefinition).declaredName
         visibility when { $container is Membership -> ($container as Membership).visibility else -> $nothing }
         entry when { $container is Membership -> $container else -> $nothing }
 

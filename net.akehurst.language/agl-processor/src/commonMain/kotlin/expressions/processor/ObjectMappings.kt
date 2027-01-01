@@ -747,7 +747,7 @@ class AsmSimpleMapping(
 
     /**
      * I5 (David 15 Dec 2026): a reference to [target] generated for property [propertyName] of an object of type [ownerType] has as its text
-     * the identifier its property is resolved by: the declared global identity of the target for a property that 'refers-to T by global-identifier'
+     * the identifier its property is resolved by: the declared global identity of the target for a property that 'refers-to T' where T is looked up through the identity index (rule 9)
      * (no declared global identity: an error when the object graph is complete, I11), otherwise the absolute scope path of the target,
      * with the 'global-prefix' first when the references definition declares one (so it is looked up from the root scope).
      * A property with several 'refers-to' (a 'when') is by global identity only if all of them are.
@@ -760,7 +760,7 @@ class AsmSimpleMapping(
                 ?: emptyList()
             when {
                 null == crd -> Pair(AsmReferenceSimple.SCOPE_PATH, false)
-                exprs.isNotEmpty() && exprs.all { it.byGlobalIdentifier } -> Pair({ t: AsmStructure -> _identities?.declaredGlobalIdentityOf(t) }, true)
+                exprs.isNotEmpty() && exprs.all { re -> null == re.identifiedBy && re.refersToTypeDefinition.isNotEmpty() && re.refersToTypeDefinition.all { crd.isLookedUpByIdentityIndex(typesDomain, it.qualifiedName) } } -> Pair({ t: AsmStructure -> _identities?.declaredGlobalIdentityOf(t) }, true)
                 else -> when (val prefix = exprs.firstNotNullOfOrNull { crd.globalPrefixFor(typesDomain, it) }) {
                     null -> Pair(AsmReferenceSimple.SCOPE_PATH, false)
                     else -> Pair({ t: AsmStructure -> AsmReferenceSimple.SCOPE_PATH(t)?.let { listOf(prefix) + it } }, false)
@@ -1370,7 +1370,7 @@ internal class ScopedIdentities(
         _generatedByGlobalIdentity.forEach { ref ->
             val t = ref.resolved
             if (null != t && null == declaredGlobalIdentityOf(t)) report.add(
-                MappedIssue.error("'${t.qualifiedTypeName.value}' has no global identity ('globally-identify'), but a reference to it is 'by global-identifier'.")
+                MappedIssue.error("'${t.qualifiedTypeName.value}' has no global identity ('globally-identify'), but a reference to it is looked up by global identity.")
             )
         }
         // duplicates: deduced identities of conforming types (as duplicate definitions in a scope), and a declared identity that is any other identity (GI6)

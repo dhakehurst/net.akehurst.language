@@ -41,10 +41,11 @@ In the ASM, a resolved reference prints as `source := &{ 'scope:c' : example.Sha
 
 | Syntax | Meaning |
 |---|---|
-| `identify T by expr` | objects of type `T` are found by the value of `expr` (usually a property, e.g. `name`) |
-| `identify T by a \| b` | alternatives: the value of the first alternative that has a value (not `$nothing`) is the name of the object, the values of the others are more names for it (the same value is used once). There is no warning when an alternative is `$nothing`. A `|` after `as` or `is` is part of a union type: `e as A \| B` is one alternative, write `(e as A) \| b` for two ([REF-046](../issues/references.md#ref-046)) |
-| `scope T { identify U by expr ... }` | an object of type `T` is a scope; the `U` objects inside it are identified there, not in the root scope. In the block, the `identify` lines come first, then the `import`/`inherit` lines |
-| `identify T by expr in-scope p` | the object is added to the scope reached by the name path `p` (a String, or a List of Strings, evaluated on the object), starting from the scope it would otherwise be added to, instead of to that scope. For a language whose elements name their owner rather than being contained in it (e.g. one statement per sentence: `port power of Heater` is a member of `Heater`). See below |
+| `identify T by expr` | the identity of objects of type `T` (see [Identity](#identity)); when it is exactly one String (usually a property, e.g. `name`), objects of type `T` are also found by it |
+| `refer-to T by expr` | objects of type `T` are found by the value of `expr`, without giving them an identity. Also with `in-scope`, `visibility`, `alias-for` and `entry` (below), which only `refer-to` lines take. See [Lookup](#lookup) |
+| `refer-to T by a \| b` | alternatives: the value of the first alternative that has a value (not `$nothing`) is the name of the object, the values of the others are more names for it (the same value is used once). There is no warning when an alternative is `$nothing`. A `|` after `as` or `is` is part of a union type: `e as A \| B` is one alternative, write `(e as A) \| b` for two ([REF-046](../issues/references.md#ref-046)) |
+| `scope T { identify U by expr ... }` | an object of type `T` is a scope; the `U` objects inside it are identified there, not in the root scope. In the block, the `identify` and `refer-to` lines come first, then the `import`/`inherit` lines |
+| `refer-to T by expr in-scope p` | the object is added to the scope reached by the name path `p` (a String, or a List of Strings, evaluated on the object), starting from the scope it would otherwise be added to, instead of to that scope. For a language whose elements name their owner rather than being contained in it (e.g. one statement per sentence: `port power of Heater` is a member of `Heater`). See below |
 | `references { in T { ... } }` | the reference properties of type `T` |
 | `property p refers-to A\|B` | property `p` is a reference to an `A` or a `B` |
 | `property p refers-to I` (an interface) | property `p` is a reference to an object of any type that implements `I` (e.g. a metamodel's abstract class `Element`); a target type is a data type, an interface, or a union of those (see `test_ReferenceResolverSimple_refersToInterface`) |
@@ -52,7 +53,8 @@ In the ASM, a resolved reference prints as `source := &{ 'scope:c' : example.Sha
 | `type-union N = A\|B` | a name for the union type `A \| B` (see [Union types](types.md#union-types)), unions are structural, so `N` is the same type as `A \| B`; used as `refers-to N` (also with other names: `refers-to N\|C`) and as `of-type N`; a type union may use other type unions. It is a union type of its types (made by the references processor in a types namespace of its own, not added to the language's types domain), so `N` stands for any of its types. Declared with the top-level `identify` lines (before the `scope` blocks), visible in that namespace only |
 | `global-prefix '$'` | (top level, at most one per namespace block) a referring name whose first part is `$` is looked up from the root scopes only, without that part (e.g. KerML/SysML `$::A::B` given as the parts `$`, `A`, `B`; C# `global::System`). It applies to every reference of the namespace block; a name of one part is never global. The prefix must not be a real name part (see `test_ReferenceResolverSimple_globalPrefix`) |
 | `globally-identify T by e` | (top level, at most one per type in a namespace block, optional) the global identity (`semanticQualifiedPath`) of an object of type `T` (or a subtype: the nearest declared type wins, equally near is an error) is the value of `e`, which must have the type `List<String>` (e.g. `List(qualifiedName)`, `List(schema.name, name)`). It is the identity only: where the object is found by name (its scopes) does not change. Without it the identity is deduced from the scopes: the names of the scope-owning objects it is in, outermost first, then its own name. `e` is evaluated after the references are resolved, so it may use them. No value is not an error by itself (the object keeps the deduced identity, or none); it is an error only where a global identity is needed; a declared identity that is also the identity of another object of the sentence is an error (see `test_SemanticAnalyserSimple_globalIdentity`) |
-| `property p refers-to T by global-identifier` | the value of `p` is not a name looked up in the scopes but the global identity of the target: it is found among the objects whose global identity (declared by `globally-identify`) equals it. Each referred type (or a supertype) must have a `globally-identify` line, and `from` cannot be used with it (static errors). A `globally-identify` expression used for such a lookup may not read references (static error), because it is evaluated before the references are resolved. Not found and found more than once are errors. A reference that is generated (e.g. by an m2m transform) for such a property has the declared global identity of its target as its text (an error if the target has none); one generated for any other reference property has the absolute scope path of its target (where it is found by name), with the `global-prefix` first when one is declared, so each generated reference reads back (see `test_CreatedObjectIdentity`) |
+| `property p refers-to T by e` | the text of `p` is matched against the value of `e` on each `T` that the reference can see in its scopes, instead of against their names (e.g. `property target refers-to State by shortLabel`). `e` must give a String ([REF-075](../issues/references.md#ref-075)). For a qualified text `a.b` only the last part is matched by `e`. See [Lookup](#lookup) |
+| `property p refers-to T` (`T` has a `globally-identify`) | found through the identity index: the text of `p` is the global identity of the target (see [Lookup](#lookup)). `from` and `refers-to entry` cannot be used then (static errors). A reference that is generated (e.g. by an m2m transform) for such a property has the declared global identity of its target as its text (an error if the target has none); one generated for any other reference property has the absolute scope path of its target (where it is found by name), with the `global-prefix` first when one is declared, so each generated reference reads back (see `test_CreatedObjectIdentity`) |
 | `property p.m(...) refers-to A` | the navigation may end with method calls: the value of the whole expression is looked up, and property `p` becomes the reference (e.g. `property name.removeSurrounding('\'') refers-to A`, where `'a'` and `a` are the same name; for a list of names `name.map({ n -> n.removeSurrounding('\'') })`) |
 | `property p.f refers-to A` (`p` holds a tuple) | the name in field `f` of the tuple is a reference to an `A`; `f` must be marked `ref` in the tuple type (`p: TupleType<ref f: A>`, [REF-050](../issues/references.md#ref-050)). For a collection of tuples: `forall p { property f refers-to A }`. See [Tuple fields](#tuple-fields) |
 | `forall list of-type T when c { ... }` | apply the inner lines to each element of `list` (optionally only those of type `T`, and only those for which `c` holds). `of-type A\|B` (or a type-union): those of any of the types |
@@ -87,7 +89,11 @@ The value of the referring navigation is the name that is looked up.
 A String value is one name: it is never split on '.', so names may contain '.' (issue #63).
 A qualified name is given as a List of Strings, the parts as they are (e.g. a grammar rule `qname = [ID / '::']+ ;`),
 or by ending the navigation with method calls that give a List.
-A `Set` or `OrderedSet` of references whose elements resolve to equal targets is rebuilt after resolution: the equal elements merge into one, the first kept (e.g. two names of the same element, see `test_ReferenceResolverSimple_setMerge`).
+A `Set` or `OrderedSet` of references keeps every name written, also when two names find the same element: nothing is merged at resolution.
+Reading it gives each element once (e.g. two names of the same element, see `test_ReferenceResolverSimple_setMerge`).
+The same holds for every stored `Set` or `OrderedSet`, also one inside a List or a tuple: it keeps its elements as built or written, and reading it merges
+the elements that are `==`, the first kept. If two of them are different objects that have come to have equal identities (e.g. identities that read a
+reference), reading it is an error (EXP-161), and the end of the semantic analysis reports it (REF-076); see [Identity](#identity).
 A referring property that is not set (e.g. an optional reference that the sentence does not give) has nothing to resolve and gives no error (see `test_ReferenceResolverSimple_unsetReference`).
 
 Types derived from a grammar have `String` (or `List<String>`) properties for the names in a sentence.
@@ -191,7 +197,7 @@ These are written inside a `scope` block, on an `identify` line, or (`import-int
 | `identify T by expr visibility v` | `v` gives the visibility: `'private'`, `'protected'`, anything else is public |
 | `identify T by expr alias-for ref` | the name is another name for the object that `ref` refers to |
 | `identify T by expr entry e` | `e` (evaluated on the identified object, special values such as `$container` allowed) gives the *entry* of its names: the object that stands for the name in the scope, e.g. a declaration that wraps the named object. Without `entry`, the entry is the identified object itself (for an alias, the alias). `e` is evaluated once, after the scopes are made, so it must not depend on references. See `test_ReferenceResolverSimple_entry.kt` |
-| `property p refers-to entry T` | the name is looked up as for `refers-to`, but `p` is set to the entry of the item found, not to the object it stands for; the entry must conform to `T`. Not with `by global-identifier` (static error). For example KerML: a membership import refers to the membership (`refers-to entry Membership`), not to the member element |
+| `property p refers-to entry T` | the name is looked up as for `refers-to`, but `p` is set to the entry of the item found, not to the object it stands for; the entry must conform to `T`. Not for a type looked up through the identity index (static error). For example KerML: a membership import refers to the membership (`refers-to entry Membership`), not to the member element |
 | `import forall nav entry ref` | for each `nav`, the items whose entry is the object that `ref` refers to are visible here, by their names (or the name they are imported by); with `recursive`, also the members of the objects those items stand for |
 
 A `scope T { }` block also applies to the subtypes of `T`. An element gets the `import` and `inherit` lines of the blocks
@@ -216,16 +222,41 @@ Names inside it are found with `from`, e.g. `property portRef refers-to Port fro
 A name path that is `$nothing` or empty adds the element as without `in-scope`. The expression must have the type String or List<String> (strong typing).
 See `test_ReferenceResolverSimple_inScope.kt`.
 
+### Lookup
+
+A reference is looked up by the first that applies (identity design rule 9):
+
+1. `property p refers-to T by e`: the value of `e` on each `T` the reference can see;
+2. a `refer-to T by e1 | e2 ...` line for `T` (or a supertype): its names;
+3. the identity of `T`, if it is exactly one String (an `identify` line, or one `idn` property), through the written `scope` blocks;
+   for a `globally-identify` also a `List` of Strings, through the identity index.
+
+Subtypes with their own identity are searched too. Several matches among what the reference can see is an error at the reference.
+Static errors: `refers-to T` where neither `T` nor a subtype has an identity or a `refer-to` line ([REF-072](../issues/references.md#ref-072));
+`refers-to T` without `by` where the identity of `T` reads a reference or is not exactly one String ([REF-073](../issues/references.md#ref-073));
+a subtype's own identity that is not exactly one String is a warning ([REF-074](../issues/references.md#ref-074)).
+
 ### Identity
 
-`identify` and `globally-identify` give an element its identity (in its scope, or in the whole model). An expression can read that identity as
-`e.$identity`, a `List<String>?`: the `globally-identify` value if there is one, else the path of names through the scopes; `$nothing` when the
-element has none (no `identify` for its type, inside an unnamed element, or before semantic analysis). `a.sameIdentityAs(b)` is `true` when both have
-an identity and the identities are equal; `a.$identity == b.$identity` is also `true` when both have none, so prefer `sameIdentityAs`.
-This identity is not used by `==` (see [Equality](expressions.md#equality)).
+`identify T by e` (unique under the uniqueness parent) and `globally-identify T by e` (unique in the whole domain) give the objects of `T` an identity,
+the value of `e`; `idn` properties in the types file give one too. The identity is computed when the object is built (for objects made from the
+grammar, at the start of semantic analysis); one that reads a reference, or holds an object with an identity, is computed once the references
+are resolved. If the value, or a part of it, is `$nothing`, the object has no identity. The properties that `e` reads are fixed from then on:
+writing one later is an error ([EXP-160](../issues/expressions.md#exp-160)).
 
-An identifying expression may read the `$identity` of other objects (its owner, a child, any object it reaches), but not the element's own (REF-047),
-and identities must not read each other in a cycle (REF-048).
+- `a == b` is `true` for two objects of the same runtime type with equal identities (see [Equality](expressions.md#equality)).
+- `e.$identity` is the identity, always a `List`: `c.$identity == List('A')`. It is `$nothing` when the object has none (yet).
+- The *uniqueness parent* of an object is the nearest `S` named for its type by `scope S { identify T by e }`, otherwise its nearest owner
+  that has an identity, or whose type has one or a declared scope. `e.$qualifiedIdentity` is the uniqueness parent's qualified identity followed
+  by the object's own identity (a parent without identity stands as itself); `==` on two of them is the exact comparison.
+- `e.$qualifiedPath` gives the qualified identity as names (a parent without identity as `<TypeName>`), for messages and display only.
+
+With `identify Pkg by name` and `identify Cls by name`, class `A` in package `P` and class `A` in package `Q` are `==`, and their
+`$qualifiedPath`s are `['P', 'A']` and `['Q', 'A']`.
+
+An identity reads no `$identity`, `$qualifiedIdentity` or `$qualifiedPath` ([REF-064](../issues/references.md#ref-064)), and identities must not hold
+each other in a circle ([REF-048](../issues/references.md#ref-048)). A `refer-to` expression may read the `$identity` of other objects (its owner, a child,
+any object it reaches), but not the element's own ([REF-047](../issues/references.md#ref-047)).
 
 A complete worked example (packages, imports, specialization, redefinition, aliases, global names) is the test
 `agl-processor/src/commonTest/kotlin/agl/simple/test_ReferenceResolverSimple_imports.kt`;
