@@ -26,6 +26,7 @@ import net.akehurst.language.types.asm.parameterHasDefault
 import net.akehurst.kotlinx.utils.ReferenceKey
 import kotlin.reflect.KProperty
 import net.akehurst.kotlinx.utils.Reference
+import net.akehurst.kotlinx.utils.ResolvableReference
 import kotlin.coroutines.cancellation.CancellationException
 import net.akehurst.kotlinx.collections.OrderedSet
 import net.akehurst.kotlinx.collections.toOrderedSet
@@ -35,7 +36,9 @@ import net.akehurst.kotlinx.reflect.KotlinxReflect
 import net.akehurst.kotlinx.reflect.reflect
 import net.akehurst.language.api.syntaxAnalyser.LocationMap
 import net.akehurst.language.agl.simple.SemanticAnalyserSimple
+import net.akehurst.language.agl.simple.IdentityMap
 import net.akehurst.language.asm.api.AsmList
+import net.akehurst.language.asm.api.AsmNothing
 import net.akehurst.language.asm.api.AsmPrimitive
 import net.akehurst.language.asm.simple.isStdString
 import net.akehurst.language.asm.api.AsmListSeparated
@@ -59,7 +62,6 @@ import net.akehurst.language.expressions.api.FunctionDefinitionFloating
 import net.akehurst.language.expressions.api.TypeReference
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
-import net.akehurst.language.agl.simple.IdentityMap
 import net.akehurst.language.objectgraph.api.*
 import net.akehurst.language.reference.api.CrossReferenceDomain
 import net.akehurst.language.types.api.*
@@ -209,13 +211,13 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         internal val stepRequiredEnds = mutableListOf<Pair<Any, EndOfAssociation>>()
 
         /** the owned places that have held an object that is not an AsmStructure (an AsmStructure keeps its own) */
-        internal val ownerPlaces = net.akehurst.language.agl.simple.IdentityMap<Any, List<Pair<Any, String>>>()
+        internal val ownerPlaces = IdentityMap<Any, List<Pair<Any, String>>>()
 
         /** the current step (0: no step is running), see [beginStep] */
         internal var currentStep: Long = 0
 
         /** for objects that are not AsmStructures: the step that built them, and those found in a domain */
-        internal val builtInStep = net.akehurst.language.agl.simple.IdentityMap<Any, Long>()
+        internal val builtInStep = IdentityMap<Any, Long>()
         internal val inDomain = net.akehurst.language.agl.simple.IdentitySet<Any>()
 
         /** value lookups (W14): the search installed by resolution, null before it */
@@ -256,7 +258,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
 
         /** DP80a: while an expression only asks, the allocation count when the outermost asking expression began (objects up to it existed before), else -1 */
         internal var askingSince: Long = -1
-        internal val allocation = net.akehurst.language.agl.simple.IdentityMap<Any, Long>()
+        internal val allocation = IdentityMap<Any, Long>()
 
         /** DP112b: an m2m run, where an object moves only inside the expression evaluation that built it and its old owner ([beginStep]) */
         internal var movesOnlyWithinEvaluation = false
@@ -271,7 +273,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         internal var currentEvaluation: Long = 0
         internal var evaluationDepth: Int = 0
         internal var storingEvaluation: Long = 0
-        internal val builtInEvaluation = net.akehurst.language.agl.simple.IdentityMap<Any, Long>()
+        internal val builtInEvaluation = IdentityMap<Any, Long>()
 
         /** DP112b: the objects built by an evaluation that an object it did not build can reach */
         internal val reachedFromOutside = net.akehurst.language.agl.simple.IdentitySet<Any>()
@@ -1322,6 +1324,187 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         if (AssociationTwoWay.objectsIn(stored).none { it === holder }) associationEndStore.write(target, opp, AssociationTwoWay.with(stored, holder, opp))
     }
 
+    // --- DP82a: replacing or dropping a sentence releases its old objects (Part I, Def. Domains) ---
+
+    /** what [releaseOldObjects] did */
+    class Release(
+        /** by sentence, the remaining objects whose references became unresolved, or that lost an entry or a link (in the order found) */
+        val touched: List<Pair<Any, List<Any>>>,
+        /** the remaining objects that held an old object at a place that cannot be left empty: they hold a failed reference (reported) */
+        val failed: List<Pair<Any, String>>
+    )
+
+    /** the association-owned ends of [td] (those stored outside the objects) */
+    private fun associationOwnedEndsOf(td: StructuredType): List<EndOfAssociation> =
+        typesDomain.namespace.flatMap { it.association }.filter { 2 == it.end.size }.flatMap { a -> a.end.map { it.endName.value } }.distinct()
+            .mapNotNull { n -> EndOfAssociation.findOrNull(typesDomain, td, n)?.takeIf { it.isOwnedByAssociation } }
+
+    /**
+     * DP82a (David 31 December 2026): the old objects of a sentence parsed again or dropped ([oldRoots] and the objects they own) are released by every
+     * remaining object (reached from [remainingRoots] by ownership): a reference with text to an old object is made unresolved again (keeping its
+     * text); an old object held without text (a link entry, or a direct write at a 'ref' or 'cmp' place) is removed where the entry can be left out,
+     * otherwise the place holds a failed reference (here: it is unset, and reported by the caller); an association-owned end is unlinked.
+     * Both sides of a link together: an old object's end releases the remaining objects it holds, by the same kinds (its names are made unresolved,
+     * and are never resolved again, review drop-P3 D1). The old objects release the remaining objects they own (their owned places that hold one
+     * are emptied). No ERROR for the release itself. [remainingRootsBySentence]: the roots of each sentence that remains, by sentence.
+     */
+    fun releaseOldObjects(oldRoots: List<Any>, remainingRootsBySentence: List<Pair<Any, List<Any>>>): Release {
+        /** adds to [into] every object owned from [roots] (the roots included) that is not in [stop], with [tag] */
+        fun <V : Any> ownedClosure(roots: List<Any>, tag: V, into: IdentityMap<Any, V>, stop: IdentityMap<Any, *>?) {
+            val todo = ArrayDeque<Any>()
+            roots.forEach { r -> AssociationTwoWay.objectsIn(r).forEach { todo.add(it) } }
+            while (todo.isNotEmpty()) {
+                val x = todo.removeFirst()
+                if (isPlainValue(x) || into.containsKey(x) || (null != stop && stop.containsKey(x))) continue
+                into[x] = tag
+                todo.addAll(ownedChildrenOf(x))
+            }
+        }
+        // the objects that remain, each with its sentence; then the old objects: reached from the old roots without passing through one that remains
+        val remaining = IdentityMap<Any, Any>()
+        remainingRootsBySentence.forEach { (sentence, roots) -> ownedClosure(roots, sentence, remaining, null) }
+        val old = IdentityMap<Any, Unit>()
+        ownedClosure(oldRoots, Unit, old, remaining)
+        if (0 == old.size) return Release(emptyList(), emptyList())
+        fun isOld(o: Any?): Boolean = null != o && null != old[o]
+        val touched = IdentityMap<Any, Any>()
+        val failed = mutableListOf<Pair<Any, String>>()
+        fun touch(h: Any) { if (touched.containsKey(h).not()) touched[h] = remaining[h]!! }
+
+        /** [v] with every object that [isGone] holds released: (changed, the new value or null if the place is to be emptied, unused) */
+        fun released(v: Any?, isGone: (Any?) -> Boolean): Triple<Boolean, Any?, Boolean> {
+            return when {
+                null == v || Unit == v || v is AsmNothing -> Triple(false, v, false)
+                v is AsmReference || v is Reference<*, *> -> when {
+                    isGone(AssociationTwoWay.targetOf(v)) -> when {
+                        // a reference made from its target by a write has no text: it goes like a direct object
+                        v is AsmReferenceSimple && v.pathFromValue -> Triple(true, null, false)
+                        // a reference with text is made unresolved again, keeping its text and recorded type
+                        v is ResolvableReference<*, *> -> { v.resetResolution(); Triple(true, v, false) }
+                        else -> Triple(true, null, false)
+                    }
+                    else -> Triple(false, v, false)
+                }
+
+                isGone(v) -> Triple(true, null, false)
+                isTupleValue(v) -> if ((v as AsmStructure).propertyOrdered.any { holdsOld(it.value, isGone) }) Triple(true, null, false) else Triple(false, v, false)
+                v is Map<*, *> -> {
+                    var changed = false
+                    val m = LinkedHashMap<Any?, Any?>()
+                    v.entries.forEach { (k, x) ->
+                        val rk = released(k, isGone)
+                        val rx = released(x, isGone)
+                        when {
+                            rk.first && null == rk.second -> changed = true // a key holding an old object: the entry goes
+                            rx.first && null == rx.second -> changed = true
+                            else -> { if (rk.first || rx.first) changed = true; m[rk.second] = rx.second }
+                        }
+                    }
+                    if (changed) Triple(true, m, false) else Triple(false, v, false)
+                }
+
+                v is AsmListSeparated || v is ListSeparated<*, *, *> -> {
+                    val els = AssociationTwoWay.elementsOf(v)
+                    val rs = els.map { released(it, isGone) } // each once: a reference with text is reset in place
+                    val gone = rs.indices.filter { rs[it].first && null == rs[it].second }.toSet()
+                    when {
+                        gone.isEmpty() -> Triple(rs.any { it.first }, v, false)
+                        // a separator that goes leaves no well-formed value: the property is unset
+                        gone.any { 1 == it % 2 } -> Triple(true, null, false)
+                        else -> {
+                            // the items kept, each followed by the separator after it, except the last
+                            val kept = els.indices.filter { 0 == it % 2 && it !in gone }
+                            val out = kept.flatMapIndexed { n, k -> if (n < kept.size - 1) listOf(rs[k].second, els[k + 1]) else listOf(rs[k].second) }
+                            Triple(true, sameKindAs(v, out), false)
+                        }
+                    }
+                }
+
+                v is AsmList || v is Collection<*> -> {
+                    val rs = AssociationTwoWay.elementsOf(v).map { e -> Pair(e, released(e, isGone)) }
+                    if (rs.none { it.second.first }) Triple(false, v, false)
+                    else Triple(true, sameKindAs(v, rs.filterNot { it.second.first && null == it.second.second }.map { it.second.second }), false)
+                }
+
+                else -> Triple(false, v, false)
+            }
+        }
+
+        fun isRemaining(o: Any?): Boolean = null != o && null != remaining[o]
+
+        /** releases at [h]'s stored [places] the objects that [isGone] holds; true if anything changed */
+        fun releaseAt(h: Any, td: StructuredType, places: List<PropertyDeclaration>, isGone: (Any?) -> Boolean, report: Boolean): Boolean {
+            var any = false
+            places.forEach { p ->
+                val name = p.name.value
+                val stored = storedValueAt(h, td, name) ?: return@forEach
+                val (changed, nv, _) = released(stored, isGone)
+                if (changed.not()) return@forEach
+                any = true
+                if (nv === stored) return@forEach // references with text reset in place
+                writeOwnedPlace(h, td, name, nv)
+                val end = classOwnedEndsOf(td).firstOrNull { it.name == name }
+                when {
+                    null != nv -> Unit
+                    null != end -> if (end.isRequiredSingle && 0L != core.currentStep) core.stepRequiredEnds.add(Pair(h, end))
+                    p.typeInstance.isNullable || p.typeInstance.isCollection -> Unit
+                    report -> failed.add(Pair(h, name))
+                }
+            }
+            return any
+        }
+
+        /** unlinks at [h]'s association-owned ends the objects that [isGone] holds; true if anything changed */
+        fun unlinkAt(h: Any, td: StructuredType, isGone: (Any?) -> Boolean): Boolean {
+            var any = false
+            associationOwnedEndsOf(td).forEach { end ->
+                val stored = associationEndStore.read(h, end)
+                val held = AssociationTwoWay.objectsIn(stored).filter { isGone(it) }
+                if (held.isEmpty()) return@forEach
+                any = true
+                var v = stored
+                held.forEach { o -> v = AssociationTwoWay.without(v, o, end) }
+                associationEndStore.write(h, end, v)
+                if (end.isRequiredSingle && 0L != core.currentStep) core.stepRequiredEnds.add(Pair(h, end))
+            }
+            return any
+        }
+
+        // every remaining object releases the old objects: stored properties (class-owned ends among them) and association-owned ends
+        remaining.entries.map { it.first }.forEach { r ->
+            val td = typeFor(r, StdLibDefault.AnyType).resolvedDefinitionOrNull as? StructuredType ?: return@forEach
+            if (td is TupleType) return@forEach
+            val a = releaseAt(r, td, td.allProperty.filter { it.isStored }, ::isOld, true)
+            val b = unlinkAt(r, td, ::isOld)
+            if (a || b) touch(r)
+        }
+        // both sides of a link together: the old objects' ends release the remaining objects, each entry by its own kind (a name is made
+        // unresolved, it is never resolved again, review drop-P3 D1); nothing is reported for an old object
+        old.entries.map { it.first }.forEach { o ->
+            val td = typeFor(o, StdLibDefault.AnyType).resolvedDefinitionOrNull as? StructuredType ?: return@forEach
+            if (td is TupleType) return@forEach
+            releaseAt(o, td, classOwnedEndsOf(td).mapNotNull { e -> td.findAllPropertyOrNull(PropertyName(e.name)) }, ::isRemaining, false)
+            unlinkAt(o, td, ::isRemaining)
+        }
+        // the old objects release the remaining objects they own (their owned places are emptied, the step's resolution may give them a new owner)
+        old.entries.map { it.first }.forEach { o ->
+            val td = typeFor(o, StdLibDefault.AnyType).resolvedDefinitionOrNull as? StructuredType ?: return@forEach
+            compositePropertiesOf(td).forEach { place -> ownedAt(o, td, place).filter { isRemaining(it) }.forEach { c -> emptyOf(o, place, c) } }
+        }
+        return Release(touched.entries.groupBy({ it.second }, { it.first }).toList(), failed)
+    }
+
+    private fun holdsOld(v: Any?, isOld: (Any?) -> Boolean): Boolean {
+        val t = AssociationTwoWay.targetOf(v) ?: return false
+        return when {
+            isOld(t) -> true
+            isTupleValue(t) -> (t as AsmStructure).propertyOrdered.any { holdsOld(it.value, isOld) }
+            t is Map<*, *> -> t.entries.any { (k, x) -> holdsOld(k, isOld) || holdsOld(x, isOld) }
+            t is AsmList || t is Collection<*> -> AssociationTwoWay.elementsOf(t).any { holdsOld(it, isOld) }
+            else -> false
+        }
+    }
+
     /** DP81a: this front's record of end writes (a front serves one call, A2) */
     private val _endWriteJournal = EndWriteJournal()
 
@@ -1410,7 +1593,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
      * by 'cmp' properties or 'cmp' ends; null if there is none
      */
     private fun ownedByItselfOrNull(owner: Any, children: List<Any>): Any? = children.firstOrNull { c ->
-        val visited = net.akehurst.language.agl.simple.IdentityMap<Any, Unit>()
+        val visited = IdentityMap<Any, Unit>()
         val todo = ArrayDeque<Any>().also { it.add(c) }
         var found = false
         while (todo.isNotEmpty() && found.not()) {
@@ -1557,7 +1740,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
      */
     private fun ownedElsewhereOrNull(placements: List<OwnedPlacement>): Pair<Any, Pair<Any, String>>? {
         fun isReplaced(owner: Any, place: String) = placements.any { it.owner === owner && it.place == place }
-        val placed = net.akehurst.language.agl.simple.IdentityMap<Any, OwnedPlacement>()
+        val placed = IdentityMap<Any, OwnedPlacement>()
         placements.filter { placesCount(it.owner) }.forEach { pl ->
             pl.children.forEach { c ->
                 placed[c]?.let { first -> return Pair(c, Pair(first.owner, first.place)) }
@@ -2502,7 +2685,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
      * identity rule 10 (iv): the (object, property) pairs whose reading through this accessor gave the clash ERROR EXP-161, so that the end of the
      * step reports a stored Set only once; cleared by the one that owns the step ([clearClashesReportedOnRead])
      */
-    private val _clashesReportedOnRead = net.akehurst.language.agl.simple.IdentityMap<Any, MutableSet<String>>()
+    private val _clashesReportedOnRead = IdentityMap<Any, MutableSet<String>>()
 
     fun clashReportedOnRead(obj: Any, propertyName: String): Boolean = true == _clashesReportedOnRead[obj]?.contains(propertyName)
     fun clearClashesReportedOnRead() = _clashesReportedOnRead.clear()

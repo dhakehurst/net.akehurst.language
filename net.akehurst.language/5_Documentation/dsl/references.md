@@ -270,3 +270,10 @@ properties), transitively. A name is resolved only to an object in the domain. W
 hold by a reference made from the object itself (for example `other := T() { ... }` in a transform, on a `ref` property) must be owned in the
 sentence too; an object that nothing owns but is referred to is an error ([REF-057](../issues/references.md#ref-057)). Give it an owner
 (`own := T() { ... }`, then `other := own`), or refer to it by name.
+
+When a sentence is parsed again, or dropped, its old objects leave the domain. Every object that remains lets them go first:
+a name written in another sentence that found an old object (a parsed reference) is looked up again, in the same step, and finds the object of the
+new sentence, or is an error if nothing has that name any more (and it is tried again in later steps). An old object held without a name (set
+by a transform, an m2m run or the Kotlin API) is removed from its collection, or the property is emptied; a non-nullable single property that
+is left empty is an error ([REF-078](../issues/references.md#ref-078)). Links of association ends to old objects are unlinked on both sides,
+so the ends of the remaining objects are linked again by the names that are resolved.

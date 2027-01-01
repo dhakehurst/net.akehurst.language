@@ -20,6 +20,7 @@ package net.akehurst.language.agl.simple
 import net.akehurst.language.objectgraph.api.ValueLookupSearch
 import net.akehurst.language.objectgraph.api.whileAsking
 import net.akehurst.language.reference.processor.ReferencesIssues
+import net.akehurst.language.scope.api.Scope
 import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.base.api.key
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
@@ -530,6 +531,8 @@ class SemanticAnalyserSimple(
         when {
             null == context -> _issues.info(null, ReferencesIssues.REF_026_NO_CONTEXT, "No context provided, references not built, checked or resolved, switch off semanticAnalysis or provide a context.")
             else -> {
+                // DP82a: a sentence analysed again releases its old objects first (before its scope is replaced)
+                _released = if (options.buildScope) releaseOldObjectsOf(sentenceIdentity, context) else emptyList()
                 buildScope(options, sentenceIdentity, asm, context)
                 // Part D: filled before resolution with the identities known at construction (the sentence's old entries are replaced)
                 indexSentence(index, sentenceIdentity)
@@ -540,6 +543,32 @@ class SemanticAnalyserSimple(
         if (_identitiesAtEndDone.not()) endOfStep(asm, index, sentenceIdentity, null)
         checkObjectsOutsideTheDomain(asm)
         return SemanticAnalysisResultDefault(_resolvedReferences, _issues, semanticTags(asm))
+    }
+
+    /** DP82a: by sentence, the objects of other sentences that the release of this sentence's old objects touched (their names are resolved again) */
+    private var _released: List<Pair<Any, List<Any>>> = emptyList()
+
+    /**
+     * DP82a (Part I, 'Replacing or dropping a sentence'): when [sentenceIdentity] has been analysed before in [context], its old objects (reached
+     * from the old root) are released by the objects of the other sentences of the context, and release what they hold of them.
+     * Gives, by sentence, the objects of other sentences that were touched, for their names to be resolved again in this step.
+     */
+    private fun releaseOldObjectsOf(sentenceIdentity: Any?, context: SentenceContext): List<Pair<Any, List<Any>>> {
+        val acc = _accessor as? ObjectGraphAccessorMutatorByReflection ?: return emptyList()
+        val sid = sentenceIdentity ?: NULL_SENTENCE_IDENTIFIER
+        fun rootsOf(s: Scope): List<Any> = listOfNotNull(s.rootScope.ownerItem?.let { context.resolveScopedItem.invoke(it) })
+        val oldScope = context.scopeForSentence[sid] ?: return emptyList()
+        val oldRoots = rootsOf(oldScope)
+        if (oldRoots.isEmpty()) return emptyList()
+        val others = context.scopeForSentence.entries.filter { it.key != sid }.map { (s, scope) -> Pair(s, rootsOf(scope)) }
+        val release = acc.releaseOldObjects(oldRoots, others)
+        release.failed.forEach { (holder, property) ->
+            _issues.error(
+                null, ReferencesIssues.REF_078_RELEASED_REQUIRED_PLACE,
+                "'$property' of '${typeNameOfElement(typesDomain, _accessor, holder).value}' held an object of a sentence that is parsed again, and now holds nothing"
+            )
+        }
+        return release.touched
     }
 
     /**
@@ -738,8 +767,14 @@ class SemanticAnalyserSimple(
             _accessor.installValueLookupSearch(ValueLookupSearch { c, n, t, roots -> resolver.searchValueLookup(c, n, t, roots) })
             // the types do not change while the references are resolved, so lookups on types are cached (the identifying and import expressions are evaluated very often)
             _accessor.withTypeCache { resolver.walk(asm.root) }
-            // V4, rule 10 (i): the names of other sentences that found nothing in their own step are tried again, before the links are made
             val sid = sentenceId ?: NULL_SENTENCE_IDENTIFIER
+            // DP84a: the names of other sentences that found an old object of this sentence are resolved again from their text, in this step;
+            // those that find nothing are reported and tried again at the end of later steps (V4)
+            if (resolve && _released.isNotEmpty()) _accessor.withTypeCache {
+                resolver.resolveReleased(_released).forEach { (s, still) -> context.unresolvedNames.setSentence(s, context.unresolvedNames.entriesOf(s) + still) }
+            }
+            _released = emptyList()
+            // V4, rule 10 (i): the names of other sentences that found nothing in their own step are tried again, before the links are made
             if (resolve) _accessor.withTypeCache {
                 resolver.retryUnresolved(context.unresolvedNames.otherSentences(sid)).forEach { (s, still) -> context.unresolvedNames.setSentence(s, still) }
             }

@@ -1051,6 +1051,27 @@ class ReferenceResolverSimple(
         }
     }
 
+    /**
+     * DP84a: the objects of other sentences that the release of this sentence's old objects touched ([holders], by sentence, DP82a) have their
+     * references resolved again, from their text, in this step (their names that held an old object were made unresolved by the release).
+     * A name that finds nothing is reported (ERROR) and, by V4, tried again at the end of later steps. Resolved names at association ends are
+     * linked with the links of this step (DP75a). Gives, by sentence, the entries of the names that are still unresolved.
+     */
+    fun resolveReleased(holders: List<Pair<Any, List<Any>>>): List<Pair<Any, List<UnresolvedNames.Entry>>> =
+        holders.mapNotNull { (sentence, list) ->
+            val root = sentenceContext.scopeForSentence[sentence] ?: return@mapNotNull null
+            sentenceRootsOf(root).forEach { recordContainersOfSentence(it) }
+            val before = _unresolvedNames.size
+            list.forEach { h ->
+                _referencesHandled.remove(h)
+                resolveReferencesOf(h, scopeOfElementOrUnwalked(h, root))
+            }
+            // the names of another sentence belong to that sentence, not to this one
+            val added = _unresolvedNames.subList(before, _unresolvedNames.size).toList()
+            repeat(added.size) { _unresolvedNames.removeAt(_unresolvedNames.size - 1) }
+            Pair(sentence, added.filter { e -> e.reference?.let { it.resolution != ResolutionState.RESOLVED } ?: true })
+        }
+
     // ---- value lookups (Part I W14 "Lookup properties", identity rule 9) ----
 
     /**
