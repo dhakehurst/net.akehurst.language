@@ -35,8 +35,8 @@ namespace net.akehurst.language.repository
     ParameterDeclaration -> "${name.value}: $typeInstance"
     UnionTypeInstance -> "${when { writtenNullable -> "($[writtenAlternatives sep ' | '])?" else -> "$[writtenAlternatives sep ' | ']" }}"
     TypeInstanceSimple -> "${qualifiedOrImportedTypeName.value}${when { typeArguments.isEmpty -> '' else -> "<$[typeArguments sep ', ']>" }}${when { isNullable -> '?' else -> '' }}"
-    TypeArgumentNamed -> "${when { characteristics.filter({ c -> c == PropertyCharacteristic.COMPOSITE }).isEmpty -> '' else -> 'cmp ' }}${when { characteristics.filter({ c -> c == PropertyCharacteristic.REFERENCE }).isEmpty -> '' else -> 'ref ' }}${name.value}: $type"
-    TypeArgument -> "$type"
+    TypeArgumentNamedSimple -> "${when { characteristics.filter({ c -> c == PropertyCharacteristic.COMPOSITE }).isEmpty -> '' else -> 'cmp ' }}${when { characteristics.filter({ c -> c == PropertyCharacteristic.REFERENCE }).isEmpty -> '' else -> 'ref ' }}${name.value}: $type"
+    TypeArgumentSimple -> "$type"
   }
   format Literals {
     EnumType -> " { $[literals sep ', '] }"

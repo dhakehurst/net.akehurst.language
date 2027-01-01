@@ -34,6 +34,7 @@ namespace net.akehurst.language.base.asm
 namespace net.akehurst.language.types.api
   import std
   import net.akehurst.language.base.api
+  import net.akehurst.language.types.asm
   value PropertyName(val value: String)
   value MethodName(val value: String)
   value TmParameterName(val value: String)
@@ -61,20 +62,12 @@ namespace net.akehurst.language.types.api
   data TypeParameter {
     var name: SimpleName
   }
-  data TypeArgument {
-    cmp var type: TypeInstance
-  }
-  data TypeArgumentNamed : TypeArgument {
-    var name: PropertyName
-    var characteristics: Set<PropertyCharacteristic>
-  }
-  data TypeInstance {
-    ref var namespace: TypesNamespace
-    cmp var typeArguments: List<TypeArgument>
-    var isNullable: Boolean
-  }
+  // a type instance and its type arguments are values (David 1 January 2027): they may be held at several places, e.g. by a constructor
+  // parameter and its property; Kotlin resolves them in the namespace of the definition that holds them
+  union TypeArgument = net.akehurst.language.types.asm.TypeArgumentSimple | net.akehurst.language.types.asm.TypeArgumentNamedSimple
+  union TypeInstance = net.akehurst.language.types.asm.TypeInstanceSimple | net.akehurst.language.types.asm.UnionTypeInstance
   data TypeDefinition : Definition {
-    cmp var supertypes: List<TypeInstance>
+    var supertypes: List<TypeInstance>
     cmp var typeParameters: List<TypeParameter>
     cmp var property: List<PropertyDeclaration>
     cmp var method: List<MethodDefinition>
@@ -93,20 +86,20 @@ namespace net.akehurst.language.types.api
     cmp var constructors: List<ConstructorDefinition>
   }
   data UnionType : TypeDefinition {
-    cmp var alternatives: List<TypeInstance>
+    var alternatives: List<TypeInstance>
   }
   data CollectionType : StructuredType { }
   data PropertyDeclaration {
     ref var owner: TypeDefinition
     var name: PropertyName
-    cmp var typeInstance: TypeInstance
+    var typeInstance: TypeInstance
     var characteristics: Set<PropertyCharacteristic>
   }
   data MethodDefinition {
     ref var owner: TypeDefinition
     var name: MethodName
     cmp var parameters: List<ParameterDeclaration>
-    cmp var returnType: TypeInstance
+    var returnType: TypeInstance
   }
   data ConstructorDefinition {
     ref var owner: TypeDefinition
@@ -114,7 +107,7 @@ namespace net.akehurst.language.types.api
   }
   data ParameterDeclaration {
     var name: TmParameterName
-    cmp var typeInstance: TypeInstance
+    var typeInstance: TypeInstance
     var defaultValue: String?
     ref var property: PropertyDeclaration?
   }
@@ -126,15 +119,10 @@ namespace net.akehurst.language.types.asm
   data TypesNamespaceSimple : TypesNamespace { }
   data TypesAssociationSimple : TypesAssociation { }
   data TypeParameterSimple : TypeParameter { }
-  data TypeArgumentSimple : TypeArgument { }
-  data TypeArgumentNamedSimple : TypeArgumentNamed { }
-  data TypeInstanceSimple : TypeInstance {
-    var qualifiedOrImportedTypeName: PossiblyQualifiedName
-  }
-  data UnionTypeInstance : TypeInstance {
-    cmp var writtenAlternatives: List<TypeInstance>
-    var writtenNullable: Boolean
-  }
+  value TypeArgumentSimple(val type: TypeInstance)
+  value TypeArgumentNamedSimple(val name: PropertyName, val characteristics: Set<PropertyCharacteristic>, val type: TypeInstance)
+  value TypeInstanceSimple(val qualifiedOrImportedTypeName: PossiblyQualifiedName, val typeArguments: List<TypeArgument>, val isNullable: Boolean)
+  value UnionTypeInstance(val writtenAlternatives: List<TypeInstance>, val writtenNullable: Boolean)
   data SingletonTypeSimple : SingletonType { }
   data PrimitiveTypeSimple : PrimitiveType { }
   data EnumTypeSimple : EnumType { }

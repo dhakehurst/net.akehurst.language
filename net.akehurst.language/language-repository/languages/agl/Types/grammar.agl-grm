@@ -167,6 +167,7 @@ namespace net.akehurst.language.repository
     enumDefinition = 'enum' name enumLiterals? ;
     enumLiterals = '{' [IDENTIFIER / ',']+ '}' ;
     valueDefinition = 'value' name supertypes? '(' [constructorParameter / ',']+ ')' valueBody? ;
+    // a value type's body holds only lookup properties: 'drv q: T? = lookup(c, n)' (W14)
     valueBody = '{' property* '}' ;
     collectionDefinition = 'collection' name typeParameterList supertypes? interfaceBody? ;
     dataDefinition =
