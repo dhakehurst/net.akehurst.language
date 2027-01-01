@@ -34,7 +34,6 @@ namespace net.akehurst.language.base.asm
 namespace net.akehurst.language.types.api
   import std
   import net.akehurst.language.base.api
-  import net.akehurst.language.types.asm
   value PropertyName(val value: String)
   value MethodName(val value: String)
   value TmParameterName(val value: String)
@@ -64,8 +63,10 @@ namespace net.akehurst.language.types.api
   }
   // a type instance and its type arguments are values (David 1 January 2027): they may be held at several places, e.g. by a constructor
   // parameter and its property; Kotlin resolves them in the namespace of the definition that holds them
-  union TypeArgument = net.akehurst.language.types.asm.TypeArgumentSimple | net.akehurst.language.types.asm.TypeArgumentNamedSimple
-  union TypeInstance = net.akehurst.language.types.asm.TypeInstanceSimple | net.akehurst.language.types.asm.UnionTypeInstance
+  value interface TypeArgument {
+    val type: TypeInstance
+  }
+  value interface TypeInstance { }
   data TypeDefinition : Definition {
     var supertypes: List<TypeInstance>
     cmp var typeParameters: List<TypeParameter>
@@ -121,10 +122,10 @@ namespace net.akehurst.language.types.asm
   data TypesNamespaceSimple : TypesNamespace { }
   data TypesAssociationSimple : TypesAssociation { }
   data TypeParameterSimple : TypeParameter { }
-  value TypeArgumentSimple(val type: TypeInstance)
-  value TypeArgumentNamedSimple(val name: PropertyName, val characteristics: Set<PropertyCharacteristic>, val type: TypeInstance)
-  value TypeInstanceSimple(val qualifiedOrImportedTypeName: PossiblyQualifiedName, val typeArguments: List<TypeArgument>, val isNullable: Boolean)
-  value UnionTypeInstance(val writtenAlternatives: List<TypeInstance>, val writtenNullable: Boolean)
+  value TypeArgumentSimple : TypeArgument(val type: TypeInstance)
+  value TypeArgumentNamedSimple : TypeArgument(val name: PropertyName, val characteristics: Set<PropertyCharacteristic>, val type: TypeInstance)
+  value TypeInstanceSimple : TypeInstance(val qualifiedOrImportedTypeName: PossiblyQualifiedName, val typeArguments: List<TypeArgument>, val isNullable: Boolean)
+  value UnionTypeInstance : TypeInstance(val writtenAlternatives: List<TypeInstance>, val writtenNullable: Boolean)
   data SingletonTypeSimple : SingletonType { }
   data PrimitiveTypeSimple : PrimitiveType { }
   data EnumTypeSimple : EnumType { }

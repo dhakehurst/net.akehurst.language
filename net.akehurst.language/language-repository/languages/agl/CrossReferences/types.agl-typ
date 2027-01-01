@@ -155,11 +155,13 @@ namespace net.akehurst.language.expressions.api
     var targetType: TypeReference
   }
   // a type reference is a value (David 1 January 2027): it may be held at several places; Kotlin resolves it against the types it is given
-  union TypeReference = NamedTypeReference | UnionTypeReference | TupleTypeReference
-  value NamedTypeReference(val possiblyQualifiedName: PossiblyQualifiedName, val typeArguments: List<TypeReference>, val isNullable: Boolean)
-  value UnionTypeReference(val alternatives: List<TypeReference>, val isNullable: Boolean)
+  value interface TypeReference {
+    val isNullable: Boolean
+  }
+  value NamedTypeReference : TypeReference(val possiblyQualifiedName: PossiblyQualifiedName, val typeArguments: List<TypeReference>, val isNullable: Boolean)
+  value UnionTypeReference : TypeReference(val alternatives: List<TypeReference>, val isNullable: Boolean)
   // DP43a: a tuple type written with its fields
-  value TupleTypeReference(val typeName: PossiblyQualifiedName, val field: List<TupleTypeFieldReference>, val isNullable: Boolean)
+  value TupleTypeReference : TypeReference(val typeName: PossiblyQualifiedName, val field: List<TupleTypeFieldReference>, val isNullable: Boolean)
   value TupleTypeFieldReference(val name: String, val characteristics: Set<PropertyCharacteristic>, val typeRef: TypeReference)
   data GroupExpression : Expression {
     cmp var expression: Expression
