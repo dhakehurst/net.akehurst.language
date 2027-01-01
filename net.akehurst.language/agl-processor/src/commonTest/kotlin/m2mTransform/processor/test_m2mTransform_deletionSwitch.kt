@@ -74,6 +74,12 @@ class test_m2mTransform_deletionSwitch {
                 constructor(val name: String)
                 cmp var disc: Set<Disc>
               }
+              value Tag(val text: String)
+              data Sheet {
+                constructor(val name: String)
+                var first: Tag?
+                var second: Tag?
+              }
               data Pin {
                 constructor(val name: String)
               }
@@ -376,6 +382,76 @@ class test_m2mTransform_deletionSwitch {
         assertTrue(codes(res).contains("M2M-118").not(), res.issues.toString())
         assertEquals(1, res.targets.size, res.targets.toString())
         assertEquals("5", props(res.targets[0].untyped, "size").toString())
+    }
+
+    // Q21 (David 31 Dec 2026, 22:41 CET): on a 'unique' domain of a value type, "only one" is counted by ==, so two equal values are one
+    private val UNIQUE_VALUE = """
+        top relation SquareToSheet {
+          domain s sq: Square { name == n }
+          domain d sh: Sheet { name == n  first == t1  second == t2 }
+          where {
+            relate SquareToTag { s := sq  d := t1 }
+            relate SquareToTag { s := sq  d := t2 }
+          }
+        }
+        relation SquareToTag {
+          domain s q: Square { name == n }
+          unique domain d t: Tag { text == n }
+        }
+    """
+
+    @Test
+    fun unique_value_domain_counts_equal_values_as_one() {
+        val ogD = targetGraph(null)
+        // enforce: the square relates to two Tag values, one at each place; they are equal, so 'unique' holds
+        val res = run(ogD, UNIQUE_VALUE, "square s { 1 2 }")
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertTrue(codes(res).contains("M2M-132").not(), res.issues.toString())
+        val sheet = res.targets.single()
+        assertEquals("s", props(props(sheet.untyped, "first"), "text").toString())
+        assertEquals("s", props(props(sheet.untyped, "second"), "text").toString())
+        // check on the result: holds
+        val chk = check(ogD, UNIQUE_VALUE, "square s { 1 2 }", res.targets, delete = false)
+        assertTrue(chk.holds, chk.asString())
+        // a Tag that is not equal breaks 'unique': the square would relate to two different Tags (the relation itself also fails there)
+        val ogT = ogD
+        ogT.setProperty(ogT.toTypedObject(sheet.untyped, sheet.type), "second", ogT.createStructureValue("Tag".asPossiblyQualifiedName, mapOf("text" to ogT.createPrimitiveValue(StdLibDefault.String.qualifiedTypeName, "x"))))
+        assertFalse(check(ogD, UNIQUE_VALUE, "square s { 1 2 }", res.targets, delete = false).holds)
+    }
+
+    // Q24 (David 31 Dec 2026, 22:44 CET): with more than two domains, 'unique' on d is read per pair: each object of every other domain relates
+    // to only one object of d
+    @Test
+    fun unique_with_three_domains_is_read_per_pair() {
+        fun run3(label: String): M2MTransformResult {
+            val text = """
+                namespace example
+                transform Three(s:${shapes.name.value}, t:${shapes.name.value}, d:${drawing.name.value}) {
+                  top relation CirclesToDisc {
+                    domain s c: Circle { name == n }
+                    domain t c2: Circle { name == m }
+                    unique domain d x: Disc { label == $label }
+                  }
+                }
+            """.trimIndent()
+            val ogS = objectGraphSimpleAsm(shapes, null, IssueHolder(LanguageProcessorPhase.INTERPRET), LocationMapDefault())
+            return Agl.transform(
+                M2mTransformString(text),
+                typeDomains = mapOf(DomainReference("s") to shapes, DomainReference("t") to shapes, DomainReference("d") to drawing),
+                accessorMutators = mapOf(shapes.name to ogS, drawing.name to targetGraph(discByLabel)),
+                domains = mapOf(DomainReference("s") to input("circle a r 1"), DomainReference("t") to input("circle x r 1 circle y r 1")),
+                ruleArguments = emptyMap(),
+                targetDomainReference = DomainReference("d")
+            )
+        }
+        // the disc depends on the s circle only: (a, x) and (a, y) give the one disc 'a'; each s and each t circle relates to one disc
+        val shared = run3("n")
+        assertTrue(shared.issues.errors.isEmpty(), shared.issues.toString())
+        assertEquals(1, shared.targets.size, shared.targets.toString())
+        // the disc depends on both: circle a of s would relate to the two discs 'ax' and 'ay', which 'unique' on d forbids for the pair (s, d)
+        val perPair = run3("n + m")
+        assertTrue(codes(perPair).contains("M2M-132"), perPair.issues.toString())
+        assertEquals(1, perPair.targets.size, perPair.targets.toString())
     }
 
     // Q23 (David 31 Dec 2026): an extending rule may add 'unique' (it only narrows the extending rule); dropping it is a static ERROR (M2M-138)
