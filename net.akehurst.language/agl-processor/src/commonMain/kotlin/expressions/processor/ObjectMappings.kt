@@ -1259,7 +1259,7 @@ class ReflectionMapping(
  *   for the scope it is in (the 'identify' for the type of the innermost scope owner, or a top-level one);
  *   containers whose type defines no scope are skipped; a structure with no container is in the root scope.
  * The global identity is set when a structure is constructed (as if in the root scope) and again when it is given a container (a composite property),
- * and passed down to the structures it contains. [complete] sets them all again from the roots and reports structures with the same identity.
+ * and passed down to the structures it contains. [complete] sets them all again from the roots (duplicates are identity design v5.1 rule 7, reported elsewhere).
  */
 internal class ScopedIdentities(
     val typesDomain: TypesDomain,
@@ -1353,10 +1353,9 @@ internal class ScopedIdentities(
     fun complete(roots: List<Any>, report: MutableList<MappedIssue>) {
         _anonymousName.clear()
         _anonymousCount.clear()
-        val seen = mutableMapOf<List<String>, MutableList<AsmStructure>>()
         roots.filterIsInstance<AsmStructure>().forEach { root ->
             _container.remove(root)
-            walk(root, report) { el -> el.semanticQualifiedPath?.let { seen.getOrPut(it) { mutableListOf() }.add(el) } }
+            walk(root, report) { }
         }
         // 'globally-identify': an ambiguous declaration is reported once the graph is complete. No value is not an error (I11, David 15 Dec 2026,
         // replaces GI5): the object keeps its deduced identity, or none; it is an error only where a global identity is needed
@@ -1373,13 +1372,8 @@ internal class ScopedIdentities(
                 MappedIssue.error("'${t.qualifiedTypeName.value}' has no global identity ('globally-identify'), but a reference to it is looked up by global identity.")
             )
         }
-        // duplicates: deduced identities of conforming types (as duplicate definitions in a scope), and a declared identity that is any other identity (GI6)
-        seen.forEach { (path, els) ->
-            els.forEachIndexed { i, el ->
-                val earlier = els.subList(0, i).firstOrNull { other -> el in _declared || other in _declared || conforms(other, el) || conforms(el, other) }
-                if (null != earlier) report.add(MappedIssue.error("'${el.qualifiedTypeName.value}' has the same identity ${path.joinToString(prefix = "[", postfix = "]")} as another '${earlier.qualifiedTypeName.value}'."))
-            }
-        }
+        // duplicates are identity design v5.1 rule 7, by qualified identity (REF-077): reported at the end of an m2m run for its target
+        // (M2mTargetPartners.identitiesAtEndOfRun) and at the end of semantic analysis, not from these (pre-v5.1) deduced identities
     }
 
     private fun visitedAll(roots: List<Any>): List<AsmStructure> {

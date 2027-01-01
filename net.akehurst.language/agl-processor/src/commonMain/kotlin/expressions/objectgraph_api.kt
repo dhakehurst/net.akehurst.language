@@ -379,6 +379,13 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
     fun objectIdentityOf(obj: Any): net.akehurst.language.reference.asm.ObjectIdentity? = null
 
     /**
+     * identity design v5.1 rule 11 (m2m stage E): computes identities (rules 2, 3, 6) from the identity definitions this accessor-mutator knows, with the
+     * owners given by [ownerOf], on the objects as they are now (identities kept with AsmStructures are not used); null if this accessor-mutator does
+     * not compute identities. [keep]: what is computed is kept with the AsmStructures (and read from them), for the end of an m2m run (rule 10 (ii))
+     */
+    fun identitiesWithOwners(ownerOf: (Any) -> Any?, keep: Boolean = false): net.akehurst.language.reference.asm.ObjectIdentities? = null
+
+    /**
      * identity design v5.1 (Part I 'Keys'): [obj] has been built (its constructor, initialisers and creation block have run), so its identity is computed
      * and kept with it, if this accessor-mutator knows the references definition; from then on a write of a property its identity reads is an ERROR.
      * By default nothing is done.

@@ -222,14 +222,15 @@ class test_CreatedObjectIdentity {
         assertTrue(issues.errors.first().message.contains("has no identity after construction"), issues.toString())
     }
 
+    // identity design v5.1 rule 7: duplicates are found by qualified identity at the end of an m2m run (REF-077, test_m2mTransform_partnerByIdentity)
+    // or of semantic analysis, no longer when the graph of created objects is complete
     @Test
-    fun same_identity_twice_is_an_error_when_complete() {
+    fun same_identity_twice_is_not_reported_when_complete() {
         val g = group("g1")
         og.setProperty(g, "member", list(item("a", "c1"), item("a", "c2")))
         assertTrue(issues.errors.isEmpty(), issues.toString())
         og.objectGraphComplete(listOf(g))
-        assertEquals(1, issues.errors.size, issues.toString())
-        assertTrue(issues.errors.first().message.contains("has the same identity [g1, a]"), issues.toString())
+        assertTrue(issues.errors.isEmpty(), issues.toString())
     }
 
     @Test
@@ -273,16 +274,17 @@ class test_CreatedObjectIdentity {
         assertTrue(issues.errors.isEmpty(), issues.toString())
     }
 
+    // identity design v5.1 rules 1, 7: definitions are told apart by declaration, so a 'globally-identify' identity equal to another type's identity
+    // is not a duplicate (GI6 is gone with the deduced identity)
     @Test
-    fun declared_global_identity_same_as_another_identity_is_an_error() {
+    fun declared_global_identity_same_as_another_identity_is_not_a_duplicate() {
         val p1 = pkg("p1")
         val px = pkg("x")
         val c = gcls("a")
         og.setProperty(c, "id", list(str("x")))
         og.setProperty(p1, "cls", list(c))
         og.objectGraphComplete(listOf(p1, px))
-        assertEquals(1, issues.errors.size, issues.toString())
-        assertTrue(issues.errors.first().message.contains("has the same identity [x]"), issues.toString())
+        assertTrue(issues.errors.isEmpty(), issues.toString())
     }
 
     @Test

@@ -2998,7 +2998,7 @@ class M2mTransformInterpreterCombined(
                     else -> {
                         m2mExecution.enforceDomainGraphs = domainGraphs
                         // #93 (Q1, David 29 Dec 2026): the objects given in the target domain are the existing target model
-                        val partners = M2mTargetPartners(m2mExecution.targetAccessorMutator, domainGraphs[targetDomainRef] ?: emptyList())
+                        val partners = M2mTargetPartners(m2mExecution.targetAccessorMutator, domainGraphs[targetDomainRef] ?: emptyList(), deleteUnmatched)
                         m2mExecution.targetPartners = partners
                         partners.onBuilt = { o -> m2mExecution.objectBuilt(o) }
                         warnSourcesOnlyContained(m2mExecution, targetTransform.topRule, domainGraphs)
@@ -3026,6 +3026,10 @@ class M2mTransformInterpreterCombined(
                         recheckUsedWhens(m2mExecution)
                         recheckAppliedTargets(m2mExecution, partners)
                         unowned = unownedCalledTargets(m2mExecution, domainGraphs[targetDomainRef] ?: emptyList())
+                        // identity design v5.1 Part D, rule 10 (ii), (iii): the target's identities with their owners, its index, duplicates (before deletion)
+                        partners.identitiesAtEndOfRun(partners.existingRoots + partners.builtTop() + unowned) { code, message ->
+                            m2mExecution.issues.error(null, code, message)
+                        }
                         when {
                             // Q10, switch off: the existing objects that no binding corresponds to are kept, with a WARNING
                             deleteUnmatched.not() -> partners.unmatched().forEach { o ->

@@ -356,6 +356,17 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         return identities.identityOf(obj, ObjectIdentities.Moment.END_OF_STEP)
     }
 
+    override fun identitiesWithOwners(ownerOf: (Any) -> Any?, keep: Boolean): ObjectIdentities {
+        val lookup = crossReferenceDomain?.let { CrossReferenceLookup(it, typesDomain) }
+        return ObjectIdentities(
+            core.identityDefinitions, withIssues(IssueHolder(LanguageProcessorPhase.ALL)),
+            ownerOf = ownerOf,
+            hasDeclaredScope = { t -> true == lookup?.isScopeDefinedFor(t.qualifiedName) },
+            keep = keep,
+            useKept = keep
+        )
+    }
+
     /** only with a references definition: without one the identity lines are not known, so nothing is kept (the identity is computed when needed) */
     override fun objectConstructed(obj: Any) {
         if (null == crossReferenceDomain || obj !is AsmStructureSimple) return
