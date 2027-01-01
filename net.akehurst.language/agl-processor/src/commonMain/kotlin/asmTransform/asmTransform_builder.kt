@@ -204,7 +204,11 @@ class AsmTransformRuleSetBuilder internal constructor(
     fun transRule(grammarRuleName: String, typeName: String, expressionStr: String, isNullable: Boolean = false, typeArguments: TypeArgumentBuilder.() -> Unit = {}) {
         val expression = expression(expressionStr)
         val typeDef = typesDomain.findFirstDefinitionOrNull(SimpleName(typeName)) ?: error("Type '$typeName' not found in type-model '${typesDomain.name}'")
-        val ns = typesDomain.findNamespaceOrCreate(defaultTypeNamespaceQualifiedName, listOf(StdLibDefault.qualifiedName.asImport))
+        // the namespace only gives the type argument names a context; without createTypes the types domain must not gain a namespace
+        val ns = when {
+            createTypes -> typesDomain.findNamespaceOrCreate(defaultTypeNamespaceQualifiedName, listOf(StdLibDefault.qualifiedName.asImport))
+            else -> typesDomain.findNamespaceOrNull(defaultTypeNamespaceQualifiedName) ?: typeDef.namespace
+        }
         val tab = TypeArgumentBuilder(null, ns)
         tab.typeArguments()
         val tr = asmTransformationRule(
