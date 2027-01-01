@@ -4631,17 +4631,24 @@ class M2mTransformInterpreterCombined(
      * DP55a, DP66a (David 31 Dec 2026): the units not finished (B2), each one binding: the bindings that wait, and (not in the last round) the bindings of
      * the top rules still to apply that were not tried yet
      */
-    private fun unfinishedUnits(m2mExecution: M2mTransformExecution): Sequence<M2mTransformExecution.UnfinishedUnit> {
-        val waiting = (m2mExecution.postponedUnits + m2mExecution.retryingUnits).asSequence().map { u ->
+    private fun unfinishedUnits(m2mExecution: M2mTransformExecution, ofRule: ((M2mTransformRule) -> Boolean)? = null): Sequence<M2mTransformExecution.UnfinishedUnit> {
+        // speed only: [ofRule] leaves out the units of other rules before their bindings are listed
+        val waiting = (m2mExecution.postponedUnits + m2mExecution.retryingUnits).asSequence().filter { u -> ofRule?.invoke(u.rule) != false }.map { u ->
             val single = u.source.takeIf { s -> s.values.all { it.size == 1 } }?.mapValues { it.value.first() }
             M2mTransformExecution.UnfinishedUnit(u.rule, single, u.ruleArguments)
         }
         // DP109a: a unit with an object that waits for a constructor value can still build it
         val withSteps = m2mExecution.pendingSteps.asSequence().mapNotNull { p -> p.unit?.let { (r, src) -> M2mTransformExecution.UnfinishedUnit(r, src, m2mExecution.topRuleArguments) } }
+            .filter { u -> ofRule?.invoke(u.rule) != false }
         if (m2mExecution.finalRound) return waiting + withSteps
-        val pending = m2mExecution.pendingTopRules.toList().asSequence().flatMap { r ->
+        val pending = m2mExecution.pendingTopRules.toList().asSequence().filter { r -> ofRule?.invoke(r) != false }.flatMap { r ->
             val done = m2mExecution.topBindingsDone[r]
-            topRuleBindings(m2mExecution, r).asSequence()
+            val all = topRuleBindings(m2mExecution, r)
+            // speed only: the bindings done from the first on are not looked at again ([topBindingsDone] only grows)
+            var from = m2mExecution.topBindingsDonePrefix[r] ?: 0
+            if (null != done) while (from < all.size && m2mExecution.sourceKey(all[from]) in done) from++
+            m2mExecution.topBindingsDonePrefix[r] = from
+            all.subList(from, all.size).asSequence()
                 .filter { src -> null == done || m2mExecution.sourceKey(src) !in done }
                 .map { src -> M2mTransformExecution.UnfinishedUnit(r, src, m2mExecution.topRuleArguments) }
         }
@@ -4925,7 +4932,7 @@ class M2mTransformInterpreterCombined(
         }
         // the unit whose template reads the lookup: only what it builds counts
         if (null != except && m2mExecution.lookupsRerun.not() && builtTypes(m2mExecution, except.first).any { relatedToLookup(it) } && m2mExecution.unitStack.isNotEmpty()) return true
-        return unfinishedUnits(m2mExecution).any { u ->
+        return unfinishedUnits(m2mExecution) { r -> ruleCanChange(r) }.any { u ->
             if (ruleCanChange(u.rule).not()) return@any false
             if (null != except && u.rule === except.first && null != u.source && u.source.keys == except.second.keys && u.source.all { (d, v) -> M2mTraceKey.same(v, except.second[d]!!) }) return@any false
             null == u.source || unitInfo(m2mExecution, u.rule, u.source, u.ruleArguments).applies
@@ -4942,11 +4949,11 @@ class M2mTransformInterpreterCombined(
         return object : LookupWaits {
             override fun propertyValue(parent: TypedObject, property: String, reads: LookupReads, evaluate: () -> Pair<TypedObject, LookupReads>, apply: (TypedObject) -> Unit, bindingText: String): Boolean {
                 val og = m2mExecution.targetAccessorMutator
-                val waiting = m2mExecution.pendingLookups.firstOrNull { it.property == property && M2mTraceKey.same(it.obj, parent) }
+                val waiting = m2mExecution.pendingLookupOf(parent, property)
                 if (null != waiting) {
                     // DP110a: a second binding that wants a value for a property that waits records its wish (differing wishes are F13, in every order)
                     waiting.wishes.add(M2mTransformExecution.LookupWish(evaluate, apply, bindingText))
-                    waiting.types = (waiting.types + reads.types).distinct()
+                    m2mExecution.setPendingTypes(waiting, (waiting.types + reads.types).distinct())
                     waiting.readPending = waiting.readPending || reads.readPending
                     m2mExecution.evaluationTrace("property '$property' waits for a lookup: the value $bindingText wants is set with it.")
                     return true
@@ -4955,7 +4962,7 @@ class M2mTransformInterpreterCombined(
                 val unit = m2mExecution.unitStack.firstOrNull()
                 // nothing can change what the lookup finds, and it reads no property that waits: the value is final, it is set now
                 if (reads.readPending.not() && lookupCouldStillChange(m2mExecution, reads.types, unit).not()) return false
-                m2mExecution.pendingLookups.add(M2mTransformExecution.PendingLookup(parent, property, unit, mutableListOf(M2mTransformExecution.LookupWish(evaluate, apply, bindingText))).also {
+                m2mExecution.addPendingLookup(M2mTransformExecution.PendingLookup(parent, property, unit, mutableListOf(M2mTransformExecution.LookupWish(evaluate, apply, bindingText))).also {
                     it.types = reads.types
                     it.readPending = reads.readPending
                     it.computedAt = m2mExecution.lookupSettled
@@ -4980,7 +4987,24 @@ class M2mTransformInterpreterCombined(
                 val inside = m2mExecution.unitStack.firstOrNull()
                 val og = m2mExecution.targetAccessorMutator
                 val primitive = constructorValues.filterValues { v -> og.untyped(v).let { it is net.akehurst.language.asm.api.AsmPrimitive || it is String || it is Number || it is Boolean } }
-                return m2mExecution.pendingLookups.any { p ->
+                // speed only: with a primitive constructor 'val', only the pending lookups whose object has that value can be of an object the template matches
+                val fixed = primitive.entries.firstOrNull { (n, _) ->
+                    type.findAllResolvedPropertyOrNull(net.akehurst.language.types.api.PropertyName(n))?.let { it.isConstructor && it.isReadOnly && it.isStored } == true
+                }
+                val among: List<M2mTransformExecution.PendingLookup> = when (val first = fixed) {
+                    null -> m2mExecution.pendingLookups
+                    else -> {
+                        val (at, byHash) = m2mExecution.pendingLookupsByValue.getOrPut(first.key) { Pair(IntArray(1), HashMap()) }
+                        val log = m2mExecution.pendingLookupLog
+                        while (at[0] < log.size) {
+                            val p = log[at[0]++]
+                            val v = og.untyped(quietly(og) { og.getProperty(p.obj, first.key) })
+                            byHash.getOrPut(AglValueEquality.hashIn(og, v)) { mutableListOf() }.add(p)
+                        }
+                        byHash[AglValueEquality.hashIn(og, og.untyped(first.value))]?.filter { it.alive } ?: emptyList()
+                    }
+                }
+                return among.any { p ->
                     p.property in properties && typesRelated(og.typeFor(og.untyped(p.obj), p.obj.type), type) &&
                             primitive.all { (n, v) -> AglValueEquality.equalIn(og, og.untyped(quietly(og) { og.getProperty(p.obj, n) }), og.untyped(v)) } &&
                             (null == inside || null == p.unit || p.unit.first !== inside.first || p.unit.second.keys != inside.second.keys || p.unit.second.any { (d, v) -> M2mTraceKey.same(v, inside.second[d]!!).not() })
@@ -5061,7 +5085,13 @@ class M2mTransformInterpreterCombined(
         fun couldChange(types: List<TypeInstance>) = canChange.getOrPut(types) { lookupCouldStillChange(m2mExecution, types, null) }
         while (changed) {
             changed = false
-            for (p in m2mExecution.pendingLookups.toList()) {
+            // speed only: those whose lookup types can still change are skipped as groups (in the order of [pendingLookups])
+            val consider = when {
+                final -> m2mExecution.pendingLookups.toList()
+                else -> m2mExecution.pendingLookupsByTypes.entries.filter { couldChange(it.key).not() }.flatMap { it.value }.sortedBy { it.seq }
+            }
+            for (p in consider) {
+                if (p.alive.not()) continue
                 // speed only: judged first by what the values read when last computed; they are computed again only when that wait may have ended
                 if (final.not() && couldChange(p.types)) continue
                 if (final.not() && p.readPending && p.computedAt == m2mExecution.lookupSettled) continue
@@ -5069,7 +5099,7 @@ class M2mTransformInterpreterCombined(
                 og.markPendingProperty(p.obj, p.property, false)
                 val values = p.wishes.map { it.evaluate() }
                 val readPending = values.any { it.second.readPending }
-                p.types = values.flatMap { it.second.types }.distinct()
+                m2mExecution.setPendingTypes(p, values.flatMap { it.second.types }.distinct())
                 p.readPending = readPending
                 p.computedAt = m2mExecution.lookupSettled
                 val waits = readPending || couldChange(p.types)
@@ -5077,7 +5107,7 @@ class M2mTransformInterpreterCombined(
                     og.markPendingProperty(p.obj, p.property, true)
                     continue
                 }
-                m2mExecution.pendingLookups.remove(p)
+                m2mExecution.removePendingLookup(p)
                 if (waits && readPending) {
                     // only properties that wait for each other are left: a circle
                     m2mExecution.issues.error(

@@ -551,6 +551,9 @@ class M2mTransformExecution(
     /** enforce: the top bindings (by source values) of each top rule already tried in the first pass (applied, not applying, or waiting) */
     internal val topBindingsDone = mutableMapOf<M2mTransformRule, MutableSet<Map<DomainReference, M2mTraceKey>>>()
 
+    /** speed only: per top rule, how many of its top bindings, from the first, are done ([topBindingsDone] only grows) */
+    internal val topBindingsDonePrefix = mutableMapOf<M2mTransformRule, Int>()
+
     /** enforce: the possible top bindings of a top rule: one input object of a fitting type per source domain (cache) */
     internal val topRuleBindingsCache = mutableMapOf<M2mTransformRule, List<Map<DomainReference, TypedObject>>>()
 
@@ -591,6 +594,12 @@ class M2mTransformExecution(
         var readPending: Boolean = false
         /** [lookupSettled] when the values were last computed */
         var computedAt: Int = -1
+
+        /** false once it is no longer in [pendingLookups] */
+        var alive: Boolean = true
+
+        /** its place in the order of [pendingLookups] */
+        var seq: Int = 0
     }
 
     /** DP109a: steps of a binding skipped because a constructor value (not of a top unit's root object) waits for a lookup */
@@ -623,6 +632,52 @@ class M2mTransformExecution(
 
     /** DP110a: the properties that wait for a lookup, in the order they began to wait */
     val pendingLookups = mutableListOf<PendingLookup>()
+
+    /** speed only: the [pendingLookups] by their object (as [M2mTraceKey.same]), and every one added, in order */
+    internal val pendingLookupsByObject = HashMap<M2mTraceKey, MutableList<PendingLookup>>()
+    internal val pendingLookupLog = mutableListOf<PendingLookup>()
+
+    /**
+     * speed only (a match waits for a property that waits): per property name, how much of [pendingLookupLog] is indexed, and the pending lookups by the
+     * hash of the value of that property of their object (a constructor value: it never changes)
+     */
+    internal val pendingLookupsByValue = HashMap<String, Pair<IntArray, HashMap<Int, MutableList<PendingLookup>>>>()
+
+    /** speed only: the [pendingLookups] by the lookup types their values read, when last computed ([PendingLookup.types]) */
+    internal val pendingLookupsByTypes = LinkedHashMap<List<net.akehurst.language.types.api.TypeInstance>, LinkedHashSet<PendingLookup>>()
+
+    /** sets [PendingLookup.types] of [p], keeping [pendingLookupsByTypes] */
+    fun setPendingTypes(p: PendingLookup, types: List<net.akehurst.language.types.api.TypeInstance>) {
+        if (p.alive) ungroup(p)
+        p.types = types
+        if (p.alive) pendingLookupsByTypes.getOrPut(types) { LinkedHashSet() }.add(p)
+    }
+
+    private fun ungroup(p: PendingLookup) {
+        pendingLookupsByTypes[p.types]?.let { g ->
+            g.remove(p)
+            if (g.isEmpty()) pendingLookupsByTypes.remove(p.types)
+        }
+    }
+
+    fun addPendingLookup(p: PendingLookup) {
+        p.seq = pendingLookupLog.size
+        pendingLookupsByTypes.getOrPut(p.types) { LinkedHashSet() }.add(p)
+        pendingLookups.add(p)
+        pendingLookupLog.add(p)
+        pendingLookupsByObject.getOrPut(M2mTraceKey(M2mTraceKey.traceValue(p.obj))) { mutableListOf() }.add(p)
+    }
+
+    fun removePendingLookup(p: PendingLookup) {
+        pendingLookups.remove(p)
+        ungroup(p)
+        p.alive = false
+        pendingLookupsByObject[M2mTraceKey(M2mTraceKey.traceValue(p.obj))]?.remove(p)
+    }
+
+    /** the pending lookup of [property] of [obj], if any */
+    fun pendingLookupOf(obj: TypedObject, property: String): PendingLookup? =
+        pendingLookupsByObject[M2mTraceKey(M2mTraceKey.traceValue(obj))]?.firstOrNull { it.property == property }
 
     /** DP109a: the root constructor value of the binding just applied read a lookup that may still change: the binding waits */
     var bodyWaitedForLookup = false
