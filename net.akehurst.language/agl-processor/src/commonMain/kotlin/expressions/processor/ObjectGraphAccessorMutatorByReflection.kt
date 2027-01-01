@@ -17,6 +17,10 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.reference.asm.IdentityDefinitions
+import net.akehurst.language.reference.asm.CrossReferenceLookup
+import net.akehurst.language.reference.asm.ObjectIdentities
+import net.akehurst.language.reference.asm.ObjectIdentity
 import net.akehurst.language.types.asm.parameterHasDefault
 import net.akehurst.kotlinx.utils.ReferenceKey
 import kotlin.reflect.KProperty
@@ -167,6 +171,20 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
     ) {
         /** association-owned ends not handled by a mapping (R7) */
         internal val links = AssociationLinkStore()
+
+        /** identity design v5.1 rule 1: the identity definitions of the types, from the references definition if known, else only 'idn' properties */
+        internal val identityDefinitions: IdentityDefinitions by lazy {
+            when (val crd = crossReferenceDomain) {
+                null -> IdentityDefinitions(emptyList())
+                else -> CrossReferenceLookup(crd, sharedState.typesDomain).identityDefinitions
+            }
+        }
+
+        /** computes identities (rules 2, 3, 6), made by the first front that asks, reading quietly (a failure gives no identity) */
+        internal var objectIdentities: ObjectIdentities? = null
+
+        /** as [objectIdentities], keeping what it computes with the AsmStructures, for [objectConstructed] */
+        internal var objectIdentitiesKept: ObjectIdentities? = null
         internal val builderBindingMapping = BuilderBindingMapping()
     }
 
@@ -330,6 +348,35 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                 SemanticAnalyserSimple.globalIdentityOfObject(_identityInterpreter, gid, obj).getOrNull()
             }
         }
+    }
+
+    /** identity design v5.1: the identity of [obj], kept with an AsmStructure, else computed now (held objects first) */
+    override fun objectIdentityOf(obj: Any): ObjectIdentity {
+        val identities = core.objectIdentities ?: ObjectIdentities(core.identityDefinitions, withIssues(IssueHolder(LanguageProcessorPhase.ALL))).also { core.objectIdentities = it }
+        return identities.identityOf(obj, ObjectIdentities.Moment.END_OF_STEP)
+    }
+
+    /** only with a references definition: without one the identity lines are not known, so nothing is kept (the identity is computed when needed) */
+    override fun objectConstructed(obj: Any) {
+        if (null == crossReferenceDomain || obj !is AsmStructureSimple) return
+        val identities = core.objectIdentitiesKept
+            ?: ObjectIdentities(core.identityDefinitions, withIssues(IssueHolder(LanguageProcessorPhase.ALL)), keep = true).also { core.objectIdentitiesKept = it }
+        identities.computeAndKeep(obj, ObjectIdentities.Moment.CONSTRUCTION)
+    }
+
+    /** rule 3: true (and an ERROR) if [propertyName] is read by the identity of the object, which was built and has its identity kept */
+    private fun identityPropertyWriteRefused(tobj: TypedObject, propertyName: String): Boolean {
+        val o = untyped(tobj) as? AsmStructureSimple ?: return false
+        val kept = o.objectIdentity ?: return false
+        val def = (kept as? ObjectIdentity.Known)?.definition
+            ?: typeFor(o, StdLibDefault.AnyType).resolvedDefinitionOrNull?.let { core.identityDefinitions.definitionFor(it) }
+            ?: return false
+        if (propertyName !in def.readProperties) return false
+        issueError(
+            o, ExpressionsIssues.EXP_160_IDENTITY_PROPERTY_WRITTEN,
+            "Property '$propertyName' of '${o.qualifiedTypeName.value}' is read by its identity ('$def'), it cannot be written after the object is built"
+        )
+        return true
     }
 
     override fun existingGraph(roots: List<TypedObject>) {
@@ -618,6 +665,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
     }
 
     override fun setProperty(tobj: TypedObject, propertyName: String, value: TypedObject) {
+        if (identityPropertyWriteRefused(tobj, propertyName)) return
         val end = associationEndOrNull(tobj, propertyName)
         when (end) {
             null -> setPropertyInternal(tobj, propertyName, value, ::setLinkEnd) { obj, td, p, n, r, v ->
@@ -860,6 +908,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         }
 
     override suspend fun setPropertySuspend(tobj: TypedObject, propertyName: String, value: TypedObject) =
+        if (identityPropertyWriteRefused(tobj, propertyName)) Unit else
         // an association end is written by the non-suspending two-way write (its opposites are other objects' properties)
         if (null != associationEndOrNull(tobj, propertyName)) setProperty(tobj, propertyName, value) else setPropertyInternal(tobj, propertyName, value, { a, e, o, v -> setLinkEndSuspend(a, e, o, v) }) { obj, td, p, n, r, v ->
             askUnitSuspend(obj) { it.setPropertySuspend(obj, td, p, n, r, v) }

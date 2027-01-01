@@ -56,6 +56,17 @@ class IdentityDefinition(
     /** the declarations (lines, or the 'idn' properties) that give it, for messages */
     val declarations: List<Any>
 ) {
+    /**
+     * the same declaration (rule 1: definitions are told apart by declaration): the same object, or the definition of the same declaring type
+     * in another table of the same domain (a table is built per references definition, e.g. by an accessor-mutator and by semantic analysis)
+     */
+    fun sameAs(other: IdentityDefinition): Boolean = this === other || this.declaringType === other.declaringType
+
+    /** the properties of the object itself that it reads (directly, or the 'idn' properties), which may not be written after construction (rule 3) */
+    val readProperties: Set<String> by lazy {
+        idnProperties.map { it.name.value }.toSet() + (expression?.let { net.akehurst.language.types.processor.TypesDefiningExpressions.sameObjectReads(it) } ?: emptySet())
+    }
+
     override fun toString(): String = "identity of ${declaringType.qualifiedName.value}" + (expression?.let { " by ${it.asString()}" } ?: " by idn ${idnProperties.joinToString { it.name.value }}")
 }
 

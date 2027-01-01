@@ -485,7 +485,7 @@ For example in two `scope` blocks, or by `identify` and `globally-identify` toge
 
 ### REF-064
 
-**An identity reads `$owner`, `$container`, `$identity`, `$qualifiedIdentity` or a reference itself (`&p`) (error).**
+**An identity reads `$owner`, `$container`, `$identity`, `$qualifiedIdentity`, `$qualifiedPath` or a reference itself (`&p`) (error).**
 Hint: Read a 'val' set when the object is built, or 'target.name' instead of '&target' (see 'Identity' in the references documentation).
 
 An identity is fixed when the object is built. To find an object by such a value, use a `refer-to` line.

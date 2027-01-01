@@ -213,7 +213,7 @@ object ReferencesIssues {
     /** rule 1: one type is identified by different expressions (in several 'scope' blocks, or by 'identify' and 'globally-identify'). */
     val REF_063_DIFFERENT_IDENTITY_EXPRESSIONS = LanguageIssueDefinition("REF-063", "Use one expression per type (see 'Identity' in the references documentation).")
 
-    /** rule 3: an identity reads '$owner', '$container', '$identity', '$qualifiedIdentity' or a reference itself ('&p'). */
+    /** rule 3: an identity reads '$owner', '$container', '$identity', '$qualifiedIdentity', '$qualifiedPath' or a reference itself ('&p'). */
     val REF_064_IDENTITY_READS_FORBIDDEN = LanguageIssueDefinition("REF-064", "Read a 'val' set when the object is built, or 'target.name' instead of '&target' (see 'Identity' in the references documentation).")
 
     /** rule 3: an identity reads an association-owned end. */

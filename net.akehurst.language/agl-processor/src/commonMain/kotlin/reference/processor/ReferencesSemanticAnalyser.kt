@@ -586,7 +586,7 @@ class ReferencesSemanticAnalyser(
      * a grammar-made property that it reads becomes a 'val'.
      */
     private fun checkIdentityReads(identifiedType: TypeDefinition, expr: Expression, location: Any, what: String) {
-        val forbidden = setOf("\$owner", "\$container", PropertyCallDefault.IDENTITY, "\$qualifiedIdentity")
+        val forbidden = setOf("\$owner", "\$container", PropertyCallDefault.IDENTITY, PropertyCallDefault.QUALIFIED_IDENTITY, PropertyCallDefault.QUALIFIED_PATH)
         fun walkForbidden(e: Expression) {
             when (e) {
                 is RootExpression -> when {

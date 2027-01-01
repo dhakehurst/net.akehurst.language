@@ -133,7 +133,7 @@ object ExpressionsIssues {
     val EXP_034_NOT_INDEXABLE = LanguageIssueDefinition("EXP-034", "Convert the value first, e.g. 's.toList()[0]', or use a method such as 'first' (see 'Indexes' in the expressions documentation).")
 
     /** B25-E: '==' or '!=' with a new object of a data type without 'idn' properties, which equals only itself. */
-    val EXP_035_COMPARE_WITH_NEW_OBJECT = LanguageIssueDefinition("EXP-035", "A data object without 'idn' properties equals only itself: compare a property, give the type 'idn' properties, or use '.sameIdentityAs(..)' (see 'Equality' in the expressions documentation).")
+    val EXP_035_COMPARE_WITH_NEW_OBJECT = LanguageIssueDefinition("EXP-035", "A data object without 'idn' properties equals only itself: compare a property, give the type 'idn' properties, or give the type an identity ('identify T by ..') (see 'Equality' in the expressions documentation).")
 
     /** '\$self' (or a property of it, by a bare name) in the body of a file-level function or in a parameter default (DP19a). */
     val EXP_036_NO_SELF = LanguageIssueDefinition("EXP-036", "Pass the object as a parameter, e.g. 'fun f(o: T) = o.p' (see 'Functions' in the expressions documentation).")
@@ -324,5 +324,7 @@ object ExpressionsIssues {
 
     /** A write would change an association end that a key reads, after the object's constructor has ended (W16 c). */
     val EXP_155_END_READ_BY_KEY = LanguageIssueDefinition("EXP-155", "Set the end when the object is created, or let the key read something else (see 'Associations' in the types documentation).")
+    /** identity design v5.1 rule 3: a property that the object's identity reads is written after the object was built (modify clause, m2m update, API). */
+    val EXP_160_IDENTITY_PROPERTY_WRITTEN = LanguageIssueDefinition("EXP-160", "The property is part of the object's identity, which is fixed when the object is built: set it when creating the object, or make a new object (see 'Identity' in the references documentation).")
     val EXP_156_OWNS_ITSELF = LanguageIssueDefinition("EXP-156", "An object cannot own itself: take it out of its owner first, or hold it by a 'ref' property (see 'Ownership' in the types documentation).")
 }

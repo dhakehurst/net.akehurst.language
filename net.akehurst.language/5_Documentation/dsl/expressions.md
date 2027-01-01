@@ -342,9 +342,11 @@ When equal values meet, the first one is kept: `Set(1, 1.0)` has one element, `1
 A Kotlin `Set` or `Map` read from a Kotlin object uses Kotlin's equality. If two of its elements (or keys) are equal for agl, reading it is an error
 (EXP-127); if storing an agl collection into a Kotlin `Set` or `Map` property makes Kotlin merge elements that agl keeps apart, that is an error (EXP-128).
 
-`==` does not compare the identity that the references DSL gives an object (its qualified name, for example). To compare by that identity, use
-`a.$identity` (a `List<String>?`, `$nothing` when the object has none) or `a.sameIdentityAs(b)`, which is `false` when either has no identity.
-Use `sameIdentityAs` rather than `a.$identity == b.$identity`, which is `true` for two objects that both have no identity.
+An object whose type has an identity (`identify T by e` in the references file, or `idn` properties) is equal to another object of the same
+runtime type with an equal identity: with `identify State by name`, two states named `X` are `==`, whatever their parents
+(see [Identity](references.md#identity)). `a.$identity` gives the identity, always a `List` (`c.$identity == List('A')`, not `== 'A'`), or `$nothing`
+when the object has none; `a.$qualifiedIdentity` adds the identities of its uniqueness parents and `==` on two of them compares them exactly;
+`a.$qualifiedPath` gives them as names, for messages and display only.
 
 ### Setting properties
 

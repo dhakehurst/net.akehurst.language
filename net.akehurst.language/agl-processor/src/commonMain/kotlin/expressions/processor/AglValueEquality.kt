@@ -35,6 +35,11 @@ import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator
 import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutatorCommon
 import net.akehurst.language.objectgraph.api.TypedObject
 import net.akehurst.language.types.api.DataType
+import net.akehurst.language.types.api.InterfaceType
+import net.akehurst.language.reference.asm.IdentityDefinition
+import net.akehurst.language.reference.asm.IdentityTuple
+import net.akehurst.language.reference.asm.ObjectIdentity
+import net.akehurst.language.reference.asm.QualifiedIdentity
 import net.akehurst.language.types.api.EnumType
 import net.akehurst.language.types.api.SingletonType
 import net.akehurst.language.agl.simple.TupleFieldCoverage
@@ -134,6 +139,8 @@ internal object AglValueEquality {
             x is Number && y is Number -> false // other numbers are not agl values
             x is ByteArray && y is ByteArray -> x.contentEquals(y) // Binary by content
             x is Reference<*, *> || y is Reference<*, *> -> referenceEqual(ctx, x, y)
+            // parts of an identity (rule 6): compared exactly, see QualifiedIdentity
+            x is QualifiedIdentity || y is QualifiedIdentity || x is IdentityTuple || y is IdentityTuple -> x == y
             isPlainValue(x) || isPlainValue(y) -> x == y
             else -> objectEqual(ctx, x, y)
         }
@@ -161,6 +168,8 @@ internal object AglValueEquality {
                 else -> hs(ctx, t)
             }
 
+            is QualifiedIdentity -> x.hashCode()
+            is IdentityTuple -> x.hashCode()
             else -> when {
                 isTuple(x) -> (x as AsmStructure).property.values.sumOf { it.name.value.hashCode() xor hs(ctx, fieldAsRead(x, it.name, it.value)) }
                 isPlainValue(x) -> x.hashCode()
@@ -200,6 +209,9 @@ internal object AglValueEquality {
         class Singleton(val def: TypeDefinition) : ObjectKind()
         class Value(val def: TypeDefinition, val props: List<Any?>) : ObjectKind()
         class Keyed(val def: TypeDefinition, val key: List<Any?>) : ObjectKind()
+
+        /** identity design v5.1 rule 4: an object with an identity, compared by runtime type, definition (===) and identity */
+        class Identified(val def: TypeDefinition, val definition: IdentityDefinition, val identity: List<Any?>) : ObjectKind()
     }
 
     private fun kindOf(ctx: ObjectGraphAccessorMutatorCommon?, x: Any): ObjectKind {
@@ -215,7 +227,21 @@ internal object AglValueEquality {
                 ObjectKind.Value(def, props)
             }
 
-            is DataType -> {
+            is DataType, is InterfaceType -> when (val id = og.objectIdentityOf(x)) {
+                is ObjectIdentity.Known -> ObjectKind.Identified(def, id.definition, id.identity)
+                null -> idnKindOf(og, x, type, def)
+                else -> ObjectKind.Same // no identity (yet): only itself
+            }
+
+            else -> ObjectKind.Same
+        }
+    }
+
+    /** an accessor-mutator that does not compute identities: the 'idn' properties, computed now (as before identity design v5.1) */
+    private fun idnKindOf(og: ObjectGraphAccessorMutator, x: Any, type: TypeInstance, def: TypeDefinition): ObjectKind {
+        return when {
+            def !is DataType -> ObjectKind.Same
+            else -> {
                 val idn = og.allResolvedPropertyOf(type).filter { it.isIdentity }.sortedBy { it.name.value }
                 when {
                     idn.isEmpty() -> ObjectKind.Same
@@ -248,8 +274,6 @@ internal object AglValueEquality {
                     }
                 }
             }
-
-            else -> ObjectKind.Same
         }
     }
 
@@ -261,6 +285,9 @@ internal object AglValueEquality {
             kx is ObjectKind.Value && ky is ObjectKind.Value -> kx.def.qualifiedName == ky.def.qualifiedName && kx.props.size == ky.props.size &&
                     kx.props.indices.all { eq(ctx, kx.props[it], ky.props[it]) }
 
+            kx is ObjectKind.Identified && ky is ObjectKind.Identified -> kx.def.qualifiedName == ky.def.qualifiedName && kx.definition.sameAs(ky.definition) &&
+                    eq(ctx, kx.identity, ky.identity)
+
             kx is ObjectKind.Keyed && ky is ObjectKind.Keyed -> kx.def.qualifiedName == ky.def.qualifiedName && kx.key.size == ky.key.size &&
                     kx.key.indices.all { eq(ctx, kx.key[it], ky.key[it]) }
 
@@ -271,6 +298,7 @@ internal object AglValueEquality {
     private fun objectHash(ctx: ObjectGraphAccessorMutatorCommon?, x: Any): Int = when (val k = kindOf(ctx, x)) {
         is ObjectKind.Singleton -> k.def.qualifiedName.hashCode()
         is ObjectKind.Value -> k.props.fold(k.def.qualifiedName.hashCode()) { acc, p -> 31 * acc + hs(ctx, p) }
+        is ObjectKind.Identified -> 31 * k.def.qualifiedName.hashCode() + hs(ctx, k.identity)
         is ObjectKind.Keyed -> k.key.fold(k.def.qualifiedName.hashCode()) { acc, p -> 31 * acc + hs(ctx, p) }
         ObjectKind.Same -> identityHashCodeOf(x)
     }

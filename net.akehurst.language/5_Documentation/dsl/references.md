@@ -234,14 +234,25 @@ a subtype's own identity that is not exactly one String is a warning ([REF-074](
 
 ### Identity
 
-`identify` and `globally-identify` give an element its identity (in its scope, or in the whole model). An expression can read that identity as
-`e.$identity`, a `List<String>?`: the `globally-identify` value if there is one, else the path of names through the scopes; `$nothing` when the
-element has none (no `identify` for its type, inside an unnamed element, or before semantic analysis). `a.sameIdentityAs(b)` is `true` when both have
-an identity and the identities are equal; `a.$identity == b.$identity` is also `true` when both have none, so prefer `sameIdentityAs`.
-This identity is not used by `==` (see [Equality](expressions.md#equality)).
+`identify T by e` (unique under the uniqueness parent) and `globally-identify T by e` (unique in the whole domain) give the objects of `T` an identity,
+the value of `e`; `idn` properties in the types file give one too. The identity is computed when the object is built (for objects made from the
+grammar, at the start of semantic analysis); one that reads a reference, or holds an object with an identity, is computed once the references
+are resolved. If the value, or a part of it, is `$nothing`, the object has no identity. The properties that `e` reads are fixed from then on:
+writing one later is an error ([EXP-160](../issues/expressions.md#exp-160)).
 
-An identifying expression may read the `$identity` of other objects (its owner, a child, any object it reaches), but not the element's own (REF-047),
-and identities must not read each other in a cycle (REF-048).
+- `a == b` is `true` for two objects of the same runtime type with equal identities (see [Equality](expressions.md#equality)).
+- `e.$identity` is the identity, always a `List`: `c.$identity == List('A')`. It is `$nothing` when the object has none (yet).
+- The *uniqueness parent* of an object is the nearest `S` named for its type by `scope S { identify T by e }`, otherwise its nearest owner
+  that has an identity, or whose type has one or a declared scope. `e.$qualifiedIdentity` is the uniqueness parent's qualified identity followed
+  by the object's own identity (a parent without identity stands as itself); `==` on two of them is the exact comparison.
+- `e.$qualifiedPath` gives the qualified identity as names (a parent without identity as `<TypeName>`), for messages and display only.
+
+With `identify Pkg by name` and `identify Cls by name`, class `A` in package `P` and class `A` in package `Q` are `==`, and their
+`$qualifiedPath`s are `['P', 'A']` and `['Q', 'A']`.
+
+An identity reads no `$identity`, `$qualifiedIdentity` or `$qualifiedPath` ([REF-064](../issues/references.md#ref-064)), and identities must not hold
+each other in a circle ([REF-048](../issues/references.md#ref-048)). A `refer-to` expression may read the `$identity` of other objects (its owner, a child,
+any object it reaches), but not the element's own ([REF-047](../issues/references.md#ref-047)).
 
 A complete worked example (packages, imports, specialization, redefinition, aliases, global names) is the test
 `agl-processor/src/commonTest/kotlin/agl/simple/test_ReferenceResolverSimple_imports.kt`;

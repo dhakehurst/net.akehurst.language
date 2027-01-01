@@ -37,8 +37,6 @@ import net.akehurst.language.types.asm.TypeArgumentNamedSimple
  */
 /** EP45 (David 2026-12-08): 's.toEnum<E>()' converts a String to the literal of enum type E */
 const val METHOD_TO_ENUM = "toEnum"
-/** R7 (B25-E, David 28 Dec 2026): 'a.sameIdentityAs(b)', true if a and b have the same semantic identity */
-const val METHOD_SAME_IDENTITY_AS = "sameIdentityAs"
 
 /** the special property of a parse node that says which alternative of a choice it holds (asm-transform, EP52 narrowing) */
 private const val ALTERNATIVE_NAME = "\$alternative"
@@ -836,8 +834,10 @@ class ExpressionTypeResolver(
         // the special property '.\$type' of every value
         // (A31, David 28 Dec 2026: of \$nothing it is \$nothing, so 'Type?'; a nullable receiver is made nullable by the navigation)
         PropertyCallDefault.TYPE == this.propertyName && null != self -> if (self == StdLibDefault.NothingType) StdLibDefault.Type.type().nullable() else StdLibDefault.Type.type()
-        // R7 (B25-E, David 28 Dec 2026): '.\$identity' of every value, \$nothing when it has no semantic identity
-        PropertyCallDefault.IDENTITY == this.propertyName && null != self -> StdLibDefault.List.type(listOf(StdLibDefault.String.asTypeArgument)).nullable()
+        // identity design v5.1 rules 2, 6: '.\$identity', '.\$qualifiedIdentity', '.\$qualifiedPath' of every value, \$nothing when it has no identity
+        PropertyCallDefault.IDENTITY == this.propertyName && null != self -> StdLibDefault.List.type(listOf(StdLibDefault.AnyType.asTypeArgument)).nullable()
+        PropertyCallDefault.QUALIFIED_IDENTITY == this.propertyName && null != self -> StdLibDefault.AnyType.nullable()
+        PropertyCallDefault.QUALIFIED_PATH == this.propertyName && null != self -> StdLibDefault.List.type(listOf(StdLibDefault.String.asTypeArgument)).nullable()
         // RQ7 (David 23 Dec 2026): '.\$self' follows a type name only ('T.\$self'); after a value it is an ERROR
         PropertyCallDefault.SELF == this.propertyName && null != self -> {
             issues.error(_location, ExpressionsIssues.EXP_006_SELF_NOT_AFTER_TYPE, "'.\$self' follows a type name, here it follows a value of type '${self.signature(contextNamespace, 0)}'")
@@ -897,7 +897,6 @@ class ExpressionTypeResolver(
     }
 
     fun MethodCall.typeOfMethodCallFor(self: TypeInstance?): TypeInstance = when {
-        METHOD_SAME_IDENTITY_AS == this.methodName && null != self -> typeOfSameIdentityAs(self)
         strict && null != self -> typeOfMethodCallStrict(self)
         METHOD_TO_ENUM == this.methodName && 1 == this.typeArguments.size -> {
             // strong typing, also when not strict: 'toEnum' is a method of String, so a receiver of a known other type (e.g. already the enum) is an ERROR
@@ -964,16 +963,6 @@ class ExpressionTypeResolver(
      * The return type of the method; a lambda argument is typed with its parameter of the element type of a collection [self] (else Any),
      * 'map' gives a List of the lambda's type, 'flatMap' a List of the element type of the lambda's type.
      */
-    /** R7: 'a.sameIdentityAs(b)' on any value, one argument of any type, a Boolean */
-    private fun MethodCall.typeOfSameIdentityAs(self: TypeInstance): TypeInstance {
-        if (1 != this.arguments.size) {
-            issues.error(_location, ExpressionsIssues.EXP_010_METHOD_ARGUMENT_COUNT, "Method '$METHOD_SAME_IDENTITY_AS' takes 1 argument, it is given ${this.arguments.size}")
-        }
-        val argSelf = _navigationSelf ?: self
-        this.arguments.forEach { it.typeOfExpressionFor(argSelf) }
-        return StdLibDefault.Boolean
-    }
-
     private fun MethodCall.typeOfMethodCallStrict(self: TypeInstance): TypeInstance {
         if (self == StdLibDefault.NothingType) return StdLibDefault.NothingType
         unionAlternativesOrNull(self)?.let { return typeOfMethodCallOnUnion(self, it) }

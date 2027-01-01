@@ -349,7 +349,7 @@ A value typed `Any` is not checked (see [Indexes](../dsl/expressions.md#indexes)
 ### EXP-035
 
 **`==` or `!=` with an object that the expression builds, of a `data` type without `idn` properties (warning).**
-Hint: A data object without 'idn' properties equals only itself: compare a property, give the type 'idn' properties, or use '.sameIdentityAs(..)' (see 'Equality' in the expressions documentation).
+Hint: A data object without 'idn' properties equals only itself: compare a property, give the type 'idn' properties, or give the type an identity ('identify T by ..') (see 'Equality' in the expressions documentation).
 
 ```
 $self == Circle() { }
@@ -884,6 +884,18 @@ association { end ref var item: Item?  end ref var tag: Tag? }
 
 With `t` a `Tag`, `i.tag := t` would also set `t.item`, and so change the key of `t`. Nothing is set.
 See [Associations](../dsl/types.md#associations).
+
+### EXP-160
+
+**A property that the object's identity reads is written after the object was built (error).**
+Hint: The property is part of the object's identity, which is fixed when the object is built: set it when creating the object, or make a new object (see 'Identity' in the references documentation).
+
+```
+identify Cls by name
+```
+
+With `c` made by `Cls('A')`, `c.name := 'B'` (a modify clause, an m2m update of an object it found, or the API) would change its identity.
+Nothing is set. See [Identity](../dsl/references.md#identity).
 
 ### EXP-156
 

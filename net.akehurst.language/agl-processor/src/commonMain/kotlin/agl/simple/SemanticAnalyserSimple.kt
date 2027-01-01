@@ -50,6 +50,10 @@ import net.akehurst.language.reference.api.GlobalIdentifiable
 import net.akehurst.language.reference.api.Identifiable
 import net.akehurst.language.reference.api.CrossReferenceDomain
 import net.akehurst.language.reference.asm.CrossReferenceDomainDefault
+import net.akehurst.language.reference.asm.CrossReferenceLookup
+import net.akehurst.language.reference.asm.ObjectIdentities
+import net.akehurst.language.reference.asm.ObjectIdentity
+import net.akehurst.language.asm.simple.AsmStructureSimple
 import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.asm.StdLibDefault
 
@@ -288,6 +292,65 @@ class SemanticAnalyserSimple(
         }
     }
 
+    /** true once the identities of this step were computed at its end (rule 10 (ii)) */
+    private var _identitiesAtEndDone = false
+
+    /**
+     * identity design v5.1 rules 2, 3, 6 (Part I 'Keys', rule 10 (ii)): computes the identity of every structure of the sentence and keeps it with it.
+     * At [ObjectIdentities.Moment.CONSTRUCTION] an identity that reads a reference or holds an object with an identity waits; at
+     * [ObjectIdentities.Moment.END_OF_STEP] those (and any not computed) are computed, held objects and uniqueness parents first;
+     * identities that hold each other in a circle give those objects no identity (ERROR REF-048).
+     */
+    private fun computeIdentities(asm: Asm, moment: ObjectIdentities.Moment) {
+        val owner = IdentityMap<Any, Any>()
+        val elements = mutableListOf<AsmStructureSimple>()
+        val visited = IdentitySet<Any>()
+        fun walk(v: Any?, o: Any?) {
+            when (v) {
+                is AsmReference -> Unit
+                is AsmStructureSimple -> if (visited.add(v)) {
+                    if (null != o) owner[v] = o
+                    elements.add(v)
+                    v.property.values.filterNot { it.isReference }.forEach { walk(it.value, v) }
+                }
+                is AsmCollection -> v.elements.forEach { walk(it, o) }
+                is Collection<*> -> v.forEach { walk(it, o) }
+                is Map<*, *> -> v.values.forEach { walk(it, o) }
+                else -> Unit
+            }
+        }
+        asm.root.forEach { walk(it, null) }
+        if (elements.isEmpty()) return
+        val lookup = CrossReferenceLookup(crossReferenceDomain, typesDomain)
+        val identities = ObjectIdentities(
+            lookup.identityDefinitions, _accessor.withIssues(IssueHolder(LanguageProcessorPhase.ALL)),
+            ownerOf = { owner[it] },
+            hasDeclaredScope = { lookup.isScopeDefinedFor(it.qualifiedName) },
+            keep = true
+        )
+        when (moment) {
+            ObjectIdentities.Moment.CONSTRUCTION -> {
+                _identitiesAtEndDone = false
+                elements.forEach { it.objectIdentity = null }
+                elements.forEach { identities.identityOf(it, moment) }
+            }
+
+            ObjectIdentities.Moment.END_OF_STEP -> {
+                _identitiesAtEndDone = true
+                // all made pending first (value-lookup recheck L2), so no identity computed now reads an old value; identities known at construction
+                // give the same value again (an implementation may skip those whose inputs did not change, TODO: timing on large models)
+                elements.forEach { it.objectIdentity = null }
+                elements.forEach { identities.identityOf(it, moment) }
+                identities.objectsInCircles.forEach { o ->
+                    _issues.error(
+                        _locationMap[o], ReferencesIssues.REF_048_IDENTITY_CYCLE,
+                        "The identity of this '${(o as? AsmStructure)?.qualifiedTypeName?.value ?: o::class.simpleName}' holds, through other identities, the object itself, so it has no identity"
+                    )
+                }
+            }
+        }
+    }
+
     /** the elements for the special values ('\$owner', '\$container', '\$root') in identifying expressions, set by the phase that is running (scope creation or reference resolution) */
     private var _specialValuesFor: (Any) -> Map<String, Any?> = NO_SPECIAL_VALUES
 
@@ -305,6 +368,8 @@ class SemanticAnalyserSimple(
     ): SemanticAnalysisResult {
         val context = options.sentenceContext
         this._locationMap = locationMap ?: LocationMapDefault()
+        // identity design v5.1 (Part I 'Keys'): identities known when the objects are built, before the scopes and references
+        computeIdentities(asm, ObjectIdentities.Moment.CONSTRUCTION)
         when {
             null == context -> _issues.info(null, ReferencesIssues.REF_026_NO_CONTEXT, "No context provided, references not built, checked or resolved, switch off semanticAnalysis or provide a context.")
             else -> {
@@ -312,6 +377,8 @@ class SemanticAnalyserSimple(
                 checkAndResolveReferences(options, sentenceIdentity, asm, _locationMap, context)
             }
         }
+        // rule 10 (ii) (so far without the index): identities that wait for resolution or for held objects (only if no resolution ran)
+        if (_identitiesAtEndDone.not()) computeIdentities(asm, ObjectIdentities.Moment.END_OF_STEP)
         checkObjectsOutsideTheDomain(asm)
         return SemanticAnalysisResultDefault(_resolvedReferences, _issues, semanticTags(asm))
     }
@@ -461,6 +528,8 @@ class SemanticAnalyserSimple(
             _accessor.withTypeCache { resolver.walk(asm.root) }
             // DP75a: the opposite ends of the names resolved at association ends are linked together, after every lookup
             _accessor.withTypeCache { resolver.linkAssociationEnds() }
+            // rule 10 (ii): identities that read references, or hold objects, are computed once the references are resolved and linked
+            _accessor.withTypeCache { computeIdentities(asm, ObjectIdentities.Moment.END_OF_STEP) }
             resolver.reportUncoveredTupleFieldReferences(asm.root)
             _accessor.withTypeCache { resolver.reportKeysNotSet(asm.root) }
             _accessor.withTypeCache { resolver.rebuildCollections(asm.root) }
