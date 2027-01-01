@@ -532,7 +532,7 @@ class SemanticAnalyserSimple(
             _accessor.withTypeCache { computeIdentities(asm, ObjectIdentities.Moment.END_OF_STEP) }
             resolver.reportUncoveredTupleFieldReferences(asm.root)
             _accessor.withTypeCache { resolver.reportKeysNotSet(asm.root) }
-            _accessor.withTypeCache { resolver.rebuildCollections(asm.root) }
+            _accessor.withTypeCache { resolver.reportClashingSets(asm.root) }
             // GI4: the declared global identities are evaluated after the references are resolved, so they may use them
             _accessor.withTypeCache { setGlobalIdentities(asm) }
             _specialValuesFor = NO_SPECIAL_VALUES

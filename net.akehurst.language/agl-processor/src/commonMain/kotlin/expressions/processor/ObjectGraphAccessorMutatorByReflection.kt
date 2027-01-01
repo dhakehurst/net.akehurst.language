@@ -1130,7 +1130,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                         // a failed read is reported, it gives \$nothing (Unit)
                         if (Unit == rawValue) return nothing()
                         if (null != propRes) notAReference(obj, propRes, propertyName, rawValue)?.let { return it }
-                        val value = rawValue.let { v ->
+                        val value = try { rawValue.let { v ->
                             // a Kotlin object's property that holds a kotlinx reference reads as the declared type gives it (EP26)
                             when {
                                 v is Reference<*, *> && v !is AsmReference && obj !is AsmStructure -> when (refValueKind(propRes?.typeInstance)) {
@@ -1143,6 +1143,9 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                                     targetsOf(v, refValueKind(propRes.typeInstance))
                                 else -> v
                             }
+                        }.let { v -> if (obj is AsmStructure && mayHoldSet(propRes?.typeInstance)) readMerged(v) else v }
+                        } catch (e: AglValueClashException) {
+                            return accessorFailed(obj, propertyName, e)
                         }
                         // R1 (B25-E, David 28 Dec 2026): a Kotlin Set or Map read from a Kotlin object must not hold two elements (keys) equal by agl's '=='
                         if (obj !is AsmStructure) kotlinCollectionMergedByAgl(value)?.let { (a, b) ->
@@ -1167,6 +1170,45 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                 }
             }
         }
+    }
+
+    /**
+     * DP98a, DP104a, DP92a (identity rule 5): a stored Set or OrderedSet, at any depth of a property's value, is never merged when stored or
+     * resolved; reading it merges: values '==' without a clash are given once, the first kept, and a clash (two different '==' objects)
+     * throws [AglValueClashException] (the read is the ERROR EXP-161). [v] itself if nothing merges.
+     * A tuple is only checked: its fields are read when they are accessed.
+     */
+    private fun readMerged(v: Any?): Any? = when (v) {
+        is OrderedSet<*> -> readMergedSet(v).let { l -> if (null == l) v else l.toOrderedSet() }
+        is Set<*> -> readMergedSet(v).let { l -> if (null == l) v else l.toCollection(LinkedHashSet()) }
+        is ListSeparated<*, *, *> -> v.also { it.forEach { e -> readMerged(e) } }
+        is List<*> -> {
+            val inner = v.map { readMerged(it) }
+            if (inner.indices.all { inner[it] === v[it] }) v else inner
+        }
+
+        is AsmStructure -> v.also { if (v.qualifiedTypeName == StdLibDefault.TupleType.qualifiedName) v.propertyOrdered.forEach { p -> readMerged(p.value) } }
+        else -> v
+    }
+
+    /** the elements of [v] read merged, or null if they are [v]'s own elements */
+    private fun readMergedSet(v: Set<*>): List<Any?>? {
+        val inner = v.map { readMerged(it) }
+        val distinct = inner.aglDistinctIn(this)
+        return if (distinct.size == v.size && inner.indices.all { inner[it] === v.elementAt(it) }) null else distinct
+    }
+
+    /** false only if a value of type [t] cannot hold a Set or OrderedSet at any depth that [readMerged] looks into */
+    private fun mayHoldSet(t: TypeInstance?): Boolean = when (val def = t?.resolvedDefinitionOrNull) {
+        null -> true
+        is CollectionType -> when (t.qualifiedTypeName) {
+            StdLibDefault.Set.qualifiedName, StdLibDefault.OrderedSet.qualifiedName -> true
+            else -> t.typeArguments.any { mayHoldSet(it.type) }
+        }
+
+        is TupleType -> t.typeArguments.any { mayHoldSet(it.type) }
+        is StructuredType, is PrimitiveType, is EnumType, is SingletonType -> false
+        else -> true
     }
 
     /** R1: two elements (or keys) of a Kotlin Set or Map that agl's '==' finds equal, null if there are none (or [value] is not a Set or Map) */
@@ -1296,7 +1338,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
     /** BT2: reading [propertyName] of [obj] threw [e]: an ERROR, the value is \$nothing */
     /** BT2: an exception from a bound accessor is an ERROR, the read gives \$nothing; the exception is the issue's data (A4) */
     private fun accessorFailed(obj: Any, propertyName: String, e: Throwable): TypedObject =
-        issueErrorReturnNothing(null, ExpressionsIssues.EXP_137_PROPERTY_READ_FAILED, readingPropertyFailedMessage(obj, propertyName, e), e)
+        if (e is AglValueClashException) issueErrorReturnNothing(null, ExpressionsIssues.EXP_161_EQUAL_OBJECTS_MERGED, "Reading property '$propertyName': ${e.message}.")
+        else issueErrorReturnNothing(null, ExpressionsIssues.EXP_137_PROPERTY_READ_FAILED, readingPropertyFailedMessage(obj, propertyName, e), e)
 
     /** EP14: neither the type nor the object has property [propertyName]: a type error, without data, the value is \$nothing */
     private fun propertyNotFound(obj: Any, propertyName: String): TypedObject =
@@ -1383,6 +1426,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             throw e
         } catch (e: EvaluationFailedException) {
             throw e // Q4: an evaluation in a lambda the method was given failed, its ERROR is reported, it goes on to the interpreter's catch point
+        } catch (e: AglValueClashException) {
+            issueErrorReturnNothing(null, ExpressionsIssues.EXP_161_EQUAL_OBJECTS_MERGED, "Calling method '$methodName' on '${typeNameForIssue(tobj)}': ${e.message}.")
         } catch (e: Throwable) {
             // as BT2 for a property read: an exception from the method (e.g. a std-lib List.get out of range) is an ERROR, the value is \$nothing
             issueErrorReturnNothing(null, ExpressionsIssues.EXP_140_METHOD_CALL_FAILED, "Calling method '$methodName' on '${typeNameForIssue(tobj)}' failed: ${e::class.simpleName}: ${e.message}.", e)
@@ -1524,6 +1569,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             throw e
         } catch (e: EvaluationFailedException) {
             throw e // Q4: an evaluation in a lambda the method was given failed, its ERROR is reported, it goes on to the interpreter's catch point
+        } catch (e: AglValueClashException) {
+            issueErrorReturnNothing(null, ExpressionsIssues.EXP_161_EQUAL_OBJECTS_MERGED, "Executing function '${function.name.value}': ${e.message}.")
         } catch (e: Throwable) {
             // as for a method: an exception from the function is an ERROR, the value is \$nothing
             issueErrorReturnNothing(null, ExpressionsIssues.EXP_144_FUNCTION_CALL_FAILED, "Executing function '${function.name.value}' failed: ${e::class.simpleName}: ${e.message}.", e)

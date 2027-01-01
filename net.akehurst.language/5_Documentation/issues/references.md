@@ -563,3 +563,19 @@ Objects of that subtype are not found by their identity.
 
 **`refers-to T by e` where `e` does not give a String (error).**
 Hint: Let 'e' give the name the reference is written with, a String (see 'Lookup' in the references documentation).
+
+### REF-076
+
+**A stored Set holds two different objects that are `==` (error).**
+Hint: Two different objects in the Set are '==' (equal identity): hold them in a List, give them a distinguishing identity, or use a 'value' type (see 'Identity' in the references documentation).
+
+```
+identify Cls by name
+identify Link by target.name
+```
+
+With a `Set<Link>` built when the sentence is read, two links to the same `Cls` have no identity yet (it reads a reference), so the Set holds both.
+Once the references are resolved, both have the identity `['A']`. The Set is not changed: it keeps both links, and reading it is the error EXP-161.
+At the end of the semantic analysis each such Set is reported, naming the property that holds it. See [Identity](../dsl/references.md#identity).
+
+

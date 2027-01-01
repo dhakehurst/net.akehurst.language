@@ -107,4 +107,67 @@ class test_IdentityFixedAfterConstruction {
         val s = interpreter.evaluateStr(EvaluationContext.of(emptyMap()), "Other(name := 'A') {} == Other(name := 'A') {}")
         assertEquals(false, og.valueOf(s))
     }
+
+    // rule 5: no silent loss
+
+    private fun evalSize(expr: String): Any? {
+        val r = interpreter.evaluateStr(EvaluationContext.of(emptyMap()), expr)
+        return if (og.isNothing(r)) null else (og.valueOf(r) as Collection<*>).size
+    }
+
+    @Test
+    fun set_of_two_different_equal_objects__error() {
+        assertEquals(null, evalSize("Set(Cls(name := 'A') {}, Cls(name := 'A') {})"))
+        assertEquals(listOf("EXP-161"), issues.errors.map { it.code?.value }, issues.toString())
+    }
+
+    @Test
+    fun toSet_of_two_different_equal_objects__error() {
+        assertEquals(null, evalSize("List(Cls(name := 'A') {}, Cls(name := 'A') {}).toSet()"))
+        assertEquals(listOf("EXP-161"), issues.errors.map { it.code?.value }, issues.toString())
+    }
+
+    @Test
+    fun set_of_the_same_object_twice__one_element() {
+        val c = interpreter.evaluateStr(EvaluationContext.of(emptyMap()), "Cls(name := 'A') {}")
+        val r = interpreter.evaluateStr(EvaluationContext.of(mapOf("c" to c)), "Set(c, c)")
+        assertEquals(1, (og.valueOf(r) as Collection<*>).size, issues.toString())
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+    }
+
+    @Test
+    fun set_of_different_identities__both_kept() {
+        assertEquals(2, evalSize("Set(Cls(name := 'A') {}, Cls(name := 'B') {})"))
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+    }
+
+    @Test
+    fun set_of_equal_values__merged_without_error() {
+        assertEquals(1, evalSize("Set(1, 1.0)"))
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+    }
+
+    @Test
+    fun set_of_tuples_holding_different_equal_objects__error() {
+        assertEquals(null, evalSize("Set(tuple { c := Cls(name := 'A') {} }, tuple { c := Cls(name := 'A') {} })"))
+        assertEquals(listOf("EXP-161"), issues.errors.map { it.code?.value }, issues.toString())
+    }
+
+    @Test
+    fun map_keys_of_two_different_equal_objects__error() {
+        assertEquals(null, evalSize("Map(Pair(Cls(name := 'A') {}, 1), Pair(Cls(name := 'A') {}, 2))"))
+        assertEquals(listOf("EXP-161"), issues.errors.map { it.code?.value }, issues.toString())
+    }
+
+    @Test
+    fun groupBy_keys_of_two_different_equal_objects__error() {
+        assertEquals(null, evalSize("List(1, 2).groupBy({ e -> Cls(name := 'A') {} })"))
+        assertEquals(listOf("EXP-161"), issues.errors.map { it.code?.value }, issues.toString())
+    }
+
+    @Test
+    fun groupBy_keys_of_equal_values__merged_without_error() {
+        assertEquals(1L, og.valueOf(interpreter.evaluateStr(EvaluationContext.of(emptyMap()), "List(1, 2).groupBy({ e -> 1 }).size")))
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+    }
 }

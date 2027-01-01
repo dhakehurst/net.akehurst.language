@@ -203,11 +203,13 @@ class ReferenceResolverSimple(
     }
 
     /**
-     * L7 (D6b, D7d): after resolution, a Set or OrderedSet held in an AsmStructure (directly, or inside a List, a tuple or another Set)
-     * whose elements have become equal (references resolved to equal targets, keys set) is replaced by a new one: equal elements merge, the first is kept.
+     * Identity rule 10 (iv), DP98a, DP104a: a stored Set or OrderedSet is never merged or rebuilt at resolution or at the end of a step; it keeps
+     * every element as built or written, and reading it merges (see the accessor). Here, at the end of the step, a stored Set held in an
+     * AsmStructure (directly, or inside a List, a tuple or another Set) whose elements clash (two different '==' objects, e.g. once the
+     * identities have been computed or the references resolved) is reported, naming the property; nothing is changed.
      * Objects other than AsmStructures hold Kotlin collections, which agl checks when it reads them (K3, R1).
      */
-    fun rebuildCollections(roots: List<Any>) {
+    fun reportClashingSets(roots: List<Any>) {
         _elements.traverseDepthFirst(roots, object : ElementWalker {
             override fun beforeRoot(root: Any) {}
             override fun afterRoot(root: Any) {}
@@ -215,36 +217,26 @@ class ReferenceResolverSimple(
             override fun beforeElement(element: Any) {
                 if (element !is AsmStructure) return
                 element.propertyOrdered.forEach { p ->
-                    val v = p.value
-                    val nv = rebuilt(v)
-                    if (nv !== v) element.setProperty(p.name, nv)
+                    clashIn(p.value)?.let { msg ->
+                        raiseError(element, ReferencesIssues.REF_076_STORED_SET_CLASH, "Property '${p.name.value}' of '${element.typeName.value}': $msg")
+                    }
                 }
             }
         })
     }
 
-    /** [v] with each Set in it rebuilt where elements merge, or [v] itself if nothing changes */
-    private fun rebuilt(v: Any): Any = when (v) {
-        is Set<*> -> {
-            val inner = v.map { e -> if (null == e) e else rebuilt(e) }
-            val distinct = inner.aglDistinctIn(_accessor)
-            if (distinct.size == v.size && inner.indices.all { inner[it] === v.elementAt(it) }) v else distinct.toCollection(LinkedHashSet())
+    /** the message of the first clash in a Set held in [v] (at any depth, not inside another AsmStructure than a tuple), or null */
+    private fun clashIn(v: Any?): String? = when (v) {
+        is Set<*> -> v.firstNotNullOfOrNull { clashIn(it) } ?: try {
+            v.toList().aglDistinctIn(_accessor)
+            null
+        } catch (e: AglValueClashException) {
+            e.message
         }
 
-        is List<*> -> {
-            val inner = v.map { e -> if (null == e) e else rebuilt(e) }
-            if (inner.indices.all { inner[it] === v[it] }) v else inner
-        }
-
-        // a tuple: its fields (a Set held in a marked field is rebuilt, a single reference is left as it is)
-        is AsmStructure -> v.also {
-            if (v.qualifiedTypeName == StdLibDefault.TupleType.qualifiedName) v.propertyOrdered.forEach { p ->
-                val nv = rebuilt(p.value)
-                if (nv !== p.value) v.setProperty(p.name, nv)
-            }
-        }
-
-        else -> v
+        is List<*> -> v.firstNotNullOfOrNull { clashIn(it) }
+        is AsmStructure -> if (v.qualifiedTypeName == StdLibDefault.TupleType.qualifiedName) v.propertyOrdered.firstNotNullOfOrNull { clashIn(it.value) } else null
+        else -> null
     }
 
     private fun referenceNameOf(r: Any): String = when (r) {

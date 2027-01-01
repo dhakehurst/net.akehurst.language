@@ -326,5 +326,7 @@ object ExpressionsIssues {
     val EXP_155_END_READ_BY_KEY = LanguageIssueDefinition("EXP-155", "Set the end when the object is created, or let the key read something else (see 'Associations' in the types documentation).")
     /** identity design v5.1 rule 3: a property that the object's identity reads is written after the object was built (modify clause, m2m update, API). */
     val EXP_160_IDENTITY_PROPERTY_WRITTEN = LanguageIssueDefinition("EXP-160", "The property is part of the object's identity, which is fixed when the object is built: set it when creating the object, or make a new object (see 'Identity' in the references documentation).")
+    /** identity design v5.1 rule 5: a Set, OrderedSet, Map key, groupBy or distinct meets two different objects that are '==' (a clash). */
+    val EXP_161_EQUAL_OBJECTS_MERGED = LanguageIssueDefinition("EXP-161", "Two different objects are '==' (equal identity), so agl would have to drop one: collect them in a List, give them a distinguishing identity, or use a 'value' type (see 'Identity' in the references documentation).")
     val EXP_156_OWNS_ITSELF = LanguageIssueDefinition("EXP-156", "An object cannot own itself: take it out of its owner first, or hold it by a 'ref' property (see 'Ownership' in the types documentation).")
 }
