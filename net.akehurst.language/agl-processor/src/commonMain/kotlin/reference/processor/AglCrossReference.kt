@@ -136,9 +136,9 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             cmp val str identifiedBy: Expression
           }
           data Identifiable : Formatable {
-            constructor(typeDefinition: TypeDefinition, identifiedBy: Expression, visibility: Expression, aliasFor: NavigationExpression, identifiedByAlternatives: List<Expression>, inScope: Expression, entry: Expression, referTo: Boolean, shared: Boolean)
+            constructor(typeDefinition: TypeDefinition, identifiedByAlternatives: List<Expression>, visibility: Expression, aliasFor: NavigationExpression, inScope: Expression, entry: Expression, referTo: Boolean, shared: Boolean)
             ref val str typeDefinition: TypeDefinition
-            cmp val str identifiedBy: Expression
+            drv identifiedBy: Expression
             cmp val str identifiedByAlternatives: List<Expression>
             cmp val str visibility: Expression?
             cmp val str aliasFor: NavigationExpression?
@@ -227,7 +227,6 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                 cmp scopeImports
             }
             interface Identifiable {
-                cmp identifiedBy
                 cmp identifiedByAlternatives
                 cmp visibility
                 cmp aliasFor
@@ -554,7 +553,8 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                 data("Identifiable", IdentifiableDefault::class) {
                     supertype("Formatable")
                     propertyOf(setOf(VAL, REF, STR), "typeDefinition", "TypeDefinition", false, kotlinHoldsReference = true)
-                    propertyOf(setOf(VAL, CMP, STR), "identifiedBy", "Expression", false)
+                    // derived: the first of identifiedByAlternatives, which alone holds it (owned once)
+                    propertyOf(setOf(VAL, DER), "identifiedBy", "Expression", false)
                     propertyOf(setOf(VAL, CMP, STR), "identifiedByAlternatives", "List", false){
                         typeArgument("Expression")
                     }
@@ -566,10 +566,9 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     propertyOf(setOf(VAL, STR), "shared", "Boolean", false)
                     constructor_ {
                         parameter(setOf(), "typeDefinition", "TypeDefinition")
-                        parameter(setOf(), "identifiedBy", "Expression")
+                        parameter(setOf(), "identifiedByAlternatives", "List") { typeArgument("Expression") }
                         parameter(setOf(), "visibility", "Expression")
                         parameter(setOf(), "aliasFor", "NavigationExpression")
-                        parameter(setOf(), "identifiedByAlternatives", "List") { typeArgument("Expression") }
                         parameter(setOf(), "inScope", "Expression")
                         parameter(setOf(), "entry", "Expression")
                         parameter(setOf(), "referTo", "Boolean")

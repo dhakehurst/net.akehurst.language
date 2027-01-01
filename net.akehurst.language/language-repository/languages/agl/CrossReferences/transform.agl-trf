@@ -253,7 +253,6 @@ namespace net.akehurst.language.repository
     scopeItem: child[0] as Identifiable
     identifiable: Identifiable() {
       typeName := child[2] as PossiblyQualifiedName
-      identifiedBy := child[4] as Expression
       identifiedByAlternatives := List(child[4]) as List<Expression>
       inScope := $nothing
       visibility := $nothing
@@ -268,7 +267,6 @@ namespace net.akehurst.language.repository
     }
     referTo: Identifiable() {
       typeName := child[1] as PossiblyQualifiedName
-      identifiedBy := (child[3] as List<Expression>).first as Expression
       identifiedByAlternatives := child[3] as List<Expression>
       inScope := (with(child[4]) child[0]) as Expression?
       visibility := (with(child[5]) child[0]) as Expression?

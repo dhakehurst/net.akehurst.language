@@ -327,10 +327,9 @@ data class GlobalIdentifiableDefault(
 
 data class IdentifiableDefault(
     override val typeDefinition: ResolvableReference<ReferenceKey, TypeDefinition>,
-    override val identifiedBy: Expression,
+    override val identifiedByAlternatives: List<Expression>,
     override val visibility: Expression? = null,
     override val aliasFor: NavigationExpression? = null,
-    override val identifiedByAlternatives: List<Expression> = listOf(identifiedBy),
     override val inScope: Expression? = null,
     override val entry: Expression? = null,
     override val referTo: Boolean = false,
@@ -338,15 +337,19 @@ data class IdentifiableDefault(
 ) : Identifiable {
     constructor(
         typeName: PossiblyQualifiedName,
-        identifiedBy: Expression,
+        identifiedByAlternatives: List<Expression>,
         visibility: Expression? = null,
         aliasFor: NavigationExpression? = null,
-        identifiedByAlternatives: List<Expression> = listOf(identifiedBy),
         inScope: Expression? = null,
         entry: Expression? = null,
         referTo: Boolean = false,
         shared: Boolean = false
-    ) : this(ResolvableReferenceDefault(typeName.asReferenceKey), identifiedBy, visibility, aliasFor, identifiedByAlternatives, inScope, entry, referTo, shared)
+    ) : this(ResolvableReferenceDefault(typeName.asReferenceKey), identifiedByAlternatives, visibility, aliasFor, inScope, entry, referTo, shared)
+
+    init {
+        require(identifiedByAlternatives.isNotEmpty()) { "an Identifiable has at least one identifying expression" }
+    }
+
 
     override fun asString(indent: Indent, imports: List<Import>): String {
         val inSc = inScope?.let { " in-scope ${it.asString(indent, emptyList())}" } ?: ""

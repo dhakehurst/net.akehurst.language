@@ -226,7 +226,9 @@ interface GlobalIdentifiable : Formatable {
 
 interface Identifiable  : Formatable {
     val typeDefinition: ResolvableReference<ReferenceKey, TypeDefinition>
-    val identifiedBy: Expression
+
+    /** the first of [identifiedByAlternatives], derived: only the list holds it (David 1 January 2027) */
+    val identifiedBy: Expression get() = identifiedByAlternatives.first()
 
     /**
      * identity design v5.1 (decided 31 December 2026; Q1, David 1 January 2027): true for a 'refer-to T by e1 | e2 ...' line, which gives
@@ -244,7 +246,7 @@ interface Identifiable  : Formatable {
      * The first that has a value for an element is its name (for its scope and path),
      * the values of the others are further names by which the element is found in the same scope.
      */
-    val identifiedByAlternatives: List<Expression> get() = listOf(identifiedBy)
+    val identifiedByAlternatives: List<Expression>
 
     /**
      * evaluated on the identified element, gives 'public', 'protected' or 'private', anything else is 'public'

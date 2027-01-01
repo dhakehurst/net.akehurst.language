@@ -284,7 +284,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         val shared = true == children[1]
         val simpleTypeName = children[2] as PossiblyQualifiedName
         val expression = children[4] as Expression
-        val identifiable = IdentifiableDefault(simpleTypeName, expression, shared = shared)
+        val identifiable = IdentifiableDefault(simpleTypeName, listOf(expression), shared = shared)
         setLocationFor(identifiable, nodeInfo, sentence)
         locationMap.add(ParsePath(), PropertyValue(identifiable, "simpleTypeName"), locationMap[simpleTypeName]!!)
         locationMap[expression]?.let { locationMap.add(ParsePath(), PropertyValue(identifiable, "expression"), it) }
@@ -300,7 +300,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         val visibility = children[5] as Expression?
         val aliasFor = children[6] as NavigationExpression?
         val entry = children[7] as Expression?
-        val identifiable = IdentifiableDefault(simpleTypeName, expression, visibility, aliasFor, alternatives, inScope, entry, referTo = true)
+        val identifiable = IdentifiableDefault(simpleTypeName, alternatives, visibility, aliasFor, inScope, entry, referTo = true)
         setLocationFor(identifiable, nodeInfo, sentence)
         inScope?.let { locationMap[it]?.let { loc -> locationMap.add(ParsePath(), PropertyValue(identifiable, "inScope"), loc) } }
         locationMap.add(ParsePath(), PropertyValue(identifiable, "simpleTypeName"), locationMap[simpleTypeName]!!)

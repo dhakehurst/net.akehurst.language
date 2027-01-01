@@ -238,7 +238,8 @@ namespace net.akehurst.language.reference.api
   }
   data Identifiable : Formatable {
     var typeName: PossiblyQualifiedName
-    cmp var identifiedBy: Expression
+    // the first alternative, held only by identifiedByAlternatives (owned once)
+    drv identifiedBy: Expression = identifiedByAlternatives.first
     cmp var identifiedByAlternatives: List<Expression>
     cmp var visibility: Expression?
     cmp var aliasFor: NavigationExpression?
