@@ -181,6 +181,9 @@ class ObjectIdentities(
     /** the objects, held in an identity, whose identity is not known yet, found by the last evaluation */
     private var _sawWaiting = false
 
+    /** the moment of the identity being computed */
+    private var _moment = Moment.END_OF_STEP
+
     private val _interpreter by lazy {
         object : ExpressionsInterpreterOverTypedObjectCombined(accessor) {
             // a reference that is not resolved reads as \$nothing, and the identity waits (D7d)
@@ -188,9 +191,9 @@ class ObjectIdentities(
             override fun onPropertyRead(obj: TypedObject, name: String, value: TypedObject) {
                 if (objectGraph.isNothing(value)) {
                     val prop = objectGraph.findAllResolvedPropertyOrNull(obj.type, net.akehurst.language.types.api.PropertyName(name))
-                    // W9, value lookups: a lookup property that reads \$nothing (before resolution, or nothing found) makes the identity wait;
-                    // it is computed again at the end of every step (rule 10 (ii))
-                    if (null != prop && prop.isDerived && ValueLookup.isLookupProperty(prop.original)) _sawWaiting = true
+                    // W9, value lookups: before rule 10 (ii) a lookup is not known yet, so the identity waits; at (ii) a lookup that finds nothing
+                    // reads \$nothing like any other value, and the object has no identity (Def. idv), computed again at the end of every later step
+                    if (_moment == Moment.CONSTRUCTION && null != prop && prop.isDerived && ValueLookup.isLookupProperty(prop.original)) _sawWaiting = true
                     if (true == prop?.isReference) {
                         val ref = runCatching { accessor.getPropertyAsReference(obj, name).self }.getOrNull()
                         if (ref is Reference<*, *> && ref.resolution != ResolutionState.RESOLVED) _sawWaiting = true
@@ -251,7 +254,9 @@ class ObjectIdentities(
             val type = accessor.typeFor(obj, StdLibDefault.AnyType)
             val tobj = accessor.toTypedObject(obj, type)
             val saved = _sawWaiting
+            val savedMoment = _moment
             _sawWaiting = false
+            _moment = moment
             val result = runCatching {
                 when (val e = def.expression) {
                     null -> def.idnProperties.map { accessor.getProperty(tobj, it.name.value) }
@@ -266,6 +271,7 @@ class ObjectIdentities(
             }
             val sawWaiting = _sawWaiting
             _sawWaiting = saved
+            _moment = savedMoment
             if (sawWaiting) return ObjectIdentity.Waiting
             val raw: Any? = result.getOrElse { return ObjectIdentity.None }
             val converted = convert(raw, moment) ?: return ObjectIdentity.None

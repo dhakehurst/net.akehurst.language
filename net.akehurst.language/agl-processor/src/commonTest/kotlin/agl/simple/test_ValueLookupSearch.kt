@@ -164,10 +164,11 @@ class test_ValueLookupSearch {
     }
 
     @Test
-    fun identity_reading_a_lookup_that_finds_nothing__waits() {
-        val r = process("pkg P { class A } pkg Q { use P.X }", "identify Use by key.cls.id")
-        assertEquals(listOf<String?>("REF-058"), codes(r), r.allIssues.toString())
-        assertSame(ObjectIdentity.Waiting, (uses(r).single() as AsmStructureSimple).objectIdentity)
+    fun identity_reading_a_lookup_that_finds_nothing__no_identity_after_rule_10_ii() {
+        // Def. idv: after rule 10 (ii) the lookup is known and gives \$nothing, so the object has no identity (it does not wait)
+        val r = process("pkg P { class A } pkg Q { use P.X use P.Y }", "identify Use by key.cls.id")
+        assertEquals(listOf<String?>("REF-058", "REF-058"), codes(r), r.allIssues.toString())
+        uses(r).forEach { assertSame(ObjectIdentity.None, (it as AsmStructureSimple).objectIdentity) }
     }
 
     @Test

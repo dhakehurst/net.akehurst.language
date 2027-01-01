@@ -298,6 +298,14 @@ class SemanticAnalyserSimple(
         }
     }
 
+    /** W14: true if a value type or value interface of the language declares a lookup property (otherwise there is no lookup to report) */
+    private val _hasLookupProperty: Boolean by lazy {
+        typesDomain.namespace.flatMap { it.ownedTypes }.any { td ->
+            (td is net.akehurst.language.types.api.ValueType || (td is net.akehurst.language.types.api.InterfaceType && td.isValue)) &&
+                td.property.any { net.akehurst.language.types.processor.ValueLookup.isLookupProperty(it) }
+        }
+    }
+
     /** true once the identities of this step were computed at its end (rule 10 (ii)) */
     private var _identitiesAtEndDone = false
 
@@ -474,7 +482,7 @@ class SemanticAnalyserSimple(
         indexSentence(index, sentenceId)
         // rule 10 (i), value lookups (W14): a lookup of a value held in the domain that finds nothing, once per place (REF-058), after (ii);
         // only when this step's resolution installed the search
-        if (null != resolver) (_accessor as? ObjectGraphAccessorMutatorByReflection)?.let { acc -> _accessor.withTypeCache { acc.reportLookupsFindingNothingIn(_issues, asm.root) } }
+        if (null != resolver && _hasLookupProperty) (_accessor as? ObjectGraphAccessorMutatorByReflection)?.let { acc -> _accessor.withTypeCache { acc.reportLookupsFindingNothingIn(_issues, asm.root) } }
         _accessor.withTypeCache { reportDuplicates(index, sentenceId) }
         if (null != resolver) {
             val acc = _accessor as? ObjectGraphAccessorMutatorByReflection
