@@ -79,9 +79,9 @@ class test_ReferenceResolverSimple_enumVisibility {
         val referenceStr = CrossReferenceString(
             """
             namespace test.model
-                identify Package by id
-                identify Def by id visibility visibility
-                identify Use by id
+                refer-to Package by id
+                refer-to Def by id visibility visibility
+                refer-to Use by id
                 scope Package {
                     import forall member of-type AllImport members-of package visibility visibility
                 }

@@ -75,9 +75,9 @@ class test_ReferenceResolverSimple_refersToInterface {
         val referenceStr = CrossReferenceString(
             """
             namespace test.Test
-              identify Def by name
-              identify Kind by name
-              identify Other by name
+              refer-to Def by name
+              refer-to Kind by name
+              refer-to Other by name
               references {
                 in Def { property general refers-to Thing }
               }

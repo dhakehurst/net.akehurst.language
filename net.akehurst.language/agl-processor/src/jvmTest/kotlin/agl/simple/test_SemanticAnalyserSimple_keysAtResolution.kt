@@ -134,7 +134,7 @@ class test_SemanticAnalyserSimple_keysAtResolution {
         val referenceStr = CrossReferenceString(
             """
             namespace $NS
-              identify KkNode by name
+              refer-to KkNode by name
               references {
                 in KkLink { property target refers-to KkNode }
               }

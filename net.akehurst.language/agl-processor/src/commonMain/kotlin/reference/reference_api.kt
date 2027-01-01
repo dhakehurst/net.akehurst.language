@@ -91,6 +91,12 @@ interface CrossReferenceDomain : Domain<CrossReferenceNamespace, DeclarationsFor
      * Empty if there is none (the element's global identity is the one deduced from scopes), more than one candidate if ambiguous.
      */
     fun globalIdentifyingExpressionFor(typesDomain: TypesDomain, typeQualifiedName: QualifiedName): CrossReferenceMatch<GlobalIdentifiable> = CrossReferenceMatch.none()
+
+    /**
+     * identity design v5.1 rule 9: true if a reference to the type written without 'by' is looked up through the identity index
+     * (the type's identity is a 'globally-identify', and no 'refer-to' line names it or a subtype), false if by names in scopes
+     */
+    fun isLookedUpByIdentityIndex(typesDomain: TypesDomain, typeQualifiedName: QualifiedName): Boolean = false
 }
 
 /**
@@ -152,6 +158,9 @@ interface DeclarationsForNamespace : Definition<DeclarationsForNamespace> {
      */
     val globalIdentifiable: List<GlobalIdentifiable> get() = emptyList()
 
+    /** 'shared T' lines of this namespace block (identity design rule 8) */
+    val sharedDeclaration: List<SharedDeclaration> get() = emptyList()
+
     val isEmpty: Boolean
 
     fun isScopeDefinedFor(typeName: SimpleName): Boolean
@@ -205,6 +214,11 @@ interface ScopeDefinition : Formatable {
  * It is the element's identity only: where the element is found by name (its scopes) does not change.
  * It is evaluated after the references are resolved, so 'e' may use them.
  */
+/** 'shared T' (identity design rule 8): T and its subtypes are shared, without a new identity definition */
+interface SharedDeclaration : Formatable {
+    val typeDefinition: ResolvableReference<ReferenceKey, TypeDefinition>
+}
+
 interface GlobalIdentifiable : Formatable {
     val typeDefinition: ResolvableReference<ReferenceKey, TypeDefinition>
     val identifiedBy: Expression
@@ -213,6 +227,17 @@ interface GlobalIdentifiable : Formatable {
 interface Identifiable  : Formatable {
     val typeDefinition: ResolvableReference<ReferenceKey, TypeDefinition>
     val identifiedBy: Expression
+
+    /**
+     * identity design v5.1 (decided 31 December 2026; Q1, David 1 January 2027): true for a 'refer-to T by e1 | e2 ...' line, which gives
+     * names to find an object by (lookup only, rule 9) and no identity; false for an 'identify T by e' line, which declares the identity (rule 1)
+     * and, where the identity is exactly one String, is also a name to find the object by. Only 'refer-to' lines have alternatives, 'in-scope',
+     * 'visibility', 'alias-for' and 'entry'.
+     */
+    val referTo: Boolean get() = false
+
+    /** 'identify shared T by e' (rule 8): objects of the same runtime type with equal qualified identities are parts of one */
+    val shared: Boolean get() = false
 
     /**
      * 'identify T by a | b': the identifying expressions, in order (identifiedBy is the first).
@@ -352,10 +377,11 @@ interface ReferenceExpressionProperty : ReferenceExpression {
     val fromElseNavigation: NavigationExpression? get() = null
 
     /**
-     * 'refers-to T by global-identifier' (I5, I10, David 16 Dec 2026): the reference is looked up by the declared global identity
-     * ('globally-identify') of the target, not by names in scopes; false: by names in scopes
+     * 'property p refers-to T by e' (identity design v5.1 rule 9): the reference text is matched against the value of 'e' on each candidate target
+     * (the objects of T that the reference can see in its scopes), instead of against their names; null: rule 9 default lookup
+     * ('refer-to' line, else the identity of T when it is exactly one String, else for 'globally-identify' through the identity index)
      */
-    val byGlobalIdentifier: Boolean get() = false
+    val identifiedBy: Expression? get() = null
 
     /**
      * 'refers-to entry T': the name is looked up as for 'refers-to', and the reference is set to the entry of the scope item found

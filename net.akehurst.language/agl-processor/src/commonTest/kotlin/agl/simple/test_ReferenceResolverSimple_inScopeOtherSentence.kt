@@ -84,7 +84,7 @@ class test_ReferenceResolverSimple_inScopeOtherSentence {
             """
             namespace test.Test
                 identify Def by id
-                identify Port by id in-scope owner
+                refer-to Port by id in-scope owner
                 identify View by id
                 scope Def { }
                 scope View {

@@ -62,6 +62,9 @@ interface SentenceContext{
     /** the scope paths of the elements that are not AsmStructures (see [ElementScopePaths]); not part of the context's value (equality, asString) */
     val elementScopePaths: ElementScopePaths
 
+    /** identity design v5.1 Part D: the identity index of the domain (the sentences of this context); not part of the context's value (equality, asString) */
+    val identityIndex: net.akehurst.language.reference.asm.IdentityIndex
+
     fun newScopeForSentence(sentenceIdentity: Any?): Scope
     fun getScopeForSentenceOrNull(sentenceIdentity: Any?): Scope?
     fun getOrCreateScopeForSentence(sentenceIdentity: Any?): Scope

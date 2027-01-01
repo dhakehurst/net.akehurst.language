@@ -18,13 +18,13 @@ namespace net.akehurst.language.base.api
     cmp var options: OptionHolder
   }
   data Namespace : Formatable {
-    var qualifiedName: QualifiedName
+    val qualifiedName: QualifiedName
     cmp var options: OptionHolder
     var import: List<Import>
   }
   data Definition : Formatable {
     ref var namespace: Namespace
-    var name: SimpleName
+    val name: SimpleName
     cmp var options: OptionHolder
   }
 namespace net.akehurst.language.base.asm
@@ -212,7 +212,7 @@ namespace net.akehurst.language.reference.api
     cmp var definition: List<DeclarationsForNamespace>
   }
   data TypeGroup {
-    var name: SimpleName
+    val name: SimpleName
     var typeNames: List<PossiblyQualifiedName>
   }
   data DeclarationsForNamespace : Definition {
@@ -221,6 +221,7 @@ namespace net.akehurst.language.reference.api
     cmp var typeGroups: Map<SimpleName, TypeGroup>
     var globalPrefix: String?
     cmp var globalIdentifiable: List<GlobalIdentifiable>
+    cmp var sharedDeclaration: List<SharedDeclaration>
   }
   data ReferenceDefinition : Formatable {
     var inTypeName: PossiblyQualifiedName
@@ -243,6 +244,11 @@ namespace net.akehurst.language.reference.api
     cmp var aliasFor: NavigationExpression?
     cmp var inScope: Expression?
     cmp var entry: Expression?
+    var referTo: Boolean
+    var shared: Boolean
+  }
+  data SharedDeclaration : Formatable {
+    var typeName: PossiblyQualifiedName
   }
   enum ScopeImportKind { IMPORT_MEMBERS, IMPORT_ELEMENT, IMPORT_ENTRY, INHERIT }
   data ScopeImport : Formatable {
@@ -264,8 +270,8 @@ namespace net.akehurst.language.reference.api
     cmp var fromNavigation: NavigationExpression?
     cmp var fromElseNavigation: NavigationExpression?
     var fromInherited: Boolean
-    var byGlobalIdentifier: Boolean
     var refersToEntry: Boolean
+    cmp var identifiedBy: Expression?
     cmp var condition: Expression?
     var whenOptionIndex: Integer
   }
@@ -286,6 +292,7 @@ namespace net.akehurst.language.reference.asm
   data ScopeDefinitionDefault : ScopeDefinition { }
   data GlobalIdentifiableDefault : GlobalIdentifiable { }
   data IdentifiableDefault : Identifiable { }
+  data SharedDeclarationDefault : SharedDeclaration { }
   data ScopeImportDefault : ScopeImport { }
   data ReferenceExpressionPropertyDefault : ReferenceExpressionProperty { }
   data ReferenceExpressionCollectionDefault : ReferenceExpressionCollection { }

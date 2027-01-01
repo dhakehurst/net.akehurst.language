@@ -57,7 +57,12 @@ class ScopeCreator(
     /** 'identify T by e in-scope p': the name path (the value of 'p') of the scope an element is added to, relative to the scope it would otherwise be added to; null if none */
     val inScopePathFor: (inTypeName: QualifiedName, item: Any) -> List<String>? = { _, _ -> null },
     /** gives the type and contents of elements that are not AsmStructures (e.g. Kotlin objects); by default only AsmStructures are elements */
-    elementAccessor: ObjectGraphAccessorMutator? = null
+    elementAccessor: ObjectGraphAccessorMutator? = null,
+    /**
+     * identity design v5.1 rule 7: true if the type of the element has an identity definition; two such elements under one name are not REF-032,
+     * they are duplicates only if their qualified identities are equal, which the end of the step reports (REF-077)
+     */
+    val hasIdentity: (item: Any) -> Boolean = { false }
 ) : AsmTreeWalker, ElementWalker {
 
     private val _elements = SemanticElements(
@@ -323,8 +328,9 @@ class ScopeCreator(
         }
         when {
             duplicateInThisRun -> {
-                // defined twice in this sentence
-                this.ifItemAlreadyExistsInScopeIssueKind?.let {
+                // defined twice in this sentence (rule 7: for elements with an identity the duplicates are found by identity at the end of the step)
+                val others = addedInScope.map { it.first }.filter { it !== el }
+                if (hasIdentity.invoke(el).not() || others.any { hasIdentity.invoke(it).not() }) this.ifItemAlreadyExistsInScopeIssueKind?.let {
                     issues.raise(
                         it, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
                         this.locationMap[el], ReferencesIssues.REF_032_ALREADY_IN_SCOPE, "'$referableName' with type '${elTypeName}' already exists in scope $scope"
@@ -343,7 +349,8 @@ class ScopeCreator(
             }
                 //existingItems.all { it.item != scopeItem } -> scope.addToScope(referableName, elTypeName, scopeItem, replaceIfItemAlreadyExistsInScope)
             else -> {
-                this.ifItemAlreadyExistsInScopeIssueKind?.let {
+                val others = notSameLocation.map { context.resolveScopedItem.invoke(it.item) }
+                if (hasIdentity.invoke(el).not() || others.any { null == it || hasIdentity.invoke(it).not() }) this.ifItemAlreadyExistsInScopeIssueKind?.let {
                     issues.raise(
                         it, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
                         this.locationMap[el], ReferencesIssues.REF_032_ALREADY_IN_SCOPE, "'$referableName' with type '${elTypeName}' already exists in scope $scope"

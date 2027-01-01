@@ -168,6 +168,8 @@ object AglCompletion : LanguageObjectAbstract<AglCompletionDomain, SentenceConte
 
     override val crossReferenceString = """
         namespace $NAMESPACE_NAME.completion.api
+          refer-to GrammarRule by name.value
+          refer-to TerminalSymbol by id
           references {
             in CompletionRule {
               property forItem refers-to GrammarRule | TerminalSymbol
@@ -351,6 +353,8 @@ object AglCompletion : LanguageObjectAbstract<AglCompletionDomain, SentenceConte
         crossReferenceDomain(NAME) {
             // GrammarRule and TerminalSymbol are the types of the items in a context from a grammar (contextFromGrammar)
             declarationsFor("net.akehurst.language.completion.api") {
+                referTo("GrammarRule", "name.value")
+                referTo("TerminalSymbol", "id")
                 reference("CompletionRule") {
                     property("forItem", listOf("GrammarRule", "TerminalSymbol"), null)
                     property("context", listOf("GrammarRule"), null)

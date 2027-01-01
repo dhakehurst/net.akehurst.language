@@ -89,7 +89,7 @@ class test_ReferenceResolverSimple_tupleField {
         val processor = processor(
             """
             namespace test.model
-              identify Decl by name
+              refer-to Decl by name
               references {
                 in Rule {
                   property link.dest refers-to Decl
@@ -132,7 +132,7 @@ class test_ReferenceResolverSimple_tupleField {
             referenceStr = CrossReferenceString(
                 """
                 namespace test.model
-                  identify Decl by name
+                  refer-to Decl by name
                   references {
                     in Rule {
                       property link.n refers-to Decl
@@ -157,7 +157,7 @@ class test_ReferenceResolverSimple_tupleField {
     fun navigation_to_missing_tuple_field__error() {
         val pr = Agl.processorFromStringSimple(
             GrammarString(GRAMMAR), typeStr = TypesString(TYPES), transformStr = AsmTransformString(TRANSFORM),
-            referenceStr = CrossReferenceString("namespace test.model\n  identify Decl by name\n  references {\n    in Rule { property link.zz refers-to Decl }\n  }")
+            referenceStr = CrossReferenceString("namespace test.model\n  refer-to Decl by name\n  references {\n    in Rule { property link.zz refers-to Decl }\n  }")
         )
         pr.processor?.crossReferenceDomain
         val all = pr.issues.all + (pr.processor?.allIssues?.all ?: emptySet())
@@ -169,7 +169,7 @@ class test_ReferenceResolverSimple_tupleField {
         // only 'leg.dest' is covered: the transform gives 'link.dest' a name directly (static WARNING), and its reference is reported at resolution
         val pr = Agl.processorFromStringSimple(
             GrammarString(GRAMMAR), typeStr = TypesString(TYPES), transformStr = AsmTransformString(TRANSFORM),
-            referenceStr = CrossReferenceString("namespace test.model\n  identify Decl by name\n  references {\n    in Rule { forall leg { property dest refers-to Decl } }\n  }")
+            referenceStr = CrossReferenceString("namespace test.model\n  refer-to Decl by name\n  references {\n    in Rule { forall leg { property dest refers-to Decl } }\n  }")
         )
         val proc = pr.processor!!
         proc.crossReferenceDomain
@@ -190,7 +190,7 @@ class test_ReferenceResolverSimple_tupleField {
     fun covered_fields__no_warning() {
         val pr = Agl.processorFromStringSimple(
             GrammarString(GRAMMAR), typeStr = TypesString(TYPES), transformStr = AsmTransformString(TRANSFORM),
-            referenceStr = CrossReferenceString("namespace test.model\n  identify Decl by name\n  references {\n    in Rule { property link.dest refers-to Decl  forall leg { property dest refers-to Decl } }\n  }")
+            referenceStr = CrossReferenceString("namespace test.model\n  refer-to Decl by name\n  references {\n    in Rule { property link.dest refers-to Decl  forall leg { property dest refers-to Decl } }\n  }")
         )
         pr.processor!!.crossReferenceDomain
         val all = pr.issues.all + pr.processor!!.allIssues.all

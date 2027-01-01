@@ -2633,6 +2633,14 @@ class PropertyDeclarationStored(
         this.characteristics = this.characteristics - PropertyCharacteristic.COMPOSITE + PropertyCharacteristic.REFERENCE
     }
 
+    /**
+     * identity design v5.1 rule 3 (31 December 2026): changes this property into a 'val' (in place), for a property made from a grammar
+     * that an identity reads; it is then set only when the object is built (the creation block counts as construction)
+     */
+    fun changeToReadOnly() {
+        this.characteristics = this.characteristics - PropertyCharacteristic.READ_WRITE + PropertyCharacteristic.READ_ONLY
+    }
+
     override fun findInOrCloneTo(other: TypesDomain): PropertyDeclaration =
         owner.findInOrCloneTo(other).findOwnedPropertyOrNull(this.name)
             ?: run {
