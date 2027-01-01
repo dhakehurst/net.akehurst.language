@@ -1650,7 +1650,7 @@ internal class ParseGraph(
                 val isLoop = leadsBackTo(newParent, listOf(child))
                 val md = when {
                     // loop-free tree (David Q11, 2026-11-22): never take an alternative that leads back to this node over the same span
-                    isLoop -> MergeDecision(emptyList(), MergeChoice.PREFER_EXISTING, "new alternative is a loop")
+                    isLoop && existingComplete == newParent -> MergeDecision(emptyList(), MergeChoice.PREFER_EXISTING, "new alternative is a loop")
                     else -> this.mergeDecision(existingComplete, newParent)
                 }
                 // keyword tree choice: a tree of the same node is kept, the choice is made when the tree is read out
@@ -1746,7 +1746,7 @@ internal class ParseGraph(
                 val isLoop = leadsBackTo(newParent, listOf(child))
                 val md = when {
                     // loop-free tree, see growNextParent (only the last child can span the whole node)
-                    isLoop -> MergeDecision(emptyList(), MergeChoice.PREFER_EXISTING, "new alternative is a loop")
+                    isLoop && existingComplete == newParent -> MergeDecision(emptyList(), MergeChoice.PREFER_EXISTING, "new alternative is a loop")
                     else -> this.mergeDecision(existingComplete, newParent)
                 }
                 // keyword tree choice: a tree of the same node is kept, the choice is made when the tree is read out
