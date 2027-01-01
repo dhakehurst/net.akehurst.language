@@ -300,4 +300,39 @@ class test_m2mTransform_lookupWaits {
             assertEquals("b", text(props(props(h[0], "tag"), "name")), rules)
         }
     }
+
+    // S9, S10 for mappings: an assignment in the '{ .. }' block of a mapping's target 'T(..) { p := e }' that reads a lookup waits as a relation's property does
+    @Test
+    fun mapping_construction_assignment_reading_a_lookup_waits() {
+        val mapping = """
+            top mapping ConnectionToLinkM {
+              domain s k: Connection { source == a  target == b }
+              domain d l: Link := Link(name := a) { toLabel := (DiscKey(context := 'x', name := b) {}).disc.label }
+            }
+        """
+        for (rules in listOf(mapping + CIRCLE_TO_DISC, CIRCLE_TO_DISC + mapping)) {
+            val res = run(rules, "circle a circle b connect a to b")
+            assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+            val links = of(res, "Link")
+            assertEquals(1, links.size, res.targets.toString())
+            assertEquals("b", text(props(links[0], "toLabel")), rules)
+        }
+    }
+
+    // DP110a for mappings: two bindings of a mapping that give one Link differing values for the property that waits: F13 (M2M-118), in every order
+    @Test
+    fun mapping_construction_differing_wishes_are_F13() {
+        val mapping = """
+            top mapping ConnectionToOneLinkM {
+              domain s k: Connection { source == a  target == b }
+              domain d l: Link := Link(name := 'one') { toLabel := (DiscKey(context := 'x', name := b) {}).disc.label }
+            }
+        """
+        for (source in listOf("circle b circle d connect a to b connect c to d", "circle b circle d connect c to d connect a to b")) {
+            for (rules in listOf(mapping + CIRCLE_TO_DISC, CIRCLE_TO_DISC + mapping)) {
+                val res = run(rules, source)
+                assertTrue(codes(res).contains("M2M-118"), "$rules $source: ${res.issues}")
+            }
+        }
+    }
 }

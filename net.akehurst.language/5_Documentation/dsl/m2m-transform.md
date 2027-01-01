@@ -455,6 +455,8 @@ then `toLabel` is not yet known: a `when` of another binding that reads it waits
 set with it (different values are an error, M2M-118). A constructor value of the rule's own target object that reads such a lookup makes the whole
 binding wait, as a `when` does. If the values wait for each other, e.g. the `Disc` is built by a rule whose `when` reads `toLabel`, that is an
 error (M2M-142): copy the value (`type == t`) instead of reading the lookup in the template.
+The same holds for a mapping: in `domain d l: Link := Link(name := a) { toLabel := (DiscKey(context := 'x', name := b) {}).disc.label }`
+the `Link` is built at once and `toLabel` waits.
 
 ## table
 

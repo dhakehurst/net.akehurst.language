@@ -281,7 +281,7 @@ class M2mTransformInterpreterCombined(
             { x, r, w, e -> executeWhen(x, r, w, e) },
             { x, e, t, ex -> createFromExpression(x, e, t, ex) },
             { x, r, w, e -> executeWhere(x, r, w, e) }
-        ) { x, o, e, ex -> setPropertiesFromExpression(x, o, e, ex) }
+        ) { x, r, s, o, p, e, ex -> setMappingProperties(x, r, s, o, p, e, ex) }
 
     private fun executeRelation(m2mExecution: M2mTransformExecution, rule: M2MTransformRelation, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) =
         executeRelationInternal(
@@ -658,7 +658,7 @@ class M2mTransformInterpreterCombined(
             { x, r, w, e -> executeWhenSuspend(x, r, w, e) },
             { x, e, t, ex -> createFromExpressionSuspend(x, e, t, ex) },
             { x, r, w, e -> executeWhereSuspend(x, r, w, e) }
-        ) { x, o, e, ex -> setPropertiesFromExpressionSuspend(x, o, e, ex) }
+        ) { x, r, s, o, p, e, ex -> setMappingPropertiesSuspend(x, r, s, o, p, e, ex) }
 
     private suspend fun executeRelationSuspend(m2mExecution: M2mTransformExecution, rule: M2MTransformRelation, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) =
         executeRelationInternal(
@@ -3245,7 +3245,9 @@ class M2mTransformInterpreterCombined(
         executeWhen: (m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, when_: Expression, evc: EvaluationContext) -> Pair<Boolean, EvaluationContext>,
         createFromExpression: (m2mExecution: M2mTransformExecution, evc: EvaluationContext, lhsType: TypeInstance, expression: Expression) -> TypedObject,
         executeWhere: (m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, where: RuleWhere, evc: EvaluationContext) -> EvaluationContext,
-        setPropertiesFromExpression: (m2mExecution: M2mTransformExecution, obj: TypedObject, evc: EvaluationContext, expression: Expression) -> Unit
+        setMappingProperties: (
+            m2mExecution: M2mTransformExecution, rule: M2MTransformMapping, source: Map<DomainReference, TypedObject>, obj: TypedObject, isPartner: Boolean, evc: EvaluationContext, expression: CreateObjectExpression
+        ) -> Boolean
     ) {
         // a mapping goes one way, towards its ':=' domain; in the other direction it is skipped, trace only (MA4, David 2026-12-21)
         if (null == rule.findOwnedDomainAssignmentOrNull(m2mExecution.targetDomainRef)) {
@@ -3376,13 +3378,9 @@ class M2mTransformInterpreterCombined(
                                                 withPlace(m2mExecution, place, evc) { evc = executeWhere(m2mExecution, rule, step.where, evc) }
                                             }
 
-                                            MappingStepKind.SET_PROPERTIES -> when {
-                                                isPartner -> if (updateMappingPartner(m2mExecution, rule, unitKey.second, tgtObj!!, (tgtExpr as CreateObjectExpression).propertyAssignments, evc).not()) return@map Unit
-                                                else -> setPropertiesFromExpression(
-                                                    m2mExecution,
-                                                    tgtObj ?: error("Target not created before setting properties of mapping '${rule.name.value}'"), // should never happen, CREATE is before SET_PROPERTIES
-                                                    evc, tgtExpr
-                                                )
+                                            MappingStepKind.SET_PROPERTIES -> {
+                                                val obj = tgtObj ?: error("Target not created before setting properties of mapping '${rule.name.value}'") // should never happen, CREATE is before SET_PROPERTIES
+                                                if (setMappingProperties(m2mExecution, rule, unitKey.second, obj, isPartner, evc, tgtExpr as CreateObjectExpression).not()) return@map Unit
                                             }
                                         }
                                     }
@@ -3652,6 +3650,99 @@ class M2mTransformInterpreterCombined(
                 null
             }
         }
+    }
+
+    /**
+     * The '{ .. }' block of a mapping's target 'T(..) { p := e }' on the object [obj] the mapping built, or on its existing partner ([isPartner], #93, see
+     * [updateMappingPartnerValues]). DP109a, DP110a (S9, S10): an assignment whose value reads a lookup of the target that may still change waits, as a
+     * property of a relation's target does: the property is set when its wait ends; a value for a property that already waits is a wish. False after an ERROR.
+     */
+    private fun setMappingProperties(
+        m2mExecution: M2mTransformExecution, rule: M2MTransformMapping, source: Map<DomainReference, TypedObject>, obj: TypedObject, isPartner: Boolean,
+        evc: EvaluationContext, expression: CreateObjectExpression
+    ): Boolean {
+        val og = m2mExecution.targetAccessorMutator
+        val interp = interpreter(m2mExecution, og, m2mExecution.targetValueCheck, m2mExecution::errorsRaisedCount)
+        val waits = if (null == m2mExecution.targetPartners) null else lookupWaitsFor(m2mExecution, rule)
+        if (null == waits) return when {
+            isPartner -> updateMappingPartner(m2mExecution, rule, source, obj, expression.propertyAssignments, evc)
+            else -> true.also { interp.propertyAssignmentBlock(evc, obj, expression.propertyAssignments) }
+        }
+        val bindingText = mappingBindingText(m2mExecution, rule, source)
+        val partnerValues = mutableMapOf<String, TypedObject>()
+        for (a in expression.propertyAssignments) {
+            val evaluate: () -> Pair<TypedObject, LookupReads> = { ->
+                recordingLookupReadsOf(og) { if (isPartner) evaluate(m2mExecution, og, evc, a.rhs) else interp.assignedValue(evc, obj, a) }
+            }
+            val apply: (TypedObject) -> Unit = when {
+                isPartner -> { v -> updateMappingPartnerValues(m2mExecution, obj, mapOf(a.variable.name to v), bindingText) }
+                else -> { v -> storeBuiltMappingValue(m2mExecution, interp, obj, a, v, bindingText) }
+            }
+            val (value, reads) = evaluate()
+            if (waits.propertyValue(obj, a.variable.name, reads, evaluate, apply, bindingText)) continue
+            if (isPartner) partnerValues[a.variable.name] = value else storeBuiltMappingValue(m2mExecution, interp, obj, a, value, bindingText)
+        }
+        return isPartner.not() || updateMappingPartnerValues(m2mExecution, obj, partnerValues, bindingText)
+    }
+
+    /** as [setMappingProperties]; a value evaluated by suspending is not recorded by lookup type: a lookup read in it counts as one of any type */
+    private suspend fun setMappingPropertiesSuspend(
+        m2mExecution: M2mTransformExecution, rule: M2MTransformMapping, source: Map<DomainReference, TypedObject>, obj: TypedObject, isPartner: Boolean,
+        evc: EvaluationContext, expression: CreateObjectExpression
+    ): Boolean {
+        val og = m2mExecution.targetAccessorMutator
+        val interp = interpreter(m2mExecution, og, m2mExecution.targetValueCheck, m2mExecution::errorsRaisedCount)
+        val waits = if (null == m2mExecution.targetPartners) null else lookupWaitsFor(m2mExecution, rule)
+        if (null == waits) return when {
+            isPartner -> updateMappingPartner(m2mExecution, rule, source, obj, expression.propertyAssignments, evc)
+            else -> true.also { interp.propertyAssignmentBlockSuspend(evc, obj, expression.propertyAssignments) }
+        }
+        val bindingText = mappingBindingText(m2mExecution, rule, source)
+        val partnerValues = mutableMapOf<String, TypedObject>()
+        for (a in expression.propertyAssignments) {
+            // the value is evaluated again, not suspending, when its wait ends
+            val evaluate: () -> Pair<TypedObject, LookupReads> = { ->
+                recordingLookupReadsOf(og) { if (isPartner) evaluate(m2mExecution, og, evc, a.rhs) else interp.assignedValue(evc, obj, a) }
+            }
+            val apply: (TypedObject) -> Unit = when {
+                isPartner -> { v -> updateMappingPartnerValues(m2mExecution, obj, mapOf(a.variable.name to v), bindingText) }
+                else -> { v -> storeBuiltMappingValue(m2mExecution, interp, obj, a, v, bindingText) }
+            }
+            val pendingBefore = og.pendingReadCount
+            val lookupsBefore = og.lookupReadCount
+            val value = if (isPartner) evaluateSuspend(m2mExecution, og, evc, a.rhs) else interp.assignedValueSuspend(evc, obj, a)
+            val reads = LookupReads(if (og.lookupReadCount != lookupsBefore) listOf(StdLibDefault.AnyType) else emptyList(), og.pendingReadCount != pendingBefore)
+            if (waits.propertyValue(obj, a.variable.name, reads, evaluate, apply, bindingText)) continue
+            if (isPartner) partnerValues[a.variable.name] = value else {
+                interp.storeAssignedValueSuspend(obj, a, value)
+                m2mExecution.targetPartners?.let { p ->
+                    p.conflictingSet(obj, a.variable.name, value, bindingText)
+                    p.touched(obj, a.variable.name, bindingText, value)
+                }
+            }
+        }
+        return isPartner.not() || updateMappingPartnerValues(m2mExecution, obj, partnerValues, bindingText)
+    }
+
+    /**
+     * a value of the '{ .. }' block of a mapping's target on the object the binding built: stored, and recorded as this binding's value, so that another
+     * binding that gives the object (as its partner, #93) a different value is the F13 ERROR, as for a relation's target
+     */
+    private fun storeBuiltMappingValue(
+        m2mExecution: M2mTransformExecution, interp: ExpressionsInterpreterOverTypedObjectCombined, obj: TypedObject, a: VariableAssignmentStatement, value: TypedObject, bindingText: String
+    ) {
+        interp.storeAssignedValue(obj, a, value)
+        m2mExecution.targetPartners?.let { p ->
+            p.conflictingSet(obj, a.variable.name, value, bindingText)
+            p.touched(obj, a.variable.name, bindingText, value)
+        }
+    }
+
+    /** DP109a, DP110a: [body]'s value with what it read through [og]: the types of the lookups, and whether it read a property that waits for one */
+    private fun recordingLookupReadsOf(og: ObjectGraphAccessorMutator, body: () -> TypedObject): Pair<TypedObject, LookupReads> {
+        val pendingBefore = og.pendingReadCount
+        val (v, types) = og.recordingLookupReads(body)
+        return Pair(v, LookupReads(types.distinct(), og.pendingReadCount != pendingBefore))
     }
 
     /** #93: sets the property assignments of a mapping's target on its existing partner (see [updateMappingPartnerValues]); false after an ERROR */
