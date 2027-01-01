@@ -980,6 +980,14 @@ Hint: Remove 'unique' from the mapping's target domain, or put it on a source do
 **A rule that extends a rule with a `unique` domain does not mark that domain `unique` (error).**
 Hint: Mark the domain 'unique' in the extending rule too: it inherits the marker and may not drop it (see 'Unique domains' in the m2m documentation).
 
+### M2M-139
+
+**With the deletion switch on, an object with no source is linked to a kept object at an association end that cannot be changed, so it is kept (warning).**
+Hint: Make the kept object's association end 'var' (and nullable if single-valued) and not read by its key, or relate the object (see 'Unmatched targets and the deletion switch' in the m2m documentation).
+
+Deleting the object unlinks it on both sides, which would change a `val` end of the kept object, an end its key reads, or leave a non-nullable
+single end empty. See [Unmatched targets and the deletion switch](../dsl/m2m-transform.md#unmatched-targets-and-the-deletion-switch).
+
 ### M2M-133
 
 **Several input objects could be the partner of a `top` binding, each by its identity at its own place (error).**

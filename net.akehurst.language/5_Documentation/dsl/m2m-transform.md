@@ -218,7 +218,13 @@ With the switch on, an element or object with no source is not deleted (and gets
 
 * it contains an object that is related (M2M-128), e.g. a schema that no package relates to but that holds a table which is related;
 * an object that is kept refers to it (M2M-129), so that no reference is left dangling;
-* a kept object holds it in a `val` property, or in a single-valued property that is not nullable (M2M-130).
+* a kept object holds it in a `val` property, or in a single-valued property that is not nullable (M2M-130);
+* a kept object is linked to it at an association end that cannot be changed: a `val` end, an end that the kept object's key reads, or a
+  single-valued end that is not nullable (M2M-139).
+
+An association link with no written name (an entry of an `owned` end, or of an end set by a write rather than by a name in the text) does not keep
+an object with no source: deleting the object unlinks it on both sides, so the kept object no longer navigates to it. A name written on the kept
+object (a reference parsed from its text) keeps the object, as any reference does (M2M-129).
 
 An element of a related `ref` collection that no source relates to is removed from the collection (the object itself is deleted only if it has no
 source at its own place); in a collection that cannot be changed (a `val` or `idn` property, or a property of a `value` type) it stays (M2M-131).

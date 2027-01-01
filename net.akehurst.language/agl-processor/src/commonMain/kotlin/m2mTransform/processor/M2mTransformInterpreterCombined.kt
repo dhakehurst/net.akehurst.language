@@ -2737,6 +2737,7 @@ class M2mTransformInterpreterCombined(
                 M2mUnmatchedTargets.KeptReason.REFERRED_TO -> m2mExecution.warnIssue(M2mTransformIssues.M2M_129_EXTRA_REFERRED_TO, "$what has no source but $other, which is kept, refers to it; it is kept.")
                 M2mUnmatchedTargets.KeptReason.HELD_BY_VAL_OR_NOT_NULLABLE -> m2mExecution.warnIssue(M2mTransformIssues.M2M_130_EXTRA_HELD_BY_VAL, "$what has no source but is held by $other in a 'val' or non-nullable property; it is kept.")
                 M2mUnmatchedTargets.KeptReason.ENTRY_NOT_REMOVABLE -> m2mExecution.warnIssue(M2mTransformIssues.M2M_131_ENTRY_NOT_REMOVABLE, "$what is an entry with no source in a collection of $other that cannot be changed; it is kept.")
+                M2mUnmatchedTargets.KeptReason.LINK_NOT_REMOVABLE -> m2mExecution.warnIssue(M2mTransformIssues.M2M_139_LINK_NOT_REMOVABLE, "$what has no source but is linked to $other, which is kept, at an association end that cannot be changed; it is kept.")
             }
         }
     }
@@ -2761,6 +2762,9 @@ class M2mTransformInterpreterCombined(
         val deletedAny = mutableListOf<M2mUnmatchedTargets.Candidate>()
         var kept = emptyList<M2mUnmatchedTargets.Kept>()
         fun isDeletedTop(o: TypedObject) = deletedTop.any { og.untyped(it) === og.untyped(o) }
+        // DP89a, DP81a: the two-way unlinking of association ends is recorded, so that it can be undone exactly (D4)
+        val journal = og.beginEndWriteJournal()
+        var applied = false
         var rounds = 0
         while (rounds++ < 1000) {
             val roots = (partners.existingRoots + partners.builtTop() + unowned).filterNot { isDeletedTop(it) }
@@ -2779,20 +2783,26 @@ class M2mTransformInterpreterCombined(
             kept = outcome.kept
             if (outcome.isEmpty) break
             model.apply(outcome, undo)
+            applied = true
             deletedAny.addAll(outcome.deleted)
             deletedTop.addAll(outcome.deleted.filter { null == it.owner }.map { it.obj })
         }
         warnKeptExtras(m2mExecution, og, kept)
-        if (undo.isEmpty() && deletedTop.isEmpty()) return emptyList()
+        if (applied.not()) {
+            og.endEndWriteJournal(journal, false)
+            return emptyList()
+        }
         // D4: the end re-check on the model as it is after all deletions; they are carried out only if it reports nothing
         val errorsBefore = m2mExecution.issues.errors.size
         recheckUsedWhens(m2mExecution)
         recheckAppliedTargets(m2mExecution, partners)
         if (m2mExecution.issues.errors.size > errorsBefore) {
+            og.endEndWriteJournal(journal, true)
             undo.asReversed().forEach { (owner, property, value) -> og.setProperty(owner, property, value) }
             m2mExecution.evaluationTrace("deletions undone (deletion switch on): the end re-check reports ERRORs on the model after them")
             return emptyList()
         }
+        og.endEndWriteJournal(journal, false)
         deletedAny.forEach { c -> m2mExecution.evaluationTrace("deleted (deletion switch on): ${placeText(og, c)}") }
         return deletedTop
     }

@@ -24,6 +24,9 @@ import net.akehurst.language.api.processor.TypesString
 import net.akehurst.language.asm.api.AsmStructure
 import net.akehurst.language.asm.api.PropertyValueName
 import net.akehurst.language.base.api.SimpleName
+import net.akehurst.language.base.api.asPossiblyQualifiedName
+import net.akehurst.language.asm.simple.AsmReferenceSimple
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.documentation.test_Doc_GettingStarted.Companion.shapesProcessor
 import net.akehurst.language.expressions.processor.objectGraphSimpleAsm
 import net.akehurst.language.issues.api.LanguageProcessorPhase
@@ -70,6 +73,27 @@ class test_m2mTransform_deletionSwitch {
               data Board {
                 constructor(val name: String)
                 cmp var disc: Set<Disc>
+              }
+              data Pin {
+                constructor(val name: String)
+              }
+              data Label {
+                constructor(val name: String)
+              }
+              data Guard {
+                constructor(val name: String)
+              }
+              association {
+                end owned ref var disc: Disc?
+                end owned ref var pin: List<Pin>
+              }
+              association {
+                end ref var marked: Disc?
+                end owned ref var note: List<Label>
+              }
+              association {
+                end ref var guarded: Disc
+                end owned ref var guard: List<Guard>
               }
         """.trimIndent()
 
@@ -153,6 +177,83 @@ class test_m2mTransform_deletionSwitch {
         fun props(obj: Any?, name: String): Any? = (obj as AsmStructure).getProperty(PropertyValueName(name))
 
         fun names(objs: Any?): List<String> = (objs as List<*>).map { props(it, "name").toString() }
+
+        fun make(og: ObjectGraphAccessorMutator, type: String, name: String): TypedObject =
+            og.createStructureValue(type.asPossiblyQualifiedName, mapOf("name" to og.createPrimitiveValue(StdLibDefault.String.qualifiedTypeName, name)))
+
+        fun disc(og: ObjectGraphAccessorMutator, targets: List<TypedObject>, label: String): TypedObject =
+            targets.first { props(it.untyped, "label").toString() == label }.let { og.toTypedObject(it.untyped, it.type) }
+    }
+
+    // --- DP89a (David 31 Dec 2026): links with no written name do not keep an extra; deleting it unlinks both sides ---
+
+    @Test
+    fun extra_linked_by_an_association_owned_end_is_deleted_and_unlinked() {
+        val ogD = targetGraph(discByLabel)
+        val first = run(ogD, CIRCLE_TO_DISC, "circle a r 5 circle b r 6")
+        val pin = make(ogD, "Pin", "p")
+        ogD.setProperty(pin, "disc", disc(ogD, first.targets, "b"))
+        assertEquals("b", props(ogD.getProperty(pin, "disc").untyped, "label").toString())
+        // check, switch on: the linked disc is an extra that would be deleted
+        val chk = check(ogD, CIRCLE_TO_DISC, "circle a r 5", first.targets + pin, delete = true)
+        assertFalse(chk.holds, chk.issues.toString())
+        assertTrue(chk.issues.warnings.none { it.code?.value == "M2M-129" }, chk.issues.toString())
+        val second = run(ogD, CIRCLE_TO_DISC, "circle a r 5", first.targets + pin, delete = true)
+        assertTrue(second.issues.errors.isEmpty(), second.issues.toString())
+        assertTrue(codes(second).none { it == "M2M-129" || it == "M2M-139" }, second.issues.toString())
+        assertEquals(listOf("a"), second.targets.filter { (it.untyped as AsmStructure).typeName.value == "Disc" }.map { props(it.untyped, "label").toString() })
+        // unlinked on both sides: the kept pin no longer navigates to the deleted disc
+        assertTrue(ogD.isNothing(ogD.getProperty(pin, "disc")), ogD.getProperty(pin, "disc").toString())
+    }
+
+    @Test
+    fun extra_linked_by_a_class_owned_end_set_by_a_write_is_deleted_and_unlinked() {
+        val ogD = targetGraph(discByLabel)
+        val first = run(ogD, CIRCLE_TO_DISC, "circle a r 5 circle b r 6")
+        val label = make(ogD, "Label", "l")
+        val b = disc(ogD, first.targets, "b")
+        ogD.setProperty(label, "marked", b)
+        assertEquals(1, countOf(ogD, ogD.getProperty(b, "note")))
+        val second = run(ogD, CIRCLE_TO_DISC, "circle a r 5", first.targets + label, delete = true)
+        assertTrue(second.issues.errors.isEmpty(), second.issues.toString())
+        assertTrue(codes(second).none { it == "M2M-129" || it == "M2M-139" }, second.issues.toString())
+        assertEquals(1, second.targets.count { (it.untyped as AsmStructure).typeName.value == "Disc" })
+        assertTrue(ogD.isNothing(ogD.getProperty(label, "marked")), ogD.getProperty(label, "marked").toString())
+        assertEquals(0, countOf(ogD, ogD.getProperty(b, "note")))
+    }
+
+    @Test
+    fun extra_held_by_a_written_name_at_a_class_owned_end_is_kept() {
+        val ogD = targetGraph(discByLabel)
+        val first = run(ogD, CIRCLE_TO_DISC, "circle a r 5 circle b r 6")
+        val label = make(ogD, "Label", "l")
+        val b = disc(ogD, first.targets, "b")
+        // a name written on the label (as parsing makes it), resolved to disc b
+        (label.untyped as AsmStructure).setProperty(PropertyValueName("marked"), AsmReferenceSimple(ReferenceKey(listOf("b")), b.untyped as AsmStructure))
+        val second = run(ogD, CIRCLE_TO_DISC, "circle a r 5", first.targets + label, delete = true)
+        assertTrue(second.issues.errors.isEmpty(), second.issues.toString())
+        assertTrue(codes(second).contains("M2M-129"), second.issues.toString())
+        assertEquals(2, second.targets.count { (it.untyped as AsmStructure).typeName.value == "Disc" })
+    }
+
+    @Test
+    fun extra_at_a_non_nullable_single_end_of_a_kept_object_is_kept() {
+        val ogD = targetGraph(discByLabel)
+        val first = run(ogD, CIRCLE_TO_DISC, "circle a r 5 circle b r 6")
+        val guard = make(ogD, "Guard", "g")
+        val b = disc(ogD, first.targets, "b")
+        ogD.setProperty(guard, "guarded", b)
+        val second = run(ogD, CIRCLE_TO_DISC, "circle a r 5", first.targets + guard, delete = true)
+        assertTrue(second.issues.errors.isEmpty(), second.issues.toString())
+        assertTrue(codes(second).contains("M2M-139"), second.issues.toString())
+        assertEquals(2, second.targets.count { (it.untyped as AsmStructure).typeName.value == "Disc" })
+        assertEquals("b", props(ogD.getProperty(guard, "guarded").untyped, "label").toString())
+    }
+
+    private fun countOf(og: ObjectGraphAccessorMutator, v: TypedObject): Int {
+        var n = 0
+        if (og.isNothing(v).not()) og.forEachIndexed(v) { _, _ -> n++ }
+        return n
     }
 
     @Test
