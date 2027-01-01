@@ -177,6 +177,22 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             cmp val str condition: Expression?
             val str whenOptionIndex: Integer
           }
+          data ReferenceExpressionPropertyWhen : ReferenceExpression {
+            constructor(referringPropertyNavigation: NavigationExpression, option: List<ReferenceWhenOption>)
+            cmp val str referringPropertyNavigation: NavigationExpression
+            cmp val str option: List<ReferenceWhenOption>
+          }
+          data ReferenceWhenOption : Formatable {
+            constructor(condition: Expression, refersTo: List<TypeDefinition>, fromNavigation: NavigationExpression, fromElseNavigation: NavigationExpression, fromInherited: Boolean, refersToEntry: Boolean, identifiedBy: Expression)
+            cmp val str condition: Expression?
+            ref val str refersTo: List<TypeDefinition>
+            drv refersToTypeDefinition: List<TypeDefinition>
+            cmp val str fromNavigation: NavigationExpression?
+            cmp val str fromElseNavigation: NavigationExpression?
+            val str fromInherited: Boolean
+            val str refersToEntry: Boolean
+            cmp val str identifiedBy: Expression?
+          }
           data ScopeDefinition : Formatable {
             constructor(scopeForType: TypeDefinition)
             ref val str scopeForType: TypeDefinition
@@ -249,6 +265,16 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                 cmp fromElseNavigation
                 cmp condition
             }
+            interface ReferenceExpressionPropertyWhen {
+                cmp referringPropertyNavigation
+                cmp option
+            }
+            interface ReferenceWhenOption {
+                cmp condition
+                cmp fromNavigation
+                cmp fromElseNavigation
+                cmp identifiedBy
+            }
             interface ReferenceExpressionCollection {
                 cmp expression
                 cmp condition
@@ -282,6 +308,9 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
               property inType refers-to TypeDefinition
             }
             in ReferenceExpressionProperty {
+              property refersTo refers-to TypeDefinition | TypeGroup
+            }
+            in ReferenceWhenOption {
               property refersTo refers-to TypeDefinition | TypeGroup
             }
             in ReferenceExpressionCollection {
@@ -516,6 +545,41 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         parameter(setOf(), "identifiedBy", "Expression")
                     }
                 }
+                data("ReferenceExpressionPropertyWhen", ReferenceExpressionPropertyWhenDefault::class) {
+                    supertype("ReferenceExpression")
+                    propertyOf(setOf(VAL, CMP, STR), "referringPropertyNavigation", "NavigationExpression", false)
+                    propertyOf(setOf(VAL, CMP, STR), "option", "List", false) {
+                        typeArgument("ReferenceWhenOption")
+                    }
+                    constructor_ {
+                        parameter(setOf(), "referringPropertyNavigation", "NavigationExpression")
+                        parameter(setOf(), "option", "List") { typeArgument("ReferenceWhenOption") }
+                    }
+                }
+                data("ReferenceWhenOption", ReferenceWhenOptionDefault::class) {
+                    supertype("Formatable")
+                    propertyOf(setOf(VAL, CMP, STR), "condition", "Expression", true)
+                    propertyOf(setOf(VAL, REF, STR), "refersTo", "List", false, kotlinHoldsReference = true) {
+                        typeArgument("TypeDefinition")
+                    }
+                    propertyOf(setOf(VAL, DER), "refersToTypeDefinition", "List", false) {
+                        typeArgument("TypeDefinition")
+                    }
+                    propertyOf(setOf(VAL, CMP, STR), "fromNavigation", "NavigationExpression", true)
+                    propertyOf(setOf(VAL, CMP, STR), "fromElseNavigation", "NavigationExpression", true)
+                    propertyOf(setOf(VAL, STR), "fromInherited", "Boolean", false)
+                    propertyOf(setOf(VAL, STR), "refersToEntry", "Boolean", false)
+                    propertyOf(setOf(VAL, CMP, STR), "identifiedBy", "Expression", true)
+                    constructor_ {
+                        parameter(setOf(), "condition", "Expression")
+                        parameter(setOf(), "refersTo", "List") { typeArgument("TypeDefinition") }
+                        parameter(setOf(), "fromNavigation", "NavigationExpression")
+                        parameter(setOf(), "fromElseNavigation", "NavigationExpression")
+                        parameter(setOf(), "fromInherited", "Boolean")
+                        parameter(setOf(), "refersToEntry", "Boolean")
+                        parameter(setOf(), "identifiedBy", "Expression")
+                    }
+                }
                 data("ReferenceExpressionCollection", ReferenceExpressionCollectionDefault::class) {
                     supertype("ReferenceExpression")
                     propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
@@ -668,8 +732,8 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     createObject("importIntoScope", "ScopeImport") { /* custom SyntaxAnalyser */ assignment("ofType", "child[1]") }
                     createObject("referenceDefinition", "ReferenceDefinition") { /* custom SyntaxAnalyser */ assignment("inType", "child[1]") }
                     createObject("propertyReferenceExpression", "ReferenceExpressionProperty") { /* custom SyntaxAnalyser */ assignment("refersTo", "child[4]") }
-                    createObject("propertyWhenOption", "ReferenceExpressionProperty") { /* custom SyntaxAnalyser */ assignment("refersTo", "child[4]") }
-                    createObject("propertyWhenElse", "ReferenceExpressionProperty") { /* custom SyntaxAnalyser */ assignment("refersTo", "child[4]") }
+                    createObject("propertyWhenOption", "ReferenceWhenOption") { /* custom SyntaxAnalyser */ assignment("refersTo", "child[4]") }
+                    createObject("propertyWhenElse", "ReferenceWhenOption") { /* custom SyntaxAnalyser */ assignment("refersTo", "child[4]") }
                     createObject("collectionReferenceExpression", "ReferenceExpressionCollection") { /* custom SyntaxAnalyser */ assignment("ofType", "child[2]") }
                     transToListOf("ofType", "PossiblyQualifiedName", "child[1]")
                     transToListOf("typeReferences", "PossiblyQualifiedName", "children")
@@ -692,6 +756,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                 reference("ScopeImport") { property("ofType", listOf("TypeDefinition", "TypeGroup"), null) }
                 reference("ReferenceDefinition") { property("inType", listOf("TypeDefinition"), null) }
                 reference("ReferenceExpressionProperty") { property("refersTo", listOf("TypeDefinition", "TypeGroup"), null) }
+                reference("ReferenceWhenOption") { property("refersTo", listOf("TypeDefinition", "TypeGroup"), null) }
                 reference("ReferenceExpressionCollection") { property("ofType", listOf("TypeDefinition", "TypeGroup"), null) }
                 reference("TypeGroup") { property("typeDefinition", listOf("TypeDefinition"), null) }
             }

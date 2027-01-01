@@ -235,7 +235,7 @@ data class DeclarationsForNamespaceDefault(
         return references.filter {
             it.inType.key.asPossiblyQualifiedName.simpleName == typeName
         }.flatMap {
-            it.referenceExpressionList
+            it.referenceExpressionList.withWhenOptions()
         }
     }
 
@@ -478,44 +478,22 @@ data class ReferenceExpressionPropertyDefault(
     }
 
     /** 'refers-to T from ...' */
-    fun targetAsString(indent: Indent): String {
-        val rt = refersTo.joinToString(separator = " | ") { it.key.asString(".") }
-        val fr = when (fromNavigation) {
-            null -> ""
-            else -> " from " + (if (fromInherited) "inherited " else "") + fromNavigation.asString(indent, emptyList()) + (fromElseNavigation?.let { " else " + it.asString(indent, emptyList()) } ?: "")
-        }
-        val bg = identifiedBy?.let { " by " + it.asString(indent, emptyList()) } ?: ""
-        val en = if (refersToEntry) "entry " else ""
-        return "refers-to $en$rt$bg$fr"
-    }
+    fun targetAsString(indent: Indent): String = targetAsString(indent, refersTo, refersToEntry, identifiedBy, fromNavigation, fromInherited, fromElseNavigation)
 
     companion object {
-        /** the reference expressions as text, the options of a 'property p when { ... }' together */
-        fun listAsString(list: List<ReferenceExpression>, indent: Indent): String {
-            val lines = mutableListOf<String>()
-            var i = 0
-            while (i < list.size) {
-                val re = list[i]
-                if (re is ReferenceExpressionPropertyDefault && re.whenOptionIndex == 0) {
-                    val options = mutableListOf(re)
-                    while (i + 1 < list.size && (list[i + 1] as? ReferenceExpressionPropertyDefault)?.whenOptionIndex?.let { it > 0 } == true) {
-                        i++
-                        options.add(list[i] as ReferenceExpressionPropertyDefault)
-                    }
-                    val sb = StringBuilder()
-                    sb.append("${indent}property ${re.referringPropertyNavigation.asString(indent, emptyList())} when {\n")
-                    for (o in options) {
-                        val c = o.condition?.asString(indent.inc, emptyList()) ?: "else"
-                        sb.append("${indent.inc}$c -> ${o.targetAsString(indent.inc)}\n")
-                    }
-                    sb.append("${indent}}")
-                    lines.add(sb.toString())
-                } else {
-                    lines.add(re.asString(indent))
-                }
-                i++
+        /** the reference expressions as text */
+        fun listAsString(list: List<ReferenceExpression>, indent: Indent): String = list.joinToString(separator = "\n") { it.asString(indent) }
+
+        /** 'refers-to T by e from ...' */
+        fun targetAsString(indent: Indent, refersTo: List<ResolvableReference<ReferenceKey, TypeDefinition>>, refersToEntry: Boolean, identifiedBy: Expression?, fromNavigation: NavigationExpression?, fromInherited: Boolean, fromElseNavigation: NavigationExpression?): String {
+            val rt = refersTo.joinToString(separator = " | ") { it.key.asString(".") }
+            val fr = when (fromNavigation) {
+                null -> ""
+                else -> " from " + (if (fromInherited) "inherited " else "") + fromNavigation.asString(indent, emptyList()) + (fromElseNavigation?.let { " else " + it.asString(indent, emptyList()) } ?: "")
             }
-            return lines.joinToString(separator = "\n")
+            val bg = identifiedBy?.let { " by " + it.asString(indent, emptyList()) } ?: ""
+            val en = if (refersToEntry) "entry " else ""
+            return "refers-to $en$rt$bg$fr"
         }
     }
 
@@ -527,6 +505,50 @@ data class ReferenceExpressionPropertyDefault(
             this.referringPropertyName -> this.refersToTypeName
             else -> emptyList()
         }*/
+}
+
+/** 'property p when { ... }': owns the navigation once, and its options (David 1 January 2027) */
+class ReferenceExpressionPropertyWhenDefault(
+    override val referringPropertyNavigation: NavigationExpression,
+    override val option: List<ReferenceWhenOption>
+) : ReferenceExpressionAbstract(), ReferenceExpressionPropertyWhen {
+
+    override val optionAsProperty: List<ReferenceExpressionProperty> by lazy {
+        option.mapIndexed { i, o ->
+            ReferenceExpressionPropertyDefault(
+                referringPropertyNavigation, o.refersTo, o.fromNavigation, o.condition, o.fromElseNavigation, o.fromInherited, i, o.refersToEntry, o.identifiedBy
+            )
+        }
+    }
+
+    override fun asString(indent: Indent, imports: List<Import>): String {
+        val sb = StringBuilder()
+        sb.append("${indent}property ${referringPropertyNavigation.asString(indent, emptyList())} when {\n")
+        for (o in option) sb.append(o.asString(indent.inc, imports)).append("\n")
+        sb.append("${indent}}")
+        return sb.toString()
+    }
+
+    override fun toString(): String = asString(Indent(), emptyList())
+}
+
+/** one option of a 'property p when { ... }' */
+data class ReferenceWhenOptionDefault(
+    override val condition: Expression?,
+    /** the type names as written, may include 'type-union' names */
+    override val refersTo: List<ResolvableReference<ReferenceKey, TypeDefinition>>,
+    override val fromNavigation: NavigationExpression? = null,
+    override val fromElseNavigation: NavigationExpression? = null,
+    override val fromInherited: Boolean = false,
+    override val refersToEntry: Boolean = false,
+    override val identifiedBy: Expression? = null
+) : ReferenceWhenOption {
+    override val refersToTypeDefinition: List<TypeDefinition> get() = refersTo.resolvedTypesWithTypeUnionsOpened()
+
+    override fun asString(indent: Indent, imports: List<Import>): String {
+        val c = condition?.asString(indent, emptyList()) ?: "else"
+        return "$indent$c -> " + ReferenceExpressionPropertyDefault.targetAsString(indent, refersTo, refersToEntry, identifiedBy, fromNavigation, fromInherited, fromElseNavigation)
+    }
 }
 
 data class ReferenceExpressionCollectionDefault(

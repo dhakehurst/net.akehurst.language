@@ -59,6 +59,7 @@ import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator
 import net.akehurst.language.reference.api.CrossReferenceDomain
 import net.akehurst.language.reference.api.ReferenceExpression
 import net.akehurst.language.reference.api.ReferenceExpressionProperty
+import net.akehurst.language.reference.api.withWhenOptions
 import net.akehurst.language.reference.api.ScopeImport
 import net.akehurst.language.reference.api.ScopeImportKind
 import net.akehurst.language.reference.asm.IdentityIndex
@@ -2019,7 +2020,7 @@ class ReferenceResolverSimple(
             else -> listOf(obj)
         }
         // when 'from \$previous' is used, the elements are resolved only here, their own reference definitions are not used
-        val usesPrevious = refExpr.referenceExpressionList.any { usesPrevious(it) }
+        val usesPrevious = refExpr.referenceExpressionList.withWhenOptions().any { usesPrevious(it) }
         var previous: Any? = null
         for (el in elements) {
             el!!
@@ -2033,7 +2034,7 @@ class ReferenceResolverSimple(
                 val elStr = _elements.elementOrNull(el)
                 if (usesPrevious && null != elStr && _referencesHandled.add(elStr)) _stateChanges++
                 val elContext = ReferenceExpressionContext(sentenceContext.element, sentenceContext.scope, previous)
-                val applicableHere = applicable(refExpr.referenceExpressionList, el, true, previous)
+                val applicableHere = applicable(refExpr.referenceExpressionList.withWhenOptions(), el, true, previous)
                 if (null != elStr) {
                     applicableHere.filterIsInstance<ReferenceExpressionPropertyDefault>().forEach { re ->
                         if (_setByContainingRule.getOrPut(elStr) { mutableSetOf() }.add(re.referringPropertyPath.asString())) _stateChanges++

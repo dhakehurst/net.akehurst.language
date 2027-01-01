@@ -274,7 +274,19 @@ namespace net.akehurst.language.reference.api
     var refersToEntry: Boolean
     cmp var identifiedBy: Expression?
     cmp var condition: Expression?
-    var whenOptionIndex: Integer
+  }
+  data ReferenceExpressionPropertyWhen : ReferenceExpression {
+    cmp var referringPropertyNavigation: NavigationExpression
+    cmp var option: List<ReferenceWhenOption>
+  }
+  data ReferenceWhenOption : Formatable {
+    cmp var condition: Expression?
+    var refersToTypeName: List<PossiblyQualifiedName>
+    cmp var fromNavigation: NavigationExpression?
+    cmp var fromElseNavigation: NavigationExpression?
+    var fromInherited: Boolean
+    var refersToEntry: Boolean
+    cmp var identifiedBy: Expression?
   }
   data ReferenceExpressionCollection : ReferenceExpression {
     cmp var expression: Expression
@@ -296,4 +308,6 @@ namespace net.akehurst.language.reference.asm
   data SharedDeclarationDefault : SharedDeclaration { }
   data ScopeImportDefault : ScopeImport { }
   data ReferenceExpressionPropertyDefault : ReferenceExpressionProperty { }
+  data ReferenceExpressionPropertyWhenDefault : ReferenceExpressionPropertyWhen { }
+  data ReferenceWhenOptionDefault : ReferenceWhenOption { }
   data ReferenceExpressionCollectionDefault : ReferenceExpressionCollection { }
