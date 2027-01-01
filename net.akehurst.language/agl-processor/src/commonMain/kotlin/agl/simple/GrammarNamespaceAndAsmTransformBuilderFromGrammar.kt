@@ -1356,10 +1356,14 @@ internal class Grammar2TransformRuleSet(
     /** where the value of the content of a group of one item is, given where the group's value is ([groupAccess], e.g. child[i]) */
     private fun groupContentAccess(group: Group, groupAccess: Expression): Expression = when {
         groupNodeIsContentNode(group) -> groupAccess
-        else -> NavigationExpressionDefault(
-            start = groupAccess,
-            parts = listOf(PropertyCallDefault("child"), IndexOperationDefault(listOf(LiteralExpressionDefault(StdLibDefault.Integer.qualifiedTypeName, 0L))))
-        )
+        else -> {
+            val contentParts = listOf(PropertyCallDefault("child"), IndexOperationDefault(listOf(LiteralExpressionDefault(StdLibDefault.Integer.qualifiedTypeName, 0L))))
+            // one flat navigation (child[1].child[0]), the same expression as the parsed text
+            when (groupAccess) {
+                is NavigationExpression -> NavigationExpressionDefault(start = groupAccess.start, parts = groupAccess.parts + contentParts)
+                else -> NavigationExpressionDefault(start = groupAccess, parts = contentParts)
+            }
+        }
     }
 
     private fun typeForRuleItemGroup(group: Group, forProperty: Boolean): TypeInstance {
