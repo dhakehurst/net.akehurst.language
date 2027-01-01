@@ -22,8 +22,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The preference filter reads the state below the previous node; a node in a recording state records it
- * (formal definition C1, Def fpref), so the result does not depend on the automaton or on earlier parses (P2).
+ * The preference rules are decided on finished subtrees and never read the next token or the parser's context,
+ * so the result does not depend on the automaton or on earlier parses (P2).
  */
 class test_PreferenceIndependentOfHistory {
 
@@ -131,71 +131,59 @@ class test_PreferenceIndependentOfHistory {
         }
     """.trimIndent()
 
-    private fun accepts(sentence: String, build: Boolean, before: List<String>, grammar: String = grammarStr): Boolean {
+    private fun treeOf(sentence: String, build: Boolean, before: List<String>, grammar: String): String? {
         val r = Agl.processorFromString<Any, Any>(grammar)
         assertTrue(r.issues.errors.isEmpty(), r.issues.toString())
         val p = r.processor!!
         if (build) p.buildFor()
         before.forEach { p.parse(it) }
         val res = p.parse(sentence)
-        return null != res.sppt && res.issues.errors.isEmpty()
+        return if (null != res.sppt && res.issues.errors.isEmpty()) res.sppt!!.toStringAll.replace(Regex("\\s+"), " ").trim() else null
+    }
+
+    /** the one tree of [sentence], the same in every mode (new parser or pre-built automaton, with and without earlier parses) */
+    private fun sameTreeInEveryMode(sentence: String, befores: List<List<String>>, grammar: String = grammarStr): String {
+        val trees = mutableSetOf<String?>()
+        for (build in listOf(false, true)) for (before in befores) trees.add(treeOf(sentence, build, before, grammar))
+        assertEquals(1, trees.size, trees.joinToString("\n"))
+        return trees.first() ?: error("$sentence is rejected")
+    }
+
+    // A preference never makes a sentence fail (formal definition, Theorem prefsafe): sentences that the earlier next-token filter
+    // rejected are accepted, with the same tree in every mode.
+
+    @Test
+    fun aamam_accepted_in_every_mode() {
+        sameTreeInEveryMode("aamam", listOf(emptyList(), listOf("aapam", "aamampc")))
     }
 
     @Test
-    fun aamam_rejected_in_every_mode() {
-        // the only tree needs E's HEIGHT into R1 below Y on 'm', which the preference removes (Y on 'm' left)
-        for (build in listOf(false, true)) {
-            for (before in listOf(emptyList(), listOf("aapam", "aamampc"))) {
-                assertEquals(false, accepts("aamam", build, before), "build=$build, before=$before")
-            }
-        }
+    fun aapamz_accepted_in_every_mode() {
+        val befores = listOf(emptyList(), listOf("aapaz", "aapamz", "aamamz", "aapa"), listOf("aapaz", "aapamzc"))
+        sameTreeInEveryMode("aapamz", befores, grammarMergedMemberStr)
+        sameTreeInEveryMode("aamamz", befores, grammarMergedMemberStr)
     }
 
     @Test
-    fun aapamz_rejected_in_every_mode() {
-        // in the context K W the merged context of Z after 'a' 'p' has the member Y, whose completing graft is statically possible
-        // on 'm' (its static lookahead reads RT as any token) and is selected by "Y on 'm' left", which removes E's HEIGHT into R1
-        // under Z; in the context H, Z needs a final 'c'. So no tree remains (C1 for merged members, Def fpref)
-        for (build in listOf(false, true)) {
-            for (before in listOf(emptyList(), listOf("aapaz", "aapamz", "aamamz", "aapa"), listOf("aapaz", "aapamzc"))) {
-                assertEquals(false, accepts("aapamz", build, before, grammarMergedMemberStr), "build=$build, before=$before")
-                assertEquals(false, accepts("aamamz", build, before, grammarMergedMemberStr), "build=$build, before=$before")
-            }
-        }
+    fun aapamapace_accepted_in_every_mode() {
+        // the line "Y on 'p' left" has no effect (Y is never an operand of R1), so the tree is R1(R1(a m a) p a)
+        val befores = listOf(emptyList(), listOf("aapapacd", "aapamacd", "aapapapace"))
+        val t = sameTreeInEveryMode("aapamapace", befores, grammarEx62Str)
+        assertTrue(t.contains("E { R1 { E { R1 { E { 'a' } O { 'm' } E { 'a' } } } O { 'p' } E { 'a' } } }"), t)
+        sameTreeInEveryMode("aapamapacd", befores, grammarEx62Str)
     }
 
     @Test
-    fun aapamapace_rejected_in_every_mode() {
-        // the head E over 'ama' in the context Y = 'a' O . E with next 'p': below K, 'p' can follow Y (W = Y 'p' 'b'), so "Y on 'p' left"
-        // keeps only the graft completing Y and removes the HEIGHT into R1; below H only R1 matches and the HEIGHT is kept.
-        // Both trees of 'aapamapace' go through K and neither is admissible, so it is rejected; 'aapamapacd' goes through H and is accepted.
-        // The HEIGHT kept below H must not reach the context K through a shared previous set (formal definition Example 62, F1)
-        for (build in listOf(false, true)) {
-            for (before in listOf(emptyList(), listOf("aapapacd", "aapamacd", "aapapapace"))) {
-                assertEquals(false, accepts("aapamapace", build, before, grammarEx62Str), "build=$build, before=$before")
-                assertEquals(true, accepts("aapamapacd", build, before, grammarEx62Str), "build=$build, before=$before")
-            }
-        }
+    fun aapamapace_with_same_span_cycle_accepted_in_every_mode() {
+        val befores = listOf(emptyList(), listOf("aapapacd", "aapamacd", "aapapapace"))
+        sameTreeInEveryMode("aapamapace", befores, grammarEx62CycleStr)
+        sameTreeInEveryMode("aapamapacd", befores, grammarEx62CycleStr)
     }
 
     @Test
-    fun aapamapace_with_same_span_cycle_rejected_in_every_mode() {
-        // with a filter a sentence is accepted only if the root has a repetition-free tree (formal definition F2)
-        for (build in listOf(false, true)) {
-            for (before in listOf(emptyList(), listOf("aapapacd", "aapamacd", "aapapapace"))) {
-                assertEquals(false, accepts("aapamapace", build, before, grammarEx62CycleStr), "build=$build, before=$before")
-                assertEquals(true, accepts("aapamapacd", build, before, grammarEx62CycleStr), "build=$build, before=$before")
-            }
-        }
-    }
-
-    @Test
-    fun aapamapace_with_same_span_cycle_rejected_when_embedded() {
-        for (build in listOf(false, true)) {
-            for (before in listOf(emptyList(), listOf("<aapapacd>", "<aapamacd>", "<aapapapace>"))) {
-                assertEquals(false, accepts("<aapamapace>", build, before, grammarEx62CycleEmbeddedStr), "build=$build, before=$before")
-                assertEquals(true, accepts("<aapamapacd>", build, before, grammarEx62CycleEmbeddedStr), "build=$build, before=$before")
-            }
-        }
+    fun aapamapace_with_same_span_cycle_accepted_when_embedded() {
+        val befores = listOf(emptyList(), listOf("<aapapacd>", "<aapamacd>", "<aapapapace>"))
+        sameTreeInEveryMode("<aapamapace>", befores, grammarEx62CycleEmbeddedStr)
+        sameTreeInEveryMode("<aapamapacd>", befores, grammarEx62CycleEmbeddedStr)
     }
 }

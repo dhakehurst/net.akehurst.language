@@ -50,20 +50,22 @@ class test_NestingDropWithPreference {
     @Test
     fun list_with_preference_accepted_xmxpx() {
         val t = trees(g("S = E ; E = 'x' | L ; L = [E/O]+ ; O = '*' | '+' ; preference E { L ITEM on '*' left }"), "x*x+x", listOf("x*x", "x+x*x"))
-        assertEquals(setOf<String?>("S { E { L { E { L { E { 'x' } O { '*' } E { 'x' } } } O { '+' } E { 'x' } } } }"), t)
+        // one line for the list: the list stays flat (formal definition, Def refused, list items)
+        assertEquals(setOf<String?>("S { E { L { E { 'x' } O { '*' } E { 'x' } O { '+' } E { 'x' } } } }"), t)
     }
 
     @Test
-    fun list_options_rejected_xp() {
+    fun list_options_accepted_xp() {
         val rules = "S = E ; E = R1 | R2 | 'x' ; R1 = [E/'*']* ; R2 = [E/O]+ ; O = '+' ; preference E {\n R2 ITEM on '+' left\n R1 ITEM on '+' left\n }"
         val t = trees(g(rules), "x+", listOf("x+x", "x"))
-        assertEquals(setOf<String?>(null), t)
+        // a preference never makes a sentence fail
+        assertEquals(setOf<String?>("S { E { R2 { E { 'x' } O { '+' } E { R1 { <EMPTY_LIST> } } } } }"), t)
     }
 
     @Test
     fun list_option_for_inner_item_mxpm() {
         val rules = "S = '*' E ; E = 'x' | R1 | R2 ; R1 = E E ; R2 = [E/O]* ; O = '*' | '+' ; preference E {\n R1 on '+' right\n R2 ITEM on '+' left\n }"
         val t = trees(g(rules), "*x+*", listOf("*x+", "*x+*x"))
-        assertEquals(setOf<String?>("S { '*' E { R2 { E { R2 { E { 'x' } O { '+' } E { R2 { <EMPTY_LIST> } } } } O { '*' } E { R2 { <EMPTY_LIST> } } } } }"), t)
+        assertEquals(setOf<String?>("S { '*' E { R2 { E { 'x' } O { '+' } E { R2 { <EMPTY_LIST> } } O { '*' } E { R2 { <EMPTY_LIST> } } } } }"), t)
     }
 }

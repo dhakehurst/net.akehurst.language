@@ -62,7 +62,9 @@ class test_VersionNodesKeepAlternatives {
         val t = trees(g("S = E 'x' '+' ; E = R1 | R2 ; R1 = [E/'*']* ; R2 = [E/O]+ ; O = '+' | '*' ; preference E { R2 ITEM on '+' left }"), "*++x+")
         assertEquals(
             setOf<String?>(
-                "S { E { R2 { E { R1 { E { R1 { <EMPTY_LIST> } } '*' E { R1 { <EMPTY_LIST> } } } } O { '+' } E { R1 { <EMPTY_LIST> } } O { '+' } E { R1 { <EMPTY_LIST> } } } } 'x' '+' }"
+                // the inner R2 has one non-empty child, so it is not open and no pair refuses it: both trees are admissible and the
+                // tree order takes the longer first child
+                "S { E { R2 { E { R1 { E { R1 { <EMPTY_LIST> } } '*' E { R2 { E { R1 { <EMPTY_LIST> } } O { '+' } E { R1 { <EMPTY_LIST> } } } } } } O { '+' } E { R1 { <EMPTY_LIST> } } } } 'x' '+' }"
             ), t
         )
     }
