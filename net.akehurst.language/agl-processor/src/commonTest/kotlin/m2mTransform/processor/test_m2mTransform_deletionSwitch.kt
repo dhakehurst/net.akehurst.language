@@ -80,6 +80,13 @@ class test_m2mTransform_deletionSwitch {
                 var first: Tag?
                 var second: Tag?
               }
+              value DiscKey(val context: String, val name: String) {
+                drv disc: Disc? = lookup(context, name)
+              }
+              data Note {
+                constructor(val name: String)
+                var key: DiscKey?
+              }
               data Pin {
                 constructor(val name: String)
               }
@@ -254,6 +261,27 @@ class test_m2mTransform_deletionSwitch {
         assertTrue(codes(second).contains("M2M-139"), second.issues.toString())
         assertEquals(2, second.targets.count { (it.untyped as AsmStructure).typeName.value == "Disc" })
         assertEquals("b", props(ogD.getProperty(guard, "guarded").untyped, "label").toString())
+    }
+
+    // DP108a (David 1 Jan 2027): an object that a lookup of a value held by a kept object finds is not an extra (it stays, M2M-129)
+    @Test
+    fun extra_found_by_a_lookup_of_a_value_held_by_a_kept_object_is_kept() {
+        val ogD = targetGraph(discByLabel)
+        // a stand-in search: the Disc among the roots whose label is the name, whatever the context
+        ogD.installValueLookupSearch(net.akehurst.language.objectgraph.api.ValueLookupSearch { context, name, _, roots ->
+            val n = (name as? net.akehurst.language.asm.api.AsmPrimitive)?.value ?: name
+            val found = roots.filter { r -> (r as? AsmStructure)?.let { it.typeName.value == "Disc" && props(it, "label").toString() == n.toString() } == true }
+            net.akehurst.language.objectgraph.api.ValueLookupResult(found, emptyList(), roots)
+        })
+        val first = run(ogD, CIRCLE_TO_DISC, "circle a r 5 circle b r 6 circle c r 7")
+        val note = make(ogD, "Note", "n")
+        val str = { v: String -> ogD.createPrimitiveValue(StdLibDefault.String.qualifiedTypeName, v) }
+        ogD.setProperty(note, "key", ogD.createStructureValue("DiscKey".asPossiblyQualifiedName, mapOf("context" to str("x"), "name" to str("b"))))
+        val second = run(ogD, CIRCLE_TO_DISC, "circle a r 5", first.targets + note, delete = true)
+        assertTrue(second.issues.errors.isEmpty(), second.issues.toString())
+        assertTrue(codes(second).contains("M2M-129"), second.issues.toString())
+        // b is found by the note's key and stays; c is found by nothing and is deleted
+        assertEquals(listOf("a", "b"), second.targets.filter { (it.untyped as AsmStructure).typeName.value == "Disc" }.map { props(it.untyped, "label").toString() })
     }
 
     private fun countOf(og: ObjectGraphAccessorMutator, v: TypedObject): Int {

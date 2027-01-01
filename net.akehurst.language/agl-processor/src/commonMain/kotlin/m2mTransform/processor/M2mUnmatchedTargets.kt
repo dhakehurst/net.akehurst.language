@@ -23,6 +23,7 @@ import net.akehurst.language.agl.simple.identityHashCodeOf
 import net.akehurst.language.types.api.StructuredType
 import net.akehurst.language.types.api.ValueType
 import net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByReflection
+import net.akehurst.language.types.processor.ValueLookup
 
 /**
  * The deletion switch on (#93 Q10, J2, J3, references (c), DP68a, recheck3 E4, recheck4 A6, recheck6 H1-H3; David 30 Dec 2026), the same for check and enforce:
@@ -32,6 +33,8 @@ import net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByR
  * Links (DP89a, David 31 Dec 2026): an association link with no written name does not keep an extra, and deleting the extra unlinks it on both
  * sides ([apply]); a name written on the kept object (a parsed reference at a class-owned end) keeps it, as any reference does; where unlinking
  * would change a 'val' end of a kept object, an end its key reads (W16 (c)), or leave a non-nullable single end empty, the extra stays.
+ * Lookups (DP108a, value-lookup recheck L1, David 1 Jan 2027): a lookup property of a value held by an object refers to every object it
+ * matches and every object its context names, on the model the round starts from ([roots]), as a reference from that object does.
  *
  * @param roots the top-level objects of the target model
  * @param notExtra objects that a binding matches (partners, nested templates, members, kept 'ref' values): never extras
@@ -77,6 +80,9 @@ internal class M2mUnmatchedTargets(
 
     /** the two-way write of association ends is known to this accessor-mutator only (DP89a); without it every link keeps what it links to */
     private val _byReflection = og as? ObjectGraphAccessorMutatorByReflection
+
+    /** the model the round starts from: the domain the lookups search (DP108a) */
+    private val _roots: List<Any> = roots.map { og.untyped(it) }
 
     private fun key(o: TypedObject) = Key(og.untyped(o))
 
@@ -143,6 +149,7 @@ internal class M2mUnmatchedTargets(
             val v = quietGet(obj, name)
             fun visit(el: TypedObject) {
                 if (isObject(el)) _referrers.getOrPut(key(el)) { mutableListOf() }.add(Referrer(obj, name, false))
+                else lookupsOf(el, mutableSetOf()).forEach { found -> _referrers.getOrPut(Key(found)) { mutableListOf() }.add(Referrer(obj, name, false)) }
             }
             when {
                 og.isNothing(v) -> Unit
@@ -150,6 +157,28 @@ internal class M2mUnmatchedTargets(
                 else -> visit(v)
             }
         }
+    }
+
+    /**
+     * DP108a, S7: the objects that the lookup properties of value [value] (and of the values it holds) refer to: every object each lookup
+     * matches and every object its context names, searched in the model the round starts from; none without an installed search
+     */
+    private fun lookupsOf(value: TypedObject, seen: MutableSet<Key>): List<Any> {
+        val byRefl = _byReflection ?: return emptyList()
+        if (og.isNothing(value)) return emptyList()
+        if (value.type.isCollection) return mutableListOf<Any>().also { l -> og.forEachIndexed(value) { _, el -> l.addAll(lookupsOf(el, seen)) } }
+        val type = og.typeFor(og.untyped(value), value.type)
+        if (type.resolvedDefinitionOrNull !is ValueType) return emptyList()
+        if (seen.add(Key(og.untyped(value))).not()) return emptyList()
+        val result = mutableListOf<Any>()
+        type.allResolvedProperty.forEach { p ->
+            if (ValueLookup.isLookupProperty(p.original)) {
+                byRefl.lookupOf(value, p.original, _roots)?.let { r -> result.addAll(r.found); result.addAll(r.contextObjects) }
+            } else if (p.isStored && p.isPrimitive.not()) {
+                result.addAll(lookupsOf(quietGet(value, p.name.value), seen))
+            }
+        }
+        return result
     }
 
     /** the object and property whose value is the collection [collection] (by sameness), if any */
