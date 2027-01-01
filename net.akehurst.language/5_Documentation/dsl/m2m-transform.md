@@ -171,7 +171,8 @@ These are errors for the binding, and nothing more is applied for it:
 
 * more than one partner (M2M-113; for pivots: none or more than one of the matching objects already matches the whole template),
   or the object with the identity is in another place (M2M-114): enforce does not move objects or add a second one;
-* the identity cannot be computed (M2M-115), or an object with the identity or `idn` values does not fit the template (M2M-116);
+* the identity cannot be computed (M2M-115), or an object with the identity or `idn` values does not fit the template and the deletion switch is
+  off (M2M-116); with the switch on it is replaced, see below;
 * a partner differs in a `val` property (M2M-117): the object is left unchanged;
 * two bindings want different values for one property of the same object (M2M-118);
 * two objects equal by their `idn` properties, or the same object twice, are built into one `Set` (M2M-120).
@@ -179,6 +180,14 @@ These are errors for the binding, and nothing more is applied for it:
 At the end, enforce matches the target template of every binding it applied again on the final model. A binding whose target another binding changed
 so that it no longer matches is an error naming both bindings (M2M-121), e.g. a rule that adds an element to a list another rule's template describes
 exactly. Adding with a template that keeps the existing elements (`[ ... x ... ]`) does not change what such templates match.
+
+With the deletion switch on, an object found by identity whose type is not the template's type or a subtype of it is *replaced*: the template's
+object is built at once and stands at the old object's place (in a `List` or `OrderedSet` at its position); from then on the old object is not
+there for identities, partner searches, duplicates and matching, and no name finds it. After all bindings, the old object is deleted as an object
+with no source is (with what it contains, its links with no written name unlinked), if no other binding relates to it and no kept object refers to
+it or to anything in it. Otherwise the binding gets an error (M2M-141), nothing is deleted, and the old object stands at its place as before. An
+old object held by its owner in a `val` or non-nullable single-valued property, or linked at an association end that unlinking would change, is
+not replaced: the binding gets an error at once (M2M-140).
 
 Two bindings that give the same identity get one object. What happens to existing objects that are the partner of no binding is
 decided by the deletion switch, see [Unmatched targets and the deletion switch](#unmatched-targets-and-the-deletion-switch).

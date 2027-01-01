@@ -48,7 +48,7 @@ import net.akehurst.language.types.api.TypeInstance
  *    same definition and a qualified identity equal to the one the object the template would build has at its place (so in the partner of its
  *    uniqueness parent, or in the whole target if it has none), objects built earlier in the run included (Q17), all judged on the target as it is now
  *    (DP102a). Two candidates are an ERROR (parts of a shared type count as one); a partner of another runtime type than the template's type or a
- *    subtype is an ERROR (DP99a; TODO stage E: with the deletion switch on it is replaced); an identity that reads a name not resolved yet is DP97a:
+ *    subtype is an ERROR with the deletion switch off, and is replaced with it on (DP99a); an identity that reads a name not resolved yet is DP97a:
  *    a candidate from before the run at the place that already matches, else the object is built;
  * 2. if the type has no identity definition, or the object would have no identity: the relation's pivots, for the root object of a relation: the object
  *    of the template's type whose pivot properties have the pivot values.
@@ -346,23 +346,130 @@ internal class M2mTargetPartners(
         return result
     }
 
-    /** DP99a: the answer when the only partner by identity [found] is not of the template's type or a subtype of it */
-    private fun otherRuntimeType(found: TypedObject, typeText: String, wanted: Wanted.Known): PartnerAnswer.Failed = PartnerAnswer.Failed(
-        M2mTransformIssues.M2M_116_PARTNER_DOES_NOT_FIT,
-        when {
-            deleteUnmatched -> "The object of type '${typeOf(found).typeName.value}' with the identity '${wanted.qualified}' is the partner of the '$typeText' to enforce, but its type is not '$typeText' or a subtype of it; replacing it is not supported yet."
-            else -> "The object of type '${typeOf(found).typeName.value}' with the identity '${wanted.qualified}' is the partner of the '$typeText' to enforce, but its type is not '$typeText' or a subtype of it, and the deletion switch is off, so it cannot be replaced."
+    /**
+     * DP99a (David 31 Dec 2026): the answer when the only partner by identity [found] is not of the template's type or a subtype of it. Switch off: an
+     * ERROR. Switch on: it is replaced, unless it stands where it could not be taken out as an extra is (a 'val' or non-nullable single property of its
+     * owner, or an association end that unlinking would change): then an ERROR, found here, before anything is built.
+     */
+    private fun otherRuntimeType(found: TypedObject, typeText: String, wanted: Wanted.Known): PartnerAnswer {
+        val what = "The object of type '${typeOf(found).typeName.value}' with the identity '${wanted.qualified}' is the partner of the '$typeText' to enforce, but its type is not '$typeText' or a subtype of it"
+        if (deleteUnmatched.not()) return PartnerAnswer.Failed(M2mTransformIssues.M2M_116_PARTNER_DOES_NOT_FIT, "$what, and the deletion switch is off, so it cannot be replaced.")
+        val model = M2mUnmatchedTargets(og, currentRoots()) { isMatchedOrBuilt(it) }
+        model.fixedHold(found)?.let { k ->
+            val other = k.other?.let { "the '${typeOf(it).typeName.value}'" } ?: "another object"
+            val where = when (k.reason) {
+                M2mUnmatchedTargets.KeptReason.LINK_NOT_REMOVABLE -> "$other is linked to it at an association end that cannot be changed"
+                else -> "$other holds it in a 'val' or non-nullable single-valued property"
+            }
+            return PartnerAnswer.Failed(M2mTransformIssues.M2M_140_PARTNER_NOT_REPLACEABLE, "$what, and it cannot be replaced: $where.")
         }
-    )
+        return PartnerAnswer.Replace(found)
+    }
+
+    // --- DP99a (Part III "Partner by identity", David 31 Dec 2026): a partner of another runtime type is replaced (deletion switch on) ---
+
+    /** old object -> the object that replaces it, in the order of replacement */
+    private val _replaced = mutableMapOf<Key, Pair<TypedObject, TypedObject>>()
+
+    /** whether [obj] was replaced (it is not there for owners, parents, identities, partner searches, duplicates and matching) */
+    fun isReplaced(obj: TypedObject): Boolean = key(obj) in _replaced
+
+    override fun replaced(old: TypedObject, new: TypedObject) {
+        _replaced[key(old)] = Pair(old, new)
+    }
+
+    /** the replaced objects with the objects that replace them */
+    fun replacements(): List<Pair<TypedObject, TypedObject>> = _replaced.values.toList()
+
+    /** the top-level objects of the target now: the given ones (a replaced one by the object that replaces it) and those built without a container */
+    fun currentRoots(): List<TypedObject> = (existingRoots.map { o -> _replaced[key(o)]?.second ?: o } + _builtTop).distinctBy { key(it) }
+
+    private fun typedOf(u: Any): TypedObject? = _objects.firstOrNull { og.untyped(it) === u }
+
+    /**
+     * DP99a: the object that replaces each replaced object stands at its place: in its owner's property (in an ordered collection at its position,
+     * the replacing object taken from where the binding put it in the same collection); a replaced top-level object is swapped in the result by the
+     * caller ([currentRoots]). With [back], the replaced objects are put back at their places instead (the replacement failed, nothing is deleted).
+     */
+    fun placeReplacements(back: Boolean = false) {
+        _replaced.values.forEach { (old, new) ->
+            val pl = _place[key(old)] ?: return@forEach
+            val ownerU = pl.container ?: return@forEach
+            val property = pl.property ?: return@forEach
+            val owner = typedOf(ownerU) ?: return@forEach
+            val (gone, comes) = if (back) Pair(new, old) else Pair(old, new)
+            val v = quietGet(owner, property)
+            when {
+                og.isNothing(v) -> if (back) og.setProperty(owner, property, old)
+                v.type.isCollection -> {
+                    val els = mutableListOf<TypedObject>()
+                    og.forEachIndexed(v) { _, el -> els.add(el) }
+                    val iGone = els.indexOfFirst { og.untyped(it) === og.untyped(gone) }
+                    if (iGone < 0) return@forEach
+                    val iComes = els.indexOfFirst { og.untyped(it) === og.untyped(comes) }
+                    els[iGone] = comes
+                    if (iComes >= 0) els.removeAt(iComes)
+                    og.setProperty(owner, property, og.createCollection(v.type, els))
+                }
+
+                og.untyped(v) === og.untyped(gone) -> og.setProperty(owner, property, comes)
+                else -> Unit
+            }
+        }
+        if (back) {
+            // the replacing objects are not in the model (a top-level one is left out of the result), the old ones are not replaced
+            _withdrawn.addAll(_replaced.values.map { it.second })
+            _replaced.clear()
+        }
+    }
+
+    private val _withdrawn = mutableListOf<TypedObject>()
+
+    /** DP99a: the objects built to replace others whose replacement failed: they are not in the model */
+    fun withdrawn(): List<TypedObject> = _withdrawn.toList()
+
+    /**
+     * DP99a, after all units: the condition for each replaced object: no other binding relates to it, and nothing kept refers to it or contains a
+     * partner inside it (E4, V5, with what it contains, judged on the target with the replacing objects at their places). [report] gets the ERROR of
+     * each replacement whose condition fails; the outcome deletes the replaced objects when they all hold ([M2mUnmatchedTargets.apply]), null if any fails.
+     */
+    fun testReplacements(report: (message: String) -> Unit): Pair<M2mUnmatchedTargets, M2mUnmatchedTargets.Outcome>? {
+        if (_replaced.isEmpty()) return null
+        val olds = _replaced.values.map { it.first }
+        val model = M2mUnmatchedTargets(og, currentRoots() + olds) { o -> isReplaced(o).not() && isMatchedOrBuilt(o) }
+        val outcome = model.outcome(olds.map { M2mUnmatchedTargets.Candidate(it, null, null, -1) })
+        var ok = true
+        _replaced.values.forEach { (old, new) ->
+            val what = "The '${typeOf(old).typeName.value}' replaced by the new '${typeOf(new).typeName.value}' (its partner by identity is of another type)"
+            val kept = outcome.kept.firstOrNull { og.untyped(it.obj) === og.untyped(old) }
+            val why = when {
+                key(old) in _matched -> "another binding relates to it; let the special rule extend the general one"
+                null == kept -> null
+                else -> {
+                    val other = kept.other?.let { "the '${typeOf(it).typeName.value}'" } ?: "another object"
+                    when (kept.reason) {
+                        M2mUnmatchedTargets.KeptReason.CONTAINS_PARTNER -> "it contains $other, which another binding relates to"
+                        M2mUnmatchedTargets.KeptReason.LINK_NOT_REMOVABLE -> "$other is linked to it at an association end that cannot be changed"
+                        else -> "$other, which is kept, refers to it"
+                    }
+                }
+            }
+            if (null != why) {
+                ok = false
+                report("$what cannot be deleted: $why. Nothing is deleted and it stays at its place.")
+            }
+        }
+        return if (ok) Pair(model, outcome) else null
+    }
 
     /** the candidates with [wanted]'s definition and qualified identity, among [among] (the target as it is now, objects built in this run included, Q17) */
     private fun withIdentity(wanted: Wanted.Known, among: List<TypedObject>): List<TypedObject> = when {
         among === _objects -> {
             syncIdentities()
-            _byQid[wanted.qualified]?.filter { o -> hasDefinition(o, wanted.definition) } ?: emptyList()
+            _byQid[wanted.qualified]?.filter { o -> isReplaced(o).not() && hasDefinition(o, wanted.definition) } ?: emptyList()
         }
 
-        else -> among.filter { o -> hasDefinition(o, wanted.definition) && qualifiedIdentityOf(o) == wanted.qualified }
+        else -> among.filter { o -> isReplaced(o).not() && hasDefinition(o, wanted.definition) && qualifiedIdentityOf(o) == wanted.qualified }
     }
 
     override fun findTop(
@@ -378,7 +485,7 @@ internal class M2mTargetPartners(
         val global = IdentityDefinitionKind.GLOBAL == def?.kind
         val keyed = null != def || pivotValues.isNotEmpty()
         // Z3: the input objects as the list was before the run, as they were then; if the template gives the owner, only those in it
-        val before = existingRoots.filter { o -> typeOf(o).conformsTo(type) && (null == ownerU || containerBefore(o) === ownerU) }
+        val before = existingRoots.filter { o -> isReplaced(o).not() && typeOf(o).conformsTo(type) && (null == ownerU || containerBefore(o) === ownerU) }
         // Z3: objects built in this run (or joined by Z4) only for the same own place, and never for a type without identity or pivots;
         // for a type with an identity definition rule 11 decides (identity at each candidate's own place)
         val built = (_builtForTop + _joined).filter { (o, ow, p) -> typeOf(o).conformsTo(type) && keyed && (null != def || samePlace(ow, p)) }.map { it.first }
@@ -401,7 +508,7 @@ internal class M2mTargetPartners(
         // other types with the same definition are candidates too (DP99a); then pivots
         val candidates = before + built
         var anyIdentity = wanted is Wanted.Known
-        val others = if (null == def) emptyList() else _objects.filter { o -> typeOf(o).conformsTo(type).not() && hasDefinition(o, def) && (null == ownerU || containerBefore(o) === ownerU) }
+        val others = if (null == def) emptyList() else _objects.filter { o -> isReplaced(o).not() && typeOf(o).conformsTo(type).not() && hasDefinition(o, def) && (null == ownerU || containerBefore(o) === ownerU) }
         // the identity the new object would have at a place, once per place
         val wantedByPlace = mutableMapOf<Key?, Wanted>()
         val byId = if (null == def) emptyList() else (candidates + others).filter { c ->
@@ -493,7 +600,7 @@ internal class M2mTargetPartners(
     }
 
     /** the existing objects that were never the partner of an object template (Q10) */
-    fun unmatched(): List<TypedObject> = _objects.filter { key(it).let { k -> k in _existing && k !in _matched } }
+    fun unmatched(): List<TypedObject> = _objects.filter { key(it).let { k -> k in _existing && k !in _matched && k !in _replaced } }
 
     override fun conflictingSet(obj: TypedObject, property: String, value: TypedObject, binding: String): String? {
         val k = Pair(key(obj), property)
@@ -563,7 +670,7 @@ internal class M2mTargetPartners(
      */
     private fun byFullMatchBefore(type: TypeInstance, typeText: String, container: TypedObject?, property: String?, fullMatch: ((TypedObject) -> Boolean)?): PartnerAnswer {
         if (null == fullMatch) return PartnerAnswer.None(false)
-        val matching = _objects.filter { o -> key(o) in _existing && typeOf(o).conformsTo(type) && (null == container || isAt(o, container, property)) && fullMatch(o) }
+        val matching = _objects.filter { o -> key(o) in _existing && isReplaced(o).not() && typeOf(o).conformsTo(type) && (null == container || isAt(o, container, property)) && fullMatch(o) }
         return when {
             matching.size > 1 -> PartnerAnswer.Failed(M2mTransformIssues.M2M_113_PARTNER_AMBIGUOUS, "${matching.size} objects from before the run match the whole template of the '$typeText' to enforce, whose identity is known only at the end of the run, so its partner is ambiguous.")
             matching.size == 1 -> PartnerAnswer.Found(matching[0])
@@ -574,7 +681,7 @@ internal class M2mTargetPartners(
     private fun byPivots(type: TypeInstance, typeText: String, pivotValues: Map<String, TypedObject>, fullMatch: ((TypedObject) -> Boolean)?): PartnerAnswer? {
         if (pivotValues.isEmpty()) return null
         val candidates = _objects.filter { o ->
-            typeOf(o).conformsTo(type) && pivotValues.all { (n, v) -> AglValueEquality.equalIn(og, og.untyped(quietGet(o, n)), og.untyped(v)) }
+            isReplaced(o).not() && typeOf(o).conformsTo(type) && pivotValues.all { (n, v) -> AglValueEquality.equalIn(og, og.untyped(quietGet(o, n)), og.untyped(v)) }
         }
         // DP53b (David 30 Dec 2026): of several pivot matches, the one that already matches the whole template is the partner (nothing changes)
         val full = if (candidates.size > 1 && null != fullMatch) candidates.filter { fullMatch(it) } else emptyList()
@@ -596,67 +703,86 @@ internal class M2mTargetPartners(
      * identity index is filled with them; two different objects with equal qualified identities are duplicates (rule 7, REF-077, only the outermost
      * pair, parts of one shared object are not); identities in a circle give REF-048. Returns the index.
      */
-    fun identitiesAtEndOfRun(roots: List<TypedObject>, report: (code: net.akehurst.language.issues.api.LanguageIssueDefinition, message: String) -> Unit): IdentityIndex? {
-        val owner = IdentityMap<Any, Any>()
-        val elements = mutableListOf<Any>()
-        val visited = IdentitySet<Any>()
-        fun visit(obj: TypedObject, ownerU: Any?) {
-            if (og.isNothing(obj)) return
-            val u = og.untyped(obj)
-            if (visited.add(u).not()) return
-            if (null != ownerU) owner[u] = ownerU
-            elements.add(u)
-            val type = og.typeFor(u, obj.type)
-            if (type.resolvedDefinitionOrNull !is StructuredType) return
-            AssociationEnds.allProperty(type).filter { it.isComposite && it.isStored }.forEach { p ->
-                val v = quietGet(obj, p.name.value)
-                when {
-                    og.isNothing(v) -> Unit
-                    v.type.isCollection -> og.forEachIndexed(v) { _, el -> visit(el, u) }
-                    else -> visit(v, u)
-                }
-            }
-        }
-        roots.forEach { visit(it, null) }
-        val ids = og.identitiesWithOwners({ owner[it] }, keep = true) ?: return null
-        // all made pending first, so no identity computed now reads one computed before the objects had their owners
-        elements.forEach { (it as? AsmStructureSimple)?.objectIdentity = null }
-        val known = elements.mapNotNull { e -> (ids.identityOf(e, ObjectIdentities.Moment.END_OF_STEP) as? ObjectIdentity.Known)?.let { Pair(e, it.qualified) } }
-        ids.objectsInCircles.forEach { o ->
-            report(ReferencesIssues.REF_048_IDENTITY_CYCLE, "The identity of the '${typeNameOf(o)}' built or updated by the transform holds, through other identities, the object itself, so it has no identity.")
-        }
-        val index = IdentityIndex()
-        index.setSentence(RUN_SENTENCE, known)
-        val defs = ids.definitions
-        val duplicated = index.keysWithSeveralObjects.mapNotNull { (key, objects) ->
-            val distinct = mutableListOf<Any>()
-            for (o in objects) {
-                val t = og.typeFor(o, StdLibDefault.AnyType).resolvedDefinitionOrNull
-                val partOfEarlier = null != t && defs.isShared(t) && distinct.any { og.typeFor(it, StdLibDefault.AnyType).resolvedDefinitionOrNull === t }
-                if (partOfEarlier.not()) distinct.add(o)
-            }
-            if (distinct.size > 1) Pair(key, distinct) else null
-        }
-        val duplicateKeys = duplicated.map { it.first }.toSet()
-        duplicated.forEach { (key, objects) ->
-            var p = key.parent
-            while (p is QualifiedIdentity) {
-                if (p in duplicateKeys) return@forEach
-                p = p.parent
-            }
-            report(
-                ReferencesIssues.REF_077_DUPLICATE_IDENTITY,
-                "${objects.size} objects of the target have the identity '${key.path { typeNameOf(it) }.joinToString("::")}' (${objects.joinToString { "'${typeNameOf(it)}'" }}): duplicates."
-            )
-        }
-        return index
-    }
+    fun identitiesAtEndOfRun(roots: List<TypedObject>, report: (code: net.akehurst.language.issues.api.LanguageIssueDefinition, message: String) -> Unit): IdentityIndex? =
+        identitiesAndDuplicates(og, roots, keep = true, skip = { isReplaced(it) }, report = report)
 
     private fun typeNameOf(o: Any): String = og.typeFor(o, StdLibDefault.AnyType).typeName.value
 
-    private companion object {
+    companion object {
+        /**
+         * the identities of the objects reached from [roots] through owning properties, computed with the owners they have there ([keep]: kept with
+         * the objects, rule 10 (ii)), their identity index, and the duplicates (rule 7, REF-077, only the outermost pair; parts of one shared object are
+         * not duplicates) and identity circles (REF-048) given to [report]; objects for which [skip] is true are left out (with what they contain)
+         */
+        fun identitiesAndDuplicates(
+            og: ObjectGraphAccessorMutator, roots: List<TypedObject>, keep: Boolean, skip: (TypedObject) -> Boolean,
+            report: (code: net.akehurst.language.issues.api.LanguageIssueDefinition, message: String) -> Unit
+        ): IdentityIndex? {
+            fun typeNameOf(o: Any): String = og.typeFor(o, StdLibDefault.AnyType).typeName.value
+            fun quietGet(obj: TypedObject, name: String): TypedObject {
+                val before = og.issues.all.toSet()
+                val v = og.getProperty(obj, name)
+                if (og.isNothing(v)) og.issues.dropIssuesRaisedSince(LanguageIssueKind.ERROR, before)
+                return v
+            }
+            val owner = IdentityMap<Any, Any>()
+            val elements = mutableListOf<Any>()
+            val visited = IdentitySet<Any>()
+            fun visit(obj: TypedObject, ownerU: Any?) {
+                // DP99a: a replaced object is not in the target for duplicates
+                if (og.isNothing(obj) || skip(obj)) return
+                val u = og.untyped(obj)
+                if (visited.add(u).not()) return
+                if (null != ownerU) owner[u] = ownerU
+                elements.add(u)
+                val type = og.typeFor(u, obj.type)
+                if (type.resolvedDefinitionOrNull !is StructuredType) return
+                AssociationEnds.allProperty(type).filter { it.isComposite && it.isStored }.forEach { p ->
+                    val v = quietGet(obj, p.name.value)
+                    when {
+                        og.isNothing(v) -> Unit
+                        v.type.isCollection -> og.forEachIndexed(v) { _, el -> visit(el, u) }
+                        else -> visit(v, u)
+                    }
+                }
+            }
+            roots.forEach { visit(it, null) }
+            val ids = og.identitiesWithOwners({ owner[it] }, keep = keep) ?: return null
+            // kept: all made pending first, so no identity computed now reads one computed before the objects had their owners
+            if (keep) elements.forEach { (it as? AsmStructureSimple)?.objectIdentity = null }
+            val known = elements.mapNotNull { e -> (ids.identityOf(e, ObjectIdentities.Moment.END_OF_STEP) as? ObjectIdentity.Known)?.let { Pair(e, it.qualified) } }
+            ids.objectsInCircles.forEach { o ->
+                report(ReferencesIssues.REF_048_IDENTITY_CYCLE, "The identity of the '${typeNameOf(o)}' built or updated by the transform holds, through other identities, the object itself, so it has no identity.")
+            }
+            val index = IdentityIndex()
+            index.setSentence(RUN_SENTENCE, known)
+            val defs = ids.definitions
+            val duplicated = index.keysWithSeveralObjects.mapNotNull { (key, objects) ->
+                val distinct = mutableListOf<Any>()
+                for (o in objects) {
+                    val t = og.typeFor(o, StdLibDefault.AnyType).resolvedDefinitionOrNull
+                    val partOfEarlier = null != t && defs.isShared(t) && distinct.any { og.typeFor(it, StdLibDefault.AnyType).resolvedDefinitionOrNull === t }
+                    if (partOfEarlier.not()) distinct.add(o)
+                }
+                if (distinct.size > 1) Pair(key, distinct) else null
+            }
+            val duplicateKeys = duplicated.map { it.first }.toSet()
+            duplicated.forEach { (key, objects) ->
+                var p = key.parent
+                while (p is QualifiedIdentity) {
+                    if (p in duplicateKeys) return@forEach
+                    p = p.parent
+                }
+                report(
+                    ReferencesIssues.REF_077_DUPLICATE_IDENTITY,
+                    "${objects.size} objects of the target have the identity '${key.path { typeNameOf(it) }.joinToString("::")}' (${objects.joinToString { "'${typeNameOf(it)}'" }}): duplicates."
+                )
+            }
+            return index
+        }
+
         /** the key of the target's entries in its identity index: the whole target of the run is one part of the domain */
-        val RUN_SENTENCE = object {
+        private val RUN_SENTENCE = object {
             override fun toString(): String = "<m2m run target>"
         }
     }

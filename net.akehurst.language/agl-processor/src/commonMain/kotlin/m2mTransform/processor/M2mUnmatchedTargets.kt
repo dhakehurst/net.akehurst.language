@@ -175,6 +175,19 @@ internal class M2mUnmatchedTargets(
         return byElements
     }
 
+    /**
+     * DP99a (Part III "Partner by identity"): why [obj] could not be taken out of the model as an extra is, because of where it stands: held by its
+     * owner in a 'val' property or a single-valued property that is not nullable, or linked to an object at an association end that unlinking would
+     * change (a 'val' end, an end read by a key, a non-nullable single end); null if neither
+     */
+    fun fixedHold(obj: TypedObject): Kept? {
+        val pl = _place[key(obj)]
+        val owner = pl?.owner
+        if (null != owner && (pl.readOnly || (pl.collection.not() && pl.nullable.not()))) return Kept(obj, KeptReason.HELD_BY_VAL_OR_NOT_NULLABLE, owner)
+        val fixed = _referrers[key(obj)]?.firstOrNull { it.fixedLink } ?: return null
+        return Kept(obj, KeptReason.LINK_NOT_REMOVABLE, fixed.from)
+    }
+
     /** [obj] and everything it contains */
     private fun closure(obj: TypedObject, into: MutableSet<Key>) {
         if (into.add(key(obj)).not()) return

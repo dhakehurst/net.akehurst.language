@@ -41,13 +41,14 @@ import net.akehurst.language.types.asm.TypesDomainSimple
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
  * Identity design v5.1 rule 11 and Part D (Part III "Partner by identity", stage E of the identity code): the partner of a binding is the object with the
  * same identity definition and qualified identity as the object the template would build at its place (objects built earlier in the run included, Q17),
- * whatever its runtime type (DP96a: a subtype is updated; DP99a: another type is an ERROR); at the end of the run the target's identities are computed
+ * whatever its runtime type (DP96a: a subtype is updated; DP99a: another type is an ERROR with the deletion switch off, and is replaced with it on); at the end of the run the target's identities are computed
  * with the owners the objects have, kept, and duplicates are reported (rule 7).
  */
 class test_m2mTransform_partnerByIdentity {
@@ -71,6 +72,13 @@ class test_m2mTransform_partnerByIdentity {
                 constructor(val name: String)
                 var size: String?
               }
+              data BigTable : Table {
+                constructor(val name: String)
+              }
+              data Holder {
+                constructor(val name: String)
+                cmp var disc: Disc
+              }
         """.trimIndent()
 
         val shapes by lazy { shapesProcessor.typesDomain }
@@ -86,6 +94,7 @@ class test_m2mTransform_partnerByIdentity {
                 declarationsFor("drawing") {
                     identify("Disc", "label")
                     identify("Schema", "name")
+                    identify("Holder", "name")
                     scope("Schema") {
                         identify("Table", "name")
                     }
@@ -130,6 +139,28 @@ class test_m2mTransform_partnerByIdentity {
             top relation CircleToBigDisc {
               domain s c: Circle { name == n  radius == Radius { number == r } }
               domain d t: BigDisc { label == n  size == r }
+            }
+        """
+
+        /** PointToTable, with a BigTable for the point numbered 3 */
+        const val POINT_3_TO_BIG_TABLE = """
+            relation PointToBigTable : PointToTable {
+              domain s p: Point { number == '3'  number2 == y }
+              domain d t: BigTable { name == '3'  size == y }
+            }
+        """
+
+        const val CIRCLE_TO_HOLDER = """
+            top relation CircleToHolder {
+              domain s c: Circle { name == n  radius == Radius { number == r } }
+              domain d h: Holder { name == n  disc == Disc { label == n  size == r } }
+            }
+        """
+
+        const val CIRCLE_TO_HOLDER_BIG = """
+            top relation CircleToHolder {
+              domain s c: Circle { name == n  radius == Radius { number == r } }
+              domain d h: Holder { name == n  disc == BigDisc { label == n  size == r } }
             }
         """
 
@@ -215,6 +246,67 @@ class test_m2mTransform_partnerByIdentity {
         assertEquals("5", prop(first.targets[0].untyped, "size").toString())
     }
 
+    // DP99a, switch on: a top-level partner of another type is replaced by the new object, at its position in the result, and deleted
+    @Test
+    fun partner_of_another_type_is_replaced_with_the_switch_on() {
+        val ogD = targetGraph()
+        val first = run(ogD, CIRCLE_TO_DISC, "circle c r 5")
+        assertTrue(first.issues.errors.isEmpty(), first.issues.toString())
+        val second = run(ogD, CIRCLE_TO_BIG_DISC, "circle c r 7", first.targets, deleteUnmatched = true)
+        assertTrue(second.issues.errors.isEmpty(), second.issues.toString())
+        assertEquals(1, second.targets.size, second.targets.toString())
+        val t = second.targets[0].untyped as AsmStructure
+        assertNotSame(first.targets[0].untyped, t)
+        assertEquals("BigDisc", t.qualifiedTypeName.last.value)
+        assertEquals("7", prop(t, "size").toString())
+    }
+
+    // DP99a, switch on: an element of an owned List is replaced at its position; the other elements stay
+    @Test
+    fun element_of_another_type_is_replaced_at_its_position() {
+        val ogD = targetGraph()
+        val first = run(ogD, SQUARE_TO_SCHEMA, "square a { 1 2, 3 4, 5 6 }")
+        assertTrue(first.issues.errors.isEmpty(), first.issues.toString())
+        val before = prop(first.targets[0].untyped, "table") as List<*>
+        val second = run(ogD, SQUARE_TO_SCHEMA + POINT_3_TO_BIG_TABLE, "square a { 1 2, 3 8, 5 6 }", first.targets, deleteUnmatched = true)
+        assertTrue(second.issues.errors.isEmpty(), second.issues.toString())
+        assertEquals(1, second.targets.size, second.targets.toString())
+        val after = prop(second.targets[0].untyped, "table") as List<*>
+        assertEquals(3, after.size, after.toString())
+        assertSame(before[0], after[0])
+        assertSame(before[2], after[2])
+        assertNotSame(before[1], after[1])
+        assertEquals("BigTable", (after[1] as AsmStructure).qualifiedTypeName.last.value)
+        assertEquals("8", prop(after[1], "size").toString())
+        // Part D: no duplicate of the replaced object
+        assertEquals(emptyList(), codes(second).filter { it == "REF-077" })
+    }
+
+    // DP99a, switch on: another binding relates to the old object, so it cannot be deleted: an ERROR, it stays at its place, the new one is not in the result
+    @Test
+    fun replaced_partner_that_another_binding_relates_to_is_an_error() {
+        val ogD = targetGraph()
+        val first = run(ogD, CIRCLE_TO_DISC, "circle c r 5")
+        assertTrue(first.issues.errors.isEmpty(), first.issues.toString())
+        val second = run(ogD, CIRCLE_TO_DISC + CIRCLE_TO_BIG_DISC, "circle c r 5", first.targets, deleteUnmatched = true)
+        assertEquals(listOf("M2M-141"), second.issues.errors.map { it.code?.value }, second.issues.toString())
+        assertEquals(1, second.targets.size, second.targets.toString())
+        assertSame(first.targets[0].untyped, second.targets[0].untyped)
+    }
+
+    // DP99a, switch on: the old object is held in a non-nullable single-valued property, so it cannot be replaced: an ERROR at the search, nothing changed
+    @Test
+    fun partner_of_another_type_held_by_a_non_nullable_single_property_is_an_error_at_the_search() {
+        val ogD = targetGraph()
+        val first = run(ogD, CIRCLE_TO_HOLDER, "circle c r 5")
+        assertTrue(first.issues.errors.isEmpty(), first.issues.toString())
+        val disc = prop(first.targets[0].untyped, "disc")
+        val second = run(ogD, CIRCLE_TO_HOLDER_BIG, "circle c r 7", first.targets, deleteUnmatched = true)
+        assertTrue(codes(second).contains("M2M-140"), second.issues.toString())
+        assertSame(disc, prop(first.targets[0].untyped, "disc"))
+        assertEquals("5", prop(disc, "size").toString())
+    }
+
     // rule 7 at the end of the run: a target that holds two objects with one qualified identity is a duplicate ERROR
     @Test
     fun duplicates_in_the_target_are_reported_at_the_end_of_the_run() {
@@ -223,6 +315,26 @@ class test_m2mTransform_partnerByIdentity {
         val b = run(ogD, CIRCLE_TO_DISC, "circle c r 6")
         val res = run(ogD, CIRCLE_TO_DISC, "circle d r 7", a.targets + b.targets)
         assertEquals(listOf("REF-077"), res.issues.errors.map { it.code?.value }, res.issues.toString())
+    }
+
+    // Part III: check makes the same duplicate check (rule 7) as enforce: a checked direction whose model holds two objects with one identity is an ERROR
+    @Test
+    fun check_reports_duplicates_in_the_direction_checked() {
+        val ogD = targetGraph()
+        val a = run(ogD, CIRCLE_TO_DISC, "circle c r 5")
+        val b = run(ogD, CIRCLE_TO_DISC, "circle c r 5")
+        val m2m = Agl.m2mTransformDomain(M2mTransformString(header(CIRCLE_TO_DISC)), mapOf(DomainReference("s") to shapes, DomainReference("d") to drawing)).asm!!
+        fun check(targets: List<TypedObject>) = Agl.checkDomain(
+            m2m,
+            accessorMutators = mapOf(shapes.name to objectGraphSimpleAsm(shapes, null, IssueHolder(LanguageProcessorPhase.INTERPRET), LocationMapDefault()), drawing.name to ogD),
+            domains = mapOf(DomainReference("s") to input("circle c r 5"), DomainReference("d") to targets),
+            directions = setOf(DomainReference("d"))
+        )
+        val one = check(a.targets)
+        assertTrue(one.holds, one.asString())
+        val two = check(a.targets + b.targets)
+        assertEquals(listOf("REF-077"), two.issues.errors.map { it.code?.value }, two.issues.toString())
+        assertTrue(two.holds.not())
     }
 
     // without a references definition only 'idn' gives an identity, so nothing is compared by identity
