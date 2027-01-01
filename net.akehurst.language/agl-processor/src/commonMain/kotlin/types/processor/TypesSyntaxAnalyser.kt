@@ -305,16 +305,18 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         }
     }
 
-    // interfaceDefinition = 'interface' IDENTIFIER typeParameterList? supertypes? interfaceBody? ;
+    // interfaceDefinition = 'value'? 'interface' IDENTIFIER typeParameterList? supertypes? interfaceBody? ;
     private fun interfaceDefinition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (namespace: TypesNamespace) -> InterfaceType? {
-        val name = SimpleName(children[1] as String)
-        val tParams = children[2] as List<String>? ?: emptyList()
-        val supertypes = children[3] as List<TypeRefInfo>? ?: emptyList()
-        val body = children[4] as Pair<List<((InterfaceType) -> PropertyDeclaration)>, List<(StructuredType) -> MethodDefinition?>>?
+        val isValue = null != children[0]
+        val name = SimpleName(children[2] as String)
+        val tParams = children[3] as List<String>? ?: emptyList()
+        val supertypes = children[4] as List<TypeRefInfo>? ?: emptyList()
+        val body = children[5] as Pair<List<((InterfaceType) -> PropertyDeclaration)>, List<(StructuredType) -> MethodDefinition?>>?
         val property = body?.first ?: emptyList()
         val methods = body?.second ?: emptyList()
         return newType(name, nodeInfo, sentence) { namespace: TypesNamespace ->
             InterfaceTypeSimple(namespace, name).also { ift ->
+                ift.isValue = isValue
                 tParams.forEach { tp -> addTypeParameterOrReport(ift, TypeParameterSimple(SimpleName(tp)), nodeInfo, sentence) }
                 supertypes.forEach { st ->
                     val ti = createTypeInstance(namespace, ift, st)

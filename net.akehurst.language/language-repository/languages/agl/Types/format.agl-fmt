@@ -20,7 +20,7 @@ namespace net.akehurst.language.repository
       }
     "
     InterfaceType -> "
-      interface ${name.value}${$self via TypeParams}${$self via Supertypes} {
+      ${when { isValue -> 'value ' else -> '' }}interface ${name.value}${$self via TypeParams}${$self via Supertypes} {
         $[property sep $EOL]$[method sep '' via Method]
       }
     "

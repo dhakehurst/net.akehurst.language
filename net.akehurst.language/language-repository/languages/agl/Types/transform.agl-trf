@@ -111,12 +111,13 @@ namespace net.akehurst.language.repository
       }) as List<TypeInstance>
     }
     interfaceDefinition: ({
-      body := (with(child[4]) when { child[0] == $nothing -> Pair(List(), List()) else -> child[0] }) as Pair<List<PropertyDeclaration>, List<MethodDefinition>>
+      body := (with(child[5]) when { child[0] == $nothing -> Pair(List(), List()) else -> child[0] }) as Pair<List<PropertyDeclaration>, List<MethodDefinition>>
       in InterfaceType() {
-        name := SimpleName(value := child[1]) { }
+        isValue := child[0] != $nothing
+        name := SimpleName(value := child[2]) { }
         options := OptionHolder() { ownOptions := Map() }
-        typeParameters := (with(child[2]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeParameter>
-        supertypes := (with(child[3]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeInstance>
+        typeParameters := (with(child[3]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeParameter>
+        supertypes := (with(child[4]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeInstance>
         property := body.first
         method := body.second
       }

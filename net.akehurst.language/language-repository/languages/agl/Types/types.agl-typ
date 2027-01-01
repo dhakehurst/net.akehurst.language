@@ -81,7 +81,9 @@ namespace net.akehurst.language.types.api
   data ValueType : StructuredType {
     cmp var constructors: List<ConstructorDefinition>
   }
-  data InterfaceType : StructuredType { }
+  data InterfaceType : StructuredType {
+    var isValue: Boolean
+  }
   data DataType : StructuredType {
     cmp var constructors: List<ConstructorDefinition>
   }

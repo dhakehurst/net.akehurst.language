@@ -98,7 +98,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                 method*
               '}'
             ;
-            interfaceDefinition = 'interface' name typeParameterList? supertypes? interfaceBody? ;
+            interfaceDefinition = 'value'? 'interface' name typeParameterList? supertypes? interfaceBody? ;
             interfaceBody = '{' property* method* '}' ;
             // TODO #71: type parameters on unions, e.g. 'union Name<T> = A<T> | B'
             // a name for the union type on the right (union types are structural)
@@ -159,6 +159,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
           }
           data InterfaceType : StructuredType {
             constructor(namespace: TypesNamespace, name: SimpleName)
+            var str isValue: Boolean
             val str name: SimpleName
             ref val str namespace: TypesNamespace
             ref var str subtypes: List<TypeInstance>
@@ -482,7 +483,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         lst(0, -1) { ref("method") };
                         lit("}")
                     }
-                    concatenation("interfaceDefinition") { lit("interface"); ref("name"); opt { ref("typeParameterList") }; opt { ref("supertypes") }; opt { ref("interfaceBody") } }
+                    concatenation("interfaceDefinition") { opt { lit("value") }; lit("interface"); ref("name"); opt { ref("typeParameterList") }; opt { ref("supertypes") }; opt { ref("interfaceBody") } }
                     concatenation("interfaceBody") { lit("{"); lst(0, -1) { ref("property") }; lst(0, -1) { ref("method") }; lit("}") }
                     concatenation("unionDefinition") { lit("union"); ref("name"); lit("="); ref("typeReference") }
                     concatenation("typeParameterList") { lit("<"); spLst(1, -1) { ref("IDENTIFIER"); lit(",") }; lit(">"); }
@@ -790,6 +791,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         parameter(setOf(), "namespace", "TypesNamespace")
                         parameter(setOf(), "name", "SimpleName")
                     }
+                    propertyOf(setOf(VAR, STR), "isValue", "Boolean", false)
                     propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(VAL, REF, STR), "namespace", "TypesNamespace", false)
                     propertyOf(setOf(VAR, REF, STR), "subtypes", "List", false) {

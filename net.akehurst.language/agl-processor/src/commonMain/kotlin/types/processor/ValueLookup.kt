@@ -22,6 +22,8 @@ import net.akehurst.language.expressions.api.RootExpression
 import net.akehurst.language.types.api.PropertyDeclaration
 import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.types.api.ValueType
+import net.akehurst.language.types.api.InterfaceType
+import net.akehurst.language.types.api.isValueKind
 
 /**
  * Lookup properties of value types (Part I W14 "Lookup properties", value lookups, David 1 January 2027):
@@ -54,7 +56,7 @@ object ValueLookup {
     /** the lookup form of [p], if it is a lookup property: a derived property of a value type whose derivation is a lookup form */
     fun formOf(p: PropertyDeclaration): Form? {
         val decl = TypesDefiningExpressions.declarationOf(p)
-        if (decl.owner !is ValueType) return null
+        if (decl.owner.isValueKind.not()) return null
         val text = TypesDefiningExpressions.derivationOf(decl) ?: return null
         return formOfText(text)
     }
@@ -67,6 +69,9 @@ object ValueLookup {
     /** the properties written in the body of value type [td] (those that no constructor parameter sets) */
     fun bodyPropertiesOf(td: ValueType): List<PropertyDeclaration> = constructorPropertiesOf(td).let { cps -> td.property.filter { it !in cps } }
 
-    /** whether [td] may be what a lookup finds: a data or interface type */
-    fun canBeFound(td: TypeDefinition?): Boolean = td is net.akehurst.language.types.api.DataType || td is net.akehurst.language.types.api.InterfaceType
+    /** the stored properties of value interface [td] (W17), which the value types below it set by their constructors */
+    fun storedPropertiesOf(td: InterfaceType): Set<PropertyDeclaration> = td.property.filter { it.isStored }.toSet()
+
+    /** whether [td] may be what a lookup finds: a data or interface type, not a value interface (W17: its objects have no identity) */
+    fun canBeFound(td: TypeDefinition?): Boolean = td is net.akehurst.language.types.api.DataType || (td is InterfaceType && td.isValue.not())
 }

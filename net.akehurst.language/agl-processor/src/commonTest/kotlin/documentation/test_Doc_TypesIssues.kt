@@ -203,4 +203,16 @@ class test_Doc_TypesIssues {
 
     @Test
     fun TYP_055() = assertRaises(TypesIssues.TYP_055_END_REDEFINITION, "data Animal { }\ndata Dog : Animal { }\ndata Person { }\ndata Child : Person { ref var pet: Dog? }\nassociation { end ref var pet: Animal?  end ref var owner: Person? }")
+
+    @Test
+    fun TYP_056() = assertRaises(TypesIssues.TYP_056_LOOKUP_FORM, "value Key(val name: String) { val other: String }")
+
+    @Test
+    fun TYP_057() = assertRaises(TypesIssues.TYP_057_LOOKUP_TYPE, "data Item { val name: String }\nvalue Key(val context: String, val name: String) { drv item: Item = lookup(context, name) }")
+
+    @Test
+    fun TYP_058() = assertRaises(TypesIssues.TYP_058_VALUE_INTERFACE_SUPERTYPE, "value interface Key { }\ndata Thing : Key { }")
+
+    @Test
+    fun TYP_059() = assertRaises(TypesIssues.TYP_059_VALUE_TYPE_AS_SUPERTYPE, "value K(val n: String)\nvalue L : K(val n: String)")
 }

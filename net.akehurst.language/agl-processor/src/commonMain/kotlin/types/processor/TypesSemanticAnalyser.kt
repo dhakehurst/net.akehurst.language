@@ -38,6 +38,7 @@ import net.akehurst.language.types.api.UnionType
 import net.akehurst.language.types.api.DataType
 import net.akehurst.language.types.api.InterfaceType
 import net.akehurst.language.types.api.ValueType
+import net.akehurst.language.types.api.isValueKind
 import net.akehurst.language.types.api.EnumType
 import net.akehurst.language.types.api.SpecialType
 import net.akehurst.language.types.asm.BottomKind
@@ -300,8 +301,8 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                         "${item.what} is marked 'ref', but its type '$sig' can hold values as well as objects with identity, and 'ref' is only for types that hold only objects"
                     )
 
-                    // W14: a property of a value type holds only values, which checkValueTypeProperties reports (TYP-037)
-                    null == chr && ti.canHoldObject && ti.canHoldAnything.not() && item.owner !is ValueType -> issues.error(
+                    // W14: a property of a value type (or value interface, W17) holds only values, which checkValueTypeProperties reports (TYP-037)
+                    null == chr && ti.canHoldObject && ti.canHoldAnything.not() && item.owner.isValueKind.not() -> issues.error(
                         loc, TypesIssues.TYP_005_CHARACTERISTIC_MISSING,
                         "${item.what} must be marked 'cmp' or 'ref', because its type '$sig' can hold an object with identity"
                     )
@@ -1222,6 +1223,32 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
             return issues
         }
 
+        /**
+         * W17 (David 1 January 2027) and DP111a (14:26 CET): only a value type or a value interface has a value interface as a supertype,
+         * a value interface has only value interfaces as supertypes (and Any), and a value type is never a supertype.
+         */
+        private fun checkValueKindSupertype(td: TypeDefinition, sd: TypeDefinition, stSig: String, loc: InputLocation?, issues: IssueHolder) {
+            val tn = td.name.value
+            val tdIsValueInterface = td is InterfaceType && td.isValue
+            val sdIsValueInterface = sd is InterfaceType && sd.isValue
+            when {
+                sd is ValueType -> issues.error(
+                    loc, TypesIssues.TYP_059_VALUE_TYPE_AS_SUPERTYPE,
+                    "Type '$tn' has the value type '$stSig' as a supertype, but a value type is never a supertype"
+                )
+
+                sdIsValueInterface && td.isValueKind.not() -> issues.error(
+                    loc, TypesIssues.TYP_058_VALUE_INTERFACE_SUPERTYPE,
+                    "Type '$tn' has the value interface '$stSig' as a supertype, but only a value type or a value interface may have one"
+                )
+
+                tdIsValueInterface && sdIsValueInterface.not() && sd != StdLibDefault.AnyType.resolvedDefinitionOrNull -> issues.error(
+                    loc, TypesIssues.TYP_058_VALUE_INTERFACE_SUPERTYPE,
+                    "Value interface '$tn' has the supertype '$stSig', but the supertypes of a value interface are value interfaces only"
+                )
+            }
+        }
+
         fun checkStdSupertypes(definition: TypesDomain, locationMap: LocationMap?, complete: TypesDomain? = null): IssueHolder {
             val issues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
             val notExtendable = setOf(StdLibDefault.Reference.qualifiedName, StdLibDefault.Type.qualifiedName, StdLibDefault.Pair.qualifiedName)
@@ -1245,6 +1272,7 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                                 "Type '${td.name.value}' has the std supertype '${st.signature(ns, 0)}', which a type of its kind can't have"
                             )
                         }
+                        checkValueKindSupertype(td, sd, st.signature(ns, 0), locationMap?.get(dtd), issues)
                     }
                 }
             }
@@ -1291,11 +1319,12 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
          * W14 (DP32.5c, David 29 Dec 2026): a value type's property type holds only values: a primitive, an enum, a value type, or a collection,
          * tuple, Pair or union built only from those, with '?' allowed. No 'cmp' or 'ref' mark, no Reference type, no marked tuple field,
          * and no data, interface or singleton type, Any or type parameter, at any depth: an ERROR. A type that does not resolve yet is not checked.
+         * W17: the same for the properties of a value interface, and a value interface counts as a value.
          */
         fun checkValueTypeProperties(definition: TypesDomain, locationMap: LocationMap?): IssueHolder {
             val issues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
             definition.namespace.filter { it !is StdLibDefault }.forEach { ns ->
-                ns.ownedTypes.filterIsInstance<ValueType>().forEach { td ->
+                ns.ownedTypes.filter { it.isValueKind }.forEach { td ->
                     // a lookup property (W14) finds an object, it holds nothing: its type is checked by TYP-057
                     td.property.filter { ValueLookup.isLookupProperty(it).not() }.forEach { p ->
                         val ti = p.typeInstance
@@ -1307,7 +1336,7 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                         }
                         if (null != why) issues.error(
                             locationMap?.get(p) ?: locationMap?.get(td), TypesIssues.TYP_037_VALUE_TYPE_HOLDS_OBJECT,
-                            "Property '${p.name.value}' of value type '${td.name.value}' must hold only values, but $why"
+                            "Property '${p.name.value}' of ${if (td is ValueType) "value type" else "value interface"} '${td.name.value}' must hold only values, but $why"
                         )
                     }
                 }
@@ -1323,6 +1352,8 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                 is PrimitiveType, is EnumType -> null
                 StdLibDefault.Reference -> "holds a Reference"
                 is ValueType -> args()
+                // W17: every object of a value interface is a value
+                is InterfaceType -> if (def.isValue) args() else "holds the type '${def.name.value}', whose objects have identity"
                 StdLibDefault.Pair -> args()
                 is CollectionType -> args()
                 is TupleType -> (ti as? TupleTypeInstance)?.typeArguments?.firstNotNullOfOrNull { ta ->

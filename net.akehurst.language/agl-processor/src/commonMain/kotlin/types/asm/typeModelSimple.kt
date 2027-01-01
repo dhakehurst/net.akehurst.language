@@ -382,6 +382,8 @@ abstract class TypeInstanceAbstract() : TypeInstance {
         val def = resolvedDefinitionOrNull ?: return true // a type parameter, or unresolved (reported elsewhere)
         return when (def) {
             is PrimitiveType, is EnumType, is ValueType, is SingletonType, is TupleType -> false
+            // W17: a value interface types only values
+            is InterfaceType -> def.isValue.not()
             is SpecialType -> isNothing.not() && this.bottomKind == BottomKind.NONE
             is CollectionType -> typeArguments.any { ta -> (ta.type as? TypeInstanceAbstract)?.canHoldObject(visited) ?: ta.type.canHoldObject }
             // a Pair (a data type in std) holds its parts: it can hold an object only if a part can (DP40a)
@@ -2312,6 +2314,8 @@ class InterfaceTypeSimple(
     // List rather than Set or OrderedSet because same type can appear more than once, and the 'option' index in the SPPT indicates which
     override val subtypes: MutableList<TypeInstance> = mutableListOf()
 
+    override var isValue: Boolean = false
+
     init {
         namespace.addDefinition(this)
     }
@@ -2330,6 +2334,7 @@ class InterfaceTypeSimple(
                 namespace.findInOrCloneTo(other).findOwnedInterfaceTypeOrCreate(this.name)
                     .also { clone ->
                         super.findInOrCloneTo(other, clone as TypeDefinitionSimpleAbstract)
+                        clone.isValue = this.isValue
                         this.subtypes.forEach { clone.addSubtype(it.findInOrCloneTo(other)) }
                     }
             }
@@ -2350,7 +2355,8 @@ class InterfaceTypeSimple(
             .filter { it.opposite.isEmpty() }
             .map { asTypesString(it.characteristics, "${it.name.value.asTypesName()}:${it.typeInstance.signature(context, 0)}") + it.definingExpressionAsTypesString() }
         val body = (props + methodsAsTypesString(context)).joinToString(separator = "\n    ")
-        return "interface ${name.value.asTypesName()}${targs}${sups} {\n    $body\n  }"
+        val kw = if (isValue) "value interface" else "interface"
+        return "$kw ${name.value.asTypesName()}${targs}${sups} {\n    $body\n  }"
     }
 
     override fun hashCode(): Int = qualifiedName.hashCode()

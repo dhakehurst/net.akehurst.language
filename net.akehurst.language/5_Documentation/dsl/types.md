@@ -69,6 +69,7 @@ val typesDomain = Agl.registry.agl.types.processor!!.process(types).asm!!
 | `collection Name<E> : Super<E> { properties methods }` | a collection type, the supertypes and body are optional |
 | `data Name<T> : Super { constructor(...) properties methods }` | a class with properties and methods |
 | `interface Name : Super { properties methods }` | an interface |
+| `value interface Name : Super { properties }` | an interface that only value types implement (see [Value interfaces](#value-interfaces)) |
 | `union Name = A \| B` | a name for the union type `A \| B` (see [Union types](#union-types)) |
 | `association { end val a: A  end var b: B }` | a two-way link between two types |
 
@@ -124,7 +125,8 @@ alternative) holds the singleton without owning it: it has no owner and is not c
 
 The properties of a `value` type hold only values: each property type is built from primitives, enums, value types, and collections, tuples or
 `Pair`s of them (`?` allowed). A `cmp` or `ref` mark, a `Reference`, a marked tuple field, or a data, interface or singleton type, `Any` or a type
-parameter anywhere in it is an error ([TYP-037](../issues/types.md#typ-037)). So comparing two values never follows a reference.
+parameter anywhere in it is an error ([TYP-037](../issues/types.md#typ-037)); a value interface counts as a value (see [Value interfaces](#value-interfaces)).
+So comparing two values never follows a reference.
 A property whose type can hold anything, `Any` or a type parameter (or a collection of those, e.g. `Map<String, Any>`), may hold values or objects,
 so whether it owns or refers to them can't be checked: writing `cmp` or `ref` on it is an error, it is left unmarked and treated as `cmp`.
 
@@ -226,6 +228,32 @@ several places, and two values are equal when their stored properties are equal 
 Reading a lookup property gives `$nothing` before the references of the step are resolved, and afterwards when nothing is found;
 at the end of each step every lookup of a value held in the domain that finds nothing is an error, once per place
 ([REF-058](../issues/references.md#ref-058)). Finding several objects is an error of the read ([REF-059](../issues/references.md#ref-059)).
+
+### Value interfaces
+
+An interface marked `value` is implemented only by value types (and other value interfaces), so every object it types is a value:
+
+```
+value interface TypeReference {
+  val isNullable: Boolean
+}
+value NamedTypeReference : TypeReference(val name: String, val typeArguments: List<TypeReference>, val isNullable: Boolean)
+value TupleTypeReference : TypeReference(val field: List<Pair<String, TypeReference>>, val isNullable: Boolean)
+```
+
+A value type may hold a value interface, as `typeArguments` does here, because whatever it holds is a value; a property of a plain interface
+type is not allowed there ([TYP-037](../issues/types.md#typ-037)), because a data type could implement the interface. Unlike a union, a value
+interface is open: another namespace may add a value type below it.
+
+- Only a value type or a value interface may have a value interface as a supertype, and a value interface has only value interfaces as
+  supertypes ([TYP-058](../issues/types.md#typ-058)).
+- A value type is never a supertype; put shared properties in a value interface instead ([TYP-059](../issues/types.md#typ-059)).
+- Its properties hold only values, as those of a value type do ([TYP-037](../issues/types.md#typ-037)). It declares only `val` properties,
+  which the value types below it set by their constructors, and lookup properties, which they inherit ([TYP-056](../issues/types.md#typ-056)).
+- A property of value interface type holds a value: `cmp` on it is an error in any type, and `ref` is allowed except in a value type or value interface.
+- A lookup property can't find a value interface, whose objects have no identity ([TYP-057](../issues/types.md#typ-057)), and a value interface
+  has no identity definition.
+- Values read through a value interface are compared like any values: by their type and their stored properties.
 
 ## Ownership
 

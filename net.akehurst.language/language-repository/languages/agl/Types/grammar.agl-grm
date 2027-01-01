@@ -177,7 +177,7 @@ namespace net.akehurst.language.repository
         method*
       '}'
     ;
-    interfaceDefinition = 'interface' name typeParameterList? supertypes? interfaceBody? ;
+    interfaceDefinition = 'value'? 'interface' name typeParameterList? supertypes? interfaceBody? ;
     interfaceBody = '{' property* method* '}' ;
     // TODO #71: type parameters on unions, e.g. 'union Name<T> = A<T> | B'
     // a name for the union type on the right (union types are structural)

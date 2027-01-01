@@ -32,6 +32,8 @@ import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.types.api.TypeInstance
 import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.api.ValueType
+import net.akehurst.language.types.api.InterfaceType
+import net.akehurst.language.types.api.isValueKind
 import net.akehurst.language.types.asm.PropertyDeclarationStored
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.asm.viewsAsSupertype
@@ -179,8 +181,11 @@ object TypesDefiningExpressionsCheck {
      */
     private fun checkLookups(td: StructuredType, loc: InputLocation?, locOf: (Any) -> InputLocation?, issues: IssueHolder) {
         val tn = td.name.value
-        val own = when (td) {
-            is ValueType -> ValueLookup.bodyPropertiesOf(td)
+        val valueInterface = td is InterfaceType && td.isValue
+        val own = when {
+            td is ValueType -> ValueLookup.bodyPropertiesOf(td)
+            // W17: a value interface declares only 'val' properties (set by the constructors of the value types below it) and lookup properties
+            valueInterface -> td.property.filter { it.isStored.not() || it.isReadOnly.not() }
             else -> td.property
         }
         own.forEach { p ->
@@ -188,14 +193,26 @@ object TypesDefiningExpressionsCheck {
             val text = E.derivationOf(p)
             val pn = "'$tn.${p.name.value}'"
             when {
-                td !is ValueType -> if (null != text && ValueLookup.callsLookup(text)) {
-                    issues.error(l, TypesIssues.TYP_056_LOOKUP_FORM, "$pn: 'lookup' is allowed only in a derived property of a value type")
+                td.isValueKind.not() -> if (null != text && ValueLookup.callsLookup(text)) {
+                    issues.error(l, TypesIssues.TYP_056_LOOKUP_FORM, "$pn: 'lookup' is allowed only in a derived property of a value type or value interface")
                 }
 
-                p.isDerived.not() || null == text -> issues.error(l, TypesIssues.TYP_056_LOOKUP_FORM, "$pn: a value type declares only lookup properties ('drv q: T? = lookup(c, n)') besides its constructor parameters")
+                valueInterface && p.isStored -> issues.error(l, TypesIssues.TYP_056_LOOKUP_FORM, "$pn: a stored property of a value interface is 'val', not 'var'")
+                p.isDerived.not() || null == text -> issues.error(
+                    l, TypesIssues.TYP_056_LOOKUP_FORM,
+                    if (valueInterface) "$pn: a value interface declares only 'val' properties and lookup properties ('drv q: T? = lookup(c, n)')"
+                    else "$pn: a value type declares only lookup properties ('drv q: T? = lookup(c, n)') besides its constructor parameters"
+                )
+                // W17: on a value interface, a derivation that is not a lookup is not a lookup property at all
+                valueInterface && null == ValueLookup.formOfText(text) -> issues.error(
+                    l, TypesIssues.TYP_056_LOOKUP_FORM, "$pn: a value interface declares only 'val' properties and lookup properties ('drv q: T? = lookup(c, n)'), not the derivation '$text'"
+                )
                 else -> {
                     val form = ValueLookup.formOfText(text)
-                    val stored = ValueLookup.constructorPropertiesOf(td).filter { it.isStored }.map { it.name.value }.toSet()
+                    val stored = when (td) {
+                        is ValueType -> ValueLookup.constructorPropertiesOf(td).filter { it.isStored }
+                        else -> ValueLookup.storedPropertiesOf(td as InterfaceType)
+                    }.map { it.name.value }.toSet()
                     when {
                         null == form -> issues.error(l, TypesIssues.TYP_056_LOOKUP_FORM, "$pn: the derivation of a property of a value type is 'lookup(c, n)', not '$text'")
                         form.contextProperty !in stored -> issues.error(l, TypesIssues.TYP_056_LOOKUP_FORM, "$pn: the context '${form.contextProperty}' of the lookup is not a stored property of '$tn'")
@@ -203,7 +220,7 @@ object TypesDefiningExpressionsCheck {
                     }
                     val ti = p.typeInstance
                     if (ti.isNullable.not() || ValueLookup.canBeFound(ti.resolvedDefinitionOrNull).not()) {
-                        issues.error(l, TypesIssues.TYP_057_LOOKUP_TYPE, "$pn: a lookup property has type 'T?' for a data or interface type T, not '${ti.signature(td.namespace, 0)}'")
+                        issues.error(l, TypesIssues.TYP_057_LOOKUP_TYPE, "$pn: a lookup property has type 'T?' for a data or interface type T (not a value interface), not '${ti.signature(td.namespace, 0)}'")
                     }
                 }
             }
