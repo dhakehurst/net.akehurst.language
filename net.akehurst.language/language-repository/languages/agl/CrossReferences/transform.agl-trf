@@ -262,7 +262,7 @@ namespace net.akehurst.language.repository
       referTo := false
       shared := child[1] != $nothing
     }
-    shared: true
+    shared: child[0] as String
     sharedDeclaration: SharedDeclaration() {
       typeName := child[1] as PossiblyQualifiedName
     }

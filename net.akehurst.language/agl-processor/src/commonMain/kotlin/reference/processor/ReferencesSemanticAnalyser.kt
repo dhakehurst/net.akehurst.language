@@ -99,7 +99,6 @@ class ReferencesSemanticAnalyser(
         _locationMap = null
         _issues.clear()
         _resolvedReferences.clear()
-        _identityReads.clear()
     }
 
     override fun analyse(
@@ -243,7 +242,6 @@ class ReferencesSemanticAnalyser(
                     }
                 }
             }
-            checkIdentityCycles()
             checkIdentityDefinitions(asm, typesDomain)
     }
 
@@ -259,6 +257,123 @@ class ReferencesSemanticAnalyser(
                 IdentityDefinitionProblem.Kind.DIFFERENT_EXPRESSIONS -> ReferencesIssues.REF_063_DIFFERENT_IDENTITY_EXPRESSIONS
             }
             raiseError(p.location, code, p.message)
+        }
+        checkIdentityValues(defs, typesDomain)
+    }
+
+    /** the parts of an identity value (rule 2): the elements of 'List(..)', the fields of a tuple, else the expression itself */
+    private fun identityParts(expr: Expression): List<Expression> = when {
+        expr is FunctionCall && "List" == expr.possiblyQualifiedName.simpleName.value -> expr.arguments
+        expr is CreateTupleExpression -> expr.propertyAssignments.map { it.rhs }
+        expr is GroupExpression -> identityParts(expr.expression)
+        else -> listOf(expr)
+    }
+
+    /** the structured types of the objects a value of type [t] holds: the type itself, or the element types of a collection, at any depth */
+    private fun heldStructuredTypes(t: TypeInstance, seen: MutableSet<TypeInstance> = mutableSetOf()): List<TypeDefinition> {
+        if (!seen.add(t)) return emptyList()
+        val td = t.resolvedDefinitionOrNull ?: return emptyList()
+        return when {
+            td is DataType || td is InterfaceType -> listOf(td)
+            td is TupleType || td.conformsTo(StdLibDefault.Collection) || td.conformsTo(StdLibDefault.Map) -> t.typeArguments.flatMap { heldStructuredTypes(it.type, seen) }
+            else -> emptyList()
+        }
+    }
+
+    /** rule 3: [e], evaluated on an object of [selfType], reads only 'cmp' properties, so what it gives is contained by that object */
+    private fun readsContainedObject(e: Expression, selfType: TypeDefinition): Boolean {
+        fun cmpStep(owner: TypeDefinition?, name: String): TypeDefinition? {
+            val st = owner as? StructuredType ?: return null
+            val pd = st.findAllPropertyOrNull(PropertyName(name)) ?: return null
+            return if (pd.isComposite && pd.isReference.not()) (pd.typeInstance.resolvedDefinitionOrNull ?: StdLibDefault.AnyType.resolvedDefinition) else null
+        }
+        return when (e) {
+            is RootExpression -> !e.asReference && !e.name.startsWith("\$") && null != cmpStep(selfType, e.name)
+            is NavigationExpression -> {
+                val start = e.start as? RootExpression ?: return false
+                if (start.asReference) return false
+                var t: TypeDefinition? = when {
+                    isSelf(start) -> selfType
+                    start.name.startsWith("\$") -> return false
+                    else -> cmpStep(selfType, start.name) ?: return false
+                }
+                for (p in e.parts) {
+                    val pc = p as? PropertyCall ?: return false
+                    if (pc.asReference) return false
+                    // a collection: its elements are what the owner contains
+                    val owner = t?.takeUnless { it.conformsTo(StdLibDefault.Collection) } ?: return false
+                    t = cmpStep(owner, pc.propertyName) ?: return false
+                }
+                e.parts.isNotEmpty() || !isSelf(start)
+            }
+
+            is GroupExpression -> readsContainedObject(e.expression, selfType)
+            else -> false
+        }
+    }
+
+    /**
+     * identity design v5.1, rules 2 and 3 (Part C): an identity holds no object that its object contains (ERROR); identities that hold each other's
+     * objects in a circle (ERROR); a 'globally-identify' value that can be '$nothing' (ERROR); a part that holds an object with an identity or
+     * can be '$nothing' (WARNINGs)
+     */
+    private fun checkIdentityValues(defs: IdentityDefinitions, typesDomain: TypesDomain) {
+        val all = mutableListOf<IdentityDefinition>()
+        typesDomain.namespace.flatMap { it.ownedTypes }.forEach { t -> defs.definitionFor(t)?.let { d -> if (all.none { it === d }) all.add(d) } }
+        val holds = mutableListOf<Pair<IdentityDefinition, Set<TypeDefinition>>>()
+        all.forEach { d ->
+            val selfType = d.declaringType
+            val ns = selfType.namespace as? TypesNamespace ?: return@forEach
+            val location = d.declarations.firstOrNull()
+            val exprLoc = location?.let { l ->
+                listOf("expression", "identifiedBy").map { ReferencesSyntaxAnalyser.PropertyValue(l, it) }.firstOrNull { null != _locationMap?.get(it) }
+            } ?: location
+            val what = "The identity of '${selfType.name.value}'"
+            val resolver = ExpressionTypeResolver(
+                typesDomain, ns, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), strict = false,
+                specialValueTypes = SPECIAL_VALUE_TYPES + ("\$container" to containerTypeOf(selfType))
+            )
+            val parts: List<Pair<Expression?, TypeInstance>> = when (val e = d.expression) {
+                null -> d.idnProperties.map { Pair(null, it.typeInstance) }
+                else -> identityParts(e).map { Pair(it, resolver.typeFor(it, selfType.type())) }
+            }
+            val held = mutableSetOf<TypeDefinition>()
+            parts.forEach { (e, t) ->
+                val partText = e?.asString() ?: d.idnProperties.joinToString { it.name.value }
+                if (t.isNullable) when (d.kind) {
+                    IdentityDefinitionKind.GLOBAL -> raiseError(exprLoc, ReferencesIssues.REF_069_GLOBAL_IDENTITY_NULLABLE, "$what, '$partText' can be '\$nothing', a global identity must always have a value")
+                    IdentityDefinitionKind.SCOPED -> raiseWarning(exprLoc, ReferencesIssues.REF_071_IDENTITY_NULLABLE_PART, "$what, '$partText' can be '\$nothing', an object whose '$partText' is '\$nothing' has no identity")
+                }
+                val heldTypes = heldStructuredTypes(t)
+                when {
+                    heldTypes.isEmpty() -> Unit
+                    null != e && readsContainedObject(e, selfType) ->
+                        raiseError(exprLoc, ReferencesIssues.REF_068_IDENTITY_HOLDS_CONTAINED, "$what, '$partText' gives an object that the object itself contains")
+
+                    else -> heldTypes.filter { null != defs.definitionFor(it) }.forEach { ht ->
+                        held.add(ht)
+                        raiseWarning(exprLoc, ReferencesIssues.REF_070_IDENTITY_HOLDS_IDENTIFIED, "$what, '$partText' holds a '${ht.name.value}', an object with an identity; it is compared by its qualified identity")
+                    }
+                }
+            }
+            if (held.isNotEmpty()) holds.add(Pair(d, held))
+        }
+        // circles: the identity of T holds an S whose identity holds ... a T (by type; subtypes count)
+        fun heldBy(t: TypeDefinition): Set<TypeDefinition> = holds.filter { (d, _) -> t.conformsTo(d.declaringType) || d.declaringType.conformsTo(t) }.flatMap { it.second }.toSet()
+        holds.forEach { (d, first) ->
+            val start = d.declaringType
+            val visited = mutableSetOf<TypeDefinition>()
+            val todo = ArrayDeque(first.toList())
+            var circle = false
+            while (todo.isNotEmpty() && !circle) {
+                val t = todo.removeFirst()
+                if (t == start || t.conformsTo(start) || start.conformsTo(t)) circle = true
+                else if (visited.add(t)) todo.addAll(heldBy(t))
+            }
+            if (circle) raiseError(
+                d.declarations.firstOrNull(), ReferencesIssues.REF_048_IDENTITY_CYCLE,
+                "The identity of '${start.qualifiedName.value}' holds objects whose identity holds a '${start.name.value}', in a circle; those objects have no identity"
+            )
         }
     }
 
@@ -337,11 +452,11 @@ class ReferencesSemanticAnalyser(
                 null == identifiedType -> Unit
                 else -> identifiable.identifiedByAlternatives.forEach { identifiedBy ->
                     checkTypeNames(identifiedBy, ReferencesSyntaxAnalyser.PropertyValue(identifiable, "expression"), msgStart, importedNamespaces)
-                    checkOwnIdentityNotUsed(identifiedBy, ReferencesSyntaxAnalyser.PropertyValue(identifiable, "expression"), "$msgStart, identify '${identifiable.typeDefinition.key.asString(".")}'")
-                    if (identifiedBy === identifiable.identifiedBy && !identifiable.referTo) {
-                        checkIdentityReads(identifiedType, identifiedBy, ReferencesSyntaxAnalyser.PropertyValue(identifiable, "expression"), "$msgStart, identify '${identifiable.typeDefinition.key.asString(".")}'")
+                    when {
+                        // a lookup name may read anything but the object's own '$identity' (R7b)
+                        identifiable.referTo -> checkOwnIdentityNotUsed(identifiedBy, ReferencesSyntaxAnalyser.PropertyValue(identifiable, "expression"), "$msgStart, refer-to '${identifiable.typeDefinition.key.asString(".")}'")
+                        else -> checkIdentityReads(identifiedType, identifiedBy, ReferencesSyntaxAnalyser.PropertyValue(identifiable, "expression"), "$msgStart, identify '${identifiable.typeDefinition.key.asString(".")}'")
                     }
-                    recordIdentityReads(identifiedType, identifiedBy)
                     // the properties navigated to must exist (a later one may be a property of a subtype, see missingProperties);
                     // the type resolver is used only to report why when one does not
                     when {
@@ -439,9 +554,7 @@ class ReferencesSemanticAnalyser(
             null -> raiseError(typeLoc, ReferencesIssues.REF_011_TYPE_NOT_FOUND, "Type to globally-identify '${gid.typeDefinition.key.asString(".")}' not found")
             else -> {
                 val what = "In 'globally-identify ${gid.typeDefinition.key.asString(".")}'"
-                checkOwnIdentityNotUsed(gid.identifiedBy, exprLoc, what)
                 checkIdentityReads(identifiedType, gid.identifiedBy, exprLoc, what)
-                recordIdentityReads(identifiedType, gid.identifiedBy)
                 val missing = missingProperties(gid.identifiedBy, identifiedType)
                 when {
                     missing.isNotEmpty() -> missing.forEach { raiseError(exprLoc, ReferencesIssues.REF_013_PROPERTY_NOT_FOUND, "$what, $it") }
@@ -556,9 +669,6 @@ class ReferencesSemanticAnalyser(
         }
     }
 
-    /** R7b: the types whose '$identity' the identity expressions of each type read (for the cycle check) */
-    private val _identityReads = mutableMapOf<TypeDefinition, MutableSet<TypeDefinition>>()
-
     /** the navigations in 'expr' that read '$identity', each as the navigation before it ('$self' when it is read on the object itself) */
     private fun identityNavigations(expr: Expression?): List<Expression> {
         val found = mutableListOf<Expression>()
@@ -603,37 +713,6 @@ class ReferencesSemanticAnalyser(
     private fun checkOwnIdentityNotUsed(expr: Expression, location: Any, what: String) {
         if (identityNavigations(expr).any { isSelf(it) }) {
             raiseError(location, ReferencesIssues.REF_047_OWN_IDENTITY_USED, "$what, '${expr.asString()}' reads the object's own '\$identity', which it defines")
-        }
-    }
-
-    /** R7b: remember the types of the objects whose '$identity' the identity expression of 'identifiedType' reads */
-    private fun recordIdentityReads(identifiedType: TypeDefinition, expr: Expression) {
-        val navs = identityNavigations(expr).filterNot { isSelf(it) }
-        if (navs.isEmpty()) return
-        val resolver = ExpressionTypeResolver(_typesDomain!!, _grammarNamespace!!, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), strict = false, specialValueTypes = SPECIAL_VALUE_TYPES + ("\$container" to containerTypeOf(identifiedType)))
-        navs.forEach { nav ->
-            val t = resolver.typeFor(nav, identifiedType.type())
-            val td = t.resolvedDefinitionOrNull
-            if (null != td && td != StdLibDefault.AnyType.resolvedDefinitionOrNull) _identityReads.getOrPut(identifiedType) { mutableSetOf() }.add(td)
-        }
-    }
-
-    /** R7b: identity expressions that read each other's '$identity' in a cycle (by type, where the types are known): ERROR */
-    private fun checkIdentityCycles() {
-        fun reads(t: TypeDefinition): Set<TypeDefinition> = _identityReads.entries.filter { (k, _) -> t == k || t.conformsTo(k) || k.conformsTo(t) }.flatMap { it.value }.toSet()
-        val reported = mutableSetOf<TypeDefinition>()
-        _identityReads.keys.forEach { start ->
-            val visited = mutableSetOf<TypeDefinition>()
-            val todo = ArrayDeque(reads(start).toList())
-            var cycle = false
-            while (todo.isNotEmpty() && !cycle) {
-                val t = todo.removeFirst()
-                if (t == start || t.conformsTo(start) || start.conformsTo(t)) cycle = true
-                else if (visited.add(t)) todo.addAll(reads(t))
-            }
-            if (cycle && reported.add(start)) {
-                raiseError(null, ReferencesIssues.REF_048_IDENTITY_CYCLE, "The identity of '${start.qualifiedName.value}' reads the '\$identity' of objects whose identity reads its own, in a cycle")
-            }
         }
     }
 

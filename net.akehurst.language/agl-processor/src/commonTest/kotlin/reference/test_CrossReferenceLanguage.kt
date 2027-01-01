@@ -238,7 +238,7 @@ class test_CrossReferenceLanguage {
                 grammar Test {
                     rule1 = 'X' rule2 'Y' ;
                     rule2 = 'a' rule3 ;
-                    rule3 = "[a-z]" ;
+                    leaf rule3 = "[a-z]" ;
                 }
             """.trimIndent()
 

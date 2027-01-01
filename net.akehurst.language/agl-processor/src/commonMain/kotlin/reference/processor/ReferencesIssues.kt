@@ -167,11 +167,11 @@ object ReferencesIssues {
     /** In 'identify T by e as A | b', 'b' is read as a second alternative of the union type 'A | b', but is not a type. */
     val REF_046_UNION_ALTERNATIVE_NOT_A_TYPE = LanguageIssueDefinition("REF-046", "To separate identifying expressions, write (e as A) | b.")
 
-    /** R7b: an 'identify' or 'globally-identify' expression reads the object's own '$identity', which it defines. */
+    /** R7b: a 'refer-to' expression reads the object's own '$identity' (an identity line that reads '$identity' is REF-064). */
     val REF_047_OWN_IDENTITY_USED = LanguageIssueDefinition("REF-047", "Use the object's properties, or the '\$identity' of another object such as its owner (see 'Identity' in the references documentation).")
 
-    /** R7b: identity expressions read each other's '$identity' in a cycle. */
-    val REF_048_IDENTITY_CYCLE = LanguageIssueDefinition("REF-048", "Break the cycle: let one of the identities use only properties (see 'Identity' in the references documentation).")
+    /** identity design rule 3: identities that hold each other's objects in a circle (by type); those objects have no identity. */
+    val REF_048_IDENTITY_CYCLE = LanguageIssueDefinition("REF-048", "Break the circle: let one of the identities read a value of the other object, such as its name (see 'Identity' in the references documentation).")
 
     /** DP15 C5: the element found for a reference is not of the type the reference was made for, e.g. '&{ 'a' : Item }' finds an 'Other'. */
     val REF_049_TARGET_NOT_OF_RECORDED_TYPE = LanguageIssueDefinition("REF-049", "Give the reference the type of the element it should find, or rename the elements so that the name finds one of that type (see 'References' in the expressions documentation).")
@@ -224,4 +224,16 @@ object ReferencesIssues {
 
     /** rule 3, DP101a: an identity line in an extending language makes a grammar property 'val' that the replaced type has as 'var'. */
     val REF_067_IDENTITY_VAL_OVER_INHERITED_VAR = LanguageIssueDefinition("REF-067", "Put the 'identify' line in the base language's references file (see 'Identity' in the references documentation).")
+
+    /** rule 3: an identity holds an object that its own object contains. */
+    val REF_068_IDENTITY_HOLDS_CONTAINED = LanguageIssueDefinition("REF-068", "Read a value of the contained object instead, such as its name (see 'Identity' in the references documentation).")
+
+    /** rule 2: a 'globally-identify' value that can be '$nothing'. */
+    val REF_069_GLOBAL_IDENTITY_NULLABLE = LanguageIssueDefinition("REF-069", "Read non-null properties, or give a default (see 'Identity' in the references documentation).")
+
+    /** rule 2 (WARNING): an identity holds an object that has an identity. */
+    val REF_070_IDENTITY_HOLDS_IDENTIFIED = LanguageIssueDefinition("REF-070", "Read its name instead of the object (see 'Identity' in the references documentation).")
+
+    /** rule 2 (WARNING): a part of an identity can be '$nothing'; the object then has no identity. */
+    val REF_071_IDENTITY_NULLABLE_PART = LanguageIssueDefinition("REF-071", "Give the property a default, or read a non-null one (see 'Identity' in the references documentation).")
 }

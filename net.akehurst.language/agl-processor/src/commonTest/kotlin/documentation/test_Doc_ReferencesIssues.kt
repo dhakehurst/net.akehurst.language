@@ -110,7 +110,7 @@ class test_Doc_ReferencesIssues {
     @Test
     fun REF_047() = assertHas(ReferencesIssues.REF_047_OWN_IDENTITY_USED, definitionIssues("""
         namespace example.Shapes
-            globally-identify Circle by ${'$'}self.${'$'}identity
+            refer-to Circle by ${'$'}self.${'$'}identity
     """))
 
     @Test

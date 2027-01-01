@@ -66,6 +66,12 @@ class test_IdentityDefinitions {
             data Mutable { constructor() var label: String }
             data Derived { constructor(val first: String, val second: String) drv full: String = first + second }
             data DerivedVar { constructor() var part: String drv full: String = part }
+            data Part { constructor(val name: String) }
+            data Box { constructor(val name: String) cmp val part: Part }
+            data Link { constructor(val label: String) ref val target: Class }
+            data CircA { constructor(val name: String) ref val other: CircB }
+            data CircB { constructor(val name: String) ref val other: CircA }
+            data Opt { constructor(val name: String?) }
         """.trimIndent()
 
         class Result(val issues: List<LanguageIssue>, val lookup: net.akehurst.language.reference.asm.CrossReferenceLookup?)
@@ -269,5 +275,50 @@ class test_IdentityDefinitions {
         val t = r.lookup!!.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("test.Test.Thing")) as net.akehurst.language.types.api.StructuredType
         val p = t.findAllPropertyOrNull(net.akehurst.language.types.api.PropertyName("name"))!!
         assertTrue(p.isReadOnly, "expected 'val': ${p}")
+    }
+
+    @Test
+    fun holds_contained_object__error() {
+        assertRaises("REF-068", process("identify Box by part"))
+        assertRaises("REF-068", process("identify Part by name\nidentify Box by List(name, part)"))
+    }
+
+    @Test
+    fun reads_a_value_of_contained_object__ok() {
+        val r = process("identify Box by part.name")
+        assertNoErrors(r)
+        assertTrue(r.issues.none { it.code?.value == "REF-068" }, r.issues.joinToString("\n"))
+    }
+
+    @Test
+    fun holds_object_with_identity__warning() {
+        val r = process("identify Class by name\nidentify Link by List(label, target)")
+        assertNoErrors(r)
+        assertRaises("REF-070", r, "'target' holds a 'Class'")
+        assertEquals(LanguageIssueKind.WARNING, r.issues.first { it.code?.value == "REF-070" }.kind)
+    }
+
+    @Test
+    fun identities_hold_each_other_in_a_circle__error() {
+        assertRaises("REF-048", process("identify CircA by other\nidentify CircB by other"))
+    }
+
+    @Test
+    fun one_way_hold__no_circle() {
+        val r = process("identify CircA by name\nidentify CircB by other")
+        assertNoErrors(r)
+    }
+
+    @Test
+    fun nullable_part__warning() {
+        val r = process("identify Opt by name")
+        assertNoErrors(r)
+        assertRaises("REF-071", r)
+        assertEquals(LanguageIssueKind.WARNING, r.issues.first { it.code?.value == "REF-071" }.kind)
+    }
+
+    @Test
+    fun nullable_part_of_global_identity__error() {
+        assertRaises("REF-069", process("globally-identify Opt by List(name)"))
     }
 }
