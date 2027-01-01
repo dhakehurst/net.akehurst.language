@@ -356,6 +356,8 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
                     propertyDataTypeOf("expr", "Expr", false)
                     propertyDataTypeOf("expr2", "Expr", false)
                 }
+                stringTypeFor("NUMBER")
+                stringTypeFor("NAME")
             }
         }
 
