@@ -817,6 +817,7 @@ class M2mPatternExecutorCombined(
         var value = evc.getOrInParent(lhsFullName) ?: error("$lhsFullName not found")
         val parent = evc.getOrInParent(parentName) ?: error("$parentName not found")
         targetValueCheck?.check(value, null) { "property '$lhsName' of '${parent.type.typeName.value}'" }
+        value = asPropertyKind(parent, lhsName, value)
         if (null != partners) {
             // DP58e X4: a call for a 'ref' property that waits gives no value yet; the property is set at the end of the run
             if (accessorMutator.isNothing(value) && partners.isDeferred(parent, lhsName)) return
@@ -844,6 +845,23 @@ class M2mPatternExecutorCombined(
             partners.touched(parent, lhsName, bindingText, value)
         }
         setProperty(parent, lhsName, value)
+    }
+
+    /**
+     * a collection value of another kind than the property's (the List of a 'relate all' variable for a 'Set' property, 'disc == ds') becomes a collection
+     * of the property's kind, so that the object holds what its type says (before, the List was stored as it was, and check then treated it as ordered)
+     */
+    private fun asPropertyKind(parent: TypedObject, lhsName: String, value: TypedObject): TypedObject {
+        if (accessorMutator.isNothing(value) || value.type.isCollection.not()) return value
+        val parentType = accessorMutator.typeFor(accessorMutator.untyped(parent), parent.type)
+        val propType = parentType.findAllResolvedPropertyOrNull(PropertyName(lhsName))?.typeInstance ?: return value
+        if (propType.isCollection.not()) return value
+        val valueKind = value.type.resolvedDefinitionOrNull ?: return value
+        val propKind = propType.resolvedDefinitionOrNull ?: return value
+        if (valueKind.conformsTo(propKind)) return value
+        val els = mutableListOf<TypedObject>()
+        accessorMutator.forEachIndexed(value) { _, el -> els.add(el) }
+        return accessorMutator.createCollection(propType, els)
     }
 
     /**

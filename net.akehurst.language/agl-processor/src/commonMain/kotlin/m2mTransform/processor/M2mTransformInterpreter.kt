@@ -500,11 +500,62 @@ class M2mTransformExecution(
     /** DP65a: for a binding 'when' call, the partners that already gave a binding of the asking source match (left out to find a further one) */
     internal val excludedPartners = mutableMapOf<RuleCall, List<TypedObject>>()
 
-    /** DP65a: the binding 'when' call of a rule (cache) */
-    internal val bindingCallSiteCache = mutableMapOf<M2mTransformRule, Pair<RuleWhen, String>?>()
+    /** DP65a: for a binding 'when' call, the partner it must give (the earlier calls of the combination being searched) */
+    internal val forcedPartners = mutableMapOf<RuleCall, TypedObject>()
 
-    internal val readPairsCache = mutableMapOf<M2mTransformRule, List<Pair<TypeInstance, String>>>()
-    internal val setPairsCache = mutableMapOf<M2mTransformRule, List<Pair<TypeInstance, String>>>()
+    /** DP65a: the binding 'when' calls of a rule, with the variable each binds (cache) */
+    internal val bindingCallSiteCache = mutableMapOf<M2mTransformRule, List<Pair<RuleWhen, String>>>()
+
+    /**
+     * DP65a (David 31 Dec 2026): an application of a called rule with binding 'when' calls: its rule, source values (with the target object it is about),
+     * arguments, the place and the top binding of its unit; applied again in the further-binding rounds so that a later partner gives a further binding
+     */
+    internal class CalledApplication(
+        val rule: M2mTransformRule, val source: Map<DomainReference, List<TypedObject>>, val ruleArguments: Map<String, TypedObject>,
+        val place: Pair<TypedObject, String>?, val topUnit: Pair<M2mTransformRule, Map<DomainReference, TypedObject>>
+    )
+
+    internal val calledApplications = mutableListOf<CalledApplication>()
+
+    /** DP55a: what a rule's target template reads: type, property, and whether the property is one of the root object's (the partner's) */
+    internal val readPairsCache = mutableMapOf<M2mTransformRule, List<Triple<TypeInstance, String, Boolean>>>()
+
+    /** DP55a, DP66a: what applying a rule can set: the root object's properties (judged by value, per unit), and the rest (judged by type) */
+    internal val setPairsCache = mutableMapOf<M2mTransformRule, Pair<List<Pair<TypeInstance, String>>, List<Pair<TypeInstance, String>>>>()
+
+    /** DP55a, DP66a (David 31 Dec 2026): a read of a target value: type and property, and the object read if it is known */
+    internal class TargetRead(val type: TypeInstance, val property: String, val obj: TypedObject?)
+
+    /** DP55a, DP66a: a unit that is not finished, one binding of [rule] ([source] null: not known which) */
+    internal class UnfinishedUnit(val rule: M2mTransformRule, val source: Map<DomainReference, TypedObject>?, val ruleArguments: Map<String, TypedObject>)
+
+    /**
+     * DP55a, DP66a: the root target values that follow from a binding of a relation alone: [values] by property name (those whose expression uses only
+     * the binding's variables), [args] the constructor arguments (null if one of them does not follow), [pivots] the pivot properties (null if one does not follow)
+     */
+    internal class UnitRootValues(val type: TypeInstance, val values: Map<String, TypedObject>, val args: Map<String, TypedObject>?, val pivots: Map<String, TypedObject>?)
+
+    /** DP55a, DP66a: for a binding of a rule (by its source values): whether its source templates match (null: not a relation, not judged), and its root values */
+    internal class UnitInfo(val applies: Boolean, val roots: List<UnitRootValues>?)
+
+    internal val unitInfoCache = mutableMapOf<M2mTransformRule, MutableMap<Map<DomainReference, M2mTraceKey>, UnitInfo>>()
+
+    /** the binding whose 'when' is being evaluated, outermost first, while no unit is applied yet (the asking unit, DP55a/DP66a) */
+    internal val askingUnits = mutableListOf<Pair<M2mTransformRule, Map<DomainReference, TypedObject>>>()
+
+    /** enforce: the top bindings (by source values) of each top rule already tried in the first pass (applied, not applying, or waiting) */
+    internal val topBindingsDone = mutableMapOf<M2mTransformRule, MutableSet<Map<DomainReference, M2mTraceKey>>>()
+
+    /** enforce: the possible top bindings of a top rule: one input object of a fitting type per source domain (cache) */
+    internal val topRuleBindingsCache = mutableMapOf<M2mTransformRule, List<Map<DomainReference, TypedObject>>>()
+
+    /** enforce: the top bindings whose 'when' gave an ERROR (D1 (4) and others): they are not applied, and not tried again in a later pass */
+    internal val erroredTopBindings = mutableMapOf<M2mTransformRule, MutableSet<Map<DomainReference, M2mTraceKey>>>()
+
+    /** enforce: the rule arguments the top rules are applied with */
+    internal var topRuleArguments: Map<String, TypedObject> = emptyMap()
+
+    internal fun sourceKey(source: Map<DomainReference, TypedObject>): Map<DomainReference, M2mTraceKey> = source.mapValues { M2mTraceKey(M2mTraceKey.traceValue(it.value)) }
 
 
     /** enforce: set by the evaluation of a 'when' that could not be answered yet (it gave false and must wait) */
@@ -539,14 +590,26 @@ class M2mTransformExecution(
 
     val usedWhens = mutableListOf<UsedWhen>()
 
+    /** DP65a, enforce: a binding applied for one combination of the partners of its rule's binding 'when' calls (variable to partner) */
+    class WhenPartnerBinding(val rule: M2mTransformRule, val matched: Map<String, TypedObject>, val partners: Map<String, TypedObject>)
+
+    val whenPartnerBindings = mutableListOf<WhenPartnerBinding>()
+
     /** enforce, B5: true while the used 'when's are evaluated again */
     var recheck = false
 
     /** enforce: the objects of the target model so far, those the rules built (the target values of the records) */
     fun targetModelObjects(): List<TypedObject> {
-        val found = mutableListOf<TypedObject>()
-        records.values.forEach { rec -> rec.alternatives.forEach { alt -> alt[targetDomainRef]?.let { o -> if (found.none { M2mTraceKey.same(it, o) }) found.add(o) } } }
-        return found
+        // each object once, rule by rule in the order of the records; built again only after an entry was added (before: for every question, comparing
+        // each object with all found so far, which was cubic in the number of entries over a run)
+        if (_targetModelObjectsVersion != _recordsVersion) {
+            val found = mutableListOf<TypedObject>()
+            val keys = mutableSetOf<M2mTraceKey>()
+            records.values.forEach { rec -> rec.alternatives.forEach { alt -> alt[targetDomainRef]?.let { o -> if (keys.add(M2mTraceKey(M2mTraceKey.traceValue(o)))) found.add(o) } } }
+            _targetModelObjects = found
+            _targetModelObjectsVersion = _recordsVersion
+        }
+        return _targetModelObjects
     }
 
     /** enforce, B2: a binding that has not run yet could still build an object of [type] ([builtTypes] of a rule: the types it can build) */
@@ -605,7 +668,13 @@ class M2mTransformExecution(
         RecordLists().also { (records as MutableMap)[rule] = MappingRecord(rule, it.alternatives, it.arguments, it.entryIds, it.places, it.tops) }
     }
 
+    /** counts the entries added; [targetModelObjects] is built again when it changed */
+    private var _recordsVersion = 0
+    private var _targetModelObjectsVersion = -1
+    private var _targetModelObjects: List<TypedObject> = emptyList()
+
     private fun append(rule: M2mTransformRule, mapping: Map<DomainReference, TypedObject>, arguments: Map<String, TypedObject>, entryId: Int, place: Pair<Any, String>?, top: Boolean = false) {
+        _recordsVersion++
         val lists = recordListsFor(rule)
         // the lists are read by index, they always have the same size
         lists.alternatives.add(mapping)

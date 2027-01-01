@@ -73,6 +73,22 @@ internal object M2mWhenCalls {
         else -> subExpressions(e).flatMap { freeVariables(it) }
     }
 
+    /** the variables named in the calls of [n] (those a binding call may bind among them) */
+    internal fun callVariables(n: WhenNode): List<String> = when (n) {
+        is WhenNode.Atom -> if (hasCall(n.expression)) freeVariables(n.expression) else emptyList()
+        is WhenNode.Not -> callVariables(n.child)
+        is WhenNode.And -> callVariables(n.left) + callVariables(n.right)
+        is WhenNode.Or -> callVariables(n.left) + callVariables(n.right)
+    }
+
+    /** whether an expression (not a call) in [n] reads one of [vars] */
+    internal fun readsUnbound(n: WhenNode, vars: Set<String>): Boolean = vars.isNotEmpty() && when (n) {
+        is WhenNode.Atom -> hasCall(n.expression).not() && freeVariables(n.expression).any { it in vars }
+        is WhenNode.Not -> readsUnbound(n.child, vars)
+        is WhenNode.And -> readsUnbound(n.left, vars) || readsUnbound(n.right, vars)
+        is WhenNode.Or -> readsUnbound(n.left, vars) || readsUnbound(n.right, vars)
+    }
+
     /**
      * A7: the value of the 'when' [expr] in a guard, with Kleene logic: a call is unknown (null), and so is an expression with a variable
      * that is not in [bound]; other expressions are given by [evaluate]

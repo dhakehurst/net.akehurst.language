@@ -418,4 +418,22 @@ class test_Doc_M2mTransformIssues {
 
     @Test
     fun M2M_127() = assertRaises(M2mTransformIssues.M2M_127_SEGMENTS_NOT_SPLITTABLE, pictureRules(squareSize = "1"))
+
+    @Test
+    fun M2M_137() = assertRaises(
+        M2mTransformIssues.M2M_137_UNIQUE_MAPPING_TARGET, """
+        top mapping CircleToDisc {
+          domain s c:Circle { name == n }
+          unique domain d disc:Disc := Disc() { label := n  size := 0 }
+        }
+    """
+    )
+
+    @Test
+    fun M2M_138() = assertRaises(
+        M2mTransformIssues.M2M_138_UNIQUE_DROPPED, """
+        relation CircleDisc { unique domain s c:Circle { name == n }  domain d disc:Disc { label == n } }
+        relation BigCircleDisc : CircleDisc { domain s c:Circle { name == n  radius == 10 }  domain d disc:Disc { label == n } }
+    """
+    )
 }
