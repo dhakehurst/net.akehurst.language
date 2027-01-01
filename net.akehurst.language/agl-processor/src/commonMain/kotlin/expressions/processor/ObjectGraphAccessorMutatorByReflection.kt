@@ -1306,6 +1306,12 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         return Pair(objects, objects.size < elements.count { null != it && Unit != it && it !is net.akehurst.language.asm.api.AsmNothing })
     }
 
+    /** the names held at [end] of [holder] that are not resolved (elements that are not null, Unit or \$nothing and refer to no object) */
+    internal fun unresolvedNamesAtEnd(holder: Any, end: EndOfAssociation): List<Any> =
+        AssociationTwoWay.elementsOf(associationEndStore.read(holder, end))
+            .filter { null != it && Unit != it && it !is net.akehurst.language.asm.api.AsmNothing && null == AssociationTwoWay.targetOf(it) }
+            .map { it!! }
+
     /**
      * Resolution with ends (DP75a): [holder]'s own reference at [end] now refers to [target]; adds [holder] to the opposite end of [target]
      * (at the end of a List or OrderedSet, DP77a), where it is not already

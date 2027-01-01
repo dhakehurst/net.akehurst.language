@@ -2288,7 +2288,10 @@ class ReferenceResolverSimple(
             val end = slot.second
             if (end.isMany.not()) {
                 val obj = slot.first.obj
-                val (existing, holdsName) = am.objectsAtEnd(obj, end)
+                val existing = am.objectsAtEnd(obj, end).first
+                // a name being resolved now at this end is not a name it holds besides (it is one of the demands)
+                val beingResolved = ds.filter { (_, l) -> l.holder === obj && l.end == end }.map { it.second.ref }
+                val holdsName = am.unresolvedNamesAtEnd(obj, end).any { n -> beingResolved.none { it === n } }
                 val all = mutableListOf<Any>()
                 (ds.map { it.first } + existing).forEach { o -> if (all.none { it === o }) all.add(o) }
                 if (all.size > 1 || (holdsName && ds.any { d -> existing.none { it === d.first } })) {
