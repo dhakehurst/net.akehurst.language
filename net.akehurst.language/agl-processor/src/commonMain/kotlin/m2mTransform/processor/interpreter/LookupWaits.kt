@@ -43,6 +43,24 @@ interface LookupWaits {
      */
     fun propertyValue(parent: TypedObject, property: String, reads: LookupReads, evaluate: () -> Pair<TypedObject, LookupReads>, apply: (TypedObject) -> Unit, bindingText: String): Boolean
 
-    /** a constructor value of the root object read with [reads]: true if the binding waits (nothing is built for it now, it is applied later) */
-    fun constructorValueWaits(reads: LookupReads): Boolean
+    /**
+     * a constructor value read with [reads]: true if it waits. For the root object of a top unit's own template ([root]) the whole unit waits (nothing is
+     * built for it now, it is applied later); for another object, that object and what is built from it wait (see [deferSteps])
+     */
+    fun constructorValueWaits(reads: LookupReads, root: Boolean): Boolean
+
+    /**
+     * DP109a: steps of the binding skipped because a constructor value waits (the object and what is built from it): [rerun] runs them again once the
+     * wait has ended and gives true when none of them waits any longer, with what the values read
+     */
+    fun deferSteps(reads: LookupReads, rerun: () -> Pair<Boolean, LookupReads>)
+
+    /**
+     * S9, S10: a partner search for an object template of [type] would match against [properties], one of which waits for a lookup on an object that could be
+     * the partner (one with the template's primitive [constructorValues]): true if the object waits (for the root object of a top unit's own template ([root]) the whole unit waits)
+     */
+    fun matchWaits(type: TypeInstance, properties: Set<String>, constructorValues: Map<String, TypedObject>, root: Boolean): Boolean
+
+    /** DP109a: after a step ran: what it read if it waits (a 'where' call whose arguments read a lookup that may still change, not run yet), else null */
+    fun takeStepWait(): LookupReads?
 }

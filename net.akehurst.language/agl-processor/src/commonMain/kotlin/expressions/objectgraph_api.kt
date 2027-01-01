@@ -358,6 +358,12 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
      */
     fun <T> withValueLookupDomain(roots: List<Any>, body: () -> T): T = body()
 
+    /** as [withValueLookupDomain], for callers that cannot pass a body: [exitValueLookupDomain] must follow (try/finally). By default nothing is done. */
+    fun enterValueLookupDomain(roots: List<Any>) {}
+
+    /** ends the domain given by the last [enterValueLookupDomain]. By default nothing is done. */
+    fun exitValueLookupDomain() {}
+
     /**
      * Value lookups (DP106a): how many times a lookup property has been read through this accessor-mutator (and its fronts), found or not, with or
      * without a search installed; an m2m partner search compares it before and after computing an identity, to know whether the identity reads a
@@ -371,6 +377,12 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
      * By default [body] is run and no types are given.
      */
     fun <T> recordingLookupReads(body: () -> T): Pair<T, List<TypeInstance>> = Pair(body(), emptyList())
+
+    /** as [recordingLookupReads], for callers that cannot pass a body: gives a mark for [endRecordingLookupReads] (try/finally). By default null. */
+    fun beginRecordingLookupReads(): Any? = null
+
+    /** ends the recording begun by [beginRecordingLookupReads] with [mark]: the types of the lookups read since. By default none. */
+    fun endRecordingLookupReads(mark: Any?): List<TypeInstance> = emptyList()
 
     /**
      * Value lookups (DP110a, S10): marks (or, with [pending] false, unmarks) property [propertyName] of [obj] as one whose value waits for a

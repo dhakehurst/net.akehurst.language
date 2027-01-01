@@ -180,9 +180,68 @@ class M2mPatternExecutorCombined(
         return Pair(v, LookupReads(types, accessorMutator.pendingReadCount != pendingBefore))
     }
 
+    /** DP109a: the variables whose values wait for a lookup (a constructor value, and what is built from it), and the steps skipped for them */
+    private val _deferredVars = mutableSetOf<String>()
+    private val _deferredSteps = mutableListOf<ExecutionStepCombined>()
+    private var _deferredReads = LookupReads.NONE
+
     /** DP109a: after the expression variable [vn] of a constructor value of [parentName] is evaluated, with [reads] */
-    private fun afterConstructorValue(parentName: String?, reads: LookupReads) {
-        if (null != lookupWaits && reads.any && null != parentName && parentName == _rootObjVar && lookupWaits.constructorValueWaits(reads)) waitRequested = true
+    private fun afterConstructorValue(parentName: String?, reads: LookupReads, vn: String) {
+        if (null == lookupWaits || reads.any.not() || null == parentName) return
+        val root = parentName == _rootObjVar
+        if (lookupWaits.constructorValueWaits(reads, root)) {
+            if (root) waitRequested = true else {
+                _deferredVars.add(vn)
+                _deferredReads = LookupReads((_deferredReads.types + reads.types).distinct(), _deferredReads.readPending || reads.readPending)
+            }
+        }
+    }
+
+    /** DP109a: whether [step] is skipped because one of its inputs waits (then its outputs wait too) */
+    private fun skippedForDeferred(step: ExecutionStepCombined): Boolean {
+        if (_deferredVars.isEmpty() || step.inputs.none { it in _deferredVars }) return false
+        _deferredVars.addAll(step.outputs)
+        _deferredSteps.add(step)
+        return true
+    }
+
+    /** DP109a: after [step] ran: if it evaluated a constructor value that waits, it is run again with the others */
+    private var _deferCurrentStep = false
+
+    private fun afterStep(step: ExecutionStepCombined) {
+        if (_deferCurrentStep) {
+            _deferCurrentStep = false
+            _deferredVars.addAll(step.outputs)
+            if (_deferredSteps.none { it === step }) _deferredSteps.add(step)
+            _deferredReads = LookupReads(_deferredReads.types, true)
+            return
+        }
+        lookupWaits?.takeStepWait()?.let { reads ->
+            _deferredVars.addAll(step.outputs)
+            if (_deferredSteps.none { it === step }) _deferredSteps.add(step)
+            _deferredReads = LookupReads((_deferredReads.types + reads.types).distinct(), _deferredReads.readPending || reads.readPending)
+            return
+        }
+        if (_deferredVars.isNotEmpty() && step.outputs.any { it in _deferredVars } && _deferredSteps.none { it === step }) _deferredSteps.add(step)
+    }
+
+    /** DP109a: hands the skipped steps to the run, to be run again with [evc] once their wait has ended */
+    private fun handOverDeferred(evc: EvaluationContext) {
+        if (_deferredSteps.isEmpty() || null == lookupWaits) return
+        val reads = _deferredReads
+        lookupWaits.deferSteps(reads) {
+            val steps = _deferredSteps.toList()
+            _deferredSteps.clear()
+            _deferredVars.clear()
+            _deferredReads = LookupReads.NONE
+            for (step in steps) {
+                if (null != aborted || alreadyApplied) break
+                if (skippedForDeferred(step)) continue
+                step.execution.invoke(evc)
+                afterStep(step)
+            }
+            Pair(_deferredSteps.isEmpty(), _deferredReads)
+        }
     }
 
     /**
@@ -272,8 +331,11 @@ class M2mPatternExecutorCombined(
         for (count in 0 until sorted.size) {
             if (null != aborted || alreadyApplied || waitRequested) break
             val pe = sorted[count]
+            if (skippedForDeferred(pe)) continue
             pe.execution.invoke(evcExecution)
+            afterStep(pe)
         }
+        if (null == aborted && !alreadyApplied && !waitRequested) handOverDeferred(evcExecution)
         val value = evcExecution.getOrInParent(tgtName) ?: accessorMutator.nothing()
         return value
     }
@@ -284,8 +346,11 @@ class M2mPatternExecutorCombined(
         for (count in 0 until sorted.size) {
             if (null != aborted || alreadyApplied || waitRequested) break
             val pe = sorted[count]
+            if (skippedForDeferred(pe)) continue
             pe.executionSuspend.invoke(evcExecution)
+            afterStep(pe)
         }
+        if (null == aborted && !alreadyApplied && !waitRequested) handOverDeferred(evcExecution)
         val value = evcExecution.getOrInParent(tgtName) ?: accessorMutator.nothing()
         return value
     }
@@ -412,12 +477,12 @@ class M2mPatternExecutorCombined(
                     val (v, reads) = evaluateRecording(evc, template.expression)
                     _reads[vn] = reads
                     evc.setNamedValue(vn, v)
-                    if (!setLhs) afterConstructorValue(parentName, reads)
+                    if (!setLhs) afterConstructorValue(parentName, reads, vn)
                 }, { evc ->
                     val (v, reads) = evaluateRecordingSuspend(evc, template.expression)
                     _reads[vn] = reads
                     evc.setNamedValue(vn, v)
-                    if (!setLhs) afterConstructorValue(parentName, reads)
+                    if (!setLhs) afterConstructorValue(parentName, reads, vn)
                 })
                 inputs.add(vn)
                 vn
@@ -498,12 +563,12 @@ class M2mPatternExecutorCombined(
                 val (v, reads) = evaluateRecording(evc, template.expression)
                 _reads[expressionVarName] = reads
                 evc.setNamedValue(expressionVarName, v)
-                if (!setLhs) afterConstructorValue(parentName, reads)
+                if (!setLhs) afterConstructorValue(parentName, reads, expressionVarName)
             }, { evc ->
                 val (v, reads) = evaluateRecordingSuspend(evc, template.expression)
                 _reads[expressionVarName] = reads
                 evc.setNamedValue(expressionVarName, v)
-                if (!setLhs) afterConstructorValue(parentName, reads)
+                if (!setLhs) afterConstructorValue(parentName, reads, expressionVarName)
             })
 
             createStep("$lhsFullName := $expressionVarName", listOf(expressionVarName), listOf(lhsFullName)) { evc ->
@@ -648,7 +713,17 @@ class M2mPatternExecutorCombined(
                 else -> "$lhsFullName := $templateVarName := $conStr"
             }
         }
+        // S9, S10: the partner search matches against properties; one that waits for a lookup makes the object wait
+        val matchedProps = template.propertyTemplate.map { it.propertyName.value }.toSet()
+        fun matchWaits(evc: EvaluationContext): Boolean {
+            if (null == lookupWaits || null == partners || isAlreadyBound) return false
+            val conValues = conArgTemplates.mapNotNull { t -> evc.getOrInParent("$objVarName$${t.propertyName.value}")?.let { Pair(t.propertyName.value, it) } }.toMap()
+            if (!lookupWaits.matchWaits(tplType, matchedProps, conValues, isRootObject)) return false
+            if (isRootObject && _rootObjVar == objVarName) waitRequested = true else _deferCurrentStep = true
+            return true
+        }
         createStep(description, stepInputs, stepOutputs, { evc ->
+            if (matchWaits(evc)) return@createStep
             objectTemplateBody(
                 evc, template, tplType, conArgTemplates, objVarName, lhsName, lhsFullName, parentName, parentType,
                 shouldHarvestFromSource, harvestSourceParentName, harvestSourcePropName, harvestFromCollection,
@@ -656,6 +731,7 @@ class M2mPatternExecutorCombined(
                 { o, n -> o.getProperty(n) }
             ) { tn, args -> accessorMutator.createStructureValue(tn, args) }
         }, { evc ->
+            if (matchWaits(evc)) return@createStep
             objectTemplateBody(
                 evc, template, tplType, conArgTemplates, objVarName, lhsName, lhsFullName, parentName, parentType,
                 shouldHarvestFromSource, harvestSourceParentName, harvestSourcePropName, harvestFromCollection,

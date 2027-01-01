@@ -1008,6 +1008,20 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         }
     }
 
+    override fun beginRecordingLookupReads(): Any? {
+        val outer = core.lookupReadLog
+        core.lookupReadLog = mutableListOf()
+        return Pair(outer, core.lookupReadLog)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    override fun endRecordingLookupReads(mark: Any?): List<TypeInstance> {
+        val (outer, log) = mark as Pair<MutableList<TypeInstance>?, MutableList<TypeInstance>>
+        outer?.addAll(log)
+        core.lookupReadLog = outer
+        return log
+    }
+
     override fun markPendingProperty(obj: TypedObject, propertyName: String, pending: Boolean) {
         val o = untyped(obj)
         if (pending) {
@@ -1021,6 +1035,14 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
 
     override fun installValueLookupSearch(search: net.akehurst.language.objectgraph.api.ValueLookupSearch?) {
         core.valueLookupSearch = search
+    }
+
+    override fun enterValueLookupDomain(roots: List<Any>) {
+        core.lookupDomains.add(roots as? net.akehurst.language.objectgraph.api.UntypedDomainRoots ?: roots.map { if (it is TypedObject) untyped(it) else it })
+    }
+
+    override fun exitValueLookupDomain() {
+        core.lookupDomains.removeAt(core.lookupDomains.lastIndex)
     }
 
     override fun <T> withValueLookupDomain(roots: List<Any>, body: () -> T): T {

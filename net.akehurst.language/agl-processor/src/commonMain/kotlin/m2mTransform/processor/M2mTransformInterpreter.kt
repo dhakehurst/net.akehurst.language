@@ -457,6 +457,9 @@ class M2mTransformExecution(
     /** enforce: the source objects given to the transform, the models a 'related'/'mapped' call asks */
     var enforceDomainGraphs: Map<DomainReference, List<TypedObject>> = emptyMap()
 
+    /** DP105a: the domain a lookup read in a source template searches, per source domain (its given objects) */
+    internal val sourceLookupRoots = HashMap<DomainReference, M2mLiveRoots>()
+
     /** #93 enforce: the target model (the objects given in the target domain and those built), to find and update existing partners */
     internal var targetPartners: M2mTargetPartners? = null
 
@@ -589,6 +592,31 @@ class M2mTransformExecution(
         /** [lookupSettled] when the values were last computed */
         var computedAt: Int = -1
     }
+
+    /** DP109a: steps of a binding skipped because a constructor value (not of a top unit's root object) waits for a lookup */
+    class PendingSteps(
+        val unit: Pair<M2mTransformRule, Map<DomainReference, TypedObject>>?,
+        val place: Pair<TypedObject, String>?,
+        var reads: net.akehurst.language.agl.m2mTransform.processor.interpreter.LookupReads,
+        val rerun: () -> Pair<Boolean, net.akehurst.language.agl.m2mTransform.processor.interpreter.LookupReads>
+    ) {
+        /** [lookupSettled] when they were handed over */
+        var computedAt: Int = -1
+    }
+
+    val pendingSteps = mutableListOf<PendingSteps>()
+
+    /** DP109a: the last settling, when every unit is finished: values that wait are read as they are */
+    var lookupsFinal = false
+
+    /** DP109a: the 'where' call just reached waits (its arguments read a lookup that may still change): what they read */
+    var stepWaitReads: net.akehurst.language.agl.m2mTransform.processor.interpreter.LookupReads? = null
+
+    /** DP109a: the 'where' call about to run is a step of a pattern executor (only such a call can wait for a lookup) */
+    var whereFromStep = false
+
+    /** DP109a: skipped steps are being run again (the rest of their unit is done) */
+    var lookupsRerun = false
 
     /** DP110a: how many properties that waited have been set so far */
     var lookupSettled = 0

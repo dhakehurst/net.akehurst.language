@@ -889,8 +889,10 @@ class M2mTransformInterpreterCombined(
             // the own target built by the call: at the place the rule's caller gives the rule's object
             val ownPlace = if (isOwnTarget && ownTargetFirst.not()) m2mExecution.placeStack.lastOrNull() else null
             val step = ExecutionStepCombined(description, inputs, whereOutputs, { evc ->
+                m2mExecution.whereFromStep = true
                 withPlace(m2mExecution, place, evc, ownPlace) { executeWhere(m2mExecution, rule, call, evc) }
             }, { evc ->
+                m2mExecution.whereFromStep = true
                 withPlace(m2mExecution, place, evc, ownPlace) { executeWhereSuspend(m2mExecution, rule, call, evc) }
             })
 
@@ -3746,7 +3748,7 @@ class M2mTransformInterpreterCombined(
                 val ruleArgs = w.ruleArgumentByName.entries.associate { Pair(it.key.value, evaluate(m2mExecution, tdOg, evc, it.value)) }
                 val values = w.domainArgumentByDomain.filterKeys { it != td }.entries.associate { (dr, ex) ->
                     val og = m2mExecution.domainAccessorMutator[dr] ?: error("ObjectGraph not found for domain '${dr.value}'")
-                    val v = evaluate(m2mExecution, og, evc, ex)
+                    val v = inSourceDomain(m2mExecution, dr, og) { evaluate(m2mExecution, og, evc, ex) }
                     val elements = when {
                         og.isNothing(v) -> emptyList()
                         w is RuleWhereForAll && v.type.isCollection -> mutableListOf<TypedObject>().also { l -> og.forEachIndexed(v) { _, el -> l.add(el) } }
@@ -3891,7 +3893,7 @@ class M2mTransformInterpreterCombined(
                         } finally {
                             markTopBindingTried(m2mExecution, rule, bindingSourceObjects(m2mExecution, rule, allVars))
                             // DP110a: a property whose lookup can no longer change is set once its unit is finished
-                            if (m2mExecution.unitStack.isEmpty() && m2mExecution.pendingLookups.isNotEmpty()) settlePendingLookups(m2mExecution, false)
+                            if (m2mExecution.unitStack.isEmpty() && (m2mExecution.pendingLookups.isNotEmpty() || m2mExecution.pendingSteps.isNotEmpty())) settlePendingLookups(m2mExecution, false)
                         }
 
                     }
@@ -4006,9 +4008,11 @@ class M2mTransformInterpreterCombined(
             val srcList = source[srcDomainRef] ?: error("No source object found for domain '$srcDomainRef'")
             //filter list to only those objects whoes types match this rule
             val filtered = srcList.filter { it.type.conformsTo(srcDomainType) }
-            val alts = filtered.map { src ->
-                matchVariablesFromRhs(m2mExecution, initialEvc, srcOg, src, srcObjPat)
-            }.filter { it.isMatch }
+            val alts = inSourceDomain(m2mExecution, srcDomainRef, srcOg) {
+                filtered.map { src ->
+                    matchVariablesFromRhs(m2mExecution, initialEvc, srcOg, src, srcObjPat)
+                }.filter { it.isMatch }
+            }
             Pair(srcDomainRef, TemplateMatchAlternatives(alts.flatMap { it.alternatives }))
         }
         // results contains, for each source domain, a list of alternative MatchResults
@@ -4632,14 +4636,16 @@ class M2mTransformInterpreterCombined(
             val single = u.source.takeIf { s -> s.values.all { it.size == 1 } }?.mapValues { it.value.first() }
             M2mTransformExecution.UnfinishedUnit(u.rule, single, u.ruleArguments)
         }
-        if (m2mExecution.finalRound) return waiting
+        // DP109a: a unit with an object that waits for a constructor value can still build it
+        val withSteps = m2mExecution.pendingSteps.asSequence().mapNotNull { p -> p.unit?.let { (r, src) -> M2mTransformExecution.UnfinishedUnit(r, src, m2mExecution.topRuleArguments) } }
+        if (m2mExecution.finalRound) return waiting + withSteps
         val pending = m2mExecution.pendingTopRules.toList().asSequence().flatMap { r ->
             val done = m2mExecution.topBindingsDone[r]
             topRuleBindings(m2mExecution, r).asSequence()
                 .filter { src -> null == done || m2mExecution.sourceKey(src) !in done }
                 .map { src -> M2mTransformExecution.UnfinishedUnit(r, src, m2mExecution.topRuleArguments) }
         }
-        return pending + waiting
+        return pending + waiting + withSteps
     }
 
     /** the possible top bindings of top rule [r]: one input object per source domain, of the type of its variable */
@@ -4760,7 +4766,7 @@ class M2mTransformInterpreterCombined(
                     alts = when (val tmpl = pr.findOwnedDomainTemplateOrNull(dr)?.rhs) {
                         null -> withName
                         else -> {
-                            val m = matchVariablesFromRhs(m2mExecution, EvaluationContext.of(ruleArgs), og, v, tmpl)
+                            val m = inSourceDomain(m2mExecution, dr, og) { matchVariablesFromRhs(m2mExecution, EvaluationContext.of(ruleArgs), og, v, tmpl) }
                             withName.flatMap { a -> m.alternatives.map { a.merge(it) } }.filter { it.isMatch }
                         }
                     }
@@ -4887,6 +4893,21 @@ class M2mTransformInterpreterCombined(
         }
     }
 
+    /**
+     * DP105a: runs [body] (matching or evaluating on source domain [dr] through [og]) so that a lookup it reads searches that source domain, not the
+     * target (the two may have one accessor-mutator); in enforce only, where the source domains are given as a whole
+     */
+    private inline fun <T> inSourceDomain(m2mExecution: M2mTransformExecution, dr: DomainReference, og: ObjectGraphAccessorMutator, body: () -> T): T {
+        val graphs = m2mExecution.enforceDomainGraphs[dr]
+        if (m2mExecution.checkOnly || dr == m2mExecution.targetDomainRef || null == graphs) return body()
+        og.enterValueLookupDomain(m2mExecution.sourceLookupRoots.getOrPut(dr) { M2mLiveRoots(og, graphs) })
+        try {
+            return body()
+        } finally {
+            og.exitValueLookupDomain()
+        }
+    }
+
     // --- value lookups read in target templates (DP109a, DP110a, David 1 January 2027; Part III, DP66a paragraph, S9, S10, R13) ---
 
     /**
@@ -4903,13 +4924,17 @@ class M2mTransformInterpreterCombined(
             builtTypes(m2mExecution, r).any { relatedToLookup(it) } || setPairs(m2mExecution, r).let { (a, b) -> (a + b).any { (t, _) -> relatedToLookup(t) } }
         }
         // the unit whose template reads the lookup: only what it builds counts
-        if (null != except && builtTypes(m2mExecution, except.first).any { relatedToLookup(it) } && m2mExecution.unitStack.isNotEmpty()) return true
+        if (null != except && m2mExecution.lookupsRerun.not() && builtTypes(m2mExecution, except.first).any { relatedToLookup(it) } && m2mExecution.unitStack.isNotEmpty()) return true
         return unfinishedUnits(m2mExecution).any { u ->
             if (ruleCanChange(u.rule).not()) return@any false
             if (null != except && u.rule === except.first && null != u.source && u.source.keys == except.second.keys && u.source.all { (d, v) -> M2mTraceKey.same(v, except.second[d]!!) }) return@any false
             null == u.source || unitInfo(m2mExecution, u.rule, u.source, u.ruleArguments).applies
         }
     }
+
+    /** DP109a: whether a 'where' call whose arguments read [reads] waits */
+    private fun whereArgumentsWait(m2mExecution: M2mTransformExecution, reads: LookupReads): Boolean =
+        m2mExecution.finalRound.not() && (reads.readPending || lookupCouldStillChange(m2mExecution, reads.types, m2mExecution.unitStack.firstOrNull()))
 
     /** DP109a, DP110a: how the pattern executor of a binding of [rule] hands values that read a lookup of the target to the run */
     private fun lookupWaitsFor(m2mExecution: M2mTransformExecution, rule: M2mTransformRule): LookupWaits? {
@@ -4940,11 +4965,33 @@ class M2mTransformInterpreterCombined(
                 return true
             }
 
-            override fun constructorValueWaits(reads: LookupReads): Boolean {
-                // only the root object of a top unit's own template waits (nothing is built for the unit yet); elsewhere the value is read as it is now
-                if (m2mExecution.unitStack.size != 1 || m2mExecution.unitStack.first().first !== rule) return false
-                if (m2mExecution.finalRound) return false
-                return reads.readPending || lookupCouldStillChange(m2mExecution, reads.types, m2mExecution.unitStack.first())
+            override fun constructorValueWaits(reads: LookupReads, root: Boolean): Boolean {
+                if (m2mExecution.finalRound || m2mExecution.lookupsFinal) return false
+                // the root object of a top unit's own template: the unit waits (nothing is built for it yet); another object waits alone
+                if (root && (m2mExecution.unitStack.size != 1 || m2mExecution.unitStack.first().first !== rule)) return constructorValueWaits(reads, false)
+                if (root.not() && m2mExecution.unitStack.isEmpty()) return false
+                return reads.readPending || lookupCouldStillChange(m2mExecution, reads.types, m2mExecution.unitStack.firstOrNull())
+            }
+
+            override fun matchWaits(type: TypeInstance, properties: Set<String>, constructorValues: Map<String, TypedObject>, root: Boolean): Boolean {
+                if (m2mExecution.finalRound || m2mExecution.lookupsFinal || m2mExecution.pendingLookups.isEmpty()) return false
+                if (root && (m2mExecution.unitStack.size != 1 || m2mExecution.unitStack.first().first !== rule)) return matchWaits(type, properties, constructorValues, false)
+                if (root.not() && m2mExecution.unitStack.isEmpty()) return false
+                val inside = m2mExecution.unitStack.firstOrNull()
+                val og = m2mExecution.targetAccessorMutator
+                val primitive = constructorValues.filterValues { v -> og.untyped(v).let { it is net.akehurst.language.asm.api.AsmPrimitive || it is String || it is Number || it is Boolean } }
+                return m2mExecution.pendingLookups.any { p ->
+                    p.property in properties && typesRelated(og.typeFor(og.untyped(p.obj), p.obj.type), type) &&
+                            primitive.all { (n, v) -> AglValueEquality.equalIn(og, og.untyped(quietly(og) { og.getProperty(p.obj, n) }), og.untyped(v)) } &&
+                            (null == inside || null == p.unit || p.unit.first !== inside.first || p.unit.second.keys != inside.second.keys || p.unit.second.any { (d, v) -> M2mTraceKey.same(v, inside.second[d]!!).not() })
+                }
+            }
+
+            override fun takeStepWait(): LookupReads? = m2mExecution.stepWaitReads.also { m2mExecution.stepWaitReads = null }
+
+            override fun deferSteps(reads: LookupReads, rerun: () -> Pair<Boolean, LookupReads>) {
+                m2mExecution.pendingSteps.add(M2mTransformExecution.PendingSteps(m2mExecution.unitStack.firstOrNull(), m2mExecution.placeStack.lastOrNull(), reads, rerun).also { it.computedAt = m2mExecution.lookupSettled })
+                m2mExecution.evaluationTrace("a constructor value reads a lookup of the target that may still change: the object is built when its wait ends.")
             }
         }
     }
@@ -4956,6 +5003,55 @@ class M2mTransformInterpreterCombined(
      * True if one was set.
      */
     private fun settlePendingLookups(m2mExecution: M2mTransformExecution, final: Boolean): Boolean {
+        var any = false
+        while (true) {
+            val steps = settlePendingSteps(m2mExecution, final)
+            val props = settlePendingProperties(m2mExecution, final)
+            if (steps.not() && props.not()) return any
+            any = true
+        }
+    }
+
+    /** DP109a: runs again the skipped steps of each binding whose constructor value's wait has ended (with [final]: all, the values read as they are) */
+    private fun settlePendingSteps(m2mExecution: M2mTransformExecution, final: Boolean): Boolean {
+        if (m2mExecution.pendingSteps.isEmpty()) return false
+        var any = false
+        var changed = true
+        while (changed) {
+            changed = false
+            for (p in m2mExecution.pendingSteps.toList()) {
+                if (final.not() && p.reads.readPending && p.computedAt == m2mExecution.lookupSettled) continue
+                if (final.not() && lookupCouldStillChange(m2mExecution, p.reads.types, null)) continue
+                if (final && p.reads.readPending) m2mExecution.issues.error(
+                    null, M2mTransformIssues.M2M_142_LOOKUP_WAIT_CIRCLE,
+                    "A constructor value in the template of rule '${p.unit?.first?.name?.value}' reads a lookup of the target and a property that waits for it in turn: the values wait for each other in a circle; the object is built with the values as they are."
+                )
+                m2mExecution.pendingSteps.remove(p)
+                p.unit?.let { m2mExecution.unitStack.add(it) }
+                m2mExecution.placeStack.add(p.place)
+                m2mExecution.lookupsFinal = final
+                m2mExecution.lookupsRerun = true
+                val (done, reads) = try {
+                    p.rerun()
+                } finally {
+                    m2mExecution.lookupsRerun = false
+                    m2mExecution.lookupsFinal = false
+                    m2mExecution.placeStack.removeAt(m2mExecution.placeStack.lastIndex)
+                    p.unit?.let { m2mExecution.unitStack.removeLast() }
+                }
+                // steps that wait again are handed over again by the executor (deferSteps); only their reads are kept here
+                if (done.not()) {
+                    m2mExecution.pendingSteps.lastOrNull()?.let { it.reads = reads }
+                    continue
+                }
+                any = true
+                changed = true
+            }
+        }
+        return any
+    }
+
+    private fun settlePendingProperties(m2mExecution: M2mTransformExecution, final: Boolean): Boolean {
         if (m2mExecution.pendingLookups.isEmpty()) return false
         val og = m2mExecution.targetAccessorMutator
         var any = false
@@ -5036,7 +5132,7 @@ class M2mTransformInterpreterCombined(
             alts = when (tmpl) {
                 null -> withName
                 else -> {
-                    val m = matchVariablesFromRhs(m2mExecution, EvaluationContext.of(ruleArgs), og, v, tmpl)
+                    val m = inSourceDomain(m2mExecution, dr, og) { matchVariablesFromRhs(m2mExecution, EvaluationContext.of(ruleArgs), og, v, tmpl) }
                     withName.flatMap { a -> m.alternatives.map { a.merge(it) } }.filter { it.isMatch }
                 }
             }
@@ -5513,13 +5609,34 @@ class M2mTransformInterpreterCombined(
                 }
             }
         }
-        val ruleArguments = where.ruleArgumentByName.entries.associate {
-            val value = evaluate(m2mExecution.targetAccessorMutator, evc, it.value)
-            Pair(it.key.value, value)
+        // DP109a: a call whose arguments read a lookup of the target that may still change waits (it is run when the wait ends)
+        val tdOg = m2mExecution.targetAccessorMutator
+        val fromStep = m2mExecution.whereFromStep
+        m2mExecution.whereFromStep = false
+        val recording = fromStep && m2mExecution.checkOnly.not() && m2mExecution.unitStack.isNotEmpty() && m2mExecution.lookupsFinal.not()
+        val pendingBefore = tdOg.pendingReadCount
+        val mark = if (recording) tdOg.beginRecordingLookupReads() else null
+        val ruleArguments: Map<String, TypedObject>
+        val boundArgsEarly: Map<DomainReference, List<TypedObject>>?
+        try {
+            ruleArguments = where.ruleArgumentByName.entries.associate {
+                val value = evaluate(m2mExecution.targetAccessorMutator, evc, it.value)
+                Pair(it.key.value, value)
+            }
+            boundArgsEarly = if (where is RuleWhereCallRelation || where is RuleWhereCallMapping) evaluateArguments(m2mExecution, where.domainArgumentByDomain, evc) else null
+        } finally {
+            if (recording) {
+                val reads = LookupReads(tdOg.endRecordingLookupReads(mark).distinct(), tdOg.pendingReadCount != pendingBefore)
+                if (reads.any && whereArgumentsWait(m2mExecution, reads)) m2mExecution.stepWaitReads = reads
+            }
+        }
+        if (null != m2mExecution.stepWaitReads) {
+            m2mExecution.evaluationTrace("the arguments of the call '${where.ruleName.value}' in the 'where' of '${owningRule.name.value}' read a lookup of the target that may still change: the call is made when the wait ends.")
+            return evc
         }
         return when (where) { //TODO: support more complex expressions - override the expression interpreter to intercept function calls as rule-calls
             is RuleWhereCallRelation, is RuleWhereCallMapping -> m2mExecution.ruleFor(where)?.let { rule ->
-                val boundArgs = evaluateArguments(m2mExecution, where.domainArgumentByDomain, evc)
+                val boundArgs = boundArgsEarly!!
                 val srcArgs = boundArgs.filterKeys { it != m2mExecution.targetDomainRef }
                 var skipped = false
                 val tgtValue = when {
@@ -5806,7 +5923,7 @@ class M2mTransformInterpreterCombined(
                 }
             } else {
                 val og = m2mExecution.domainAccessorMutator[domainRef] ?: error("Domain Reference '${domainRef.value}' not found.")
-                val res = evaluate(og, evc, expr)
+                val res = inSourceDomain(m2mExecution, domainRef, og) { evaluate(og, evc, expr) }
                 Pair(domainRef, listOf(res))
             }
         }.toMap()

@@ -68,6 +68,14 @@ class test_m2mTransform_lookupWaits {
               data Tag {
                 constructor(val name: String)
               }
+              data Holder {
+                constructor(val name: String)
+                cmp var tag: Tag?
+              }
+              data Note {
+                constructor(val name: String)
+                var key: DiscKey?
+              }
         """.trimIndent()
 
         val shapes by lazy { shapesProcessor.typesDomain }
@@ -83,6 +91,7 @@ class test_m2mTransform_lookupWaits {
                     identify("Link", "name")
                     identify("Mark", "name")
                     identify("Tag", "name")
+                    identify("Holder", "name")
                 }
             }
         }
@@ -219,6 +228,76 @@ class test_m2mTransform_lookupWaits {
             val res = run(rules, "circle a circle b connect a to b")
             assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
             assertEquals(listOf("b"), of(res, "Tag").map { text(props(it, "name")) }, rules)
+        }
+    }
+
+    // DP105a: a lookup read in a source template searches the source domain, also where source and target have one accessor-mutator (before: the target)
+    @Test
+    fun lookup_in_a_source_template_searches_the_source() {
+        val og = targetGraph()
+        val str = { v: String -> og.createPrimitiveValue(StdLibDefault.String.qualifiedTypeName, v) }
+        val disc = og.createStructureValue(net.akehurst.language.base.api.QualifiedName("drawing.Disc"), mapOf("label" to str("b")))
+        val note = og.createStructureValue(net.akehurst.language.base.api.QualifiedName("drawing.Note"), mapOf("name" to str("n")))
+        og.setProperty(note, "key", og.createStructureValue(net.akehurst.language.base.api.QualifiedName("drawing.DiscKey"), mapOf("context" to str("x"), "name" to str("b"))))
+        val text = """
+            namespace example
+            transform Copy(s:${drawing.name.value}, d:${drawing.name.value}) {
+              top relation NoteToLink {
+                domain s n: Note { name == a  key == DiscKey { disc == x } }
+                domain d l: Link { name == a  toLabel == x.label }
+              }
+            }
+        """.trimIndent()
+        val res = Agl.transform(
+            M2mTransformString(text),
+            typeDomains = mapOf(DomainReference("s") to drawing, DomainReference("d") to drawing),
+            accessorMutators = mapOf(drawing.name to og),
+            domains = mapOf(DomainReference("s") to listOf(disc, note), DomainReference("d") to emptyList()),
+            ruleArguments = emptyMap(),
+            targetDomainReference = DomainReference("d"),
+        )
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertEquals(listOf("b"), of(res, "Link").map { text(props(it, "toLabel")) })
+    }
+
+    // DP109a: a constructor value of an object that is not the unit's root: that object (and what is built from it) waits, the rest is built at once
+    @Test
+    fun constructor_value_of_a_nested_object_makes_only_that_object_wait() {
+        val holder = """
+            top relation ConnectionToHolder {
+              domain s k: Connection { source == a  target == b }
+              domain d h: Holder { name == a  tag == Tag { name == (DiscKey(context := 'x', name := b) {}).disc.label } }
+            }
+        """
+        for (rules in listOf(holder + CIRCLE_TO_DISC, CIRCLE_TO_DISC + holder)) {
+            val res = run(rules, "circle a circle b connect a to b")
+            assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+            val h = of(res, "Holder")
+            assertEquals(1, h.size, rules)
+            assertEquals("b", text(props(props(h[0], "tag"), "name")), rules)
+        }
+    }
+
+    // DP109a: a 'where' call whose arguments read a lookup of the target that may still change waits; what depends on its target waits with it
+    @Test
+    fun where_call_reading_a_lookup_waits() {
+        val holder = """
+            top relation ConnectionToHolder {
+              domain s k: Connection { source == a  target == b }
+              domain d h: Holder { name == a  tag == g }
+              where { relate MakeTag(lbl := (DiscKey(context := 'x', name := b) {}).disc.label) { s := k  d := g } }
+            }
+            relation MakeTag(lbl: String) {
+              domain s k: Connection { source == a }
+              domain d g: Tag { name == lbl }
+            }
+        """
+        for (rules in listOf(holder + CIRCLE_TO_DISC, CIRCLE_TO_DISC + holder)) {
+            val res = run(rules, "circle a circle b connect a to b")
+            assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+            val h = of(res, "Holder")
+            assertEquals(1, h.size, rules)
+            assertEquals("b", text(props(props(h[0], "tag"), "name")), rules)
         }
     }
 }
