@@ -70,6 +70,9 @@ class IdentityIndex {
 
     fun hasSentence(sentence: Any): Boolean = _bySentence.containsKey(sentence)
 
+    /** the (object, key) entries of [sentence], in the order given */
+    fun entriesOf(sentence: Any): List<Pair<Any, QualifiedIdentity>> = _bySentence[sentence]?.map { Pair(it.obj, it.key) } ?: emptyList()
+
     /** the keys that have more than one object, with the objects in sentence order */
     val keysWithSeveralObjects: List<Pair<QualifiedIdentity, List<Any>>>
         get() = _all.entries.filter { it.value.size > 1 }.map { Pair(it.key, it.value.map { e -> e.obj }) }

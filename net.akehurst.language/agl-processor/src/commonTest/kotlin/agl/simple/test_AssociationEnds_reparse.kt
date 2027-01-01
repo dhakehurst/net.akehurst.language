@@ -58,7 +58,7 @@ class test_AssociationEnds_reparse {
             """.trimIndent()
         )
 
-        fun typesStr(carEnd: String) = TypesString(
+        fun typesStr(carEnd: String, ownerKind: String = "var") = TypesString(
             """
             namespace test.model
               import std
@@ -68,7 +68,7 @@ class test_AssociationEnds_reparse {
               }
               data Person { var name: String }
               data Car { var name: String }
-              association { end ref var car: $carEnd  end ref var owner: Person? }
+              association { end ref var car: $carEnd  end ref $ownerKind owner: Person? }
             """.trimIndent()
         )
 
@@ -98,8 +98,8 @@ class test_AssociationEnds_reparse {
             """.trimIndent()
         )
 
-        fun processor(carIsList: Boolean): LanguageProcessor<Asm, SentenceContext> = Agl.processorFromStringSimple(
-            grammarStr(carIsList), typeStr = typesStr(if (carIsList) "List<Car>" else "Car?"), transformStr = transformStr(carIsList), referenceStr = referenceStr
+        fun processor(carIsList: Boolean, refs: CrossReferenceString = referenceStr, ownerKind: String = "var"): LanguageProcessor<Asm, SentenceContext> = Agl.processorFromStringSimple(
+            grammarStr(carIsList), typeStr = typesStr(if (carIsList) "List<Car>" else "Car?", ownerKind), transformStr = transformStr(carIsList), referenceStr = refs
         ).also { assertTrue(it.issues.errors.isEmpty(), it.issues.toString()) }.processor!!
 
         fun model(asm: Asm?) = asm!!.root.first() as AsmStructure
@@ -202,5 +202,34 @@ class test_AssociationEnds_reparse {
         assertEquals(emptyList(), objects(p, "car"))
         assertEquals(emptyList(), objects(named(model(a1.asm), "car", "c"), "owner"))
         assertTrue(a2.allIssues.errors.isEmpty(), a2.allIssues.toString())
+    }
+
+    @Test
+    fun identity_of_another_file_reading_a_name_resolved_in_a_later_step__computed_then() {
+        // rule 10 (ii) for other sentences: car c's identity reads its owner's name, known only once 'p' is found in file B's step
+        val refs = CrossReferenceString(
+            """
+            namespace test.model
+              identify Car by owner.name
+              refer-to Person by name
+              refer-to Car by name
+              references {
+                in Person { property car refers-to Car }
+                in Car { property owner refers-to Person }
+              }
+            """.trimIndent()
+        )
+        val processor = processor(true, refs, ownerKind = "val")
+        val context = contextAsmSimple()
+        fun process(id: String, sentence: String) = processor.process(sentence, Agl.options { parse { sentenceIdentity { id } }; semanticAnalysis { sentenceContext(context) } })
+        val a = process("A", "car c owner p")
+        val c = named(model(a.asm), "car", "c") as net.akehurst.language.asm.simple.AsmStructureSimple
+        assertTrue(c.objectIdentity !is net.akehurst.language.reference.asm.ObjectIdentity.Known, "${c.objectIdentity}")
+        val b = process("B", "person p")
+        assertEquals(emptyList(), b.allIssues.errors.toList(), b.allIssues.toString())
+        val id = c.objectIdentity
+        assertTrue(id is net.akehurst.language.reference.asm.ObjectIdentity.Known, "$id")
+        assertEquals(listOf<Any?>("p"), id.identity)
+        assertEquals(listOf<Any>(c), context.identityIndex.entriesOf("A").map { it.first })
     }
 }

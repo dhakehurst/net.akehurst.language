@@ -57,6 +57,7 @@ import net.akehurst.language.reference.asm.IdentityIndex
 import net.akehurst.language.reference.asm.IdentityDefinition
 import net.akehurst.language.reference.asm.IdentityDefinitionKind
 import net.akehurst.language.reference.asm.QualifiedIdentity
+import net.akehurst.language.reference.asm.IdentityTuple
 import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.reference.asm.ObjectIdentity
 import net.akehurst.language.asm.simple.AsmStructureSimple
@@ -421,6 +422,18 @@ class SemanticAnalyserSimple(
      * identities that hold each other in a circle give those objects no identity (ERROR REF-048).
      */
     private fun computeIdentities(asm: Asm, moment: ObjectIdentities.Moment) {
+        val (elements, owner) = elementsOf(asm.root)
+        _sentenceElements = elements
+        if (elements.isEmpty()) return
+        when (moment) {
+            ObjectIdentities.Moment.CONSTRUCTION -> _identitiesAtEndDone = false
+            ObjectIdentities.Moment.END_OF_STEP -> _identitiesAtEndDone = true
+        }
+        computeIdentitiesOf(elements, owner, moment)
+    }
+
+    /** the structures reached from [roots] over owned (not reference) places, owner before contents, with the owner of each */
+    private fun elementsOf(roots: List<Any>): Pair<List<AsmStructureSimple>, IdentityMap<Any, Any>> {
         val owner = IdentityMap<Any, Any>()
         val elements = mutableListOf<AsmStructureSimple>()
         val visited = IdentitySet<Any>()
@@ -438,9 +451,12 @@ class SemanticAnalyserSimple(
                 else -> Unit
             }
         }
-        asm.root.forEach { walk(it, null) }
-        _sentenceElements = elements
-        if (elements.isEmpty()) return
+        roots.forEach { walk(it, null) }
+        return Pair(elements, owner)
+    }
+
+    /** rules 2, 3, 6 and 10 (ii) for [elements] (see [computeIdentities]) */
+    private fun computeIdentitiesOf(elements: List<AsmStructureSimple>, owner: IdentityMap<Any, Any>, moment: ObjectIdentities.Moment) {
         val lookup = identityLookup
         val identities = ObjectIdentities(
             lookup.identityDefinitions, _accessor.withIssues(IssueHolder(LanguageProcessorPhase.ALL)),
@@ -450,13 +466,11 @@ class SemanticAnalyserSimple(
         )
         when (moment) {
             ObjectIdentities.Moment.CONSTRUCTION -> {
-                _identitiesAtEndDone = false
                 elements.forEach { it.objectIdentity = null }
                 elements.forEach { identities.identityOf(it, moment) }
             }
 
             ObjectIdentities.Moment.END_OF_STEP -> {
-                _identitiesAtEndDone = true
                 // all made pending first (value-lookup recheck L2), so no identity computed now reads an old value; identities known at construction
                 // give the same value again (an implementation may skip those whose inputs did not change, TODO: timing on large models)
                 elements.forEach { it.objectIdentity = null }
@@ -478,14 +492,48 @@ class SemanticAnalyserSimple(
     }
 
     /**
+     * rule 10 (ii) for the other sentences of the domain: the identities of the sentences in [changed] (e.g. whose names were resolved in this
+     * step, V4) are computed again and their entries in the index re-keyed; then, as long as identities change, the sentences holding one of the
+     * changed identities in their own identities (DP93a: an identity holding an object is computed again when that object's qualified identity
+     * changes) are computed again too. The sentence being analysed is not among them (its identities are computed by [computeIdentities]).
+     */
+    private fun recomputeOtherSentences(context: SentenceContext, index: IdentityIndex, changed: Collection<Any>, thisSentence: Any) {
+        val done = mutableSetOf(thisSentence)
+        val todo = ArrayDeque(changed.filter { it != thisSentence })
+        while (todo.isNotEmpty()) {
+            val s = todo.removeFirst()
+            if (done.add(s).not()) continue
+            val roots = context.scopeForSentence[s]?.rootScope?.ownerItem?.let { context.resolveScopedItem.invoke(it) }?.let { listOf(it) } ?: continue
+            val old = index.entriesOf(s)
+            val (elements, owner) = elementsOf(roots)
+            computeIdentitiesOf(elements, owner, ObjectIdentities.Moment.END_OF_STEP)
+            index.setSentence(s, elements.mapNotNull { e -> (e.objectIdentity as? ObjectIdentity.Known)?.let { Pair<Any, QualifiedIdentity>(e, it.qualified) } })
+            val changedKeys = old.filter { (o, k) -> ((o as? AsmStructureSimple)?.objectIdentity as? ObjectIdentity.Known)?.qualified != k }.map { it.second }.toSet()
+            if (changedKeys.isEmpty()) continue
+            index.sentences.filter { it !in done }.forEach { other ->
+                if (index.entriesOf(other).any { (_, k) -> holdsAnyOf(k, changedKeys) }) todo.add(other)
+            }
+        }
+    }
+
+    /** true if [v] (an identity value, at any depth, or a qualified identity with its parents) holds one of [keys] */
+    private fun holdsAnyOf(v: Any?, keys: Set<QualifiedIdentity>, top: Boolean = true): Boolean = when (v) {
+        is QualifiedIdentity -> (top.not() && v in keys) || holdsAnyOf(v.parent, keys, false) || v.identity.any { holdsAnyOf(it, keys, false) }
+        is IdentityTuple -> v.fields.values.any { holdsAnyOf(it, keys, false) }
+        is Collection<*> -> v.any { holdsAnyOf(it, keys, false) }
+        else -> false
+    }
+
+    /**
      * identity design v5.1 rule 10, after resolution (i) and the links: (ii) the identities computed again (those that wait, and all others, see
      * [computeIdentities]) and the index re-keyed (all old entries of the sentence removed, then all new added); [the types thread's report of
      * lookups that find nothing comes here, after (ii)]; (iii) duplicates (rule 7, by the index); (iv) stored Sets holding clashing elements
      * that were not read (Set ends: the types thread)
      */
-    private fun endOfStep(asm: Asm, index: IdentityIndex, sentenceId: Any?, resolver: ReferenceResolverSimple?) {
+    private fun endOfStep(asm: Asm, index: IdentityIndex, sentenceId: Any?, resolver: ReferenceResolverSimple?, context: SentenceContext? = null, otherSentences: Collection<Any> = emptyList()) {
         _accessor.withTypeCache { computeIdentities(asm, ObjectIdentities.Moment.END_OF_STEP) }
         indexSentence(index, sentenceId)
+        if (null != context && otherSentences.isNotEmpty()) _accessor.withTypeCache { recomputeOtherSentences(context, index, otherSentences, sentenceId ?: NULL_SENTENCE_IDENTIFIER) }
         // rule 10 (i), value lookups (W14): a lookup of a value held in the domain that finds nothing, once per place (REF-058), after (ii);
         // only when this step's resolution installed the search
         if (null != resolver && _hasLookupProperty) (_accessor as? ObjectGraphAccessorMutatorByReflection)?.let { acc -> _accessor.withTypeCache { acc.reportLookupsFindingNothingIn(_issues, asm.root) } }
@@ -683,8 +731,14 @@ class SemanticAnalyserSimple(
             _accessor.withTypeCache { resolver.walk(asm.root) }
             // V4, rule 10 (i): the names of other sentences that found nothing in their own step are tried again, before the links are made
             val sid = sentenceId ?: NULL_SENTENCE_IDENTIFIER
+            // the sentences some of whose names are now resolved: their identities are computed again at rule 10 (ii)
+            val sentencesResolvedIn = mutableListOf<Any>()
             if (resolve) _accessor.withTypeCache {
-                resolver.retryUnresolved(context.unresolvedNames.otherSentences(sid)).forEach { (s, still) -> context.unresolvedNames.setSentence(s, still) }
+                val before = context.unresolvedNames.otherSentences(sid)
+                resolver.retryUnresolved(before).forEach { (s, still) ->
+                    if (still.size < context.unresolvedNames.entriesOf(s).size) sentencesResolvedIn.add(s)
+                    context.unresolvedNames.setSentence(s, still)
+                }
             }
             // DP75a: the opposite ends of the names resolved at association ends are linked together, after every lookup
             _accessor.withTypeCache { resolver.linkAssociationEnds() }
@@ -692,7 +746,7 @@ class SemanticAnalyserSimple(
             resolver.reportUncoveredTupleFieldReferences(asm.root)
             _accessor.withTypeCache { resolver.reportKeysNotSet(asm.root) }
             // rule 10 (ii)-(iv): identities, index, duplicates, stored Sets
-            endOfStep(asm, context.identityIndex, sentenceId, resolver)
+            endOfStep(asm, context.identityIndex, sentenceId, resolver, context, sentencesResolvedIn)
             // GI4: the declared global identities are evaluated after the references are resolved, so they may use them
             _accessor.withTypeCache { setGlobalIdentities(asm) }
             _specialValuesFor = NO_SPECIAL_VALUES
