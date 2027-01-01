@@ -991,9 +991,9 @@ class TypeInstanceArgBuilder(
 ) {
     private val _args = mutableListOf<TypeArgument>()
 
-    fun ref(possiblyQualifiedTypeDeclarationName: String, init: TypeInstanceArgBuilder.() -> Unit = {}) {
+    fun ref(possiblyQualifiedTypeDeclarationName: String, isNullable: Boolean = false, init: TypeInstanceArgBuilder.() -> Unit = {}) {
         val pqn = possiblyQualifiedTypeDeclarationName.asPossiblyQualifiedName
-        val tb = TypeInstanceArgBuilder(context, _namespace, pqn, false, _typeReferences)
+        val tb = TypeInstanceArgBuilder(context, _namespace, pqn, isNullable, _typeReferences)
         tb.init()
         val ti = tb.build()
 
@@ -1008,6 +1008,20 @@ class TypeInstanceArgBuilder(
 //            }
 //        }
         _args.add(ti.asTypeArgument)
+    }
+
+    /** a type argument that is a tuple type, e.g. tupleType { typeRef("id", "String", false) } for 'TupleType<id:String>' */
+    fun tupleType(isNullable: Boolean = false, init: TypeInstanceArgNamedBuilder.() -> Unit) {
+        val b = TypeInstanceArgNamedBuilder(context, _namespace, StdLibDefault.TupleType, isNullable, _typeReferences)
+        b.init()
+        _args.add(b.build().asTypeArgument)
+    }
+
+    /** a type argument that is the union of the alternatives given by [init], e.g. unionType(true) { typeRef("String"); tupleType { .. } } for '(String | TupleType<..>)?' */
+    fun unionType(isNullable: Boolean = false, init: SubtypeListBuilder.() -> Unit) {
+        val b = SubtypeListBuilder(_namespace, _typeReferences)
+        b.init()
+        _args.add(UnionTypeInstance(_namespace, b.build(), isNullable).asTypeArgument)
     }
 
     /** a type argument that is the union of the named types, e.g. union("A", "String") for 'A | String' (union types design, David 26 Dec 2026) */

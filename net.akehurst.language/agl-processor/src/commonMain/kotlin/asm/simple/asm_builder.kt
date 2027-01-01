@@ -98,6 +98,11 @@ class AsmSimpleBuilder(
         _asm.addRoot(value)
     }
 
+    /** a root that is $nothing, e.g. the value of an optional with no value */
+    fun nothing() {
+        _asm.addRoot(AsmNothingSimple)
+    }
+
     fun element(typeName: String, init: AsmElementSimpleBuilder.() -> Unit): AsmStructure {
         val path = AsmPathSimple.ROOT + (_asm.root.size).toString()
         val b = AsmElementSimpleBuilder(_typesDomain, _defaultNamespace, _crossReferenceDomain, _context, _scopeMap, this._asm, _identifyingValueInFor, path, typeName, true, _sentenceScope)
@@ -355,6 +360,11 @@ class ListAsmElementSimpleBuilder(
 
     fun string(value: String) {
         _list.add(AsmPrimitiveSimple.stdString(value))
+    }
+
+    /** the item $nothing, e.g. a separator of a separated list that is an optional with no value */
+    fun nothing() {
+        _list.add(AsmNothingSimple)
     }
 
     fun list(init: ListAsmElementSimpleBuilder.() -> Unit) {
