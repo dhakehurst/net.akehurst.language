@@ -2776,8 +2776,8 @@ class M2mTransformInterpreterCombined(
      */
     private fun deleteUnmatchedTargets(m2mExecution: M2mTransformExecution, partners: M2mTargetPartners, unowned: List<TypedObject>): List<TypedObject> {
         if (m2mExecution.issues.errors.isNotEmpty()) {
-            // W2: nothing is deleted when the run has an ERROR, so a replaced object (DP99a) stands at its place as before
-            partners.placeReplacements(back = true)
+            // W2: nothing is deleted when the run has an ERROR, so a replaced object (DP99a) stands at its place as before (DP114a: the replacement is undone)
+            undoReplacements(m2mExecution, partners, unowned)
             return emptyList()
         }
         val og = m2mExecution.targetAccessorMutator
@@ -2797,7 +2797,7 @@ class M2mTransformInterpreterCombined(
             val tested = partners.testReplacements { message -> m2mExecution.issues.error(null, M2mTransformIssues.M2M_141_REPLACED_PARTNER_KEPT, message) }
             if (null == tested) {
                 og.endEndWriteJournal(journal, false)
-                partners.placeReplacements(back = true)
+                undoReplacements(m2mExecution, partners, unowned)
                 return emptyList()
             }
             tested.first.apply(tested.second, undo)
@@ -2838,14 +2838,34 @@ class M2mTransformInterpreterCombined(
         if (m2mExecution.issues.errors.size > errorsBefore) {
             og.endEndWriteJournal(journal, true)
             undo.asReversed().forEach { (owner, property, value) -> og.setProperty(owner, property, value) }
-            // DP99a: nothing is deleted, so a replaced object stands at its place as before
-            partners.placeReplacements(back = true)
+            // DP99a: nothing is deleted, so a replaced object stands at its place as before (DP114a: the replacement is undone)
+            undoReplacements(m2mExecution, partners, unowned)
             m2mExecution.evaluationTrace("deletions undone (deletion switch on): the end re-check reports ERRORs on the model after them")
             return emptyList()
         }
         og.endEndWriteJournal(journal, false)
         deletedAny.forEach { c -> m2mExecution.evaluationTrace("deleted (deletion switch on): ${placeText(og, c)}") }
         return deletedTop
+    }
+
+    /**
+     * DP114a (David 1 January 2027): the replacements of the run are undone ([M2mTargetPartners.undoReplacements]; what could not be given back is an
+     * ERROR, M2M-143); the trace entries whose partner left the result are removed (A7); then identity rule 10 is made again on the model after the
+     * undos, and its earlier reports that no longer hold are withdrawn (A8, W3)
+     */
+    private fun undoReplacements(m2mExecution: M2mTransformExecution, partners: M2mTargetPartners, unowned: List<TypedObject>) {
+        val gone = partners.undoReplacements { message -> m2mExecution.issues.error(null, M2mTransformIssues.M2M_143_UNDO_INCOMPLETE, message) }
+        if (gone.isEmpty()) return
+        m2mExecution.removeEntriesWithTargetIn(gone)
+        val withdrawn = partners.withdrawn()
+        fun isWithdrawn(o: TypedObject) = withdrawn.any { it.untyped === o.untyped }
+        val again = mutableListOf<Pair<net.akehurst.language.issues.api.LanguageIssueDefinition, String>>()
+        partners.identitiesAtEndOfRun((partners.existingRoots + partners.builtTop() + unowned).filterNot { isWithdrawn(it) }) { code, message -> again.add(Pair(code, message)) }
+        val earlier = m2mExecution.rule10Reports
+        m2mExecution.issues.remove(earlier.filter { e -> again.none { (c, msg) -> c.code == e.code && msg == e.message } })
+        again.filter { (c, msg) -> earlier.none { e -> c.code == e.code && msg == e.message } }.forEach { (c, msg) -> m2mExecution.issues.error(null, c, msg) }
+        m2mExecution.rule10Reports = emptyList()
+        m2mExecution.evaluationTrace("replacements undone (DP114a): ${gone.size} object(s) left the result")
     }
 
     /** DP71a: a value has no identity of its own: a primitive, an enum, a value type, a tuple or a collection of values */
@@ -3073,9 +3093,11 @@ class M2mTransformInterpreterCombined(
                         recheckAppliedTargets(m2mExecution, partners)
                         unowned = unownedCalledTargets(m2mExecution, domainGraphs[targetDomainRef] ?: emptyList())
                         // identity design v5.1 Part D, rule 10 (ii), (iii): the target's identities with their owners, its index, duplicates (before deletion)
+                        val rule10Mark = m2mExecution.issues.mark()
                         partners.identitiesAtEndOfRun(partners.existingRoots + partners.builtTop() + unowned) { code, message ->
                             m2mExecution.issues.error(null, code, message)
                         }
+                        m2mExecution.rule10Reports = m2mExecution.issues.issuesRaisedSince(rule10Mark)
                         when {
                             // Q10, switch off: the existing objects that no binding corresponds to are kept, with a WARNING
                             deleteUnmatched.not() -> partners.unmatched().forEach { o ->

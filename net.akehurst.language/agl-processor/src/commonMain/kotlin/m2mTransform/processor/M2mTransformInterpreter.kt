@@ -812,6 +812,26 @@ class M2mTransformExecution(
         lists.tops.add(top)
     }
 
+    /**
+     * DP114a step (3) (DP114 review A7): removes the trace entries whose partner in the target domain is one of [gone] (by sameness), in every rule's
+     * record; an entry recorded for several rules goes from each
+     */
+    fun removeEntriesWithTargetIn(gone: Collection<TypedObject>) {
+        if (gone.isEmpty()) return
+        val og = targetAccessorMutator
+        val keys = net.akehurst.language.agl.simple.IdentitySet<Any>().also { s -> gone.forEach { s.add(og.untyped(it)) } }
+        recordLists.values.forEach { l ->
+            val drop = l.alternatives.indices.filter { i -> l.alternatives[i][targetDomainRef]?.let { t -> og.isNothing(t).not() && keys.contains(og.untyped(t)) } == true }
+            drop.asReversed().forEach { i ->
+                l.alternatives.removeAt(i); l.arguments.removeAt(i); l.entryIds.removeAt(i); l.places.removeAt(i); l.tops.removeAt(i)
+            }
+            if (drop.isNotEmpty()) _recordsVersion++
+        }
+    }
+
+    /** DP114a (W3): the reports of identity rule 10 made at the end of the run, withdrawn where they no longer hold after an undo */
+    var rule10Reports: List<net.akehurst.language.issues.api.LanguageIssue> = emptyList()
+
     /** a new entry for 'rule'; 'arguments' are the values of the rule's parameters the rule was applied with */
     /**
      * 'unique domain' (David 30 Dec 2026, conditions (3) and (4)): the pairs chosen so far, for each rule that marks a domain 'unique';

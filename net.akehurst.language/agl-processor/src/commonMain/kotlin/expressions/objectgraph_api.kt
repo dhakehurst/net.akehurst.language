@@ -391,6 +391,16 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
      */
     fun markPendingProperty(obj: TypedObject, propertyName: String, pending: Boolean) {}
 
+    /**
+     * DP99a, DP115a, DP114 review A9 (m2m, David 1 January 2027): marks (or, with [replaced] false, unmarks) [obj] as an object being replaced.
+     * While marked, a write that would put it, or anything under it (as it is when marked), at another owned place is refused with an ERROR (EXP-162),
+     * and a lookup does not find them. By default nothing is done.
+     */
+    fun markReplaced(obj: TypedObject, replaced: Boolean) {}
+
+    /** DP114 review A9: whether [obj] is marked by [markReplaced], or was under a marked object when it was marked. By default false. */
+    fun isUnderReplaced(obj: TypedObject): Boolean = false
+
     /** Value lookups (DP110a, S10): how many times a property marked by [markPendingProperty] has been read. By default 0. */
     val pendingReadCount: Long get() = 0
 

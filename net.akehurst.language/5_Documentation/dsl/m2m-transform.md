@@ -188,8 +188,15 @@ with no source is (with what it contains, its links with no written name unlinke
 it or to anything in it. Otherwise the binding gets an error (M2M-141), nothing is deleted, and the old object stands at its place as before. The
 same happens when nothing is deleted because the run has an error, or because the end re-check undoes the deletions: the new object, with what
 it holds, is not in the result, and what referred to it lets go (a name is unresolved again, a link or collection entry is removed). An
-old object held by its owner in a `val` or non-nullable single-valued property, or linked at an association end that unlinking would change, is
-not replaced: the binding gets an error at once (M2M-140).
+old object held by its owner in a `val` or non-nullable single-valued property, or linked at an association end that unlinking would change, or
+standing in a property whose type does not admit the new object, is not replaced: the binding gets an error at once (M2M-140).
+
+While an object is replaced, neither it nor anything in it is found by a partner search or a lookup, and a write that would put it, or anything
+in it, in another owned place is an error (EXP-162), also for an object at the top level: it is given back if the replacement is undone.
+A replacement that is undone is undone completely, the last one first: the old object takes its place again; an object that was at the top
+level, or that the run did not build, and was put in the new object stays in the result where it was; and a link of the old object that the new
+one took (e.g. the new object's template sets `owner == p` where `p` holds one car) is given back, a written name with its text. What cannot be
+given back, because its place has since been given to another object, is named in an error (M2M-143).
 
 Two bindings that give the same identity get one object. What happens to existing objects that are the partner of no binding is
 decided by the deletion switch, see [Unmatched targets and the deletion switch](#unmatched-targets-and-the-deletion-switch).

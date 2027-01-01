@@ -113,7 +113,7 @@ internal object AssociationTwoWay {
     }
 
     /** [elements] as a collection of the kind of [end]: a Set or OrderedSet end keeps that kind (its elements are distinct objects) */
-    private fun ofKind(end: EndOfAssociation, elements: List<Any?>): Any = when (end.end.collectionTypeName?.simpleName?.value) {
+    fun ofKind(end: EndOfAssociation, elements: List<Any?>): Any = when (end.end.collectionTypeName?.simpleName?.value) {
         "Set" -> elements.toCollection(LinkedHashSet())
         "OrderedSet" -> elements.toOrderedSet()
         else -> elements

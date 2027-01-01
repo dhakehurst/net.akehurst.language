@@ -340,5 +340,7 @@ object M2mTransformIssues {
      */
     val M2M_142_LOOKUP_WAIT_CIRCLE = LanguageIssueDefinition("M2M-142", "Copy the value, type == t, instead of reading the lookup in the template (see 'Waiting' in the m2m documentation).")
 
+    val M2M_143_UNDO_INCOMPLETE = LanguageIssueDefinition("M2M-143", "While an object is replaced, do not give its place or its links to another object, or fix the error that undid the replacement (see 'Updating existing targets' in the m2m documentation).")
+
     val M2M_133_TOP_PARTNER_AMBIGUOUS = LanguageIssueDefinition("M2M-133", "Give the owner of the object in the rule's target template, so that only the objects in that owner are candidates (see 'Updating existing targets' in the m2m documentation).")
 }

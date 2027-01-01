@@ -1017,6 +1017,16 @@ If the rule that would build or change that object waits itself for the property
 and the property is set at the end with what the lookup finds then.
 See [Waiting](../dsl/m2m-transform.md#waiting).
 
+### M2M-143
+
+**A replacement that is undone cannot give back everything the new object took (error).**
+Hint: While an object is replaced, do not give its place or its links to another object, or fix the error that undid the replacement (see 'Updating existing targets' in the m2m documentation).
+
+A replacement is undone when the run has an error, when the old object cannot be deleted (M2M-141), or when the end re-check undoes the
+deletions. The old object takes its place again and gets back the links the new object took. An object that stood in the old object's single
+place since, or a link whose other end has since been given another object, or one that giving back would break (e.g. a `val` end), is named
+in the message; the rest is undone. See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets).
+
 ### M2M-133
 
 **Several input objects could be the partner of a `top` binding, each by its identity at its own place (error).**
