@@ -25,6 +25,7 @@ import net.akehurst.language.automaton.api.Automaton
 import net.akehurst.language.automaton.api.AutomatonKind
 import net.akehurst.language.automaton.leftcorner.AutomatonCore
 import net.akehurst.language.automaton.leftcorner.ParserStateSet
+import net.akehurst.language.automaton.leftcorner.PreferenceAnalysis
 import net.akehurst.language.parser.api.PrefRule
 import net.akehurst.language.parser.api.Rule
 import net.akehurst.language.parser.api.RuleSet
@@ -101,6 +102,241 @@ class RuntimeRuleSet(
 
     // Mutable list used, so that 'setRules' can set it
     //val runtimeRules: List<RuntimeRule> = mutableListOf()
+
+    init {
+        val productivity = Productivity(this.runtimeRules)
+        val sameSpanCycles = SameSpanCycles(this.runtimeRules)
+        val selfNestPaths = SelfNestPaths(this.runtimeRules)
+        this.runtimeRules.forEach {
+            it.productivity = productivity
+            it.sameSpanCycles = sameSpanCycles
+            it.selfNestPaths = selfNestPaths
+        }
+    }
+
+    /**
+     * The formal definition removes the rules that derive no string of terminals, and the options that use them,
+     * before the parser and its automaton are built (Section 1, W17b). This finds them (RuntimeRule.isProductive,
+     * RuntimeRule.nonProductiveOptions) so that the rule positions at start leave them out. Removing them changes
+     * neither the language nor the trees, only what is expected (expected terminals, error recovery, completion).
+     * Terminals and embedded grammars are productive. A least fixpoint over the rules reached from the rules of the set,
+     * computed on first use (the rules of an embedded or extended grammar may get their right-hand side after this set is made).
+     */
+    internal class Productivity(private val rules: List<RuntimeRule>) {
+        private val productive: Set<RuntimeRule> by lazy { compute() }
+
+        // per choice rule, computed once from 'productive' (read by parallel parses, so not filled on demand)
+        private val nonProductiveOptionsOf: Map<RuntimeRule, Set<Int>> by lazy {
+            val p = productive
+            reachedRules.mapNotNull { r ->
+                (r.rhs as? RuntimeRuleRhsChoice)?.let { rhs -> rhs.options.indices.filterNot { allIn(p, rhs.options[it].rhsItems[0]) }.toSet() }
+                    ?.takeIf { it.isNotEmpty() }?.let { r to it }
+            }.toMap()
+        }
+
+        fun isProductive(rule: RuntimeRule): Boolean = rule.hasRhs.not() || rule.isTerminal || productive.contains(rule)
+
+        fun nonProductiveOptions(rule: RuntimeRule): Set<Int> = nonProductiveOptionsOf[rule] ?: emptySet()
+
+        private var reachedRules: Set<RuntimeRule> = emptySet()
+
+        private fun allIn(p: Set<RuntimeRule>, items: List<Rule>) = items.all { (it as RuntimeRule).let { r -> r.hasRhs.not() || r.isTerminal || p.contains(r) } }
+
+        private fun compute(): Set<RuntimeRule> {
+            val reached = LinkedHashSet<RuntimeRule>()
+            val todo = ArrayDeque(rules)
+            while (todo.isNotEmpty()) {
+                val r = todo.removeFirst()
+                if (reached.add(r) && r.hasRhs && r.isNonTerminal) r.rhsItems.forEach { opt -> opt.forEach { todo.addLast(it as RuntimeRule) } }
+            }
+            val p = HashSet<RuntimeRule>()
+            fun step(r: RuntimeRule): Boolean = when (val rhs = r.rhs) {
+                is RuntimeRuleRhsTerminal -> true
+                is RuntimeRuleRhsGoal -> allIn(p, listOf(rhs.userGoalRuleItem))
+                is RuntimeRuleRhsConcatenation -> allIn(p, rhs.concatItems)
+                is RuntimeRuleRhsChoice -> rhs.options.any { allIn(p, it.rhsItems[0]) }
+                is RuntimeRuleRhsOptional -> true
+                is RuntimeRuleRhsListSimple -> 0 == rhs.min || allIn(p, listOf(rhs.repeatedRhsItem))
+                is RuntimeRuleRhsListSeparated -> 0 == rhs.min || (allIn(p, listOf(rhs.repeatedRhsItem)) && (rhs.min < 2 || allIn(p, listOf(rhs.separatorRhsItem))))
+            }
+            var changed = true
+            while (changed) {
+                changed = false
+                for (r in reached) if (r.hasRhs && p.contains(r).not() && step(r)) {
+                    p.add(r)
+                    changed = true
+                }
+            }
+            reachedRules = reached
+            return p
+        }
+    }
+
+    /**
+     * The versions of the items of a list (formal definition, self-nested items and versions, Def treeorder 1 (a), (e), (f)):
+     * for a list L with item X, the rules P_L on a path from X down to L on which every node can have the whole text of the item
+     * (an edge Y -> Z for every Z in an option of Y whose other items are nullable) and that goes through no other list.
+     * A node of such a rule is L again over its text, or not (for an empty text: it holds an empty L, or not); the items of L
+     * use these versions. Computed on first use, like [SameSpanCycles].
+     */
+    internal class SelfNestPaths(private val rules: List<RuntimeRule>) {
+        private val listsOf: Map<RuntimeRule, Set<RuntimeRule>> by lazy { compute() }
+
+        /** the lists L with [rule] in P_L, or null when there is none */
+        fun pathListsOf(rule: RuntimeRule): Set<RuntimeRule>? = listsOf[rule]
+
+        /** true when the item of the list [list] is in P_list, so its items have versions */
+        fun hasVersions(list: RuntimeRule): Boolean = when (val rhs = list.rhs) {
+            is RuntimeRuleRhsListSimple -> listsOf[rhs.repeatedRhsItem]?.contains(list) == true
+            is RuntimeRuleRhsListSeparated -> listsOf[rhs.repeatedRhsItem]?.contains(list) == true
+            else -> false
+        }
+
+        private fun compute(): Map<RuntimeRule, Set<RuntimeRule>> {
+            val reached = LinkedHashSet<RuntimeRule>()
+            val todo = ArrayDeque(rules)
+            while (todo.isNotEmpty()) {
+                val r = todo.removeFirst()
+                if (reached.add(r) && r.hasRhs && r.isNonTerminal) r.rhsItems.forEach { opt -> opt.forEach { todo.addLast(it as RuntimeRule) } }
+            }
+            val lists = reached.filter { it.hasRhs && it.rhs is RuntimeRuleRhsList }
+            if (lists.isEmpty()) return emptyMap()
+            val nullable = SameSpanCycles.nullableRulesOf(reached)
+            fun isNullable(r: Rule) = nullable.contains(r as RuntimeRule)
+            fun unitItems(items: List<Rule>): List<RuntimeRule> = items.indices
+                .filter { i -> items.indices.all { k -> k == i || isNullable(items[k]) } }
+                .map { items[it] as RuntimeRule }
+            // edges of the rules that can be inside a path (no list, no terminal, no goal)
+            val edges = HashMap<RuntimeRule, Set<RuntimeRule>>()
+            for (r in reached) {
+                if (r.hasRhs.not()) continue
+                val next: List<RuntimeRule> = when (val rhs = r.rhs) {
+                    is RuntimeRuleRhsConcatenation -> unitItems(rhs.concatItems)
+                    is RuntimeRuleRhsChoice -> rhs.options.flatMap { unitItems(it.rhsItems[0]) }
+                    is RuntimeRuleRhsOptional -> listOf(rhs.optionalItem)
+                    else -> continue
+                }
+                edges[r] = next.filter { it.isNonTerminal }.toSet()
+            }
+            val res = HashMap<RuntimeRule, MutableSet<RuntimeRule>>()
+            for (list in lists) {
+                val item = when (val rhs = list.rhs) {
+                    is RuntimeRuleRhsListSimple -> rhs.repeatedRhsItem
+                    is RuntimeRuleRhsListSeparated -> rhs.repeatedRhsItem
+                    else -> continue
+                }
+                if (edges.containsKey(item).not()) continue
+                // the rules that reach the list
+                val reachL = HashSet<RuntimeRule>()
+                var changed = true
+                while (changed) {
+                    changed = false
+                    for ((y, ns) in edges) if (reachL.contains(y).not() && ns.any { it == list || reachL.contains(it) }) {
+                        reachL.add(y)
+                        changed = true
+                    }
+                }
+                if (reachL.contains(item).not()) continue
+                // of those, the rules reached from the item
+                val seen = HashSet<RuntimeRule>()
+                val st = ArrayDeque(listOf(item))
+                while (st.isNotEmpty()) {
+                    val y = st.removeLast()
+                    if (reachL.contains(y).not() || seen.add(y).not()) continue
+                    edges[y]?.forEach { st.addLast(it) }
+                }
+                seen.forEach { res.getOrPut(it) { HashSet() }.add(list) }
+            }
+            return res
+        }
+    }
+
+    /**
+     * The rules that can lie on a same-span cycle of a forest (formal definition Def treeorder, F4): X derives X with every other
+     * symbol on the way empty. Computed statically and on first use (the rules of other grammars get their rhs later), as a superset:
+     * an edge X -> Y for every Y in an option of X whose other items are nullable (all items of lists and optionals).
+     * Only nodes of these rules keep the choice for the read-out along the path (ParseGraph.cycleReadOut).
+     */
+    internal class SameSpanCycles(private val rules: List<RuntimeRule>) {
+        private val onCycle: Set<RuntimeRule> by lazy { compute() }
+
+        fun contains(rule: RuntimeRule): Boolean = onCycle.contains(rule)
+
+        val isEmpty: Boolean get() = onCycle.isEmpty()
+
+        private fun compute(): Set<RuntimeRule> {
+            val reached = LinkedHashSet<RuntimeRule>()
+            val todo = ArrayDeque(rules)
+            while (todo.isNotEmpty()) {
+                val r = todo.removeFirst()
+                if (reached.add(r) && r.hasRhs && r.isNonTerminal) r.rhsItems.forEach { opt -> opt.forEach { todo.addLast(it as RuntimeRule) } }
+            }
+            val nullable = nullableRules(reached)
+            fun isNullable(r: Rule) = nullable.contains(r as RuntimeRule)
+            // edges X -> Y: Y can be the only non-empty symbol of a tree of X
+            fun unitItems(items: List<Rule>): List<RuntimeRule> = items.indices
+                .filter { i -> items.indices.all { k -> k == i || isNullable(items[k]) } }
+                .map { items[it] as RuntimeRule }
+            val edges = HashMap<RuntimeRule, Set<RuntimeRule>>()
+            for (r in reached) {
+                if (r.hasRhs.not()) continue
+                val next: List<RuntimeRule> = when (val rhs = r.rhs) {
+                    is RuntimeRuleRhsTerminal -> emptyList()
+                    is RuntimeRuleRhsGoal -> listOf(rhs.userGoalRuleItem)
+                    is RuntimeRuleRhsConcatenation -> unitItems(rhs.concatItems)
+                    is RuntimeRuleRhsChoice -> rhs.options.flatMap { unitItems(it.rhsItems[0]) }
+                    is RuntimeRuleRhsOptional -> listOf(rhs.optionalItem)
+                    is RuntimeRuleRhsListSimple -> listOf(rhs.repeatedRhsItem)
+                    is RuntimeRuleRhsListSeparated -> listOf(rhs.repeatedRhsItem, rhs.separatorRhsItem)
+                }
+                edges[r] = next.filter { it.isNonTerminal }.toSet()
+            }
+            // a rule is on a cycle if it reaches itself
+            val result = HashSet<RuntimeRule>()
+            for (r in edges.keys) {
+                val seen = HashSet<RuntimeRule>()
+                val stack = ArrayDeque(edges[r] ?: emptySet())
+                while (stack.isNotEmpty()) {
+                    val n = stack.removeLast()
+                    if (n == r) {
+                        result.add(r)
+                        break
+                    }
+                    if (seen.add(n)) edges[n]?.forEach { stack.addLast(it) }
+                }
+            }
+            return result
+        }
+
+        private fun nullableRules(reached: Set<RuntimeRule>): Set<RuntimeRule> = nullableRulesOf(reached)
+
+        companion object {
+            /** the rules of [reached] that can derive the empty string */
+            fun nullableRulesOf(reached: Set<RuntimeRule>): Set<RuntimeRule> {
+                val p = HashSet<RuntimeRule>()
+                fun n(r: Rule) = p.contains(r as RuntimeRule)
+                fun step(r: RuntimeRule): Boolean = when (val rhs = r.rhs) {
+                    is RuntimeRuleRhsEmpty, is RuntimeRuleRhsEmptyList -> true
+                    is RuntimeRuleRhsTerminal -> false
+                    is RuntimeRuleRhsGoal -> n(rhs.userGoalRuleItem)
+                    is RuntimeRuleRhsConcatenation -> rhs.concatItems.all { n(it) }
+                    is RuntimeRuleRhsChoice -> rhs.options.any { o -> o.rhsItems[0].all { n(it) } }
+                    is RuntimeRuleRhsOptional -> true
+                    is RuntimeRuleRhsListSimple -> 0 == rhs.min || n(rhs.repeatedRhsItem)
+                    is RuntimeRuleRhsListSeparated -> 0 == rhs.min || (n(rhs.repeatedRhsItem) && (rhs.min < 2 || n(rhs.separatorRhsItem)))
+                }
+                var changed = true
+                while (changed) {
+                    changed = false
+                    for (r in reached) if (r.hasRhs && p.contains(r).not() && step(r)) {
+                        p.add(r)
+                        changed = true
+                    }
+                }
+                return p
+            }
+        }
+    }
 
     val skipRules: List<RuntimeRule> by lazy { this.runtimeRules.filter { it.isSkip } }
 
@@ -410,6 +646,9 @@ class RuntimeRuleSet(
             }
         }
     }
+
+    /** the build-time checks of the preference rules (formal definition, Def prefrule and Def prefblocks) */
+    fun preferenceRuleIssues(): List<PreferenceRuleIssue> = PreferenceAnalysis(this).staticIssues()
 
     fun findRuntimeRule(tag: String): RuntimeRule {
         return this.rulesByTag[tag] ?: error("Internal Error: RuntimeRule '${tag}' not found")

@@ -22,6 +22,7 @@ import net.akehurst.language.agl.runtime.structure.RuntimeRuleSet
 import net.akehurst.language.sppt.api.SpptDataNode
 import net.akehurst.language.sppt.api.TreeData
 import net.akehurst.language.sppt.treedata.CompleteTreeDataNode
+import net.akehurst.language.sppt.treedata.contextTag
 import net.akehurst.language.sppt.treedata.PreferredNode
 import net.akehurst.language.sppt.treedata.TreeDataComplete2
 
@@ -44,7 +45,9 @@ internal object FamilyTreeMapper {
         fun mapNode(n: SpptDataNode, rs: RuntimeRuleSet = ruleSet): SpptDataNode = cache.getOrPut(Pair(n, rs)) {
             val rule = n.rule as RuntimeRule
             val own = rs.family?.toOwn(rule) ?: rule
-            CompleteTreeDataNode(own, n.startPosition, n.nextInputPosition, n.nextInputNoSkip, n.option, n.dynamicPriority, n.isRepair)
+            val cn = n as? CompleteTreeDataNode
+            val versionOf = cn?.versionOf?.let { rs.family?.toOwn(it as RuntimeRule) ?: it }
+            CompleteTreeDataNode(own, n.startPosition, n.nextInputPosition, n.nextInputNoSkip, n.option, n.dynamicPriority, n.isRepair, n.contextTag, versionOf, cn?.versionIs ?: false)
         }
 
         val r = TreeDataComplete2(td.forStateSetNumber)
@@ -57,7 +60,7 @@ internal object FamilyTreeMapper {
         }
         for ((k, v) in td._preferred) {
             val rule = k.rule as RuntimeRule
-            r._preferred[PreferredNode(fam?.toOwn(rule) ?: rule, k.startPosition)] = mapNode(v)
+            r._preferred[PreferredNode(fam?.toOwn(rule) ?: rule, k.startPosition, k.contextTag)] = mapNode(v)
         }
         r.root = td.root?.let { mapNode(it) }
         r.initialSkip = td.initialSkip

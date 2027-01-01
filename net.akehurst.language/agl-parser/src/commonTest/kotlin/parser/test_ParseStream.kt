@@ -126,6 +126,23 @@ class test_ParseStream {
             literal("'a'", "a")
         }
 
+        // S = st* ; st = A ';' ; A = A Y Z | 'a' ; Y = 'y' | E ; Z = E ; E = <empty>  -- A is on a same-span cycle (formal definition F4):
+        // the tree of each A is chosen along the path when it is sent, before the end of the sentence
+        val rrsSameSpanCycle = runtimeRuleSet {
+            multi("S", 0, -1, "st")
+            concatenation("st") { ref("A"); literal(";") }
+            choice("A", RuntimeRuleChoiceKind.LONGEST_PRIORITY) {
+                concatenation { ref("A"); ref("Y"); ref("Z") }
+                concatenation { literal("a") }
+            }
+            choice("Y", RuntimeRuleChoiceKind.LONGEST_PRIORITY) {
+                concatenation { literal("y") }
+                ref("E")
+            }
+            concatenation("Z") { ref("E") }
+            concatenation("E") { empty() }
+        }
+
         // S = B S 'c' | 'a' ; B = 'b' | <empty>  -- hidden left recursion, the GSS has a cycle
         val rrsHiddenLeft = runtimeRuleSet {
             choice("S", RuntimeRuleChoiceKind.LONGEST_PRIORITY) {
@@ -255,5 +272,10 @@ class test_ParseStream {
         val r = parser(rrsList).parse(sentence, ParseOptionsDefault(goalRuleName = "S", streamListener = rec, streamLagWarningLimit = 50))
         assertTrue(rec.finished)
         assertTrue(r.issues.isEmpty(), r.issues.toString())
+    }
+
+    @Test
+    fun same_span_cycle_same_as_tree() {
+        assertSameAsTree(rrsSameSpanCycle, "S", "ay;".repeat(30) + "ayy;a;")
     }
 }
