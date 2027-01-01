@@ -464,7 +464,11 @@ domain a class may relate to several tables, but no table relates to two classes
 partner (two classes with one name give one table).
 Check and enforce test it on the pairs they choose, for all the top bindings and calls of the rule together (a pair also counts for the rules the
 rule extends), independent of the deletion switch: a pair against it makes check fail, and in enforce it is an error for the second binding,
-which is not applied (M2M-132). The marker works the same on a mapping. With `unique` on the target side, a call for a `ref` property takes the
+which is not applied (M2M-132). The marker works the same on a source domain of a mapping; on a mapping's target domain it is an error
+(M2M-137), because each binding of a mapping builds or finds its own target object. A rule that extends another inherits its markers: dropping one
+on a domain is an error (M2M-138), adding one is allowed (it only narrows the extending rule). On a domain of a `value` type, "only one" is
+counted by `==`: two equal values are one object of the marked domain. With more than two domains, `unique` on a domain `d` is read per pair: for
+every other domain, each of its objects relates by the rule to only one object of `d`. With `unique` on the target side, a call for a `ref` property takes the
 partner of the rule's `top` application, or of a call with a `cmp` place, for the same source object, even if the property held another fitting
 object before the run; it keeps that earlier object only if there is no such application.
 

@@ -970,6 +970,16 @@ Hint: Break the circle: make the rules read only target values that do not depen
 E.g. `u` asks `x.size == 1` and sets `y.k`, and `v` asks `y.k == 1` and sets `x.size`, both values 1 before the run: whichever is applied first would
 change the answer of the other, so neither is applied. See [Waiting](../dsl/m2m-transform.md#waiting).
 
+### M2M-137
+
+**A mapping marks its target domain `unique` (error).**
+Hint: Remove 'unique' from the mapping's target domain, or put it on a source domain (see 'Unique domains' in the m2m documentation).
+
+### M2M-138
+
+**A rule that extends a rule with a `unique` domain does not mark that domain `unique` (error).**
+Hint: Mark the domain 'unique' in the extending rule too: it inherits the marker and may not drop it (see 'Unique domains' in the m2m documentation).
+
 ### M2M-133
 
 **Several input objects could be the partner of a `top` binding, each by its identity at its own place (error).**

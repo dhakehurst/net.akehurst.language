@@ -143,6 +143,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         checkCallBounds(asm)
         checkTableRowsUsed(asm)
         checkSubRuleTemplates(asm)
+        checkUniqueMarkers(asm)
         checkWhenCycles(asm)
         when {
             null == sentenceContext -> _issues.warn(null, M2mTransformIssues.M2M_001_NO_CONTEXT, "No sentence context provided.")
@@ -1607,6 +1608,40 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                                     "Rule '${sub.name.value}' extends rule '${base.name.value}' but its template for domain '${bt.domainRef.value}' does not have ${missing.joinToString { "'${it.value}'" }}: that part of the template of '${base.name.value}' is not checked or applied where '${sub.name.value}' is chosen."
                                 )
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * 'unique domain': Q22 (David 31 Dec 2026), the marker on a mapping's target domain is an ERROR (each binding builds or finds its own target, so it
+     * says nothing); Q23, a rule inherits the marker of each rule it extends, so dropping it on a domain the extending rule declares is an ERROR
+     * (adding it is allowed: it only narrows the extending rule)
+     */
+    private fun checkUniqueMarkers(asm: M2mTransformDomain) {
+        asm.allTransformRuleSet.forEach { rs ->
+            rs.rule.forEach { rule ->
+                if (rule is M2MTransformMapping) {
+                    rule.domainAssignment.forEach { da ->
+                        if (rule.domainSignature.any { it.domainRef == da.domainRef && it.isUnique }) {
+                            _issues.error(
+                                ruleLocation(rs, rule.name), M2mTransformIssues.M2M_137_UNIQUE_MAPPING_TARGET,
+                                "Mapping '${rule.name.value}' marks its target domain '${da.domainRef.value}' 'unique': each binding of a mapping builds or finds its own target object, so the marker says nothing there."
+                            )
+                        }
+                    }
+                }
+                rule.extends.forEach { e ->
+                    val base = rs.findAllRuleOrNull(e.reference.asPossiblyQualifiedName.simpleName) ?: return@forEach
+                    base.domainSignature.filter { it.isUnique }.forEach { bs ->
+                        val own = rule.domainSignature.firstOrNull { it.domainRef == bs.domainRef }
+                        if (null != own && own.isUnique.not()) {
+                            _issues.error(
+                                ruleLocation(rs, rule.name), M2mTransformIssues.M2M_138_UNIQUE_DROPPED,
+                                "Rule '${rule.name.value}' extends rule '${base.name.value}', whose domain '${bs.domainRef.value}' is 'unique', but does not mark that domain 'unique': an extending rule inherits the marker and may not drop it."
+                            )
                         }
                     }
                 }

@@ -1055,7 +1055,11 @@ class M2mTransformInterpreterCombined(
 
     /** DP67a: the rule called by [call] marks one of its source domains (in the current direction) 'unique' */
     private fun hasUniqueSourceSide(m2mExecution: M2mTransformExecution, call: RuleWhere): Boolean =
-        m2mExecution.ruleFor(call)?.domainSignature?.any { it.isUnique && it.domainRef != m2mExecution.targetDomainRef } ?: false
+        m2mExecution.ruleFor(call)?.let { r -> withExtendedRules(m2mExecution, r).any { x -> x.domainSignature.any { it.isUnique && it.domainRef != m2mExecution.targetDomainRef } } } ?: false
+
+    /** Q23 (David 31 Dec 2026): [rule] and the rules it extends, whose 'unique' markers it inherits */
+    private fun withExtendedRules(m2mExecution: M2mTransformExecution, rule: M2mTransformRule): List<M2mTransformRule> =
+        listOf(rule) + m2mExecution.targetTransform.allRule.filter { r -> r !== rule && rule.extendsRule(r) { m2mExecution.ruleNamed(it) } }
 
     private fun extractWhenAndWhereTargets(rule: M2MTransformRelation, tgt: DomainReference): List<String> {
         val fromWhen = rule.when_?.let { extractWhenTarget(it, tgt) } ?: emptyList()
@@ -1256,8 +1260,7 @@ class M2mTransformInterpreterCombined(
 
     /** recheck7 K6: the target side of [rule] (or of a rule it extends) is marked 'unique' (each source object relates to one target object) */
     private fun hasUniqueTargetSide(m2mExecution: M2mTransformExecution, rule: M2mTransformRule): Boolean =
-        (listOf(rule) + m2mExecution.targetTransform.allRule.filter { r -> r !== rule && rule.extendsRule(r) { m2mExecution.ruleNamed(it) } })
-            .any { r -> r.domainSignature.any { it.isUnique && it.domainRef == m2mExecution.targetDomainRef } }
+        withExtendedRules(m2mExecution, rule).any { r -> r.domainSignature.any { it.isUnique && it.domainRef == m2mExecution.targetDomainRef } }
 
     /**
      * DP58e X4: [rule] applies to [source] (its templates match and its 'when' holds) and [cand] matches its target template under that binding (A1).
@@ -2446,8 +2449,9 @@ class M2mTransformInterpreterCombined(
         // Collection calls by pairs (MT-Q33 as changed by the deletion switch, 'unique domain' and DP71a, David 30 Dec 2026), see M2mCollectionPairs
         val targets = elements[tgt]!!
         val tgtOg = m2mExecution.domainAccessorMutator[tgt] ?: error("ObjectGraph not found for domain '${tgt.value}'")
-        val uniqueSource = rule.domainSignature.any { it.isUnique && it.domainRef != tgt }
-        val uniqueTarget = rule.domainSignature.any { it.isUnique && it.domainRef == tgt }
+        val marked = withExtendedRules(m2mExecution, rule).flatMap { r -> r.domainSignature.filter { it.isUnique } }
+        val uniqueSource = marked.any { it.domainRef != tgt }
+        val uniqueTarget = marked.any { it.domainRef == tgt }
         var firstReason: String? = null
         val srcOgs = sourceRefs.map { dr -> Pair(dr, m2mExecution.domainAccessorMutator[dr] ?: error("ObjectGraph not found for domain '${dr.value}'")) }
         val sameSource = { k1: Int, k2: Int -> srcOgs.all { (dr, og) -> sameObject(og, elements[dr]!![related[k1]], elements[dr]!![related[k2]]) } }
