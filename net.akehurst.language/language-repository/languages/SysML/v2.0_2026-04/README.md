@@ -16,7 +16,8 @@ Two variants of the language, each in `languages/<variant>` with its grammar and
 ## KerML
 
 SysML is built on KerML ([../../KerML/v1.0_2026-04](../../KerML/v1.0_2026-04)). To resolve references, the SysML processor
-uses the types of the KerML processor (grammar `agl`) as its base types, and the KerML references are merged into the SysML references.
+uses the types of the KerML processor (grammar `agl`) as its base types, and the SysML references text is processed together with the KerML references text, as one references definition
+(the `refers-to` lines of KerML types need the KerML `refer-to` lines; checked separately, the SysML references give REF-072).
 The KerML model libraries (`.kerml`) are processed by the KerML processor, the SysML model libraries (`valid/library`) by the SysML processor,
 into the same context (see the test `test_SysML_v2_0_2026_04_agl_references`).
 

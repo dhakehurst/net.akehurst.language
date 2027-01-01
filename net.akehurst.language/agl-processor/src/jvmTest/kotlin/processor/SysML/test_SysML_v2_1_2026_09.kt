@@ -215,15 +215,17 @@ class test_SysML_v2_1_2026_09_agl_references {
 
     private val processor: LanguageProcessor<Asm, SentenceContext> by lazy {
         val referenceStr = CrossReferenceString(File(grammarDir, "references.agl-ref").readText())
-        val kermlCrossReferenceDomain = kermlProcessor.crossReferenceDomain // created before the SysML types are added to the KerML types domain
+        kermlProcessor.crossReferenceDomain // created before the SysML types are added to the KerML types domain (the KerML processor processes the library)
+        // the KerML references ('refer-to' lines of the KerML types) are part of the SysML references definition: it is checked and used as one
+        // (identity rule 9, REF-072: a 'refers-to' of a KerML type needs the KerML 'refer-to' lines), SysML's namespace first
+        val kermlReferenceStr = File(KerML_v1_1_2026_09.grammarDir, "references.agl-ref").readText()
         val res = Agl.processorFromStringSimple(
             GrammarString(File(grammarDir, "grammar.agl-grm").readText()),
             styleStr = StyleString(File(grammarDir, "style.agl-sty").readText()),
             configurationBase = Agl.configuration(Agl.configurationSimple()) {
                 typesResolver { ProcessResultDefault(kermlProcessor.typesDomain) }
                 crossReferenceResolver { p ->
-                    val res = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(p.typesDomain), referenceStr)
-                    res.asm?.merge(kermlCrossReferenceDomain)
+                    val res = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(p.typesDomain), CrossReferenceString(referenceStr.value + "\n" + kermlReferenceStr))
                     res
                 }
             }

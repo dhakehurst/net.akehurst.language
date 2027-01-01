@@ -16,7 +16,7 @@
 
 // SysML references (identify, scope, references) for the 'agl' SysML grammar.
 // The SysML processor is built on the KerML processor (KerML/v1.0_2026-04, grammar 'agl'): its types domain is the base of the SysML types
-// and the KerML references are merged into these, so the KerML model libraries (.kerml) are processed by the KerML processor.
+// and these references are processed together with the KerML references (one text, SysML first), so the KerML model libraries (.kerml) are processed by the KerML processor.
 // So each 'refers-to' also lists the KerML element types.
 
 namespace net.akehurst.language.sysML.SysMLv2_0
