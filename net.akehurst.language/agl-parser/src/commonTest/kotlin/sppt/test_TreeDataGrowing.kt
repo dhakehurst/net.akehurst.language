@@ -199,9 +199,9 @@ class test_TreeDataGrowing {
     @Test
     fun setFirstChildForGrowing_does_not_replace_a_list_node_chain_with_more_children() {
         // a list node (identity caps the number of children) reached by a next child, then by a first child over the same span:
-        // more children wins (David P7), not the last arrival
+        // more items wins (Def treeorder, criterion 1 (d): no empty children in either), not the last arrival
         val sut = TreeDataGrowing<String, SpptDataNode>(0)
-        sut.isListNode = { true }
+        sut.listKindOfNode = { LIST_SIMPLE }
         sut.initialise("L0", null)
         val x = cn("x", sp = 0, np = 1)
         val y = cn("x", sp = 1, np = 2)

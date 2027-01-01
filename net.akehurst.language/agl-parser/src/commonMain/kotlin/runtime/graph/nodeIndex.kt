@@ -24,7 +24,13 @@ import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsTerminal
 import net.akehurst.language.automaton.leftcorner.ParserState
 import net.akehurst.language.sppt.api.SpptDataNode
 import net.akehurst.language.sppt.treedata.CompleteTreeDataNode
+import net.akehurst.language.sppt.treedata.contextTag
 
+
+/** the context tag of a complete node with a preference mark: the context (or null) and the mark, both part of the forest node */
+internal data class PrefTag(val context: Any?, val mark: Any) {
+    override fun toString(): String = "${context ?: ""}$mark"
+}
 
 /*
  A node that is still growing is identified by
@@ -40,7 +46,37 @@ internal class GrowingNodeIndex(
     val nextInputPositionBeforeSkip: Int,
     val nextInputPositionAfterSkip: Int,
     val numNonSkipChildren: Int, //for use with MULTI and SEPARATED_LIST
-    val childrenPriorities: List<List<Int>>
+    val childrenPriorities: List<List<Int>>,
+    /**
+     * Only for a node in a recording state of the preference filter (ParserState.isPreferenceRecording), else null:
+     * the state of its previous nodes, which are then all in this state (formal definition Def admissible, Def fpref, C1).
+     * Part of the identity, so the filter, which reads it, sees the same state for every stack through this node.
+     */
+    val stateBelowPrevious: ParserState? = null,
+    /**
+     * Flag e of the list automaton with empty items (formal definition Def minempty, C16), part of the identity (the cap of the count keeps it).
+     * Plain list: it has an empty item. Separated list: it has an empty item and separator next to each other.
+     * Such a list takes items (separators) only while it has fewer than min items, and ends only at min.
+     */
+    val listEmpty: Boolean = false,
+    /** Bit z of the separated-list automaton: the last child is empty (always false for other nodes). Part of the identity. */
+    val listLastEmpty: Boolean = false,
+    /**
+     * Only for a node of a rule on the path of a list's items ([RuntimeRule.pathLists], formal definition: self-nested items and versions):
+     * how many children so far have text (0, 1, or 2 for more). Part of the identity, with [pathVersion].
+     */
+    val pathText: Int = 0,
+    /**
+     * Only for a node of a rule on the path of a list's items, else null: the lists L for which the children so far make the node L again
+     * (one child with text, which is L or L again) or, with no child with text, hold an empty L. Part of the identity, so the versions
+     * of a node (L again or not) are separate nodes.
+     */
+    val pathVersion: Set<RuntimeRule>? = null,
+    /**
+     * The mark of the preference rules (formal definition Def marks, Prop marklocal), null for an empty mark or when the rule set has
+     * no preference rules. Part of the identity, also of the forest node of a complete node (it is part of its context tag).
+     */
+    val prefMark: Any? = null
 ) {
 
     companion object {
@@ -54,17 +90,18 @@ internal class GrowingNodeIndex(
         // For an unbounded list (max = -1) the count is capped at K = max(min, 1) (items),
         // the list guards give the same answer for every count >= K, so larger counts need not split the node.
         // Without the cap a list node is split n times (n^2 more edges).
-        // Not capped when the item derives the list by two or more unit steps (see RuntimeRuleRhsList.itemDerivesListByLongUnitChain).
+        // Also capped when the item derives the list by two or more unit steps (W5): the tree order compares real counts and is stable
+        // under extension, so deciding at the shared capped node gives the same tree (formal definition, lists that nest in themselves).
         fun listSize(runtimeRule: RuntimeRule, numNonSkipChildren: Int): Int = when (val rhs = runtimeRule.rhs) {
             is RuntimeRuleRhsListSimple -> {
                 val k = maxOf(rhs.min, 1)
-                if (-1 == rhs.max && numNonSkipChildren > k && rhs.itemDerivesListByLongUnitChain.not()) k else numNonSkipChildren
+                if (-1 == rhs.max && numNonSkipChildren > k) k else numNonSkipChildren
             }
 
             is RuntimeRuleRhsListSeparated -> {
                 // keep the parity (item vs separator position)
                 val k = maxOf(rhs.min, 1)
-                if (-1 == rhs.max && numNonSkipChildren > 2 * k + 1 && rhs.itemDerivesListByLongUnitChain.not()) 2 * k + (numNonSkipChildren % 2) else numNonSkipChildren
+                if (-1 == rhs.max && numNonSkipChildren > 2 * k + 1) 2 * k + (numNonSkipChildren % 2) else numNonSkipChildren
             }
 
             is RuntimeRuleRhsNonTerminal -> numNonSkipChildren
@@ -75,13 +112,26 @@ internal class GrowingNodeIndex(
     val complete:SpptDataNode by lazy {
         val rule = runtimeState.state.firstRule
         val option = runtimeState.optionList[0]
-        CompleteTreeDataNode(rule, startPosition, nextInputPositionAfterSkip, nextInputPositionBeforeSkip, option,dynamicPriority)
+        // the context tag: the state of the previous nodes, in a grammar whose forest is contextual (formal definition Def contextual forest)
+        val tag0 = if (runtimeState.state.isContextTagged) stateBelowPrevious else null
+        val tag = if (null == prefMark) tag0 else PrefTag(tag0, prefMark)
+        CompleteTreeDataNode(rule, startPosition, nextInputPositionAfterSkip, nextInputPositionBeforeSkip, option, dynamicPriority, false, tag)
         //CompleteNodeIndex(runtimeState.state, startPosition, nextInputPositionBeforeSkip, nextInputPositionAfterSkip)
+    }
+
+    /**
+     * The version of this complete node for the items of the list [list] (formal definition: self-nested items and versions):
+     * the node L again over its text (for an empty text: holding an empty L) or not. Only for a node with [pathVersion].
+     */
+    fun completeVersion(list: RuntimeRule): SpptDataNode {
+        val plain = complete
+        return CompleteTreeDataNode(plain.rule, plain.startPosition, plain.nextInputPosition, plain.nextInputNoSkip, plain.option, plain.dynamicPriority, false,
+            plain.contextTag, list, pathVersion?.contains(list) == true)
     }
 
     val dynamicPriority:List<Int> get() = childrenPriorities.map { it.get(0) }
 
-    private val _hashCode = arrayOf(runtimeState, startPosition, nextInputPositionAfterSkip, numNonSkipChildren).contentHashCode()
+    private val _hashCode = arrayOf(runtimeState, startPosition, nextInputPositionAfterSkip, numNonSkipChildren, stateBelowPrevious, listEmpty, listLastEmpty, pathText, pathVersion, prefMark).contentHashCode()
 
     val isComplete: Boolean get() = runtimeState.isAtEnd
     val isGoal: Boolean get() = runtimeState.state.isGoal
@@ -100,6 +150,12 @@ internal class GrowingNodeIndex(
             this.startPosition != other.startPosition -> false
             this.nextInputPositionAfterSkip != other.nextInputPositionAfterSkip -> false
             this.numNonSkipChildren != other.numNonSkipChildren -> false
+            this.stateBelowPrevious != other.stateBelowPrevious -> false
+            this.listEmpty != other.listEmpty -> false
+            this.listLastEmpty != other.listLastEmpty -> false
+            this.pathText != other.pathText -> false
+            this.pathVersion != other.pathVersion -> false
+            this.prefMark != other.prefMark -> false
             else -> true
         }
     }
@@ -111,7 +167,11 @@ internal class GrowingNodeIndex(
             postfix = "]",
             separator = "|"
         ) { it }
-        return "GNI{state=${runtimeState.state},lhs=$ctStr,sp=${startPosition},np=$nextInputPositionAfterSkip,nc=$numNonSkipChildren}"
+        val below = stateBelowPrevious?.let { ",below=${it.number.value}" } ?: ""
+        val e = (if (listEmpty) ",e" else "") + (if (listLastEmpty) ",z" else "")
+        val v = pathVersion?.let { ",t=$pathText,v=${it.joinToString("|") { r -> r.tag }}" } ?: ""
+        val pm = prefMark?.let { ",pm=$it" } ?: ""
+        return "GNI{state=${runtimeState.state},lhs=$ctStr,sp=${startPosition},np=$nextInputPositionAfterSkip,nc=$numNonSkipChildren$below$e$v$pm}"
     }
 
 }

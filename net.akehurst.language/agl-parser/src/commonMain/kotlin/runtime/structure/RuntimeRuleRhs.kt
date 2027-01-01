@@ -219,15 +219,19 @@ class RuntimeRuleRhsChoice(
 
     override val rulePositionsNotAtStart: Set<RulePositionRuntime>
         get() = options.flatMapIndexed { op, choiceRhs ->
-            choiceRhs.rulePositionsNotAtStart.map { RulePositionRuntime(rule, OptionNum(op), it.position) }
+            when {
+                rule.nonProductiveOptions.contains(op) -> emptyList()
+                else -> choiceRhs.rulePositionsNotAtStart.map { RulePositionRuntime(rule, OptionNum(op), it.position) }
+            }
         }.toSet()
 
     override fun rhsItemsAt(option: OptionNum, position: Int): Set<RuntimeRule> {
         return options[option.asIndex].rhsItemsAt(RulePosition.OPTION_NONE, position)
     }
 
+    // options that use a rule that is not productive are left out (W17b, see RuntimeRule.isProductive)
     override val rulePositionsAtStart: Set<RulePositionRuntime>
-        get() = options.mapIndexed { op, _ ->
+        get() = options.indices.filterNot { rule.nonProductiveOptions.contains(it) }.map { op ->
             RulePositionRuntime(rule, OptionNum(op), RulePosition.START_OF_RULE)
         }.toSet()
 
@@ -256,10 +260,14 @@ class RuntimeRuleRhsOptional(
     override val rhsItems: List<List<Rule>> get() = listOf(listOf(optionalItem), listOf(RuntimeRuleSet.EMPTY))
 
     override val rulePositionsAtStart: Set<RulePositionRuntime>
-        get() = setOf(
-            RulePositionRuntime(rule, RulePosition.OPTION_OPTIONAL_ITEM, RulePosition.START_OF_RULE),
-            RulePositionRuntime(rule, RulePosition.OPTION_OPTIONAL_EMPTY, RulePosition.START_OF_RULE)
-        )
+        get() = when {
+            // an item that is not productive is left out (W17b, see RuntimeRule.isProductive)
+            optionalItem.isProductive.not() -> setOf(RulePositionRuntime(rule, RulePosition.OPTION_OPTIONAL_EMPTY, RulePosition.START_OF_RULE))
+            else -> setOf(
+                RulePositionRuntime(rule, RulePosition.OPTION_OPTIONAL_ITEM, RulePosition.START_OF_RULE),
+                RulePositionRuntime(rule, RulePosition.OPTION_OPTIONAL_EMPTY, RulePosition.START_OF_RULE)
+            )
+        }
 
     override val rulePositionsNotAtStart: Set<RulePositionRuntime>
         get() = setOf(
@@ -304,34 +312,6 @@ sealed class RuntimeRuleRhsList(
 
     abstract val min: Int
     abstract val max: Int
-
-    /**
-     * true when the item of this list derives the list by a chain of two or more unit steps
-     * (a choice option or a concatenation with exactly one item), e.g. L = [E / ',']+ ; E = X | 'a' ; X = L | 'b'.
-     * Then a complete node of the item cannot tell whether it nests the list at its start,
-     * so the list count is not capped in the GSS node identity (see GrowingNodeIndex.listSize).
-     */
-    internal val itemDerivesListByLongUnitChain: Boolean by lazy {
-        val list = this.rule
-        val item = this.rhsItems.firstOrNull()?.firstOrNull() as? RuntimeRule
-        if (null == item) return@lazy false
-        val depth = mutableMapOf(item to 0)
-        val todo = ArrayDeque(listOf(item))
-        var found = false
-        while (todo.isNotEmpty() && found.not()) {
-            val r = todo.removeFirst()
-            val d = depth[r]!!
-            val units = when (val rhs = r.rhs) {
-                is RuntimeRuleRhsChoice, is RuntimeRuleRhsConcatenation -> rhs.rhsItems.filter { 1 == it.size }.map { it[0] as RuntimeRule }
-                else -> emptyList()
-            }
-            for (u in units) when {
-                u == list -> if (d + 1 >= 2) found = true
-                depth.containsKey(u).not() -> { depth[u] = d + 1; todo.add(u) }
-            }
-        }
-        found
-    }
 }
 
 class RuntimeRuleRhsListSimple(
@@ -352,6 +332,11 @@ class RuntimeRuleRhsListSimple(
             min < 0 -> error("Internal Error: min must be > 0")
             MULTIPLICITY_N != max && min > max -> error("Internal Error: max must be > min")
             max == 0 -> setOf(RulePositionRuntime(rule, RulePosition.OPTION_MULTI_EMPTY, RulePosition.START_OF_RULE))
+            // an item that is not productive is left out (W17b, see RuntimeRule.isProductive); with min > 0 the list itself is not productive
+            repeatedRhsItem.isProductive.not() -> when (min) {
+                0 -> setOf(RulePositionRuntime(rule, RulePosition.OPTION_MULTI_EMPTY, RulePosition.START_OF_RULE))
+                else -> emptySet()
+            }
             min > 0 -> setOf(RulePositionRuntime(rule, RulePosition.OPTION_MULTI_ITEM, RulePosition.START_OF_RULE))
             else /* min == 0 && max > 0 */ -> setOf(
                 RulePositionRuntime(rule, RulePosition.OPTION_MULTI_ITEM, RulePosition.START_OF_RULE),
@@ -470,6 +455,11 @@ class RuntimeRuleRhsListSeparated(
             min < 0 -> error("Internal Error: min must be > 0")
             MULTIPLICITY_N != max && min > max -> error("Internal Error: max must be > min")
             max == 0 -> setOf(RulePositionRuntime(rule, RulePosition.OPTION_SLIST_EMPTY, RulePosition.START_OF_RULE))
+            // an item that is not productive is left out (W17b, see RuntimeRule.isProductive); with min > 0 the list itself is not productive
+            repeatedRhsItem.isProductive.not() -> when (min) {
+                0 -> setOf(RulePositionRuntime(rule, RulePosition.OPTION_SLIST_EMPTY, RulePosition.START_OF_RULE))
+                else -> emptySet()
+            }
             min > 0 -> setOf(RulePositionRuntime(rule, RulePosition.OPTION_SLIST_ITEM_OR_SEPERATOR, RulePosition.START_OF_RULE))
             else /* min == 0 && max > 0 */ -> setOf(
                 RulePositionRuntime(rule, RulePosition.OPTION_SLIST_ITEM_OR_SEPERATOR, RulePosition.START_OF_RULE),
@@ -524,7 +514,13 @@ class RuntimeRuleRhsListSeparated(
         else -> error("Internal Error: Invalid option value for SeparatedList - $option")
     }
 
-    override fun nextRulePositions(current: RulePositionRuntime): Set<RulePositionRuntime> = when (current.option) {
+    // a separator that is not productive is left out (W17b, see RuntimeRule.isProductive): the list then has at most one item
+    override fun nextRulePositions(current: RulePositionRuntime): Set<RulePositionRuntime> = when {
+        separatorRhsItem.isProductive -> nextRulePositionsAll(current)
+        else -> nextRulePositionsAll(current).filterNot { it.position == RulePosition.POSITION_SLIST_SEPARATOR }.toSet()
+    }
+
+    private fun nextRulePositionsAll(current: RulePositionRuntime): Set<RulePositionRuntime> = when (current.option) {
         RulePosition.OPTION_SLIST_EMPTY -> when {
             current.isAtStart && min == 0 -> setOf(current.atEnd())
             else -> emptySet()

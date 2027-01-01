@@ -144,8 +144,10 @@ Where the trees differ in several places, the keyword that starts first decides 
 
 ## Preference rules
 
-A preference rule chooses between alternatives that overlap, for example operator precedence.
-Later lines win over earlier ones, so here `/` binds tighter than `+`:
+A preference rule chooses between trees of the same text, for example for operator precedence.
+It never makes a sentence fail: a tree is left out only when a preferred tree of the same text exists.
+It is decided on finished parts of the tree, never on the next token.
+Later lines bind tighter, so here `/` binds tighter than `+`:
 
 ```agl
 E = v | add | div ;
@@ -159,13 +161,42 @@ preference E {
 }
 ```
 
-`a+b/c` parses as `add(a, div(b, c))`. Each line is `<alternative> on <terminals> left|right` (associativity).
-For an alternative that is a separated list (`add = [E / '+']2+`), write `add ITEM on '+' left`.
+`a+b/c` parses as `add(a, div(b, c))`, `a/b+c` as `add(div(a, b), c)` and `a+b+c` as `add(add(a, b), c)`.
+Each line is `<alternative> on <terminals> left|right` (associativity).
 
-Note that an alternative is also preferred when its node is finished and its body contains one of its terminals, so its line decides how tightly it binds, not only the next token.
-A preference rule decides only between the alternatives it names, so name every alternative that competes, e.g. for a dangling `else`:
-`IfStatement on 'else' right` then `IfElseStatement on 'else' right`.
-A preference uses longest match among the terminals possible at that point: `'or'` is not the token at the start of `originalType` (an IDENTIFIER matches longer), and `'-'` is not the token where `'->'` matches. So when a preference rule applies, a reading that needs the shorter terminal where a longer possible terminal matches is not taken.
+The block `preference E` compares nodes where an `E` is an operand. An operand is a part of an alternative whose rule matches
+infinitely many texts, such as each `E` in `add = E '+' E`; a terminal, or a rule such as `OP = '+' | '-'`, is not.
+A node of an earlier line is not taken as the first or last operand of a node of a later line.
+For two nodes of the same line, `left` nests them on the left (`(a+b)+c`) and `right` on the right (`a^(b^c)` for a line `pow on '^' right`).
+
+The terminals after `on` matter only where several lines name the same alternative: a node takes the line of the operator it read
+(the earliest of those lines, if it read operators of several).
+
+For an alternative that is a list (`add = [E / '+']2+`), write `add ITEM on '+' left`. The list stays flat: `a+b+c` is one `add`
+with three items, and a node of an earlier line is not taken as its first or last item (for a list with a minimum of at most 2, not as any item).
+
+A dangling `else` needs both alternatives, the shorter one first:
+
+```agl
+preference S {
+    ifThen on 'then' right
+    ifThenElse on 'else' right
+}
+```
+
+`if a then if b then c else d` then gives the `else` to the inner `if`.
+
+Where two alternatives named in the block read the same text and neither is inside the other, the later line wins
+(for `(a)` with `group` before `tuple`, the tree is the `tuple`). Alternatives with no line come after them, in the order of the choice.
+
+A line `infix <- prefix` (a spine) applies only to a `prefix` node that is directly in an `infix` node.
+An alternative with a spine line may have no other line, not even for other operators, and has the same parent wherever it is named:
+`A <- B` with `A <- C` is fine, but `A <- B` with `D <- B`, or with a line `B`, is an error (GRM-043). A spine of more than two rules is an error (GRM-026).
+
+Several blocks (for different rules) may name the same alternative. It must then have the same lines, with the same terminals after `on`,
+in every block (GRM-042), each line with the same associativity (GRM-044), and the blocks must not order two lines in opposite ways (GRM-045).
+A line that never compares two nodes has no effect and gets a warning (GRM-046), for example a block for a terminal,
+or a line whose alternative cannot be an operand of the block's rule.
 
 A grammar inherits the preference blocks of the grammars it extends. A preference block of its own for a rule replaces the inherited one for that rule
 (write the whole block again, with the options it should keep); an empty block, `preference E { }`, removes the inherited block and
@@ -173,8 +204,7 @@ gives no preference for that rule (also a way to choose between two different in
 different inherited blocks for one rule when the grammar has no block of its own for it (GRM-035). An inherited block is checked again where an
 `override` changes a rule it names.
 
-TODO: Preference options on list rules (e.g. `reference ITEM on 'when'`) are not yet covered by the formal semantics; postponed after release.
-TODO: a syntax for a preference that is decided only by the next token (not also when the alternative's node is finished); postponed after release.
+TODO: a syntax for a preference that is decided by the next token; postponed after release.
 
 ## Embedded grammars
 
@@ -192,6 +222,9 @@ grammar Doc {
     doc = 'nums' Numbers::list ';' ;
 }
 ```
+
+An embedded rule, or a skip rule of the embedded grammar, must not lead back to the rule that embeds it without reading any
+text: that is an error ([GRM-027](../issues/grammar.md#grm-027)). Left recursion and other rule cycles are fine.
 
 ## Extending a grammar
 

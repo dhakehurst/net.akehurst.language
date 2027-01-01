@@ -33,7 +33,7 @@ object Expressions : TestDataProviderAbstract() {
                 ),
                 TestDataParserSentencePass(
                     "paob",
-                    1,
+                    2,
                     listOf(
                         """
                             S { 'p' Exp { Ifx {
@@ -46,7 +46,7 @@ object Expressions : TestDataProviderAbstract() {
                 ),
                 TestDataParserSentencePass(
                     "paoboc",
-                    1,
+                    2,
                     listOf(
                         """
                             S { 'p' Exp { Ifx {
@@ -61,7 +61,7 @@ object Expressions : TestDataProviderAbstract() {
                 ),
                 TestDataParserSentencePass(
                     "paobocod",
-                    1,
+                    2,
                     listOf(
                         """
                             S { 'p' Exp { Ifx {

@@ -248,6 +248,112 @@ class test_Doc_Grammar {
         assertEquals(expected, tree(grammar, "a+b/c"))
     }
 
+    private fun flat(grammar: String, sentence: String) = tree(grammar, sentence).replace(Regex("\\s+"), " ")
+
+    @Test
+    fun preference_nesting() {
+        // grammar.md: "Preference rules", a/b+c and a+b+c
+        val grammar = """
+            namespace example
+            grammar Expr {
+                E = v | add | div ;
+                add = E '+' E ;
+                div = E '/' E ;
+                leaf v = "[a-z]+" ;
+
+                preference E {
+                    add on '+' left
+                    div on '/' left
+                }
+            }
+        """
+        assertEquals("E { add { E { div { E { v : 'a' } '/' E { v : 'b' } } } '+' E { v : 'c' } } }", flat(grammar, "a/b+c"))
+        assertEquals("E { add { E { add { E { v : 'a' } '+' E { v : 'b' } } } '+' E { v : 'c' } } }", flat(grammar, "a+b+c"))
+    }
+
+    @Test
+    fun preference_right() {
+        // grammar.md: "Preference rules", `right` nests on the right
+        val grammar = """
+            namespace example
+            grammar Expr {
+                E = v | pow ;
+                pow = E '^' E ;
+                leaf v = "[a-z]+" ;
+
+                preference E {
+                    pow on '^' right
+                }
+            }
+        """
+        assertEquals("E { pow { E { v : 'a' } '^' E { pow { E { v : 'b' } '^' E { v : 'c' } } } } }", flat(grammar, "a^b^c"))
+    }
+
+    @Test
+    fun preference_list() {
+        // grammar.md: "Preference rules", a list alternative stays flat
+        val grammar = """
+            namespace example
+            grammar Expr {
+                E = v | add | mul ;
+                add = [E / '+']2+ ;
+                mul = [E / '*']2+ ;
+                leaf v = "[a-z]+" ;
+
+                preference E {
+                    add ITEM on '+' left
+                    mul ITEM on '*' left
+                }
+            }
+        """
+        assertEquals("E { add { E { v : 'a' } '+' E { v : 'b' } '+' E { v : 'c' } } }", flat(grammar, "a+b+c"))
+        assertEquals("E { add { E { v : 'a' } '+' E { mul { E { v : 'b' } '*' E { v : 'c' } } } '+' E { v : 'd' } } }", flat(grammar, "a+b*c+d"))
+    }
+
+    @Test
+    fun preference_dangling_else() {
+        // grammar.md: "Preference rules", dangling else
+        val grammar = """
+            namespace example
+            grammar If {
+                skip leaf WS = "\s+" ;
+                S = v | ifThen | ifThenElse ;
+                ifThen = 'if' S 'then' S ;
+                ifThenElse = 'if' S 'then' S 'else' S ;
+                leaf v = "[a-z]" ;
+
+                preference S {
+                    ifThen on 'then' right
+                    ifThenElse on 'else' right
+                }
+            }
+        """
+        assertEquals(
+            "S { ifThen { 'if' WS : ' ' S { v : 'a' WS : ' ' } 'then' WS : ' ' S { ifThenElse { 'if' WS : ' ' S { v : 'b' WS : ' ' } 'then' WS : ' ' S { v : 'c' WS : ' ' } 'else' WS : ' ' S { v : 'd' } } } } }",
+            flat(grammar, "if a then if b then c else d")
+        )
+    }
+
+    @Test
+    fun preference_later_line_wins() {
+        // grammar.md: "Preference rules", same text: the later line wins
+        val grammar = """
+            namespace example
+            grammar Expr {
+                E = v | group | tuple ;
+                group = '(' E ')' ;
+                tuple = '(' [E / ',']* ')' ;
+                leaf v = "[a-z]+" ;
+
+                preference E {
+                    group on '(' left
+                    tuple on '(' left
+                }
+            }
+        """
+        assertEquals("E { tuple { '(' §tuple§sepList1 { E { v : 'a' } } ')' } }", flat(grammar, "(a)"))
+    }
+
     @Test
     fun embedded() {
         // grammar.md: "Embedded grammars"

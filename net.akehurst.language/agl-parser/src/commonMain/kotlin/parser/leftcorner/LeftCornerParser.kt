@@ -257,10 +257,23 @@ class LeftCornerParser(
 
         val match = rp.graph.treeData.complete
 
-        return if (match.root != null) {
-            rp.graph.keywordReadOut()
+        // the read-out also checks, in a contextual forest, that the root has a repetition-free tree (Theorem exact (b))
+        // the read-out can be long, so it stops when asked, like the parse (break-it B14)
+        val accepted = try {
+            match.root != null && rp.graph.keywordReadOut()
+        } catch (e: ParserInterruptedException) {
+            issues.error(sentence.locationFor(e.position, 0), ParserIssues.PRS_005_TERMINATED, IssueMessage.parserTerminated(e.reason))
+            streamer?.fail()
+            return ParseResultDefault(null, issues)
+        }
+        return if (accepted) {
             if (null != streamer) {
-                streamer.finish(rp.graph.treeData)
+                try {
+                    streamer.finish(rp.graph.treeData)
+                } catch (e: ParserInterruptedException) {
+                    issues.error(sentence.locationFor(e.position, 0), ParserIssues.PRS_005_TERMINATED, IssueMessage.parserTerminated(e.reason))
+                    streamer.fail()
+                }
                 ParseResultDefault(null, issues)
             } else {
                 // a parse over shared (canonical) rules gives its tree with the rule set's own rules (SX3)
