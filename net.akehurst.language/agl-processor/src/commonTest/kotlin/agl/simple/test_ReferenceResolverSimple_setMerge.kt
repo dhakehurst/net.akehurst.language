@@ -25,11 +25,18 @@ import net.akehurst.language.asm.api.AsmReference
 import net.akehurst.language.asm.api.AsmStructure
 import net.akehurst.language.asm.api.PropertyValueName
 import kotlin.test.Test
+import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
+import net.akehurst.language.expressions.processor.ExpressionsInterpreterOverTypedObjectCombined
+import net.akehurst.language.expressions.processor.objectGraphSimpleAsm
+import net.akehurst.language.issues.api.LanguageProcessorPhase
+import net.akehurst.language.issues.ram.IssueHolder
+import net.akehurst.language.objectgraph.api.EvaluationContext
+import net.akehurst.language.types.asm.StdLibDefault
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * L7 (D6b, David 29 Dec 2026): Set elements may hold references; elements that become equal at resolution merge, the first is kept.
+ * DP92a, DP104a (identity design): a ref Set keeps every written name, also when two names find the same object; reading it gives each object once.
  */
 class test_ReferenceResolverSimple_setMerge {
 
@@ -79,7 +86,7 @@ class test_ReferenceResolverSimple_setMerge {
             referenceStr = CrossReferenceString(
                 """
                 namespace test.model
-                  identify Decl by name | value
+                  refer-to Decl by name | value
                   references {
                     in Rule { property used refers-to Decl }
                   }
@@ -97,11 +104,20 @@ class test_ReferenceResolverSimple_setMerge {
     }
 
     @Test
-    fun references_to_the_same_object_merge() {
+    fun references_to_the_same_object__both_names_kept__read_once() {
         // 'a' and 'x' both name the Decl 'a : x'
-        val used = usedOf("r { a : x ; b : y ; } use a x")
-        assertEquals(1, used.size, used.toString())
-        assertEquals("a", ((used.first() as AsmReference).value as AsmStructure).getProperty(PropertyValueName("name")))
+        val res = processor.process("r { a : x ; b : y ; } use a x", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+        assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
+        val rule = res.asm!!.root.first() as AsmStructure
+        val used = (rule.getProperty(PropertyValueName("used")) as Collection<*>).toList()
+        assertEquals(2, used.size, used.toString())
+        assertTrue(used.all { ((it as AsmReference).value as AsmStructure).getProperty(PropertyValueName("name")) == "a" }, used.toString())
+        // reading merges: the one object once
+        val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
+        val og = objectGraphSimpleAsm(processor.typesDomain, processor.crossReferenceDomain, issues, LocationMapDefault())
+        val r = ExpressionsInterpreterOverTypedObjectCombined(og).evaluateStr(EvaluationContext.of(mapOf("r" to og.toTypedObject(rule, StdLibDefault.AnyType))), "r.used.size")
+        assertEquals(1L, og.valueOf(r), issues.toString())
+        assertTrue(issues.errors.isEmpty(), issues.toString())
     }
 
     @Test

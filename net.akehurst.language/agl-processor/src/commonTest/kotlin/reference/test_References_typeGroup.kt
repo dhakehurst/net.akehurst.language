@@ -122,6 +122,9 @@ class test_References_typeGroup {
             namespace test.Test
                 type-union Named = Def | Block
                 type-union All = Named | Other
+                refer-to Def by id
+                refer-to Block by id
+                refer-to Other by id
                 references { in Use { property id refers-to All } }
             """.trimIndent()
         val res = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(processor.typesDomain), CrossReferenceString(refs))
@@ -152,6 +155,9 @@ class test_References_typeGroup {
             namespace test.Test
                 type-union Named = Def | Block
                 type-union All = Named | Other | Def
+                refer-to Def by id
+                refer-to Block by id
+                refer-to Other by id
                 references { in Use { property id refers-to All | Block } }
             """.trimIndent()
         val res = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(processor.typesDomain), CrossReferenceString(refs))

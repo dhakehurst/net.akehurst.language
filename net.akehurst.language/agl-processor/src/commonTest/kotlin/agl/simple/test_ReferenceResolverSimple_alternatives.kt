@@ -50,8 +50,8 @@ class test_ReferenceResolverSimple_alternatives {
         val referenceStr = CrossReferenceString(
             """
             namespace test.Test
-                identify Package by identification.id | identification.shortName.id
-                identify Def by identification.id | identification.shortName.id
+                refer-to Package by identification.id | identification.shortName.id
+                refer-to Def by identification.id | identification.shortName.id
                 identify Use by id
 
                 scope Package { }
@@ -85,7 +85,7 @@ class test_ReferenceResolverSimple_alternatives {
     @Test
     fun reference_dsl_prints_alternatives() {
         val asString = processor.crossReferenceDomain.asString()
-        assertTrue(asString.contains("identify Def by identification.id | identification.shortName.id"), asString)
+        assertTrue(asString.contains("refer-to Def by identification.id | identification.shortName.id"), asString)
     }
 
     @Test

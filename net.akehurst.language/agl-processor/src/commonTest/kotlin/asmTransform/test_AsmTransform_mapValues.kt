@@ -77,7 +77,7 @@ class test_AsmTransform_mapValues {
         """.trimIndent()
         val REFERENCES = """
             namespace test.model
-              identify Decl by name
+              refer-to Decl by name
               references {
                 in Rule {
                   property used refers-to Decl

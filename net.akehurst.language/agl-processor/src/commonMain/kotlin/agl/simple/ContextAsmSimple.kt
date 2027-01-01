@@ -80,6 +80,8 @@ class SentenceContextAny(
 
     override val elementScopePaths: ElementScopePaths = ElementScopePathsDefault()
 
+    override val identityIndex: net.akehurst.language.reference.asm.IdentityIndex = net.akehurst.language.reference.asm.IdentityIndex()
+
     /**
      * The items in the scope contain a ScopePath to an element in an AsmSimple model
      */
@@ -89,6 +91,7 @@ class SentenceContextAny(
 
     fun clear() {
         scopeForSentence.clear()
+        identityIndex.clear()
     }
 
     override fun newScopeForSentence(sentenceIdentity: Any?): Scope {
@@ -96,6 +99,8 @@ class SentenceContextAny(
         scopeForSentence[sentenceIdentity ?: NULL_SENTENCE_IDENTIFIER] = newScope
         // the elements of the sentence's previous scope are not in the new one
         elementScopePaths.clearSentence(sentenceIdentity)
+        // identity design Part D: the entries of the sentence's old objects go (they are added again when the sentence is analysed)
+        identityIndex.clearSentence(sentenceIdentity ?: NULL_SENTENCE_IDENTIFIER)
         return newScope
     }
 
@@ -150,6 +155,8 @@ class SentenceContextAny(
             other.scopeForSentence.forEach { (k, v) -> result.merge(k,v) }
             result.elementScopePaths.addAll(this.elementScopePaths)
             result.elementScopePaths.addAll(other.elementScopePaths)
+            result.identityIndex.addAll(this.identityIndex)
+            result.identityIndex.addAll(other.identityIndex)
         }
     }
 

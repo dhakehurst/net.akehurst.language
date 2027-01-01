@@ -36,6 +36,7 @@ import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.asm.TypesDomainSimple
 import net.akehurst.language.types.builder.typesDomain
+import net.akehurst.language.types.api.PropertyCharacteristic
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -238,7 +239,7 @@ class test_CrossReferenceLanguage {
                 grammar Test {
                     rule1 = 'X' rule2 'Y' ;
                     rule2 = 'a' rule3 ;
-                    rule3 = "[a-z]" ;
+                    leaf rule3 = "[a-z]" ;
                 }
             """.trimIndent()
 
@@ -356,6 +357,7 @@ class test_CrossReferenceLanguage {
 
         val sentence = """
             namespace test.Test
+                refer-to Rule1 by rule2.rule3
                 references {
                     in Rule2 {
                         property rule3 refers-to Rule1
@@ -365,6 +367,7 @@ class test_CrossReferenceLanguage {
 
         val expected = crossReferenceDomain("Test") {
             declarationsFor("test.Test") {
+                referTo("Rule1", "rule2.rule3")
                 reference("Rule2") {
                     property("rule3", listOf("Rule1"), null)
                 }
@@ -426,8 +429,12 @@ class test_CrossReferenceLanguage {
                 }
             """.trimIndent()
 
+        // rule 9 (REF-072): each referred type needs an identity or a 'refer-to' line; Rule1's only property is the reference itself
         val sentence = """
             namespace test.Test
+                refer-to Rule1 by 'x'
+                refer-to Rule2 by rule3
+                refer-to Rule3 by 'y'
                 references {
                     in Rule1 {
                         property rule2 refers-to Rule1|Rule2|Rule3
@@ -437,6 +444,9 @@ class test_CrossReferenceLanguage {
 
         val expected = crossReferenceDomain("Test") {
             declarationsFor("test.Test") {
+                referTo("Rule1", "'x'")
+                referTo("Rule2", "rule3")
+                referTo("Rule3", "'y'")
                 reference("Rule1") {
                     property("rule2", listOf("Rule1", "Rule2", "Rule3"), null)
                 }
@@ -503,14 +513,17 @@ class test_CrossReferenceLanguage {
 
         val additionalTypeModel = typesDomain("externals", true) {
             namespace("external") {
-                data("AnExternalType1")
-                data("AnExternalType2")
+                // rule 9 (REF-072): a referred type needs an identity or a 'refer-to' line
+                data("AnExternalType1") { propertyOf(setOf(PropertyCharacteristic.READ_ONLY, PropertyCharacteristic.STORED), "name", "String", false) }
+                data("AnExternalType2") { propertyOf(setOf(PropertyCharacteristic.READ_ONLY, PropertyCharacteristic.STORED), "name", "String", false) }
             }
         }
 
         val sentence = """
             namespace test.Test
                 import external
+                refer-to AnExternalType1 by name
+                refer-to AnExternalType2 by name
                 references {
                     in Rule2 {
                         property rule3 refers-to AnExternalType1 | AnExternalType2
@@ -521,6 +534,8 @@ class test_CrossReferenceLanguage {
         val expected = crossReferenceDomain("Test") {
             declarationsFor("test.Test") {
                 import("external")
+                referTo("AnExternalType1", "name")
+                referTo("AnExternalType2", "name")
                 reference("Rule2") {
                     property("rule3", listOf("AnExternalType1", "AnExternalType2"), null)
                 }

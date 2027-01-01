@@ -57,7 +57,7 @@ class test_ReferenceResolverSimple_importIntoScope {
             """
             namespace test.Test
                 identify Package by id
-                identify Def by id visibility visibility
+                refer-to Def by id visibility visibility
                 identify Use by id
                 import-into-scope AllImport members-of qname visibility visibility
                 import-into-scope OneImport element qname visibility visibility

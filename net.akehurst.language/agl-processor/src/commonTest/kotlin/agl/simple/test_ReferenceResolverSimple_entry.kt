@@ -54,8 +54,8 @@ class test_ReferenceResolverSimple_entry {
         val referenceStr = CrossReferenceString(
             """
             namespace test.Test
-                identify Def by id entry ${'$'}container
-                identify Alias by id alias-for qname
+                refer-to Def by id entry ${'$'}container
+                refer-to Alias by id alias-for qname
                 identify Use by id
 
                 scope Def {
@@ -88,7 +88,7 @@ class test_ReferenceResolverSimple_entry {
     @Test
     fun reference_dsl_asString_parses_again() {
         val asString = processor.crossReferenceDomain.asString()
-        assertTrue(asString.contains("identify Def by id entry \$container"), asString)
+        assertTrue(asString.contains("refer-to Def by id entry \$container"), asString)
         assertTrue(asString.contains("refers-to entry Member | Alias"), asString)
         assertTrue(asString.contains("import forall item of-type EntryImport entry qname"), asString)
         val again = Agl.processorFromStringSimple(grammarDefinitionStr = grammarStr, referenceStr = CrossReferenceString(asString))
@@ -150,19 +150,18 @@ class test_ReferenceResolverSimple_entry {
     }
 
     @Test
-    fun entry_with_by_global_identifier__error() {
+    fun entry_for_a_type_looked_up_by_identity_index__error() {
         val refs = CrossReferenceString(
             """
             namespace test.Test
                 globally-identify Def by List(id)
-                identify Def by id entry ${'$'}container
                 references {
-                    in Pick { property qname refers-to entry Member by global-identifier }
+                    in Pick { property qname refers-to entry Def }
                 }
             """.trimIndent()
         )
         val errors = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(processor.typesDomain), refs).allIssues.errors.map { it.message }
-        assertTrue(errors.any { it.contains("'refers-to entry' cannot be used with 'by global-identifier'") }, errors.toString())
+        assertTrue(errors.any { it.contains("'refers-to entry' finds the entry of a scope item, but the referred type(s) are looked up through the identity index") }, errors.toString())
     }
 
     @Test
@@ -170,7 +169,7 @@ class test_ReferenceResolverSimple_entry {
         val refs = CrossReferenceString(
             """
             namespace test.Test
-                identify Def by id entry notAProperty
+                refer-to Def by id entry notAProperty
             """.trimIndent()
         )
         val errors = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(processor.typesDomain), refs).allIssues.errors.map { it.message }

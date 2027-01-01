@@ -72,6 +72,10 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         super.register(this::globalIdentifiable)
         super.register(this::scope)
         super.register(this::identifiable)
+        super.register(this::referTo)
+        super.register(this::shared)
+        super.register(this::sharedDeclaration)
+        super.register(this::scopeItem)
         super.register(this::identifyingExpressions)
         super.register(this::inScope)
         super.register(this::visibility)
@@ -95,7 +99,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         super.register(this::propertyReferenceWhen)
         super.register(this::propertyWhenOption)
         super.register(this::propertyWhenElse)
-        super.register(this::byGlobalIdentifier)
+        super.register(this::identifiedBy)
         super.register(this::refersToEntry)
         super.register(this::propertyWhenItem)
         super.register(this::from)
@@ -158,6 +162,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         val typeGroups = rootDeclarations.filterIsInstance<TypeGroupDefault>()
         val globalPrefixes = rootDeclarations.filterIsInstance<GlobalPrefix>()
         val globalIdentifiables = rootDeclarations.filterIsInstance<GlobalIdentifiableDefault>()
+        val sharedDeclarations = rootDeclarations.filterIsInstance<SharedDeclarationDefault>()
         val scopes = children[1] as List<ScopeDefinitionDefault>
         val referencesOpt = children[2] as List<ReferenceDefinitionDefault>?
         return { ns ->
@@ -206,6 +211,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
                     decl.globalIdentifiable.add(gid)
                 }
             }
+            decl.sharedDeclaration.addAll(sharedDeclarations)
             decl.also { setLocationFor(it,nodeInfo,sentence) }
         }
     }
@@ -257,8 +263,36 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
     private fun identifyingExpressions(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<Expression> =
         (children as List<Any?>).toSeparatedList<Any?, Expression, String>().items
 
-    // identifiable = 'identify' possiblyQualifiedTypeReference 'by' identifyingExpressions inScope? visibility? aliasFor? entry? ;
+    // scopeItem = identifiable | referTo ;
+    private fun scopeItem(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Any =
+        children[0] as Any
+
+    // shared = 'shared' ;
+    private fun shared(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Boolean = true
+
+    // sharedDeclaration = 'shared' possiblyQualifiedTypeReference ;
+    private fun sharedDeclaration(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): SharedDeclarationDefault {
+        val typeName = children[1] as PossiblyQualifiedName
+        val sd = SharedDeclarationDefault(typeName)
+        setLocationFor(sd, nodeInfo, sentence)
+        locationMap[typeName]?.let { locationMap.add(ParsePath(), PropertyValue(sd, "simpleTypeName"), it) }
+        return sd
+    }
+
+    // identifiable = 'identify' shared? possiblyQualifiedTypeReference 'by' expression ;
     private fun identifiable(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): IdentifiableDefault {
+        val shared = true == children[1]
+        val simpleTypeName = children[2] as PossiblyQualifiedName
+        val expression = children[4] as Expression
+        val identifiable = IdentifiableDefault(simpleTypeName, expression, shared = shared)
+        setLocationFor(identifiable, nodeInfo, sentence)
+        locationMap.add(ParsePath(), PropertyValue(identifiable, "simpleTypeName"), locationMap[simpleTypeName]!!)
+        locationMap[expression]?.let { locationMap.add(ParsePath(), PropertyValue(identifiable, "expression"), it) }
+        return identifiable
+    }
+
+    // referTo = 'refer-to' possiblyQualifiedTypeReference 'by' identifyingExpressions inScope? visibility? aliasFor? entry? ;
+    private fun referTo(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): IdentifiableDefault {
         val simpleTypeName = children[1] as PossiblyQualifiedName
         val alternatives = unionAfterTypeOperator(children[3] as List<Expression>)
         val expression = alternatives.first()
@@ -266,7 +300,8 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         val visibility = children[5] as Expression?
         val aliasFor = children[6] as NavigationExpression?
         val entry = children[7] as Expression?
-        val identifiable = IdentifiableDefault(simpleTypeName, expression, visibility, aliasFor, alternatives, inScope, entry)
+        val identifiable = IdentifiableDefault(simpleTypeName, expression, visibility, aliasFor, alternatives, inScope, entry, referTo = true)
+        setLocationFor(identifiable, nodeInfo, sentence)
         inScope?.let { locationMap[it]?.let { loc -> locationMap.add(ParsePath(), PropertyValue(identifiable, "inScope"), loc) } }
         locationMap.add(ParsePath(), PropertyValue(identifiable, "simpleTypeName"), locationMap[simpleTypeName]!!)
         locationMap.add(ParsePath(), PropertyValue(identifiable, "expression"), locationMap[expression]!!)
@@ -481,7 +516,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
             issues.error(locationMap[navigation], ReferencesIssues.REF_009_ELSE_NOT_LAST, "In 'property ${navigation.asString()} when { }', 'else' must be the last option", data = null)
         }
         return options.mapIndexed { i, opt ->
-            ReferenceExpressionPropertyDefault(navigation, opt.typeReferences.asTypeOrGroupReferences(), opt.from?.first, opt.condition, opt.from?.second, opt.from?.third ?: false, i, opt.byGlobalIdentifier, opt.refersToEntry).also {
+            ReferenceExpressionPropertyDefault(navigation, opt.typeReferences.asTypeOrGroupReferences(), opt.from?.first, opt.condition, opt.from?.second, opt.from?.third ?: false, i, opt.refersToEntry, opt.identifiedBy).also {
                 locationMap[children[1]]?.let { loc -> locationMap.add(ParsePath(), PropertyValue(it, "propertyReference"), loc) }
                 opt.typeReferences.forEachIndexed { j, n ->
                     locationMap.add(ParsePath(), PropertyValue(it, "typeReferences[$j]"), locationMap[n]!!)
@@ -495,36 +530,36 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         children[0] as WhenOption
 
     private data class WhenOption(
-        val condition: Expression?, val typeReferences: List<PossiblyQualifiedName>, val from: Triple<NavigationExpression, NavigationExpression?, Boolean>?, val byGlobalIdentifier: Boolean,
+        val condition: Expression?, val typeReferences: List<PossiblyQualifiedName>, val from: Triple<NavigationExpression, NavigationExpression?, Boolean>?, val identifiedBy: Expression?,
         val refersToEntry: Boolean
     )
 
-    // propertyWhenOption = expression '->' 'refers-to' refersToEntry? typeReferences byGlobalIdentifier? from? ;
+    // propertyWhenOption = expression '->' 'refers-to' refersToEntry? typeReferences identifiedBy? from? ;
     private fun propertyWhenOption(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): WhenOption =
         WhenOption(
-            children[0] as Expression, children[4] as List<PossiblyQualifiedName>, children[6] as Triple<NavigationExpression, NavigationExpression?, Boolean>?, (children[5] as Boolean?) ?: false,
+            children[0] as Expression, children[4] as List<PossiblyQualifiedName>, children[6] as Triple<NavigationExpression, NavigationExpression?, Boolean>?, children[5] as Expression?,
             (children[3] as Boolean?) ?: false
         )
 
-    // propertyWhenElse = 'else' '->' 'refers-to' refersToEntry? typeReferences byGlobalIdentifier? from? ;
+    // propertyWhenElse = 'else' '->' 'refers-to' refersToEntry? typeReferences identifiedBy? from? ;
     private fun propertyWhenElse(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): WhenOption =
         WhenOption(
-            null, children[4] as List<PossiblyQualifiedName>, children[6] as Triple<NavigationExpression, NavigationExpression?, Boolean>?, (children[5] as Boolean?) ?: false,
+            null, children[4] as List<PossiblyQualifiedName>, children[6] as Triple<NavigationExpression, NavigationExpression?, Boolean>?, children[5] as Expression?,
             (children[3] as Boolean?) ?: false
         )
 
-    // byGlobalIdentifier = 'by' 'global-identifier' ;
-    private fun byGlobalIdentifier(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Boolean = true
+    // identifiedBy = 'by' expression ;
+    private fun identifiedBy(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Expression = children[1] as Expression
 
     // refersToEntry = 'entry' ;
     private fun refersToEntry(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Boolean = true
 
-    //propertyReferenceExpression = 'property' rootOrNavigation 'refers-to' refersToEntry? typeReferences byGlobalIdentifier? from? condition? ;
+    //propertyReferenceExpression = 'property' rootOrNavigation 'refers-to' refersToEntry? typeReferences identifiedBy? from? condition? ;
     private fun propertyReferenceExpression(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): ReferenceExpressionPropertyDefault {
         val expr = children[1] as Expression
         val refersToEntry = (children[3] as Boolean?) ?: false
         val typeReferences = children[4] as List<PossiblyQualifiedName>
-        val byGlobalIdentifier = (children[5] as Boolean?) ?: false
+        val identifiedBy = children[5] as Expression?
         val from = children[6] as Triple<NavigationExpression, NavigationExpression?, Boolean>?
         val condition = children[7] as Expression?
 
@@ -536,7 +571,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
                 NavigationExpressionDefault(RootExpressionDefault.ERROR, emptyList())
             }
         }
-        return ReferenceExpressionPropertyDefault(navigation, typeReferences.asTypeOrGroupReferences(), from?.first, condition, from?.second, from?.third ?: false, byGlobalIdentifier = byGlobalIdentifier, refersToEntry = refersToEntry).also {
+        return ReferenceExpressionPropertyDefault(navigation, typeReferences.asTypeOrGroupReferences(), from?.first, condition, from?.second, from?.third ?: false, refersToEntry = refersToEntry, identifiedBy = identifiedBy).also {
             locationMap[expr]?.let { loc -> locationMap.add(ParsePath(), PropertyValue(it, "propertyReference"), loc) }
             typeReferences.forEachIndexed { i, n ->
 //                locationMap[PropertyValue(it, "typeReferences[$i]")] = locationMap[n]!!
