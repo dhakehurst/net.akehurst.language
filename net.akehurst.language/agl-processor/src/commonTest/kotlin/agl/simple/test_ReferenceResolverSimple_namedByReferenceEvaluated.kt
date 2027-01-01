@@ -54,8 +54,8 @@ class test_ReferenceResolverSimple_namedByReferenceEvaluated {
             referenceStr = CrossReferenceString(
                 """
                 namespace test.Test
-                    identify Def by id
-                    identify Perform by $identifyPerform
+                    refer-to Def by id
+                    refer-to Perform by $identifyPerform
                     scope Def { }
                     references {
                         in Ref { property id refers-to Def|Perform }

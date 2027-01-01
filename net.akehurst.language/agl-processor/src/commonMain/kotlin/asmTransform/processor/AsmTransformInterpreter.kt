@@ -176,6 +176,8 @@ class AsmTransformInterpreter(
 
             else -> evaluateSelfStatement(evc, trRule.expression)
         }
+        // one error per failure (Part IV, Def. Evaluation): the node's value is the error, which fails a parent that reads it, silently
+        if (exprInterpreter.lastEvaluationFailed) return objectGraph.any(net.akehurst.language.expressions.processor.EvaluationFailure)
         trRule.modifyClauses.forEach { executeModifyClause(evc, result, it) }
         return result
     }
@@ -208,7 +210,8 @@ class AsmTransformInterpreter(
 
     private fun modifyObject(evc: EvaluationContext, obj: TypedObject, variableName: String?, statements: List<VariableAssignmentStatement>) {
         val evcU = variableName?.let { evc.child(mapOf(it to obj)) } ?: evc
-        exprInterpreter.propertyAssignmentBlock(evcU, obj, statements)
+        // the object was made by another rule of the run: its run-time type is checked (Part IV L2, P4)
+        exprInterpreter.propertyAssignmentBlock(evcU, obj, statements, modifiesExisting = true)
     }
 
     private  fun evaluateSelfStatement(evc: EvaluationContext, expression: Expression): TypedObject {

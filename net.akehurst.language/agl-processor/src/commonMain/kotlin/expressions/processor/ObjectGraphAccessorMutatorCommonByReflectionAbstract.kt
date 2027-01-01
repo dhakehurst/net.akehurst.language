@@ -318,7 +318,7 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
         obj is TypedObject -> obj as TypedObject
         // D9a: a tuple value has the tuple type it was stored at (it keeps its marks), not the bare 'TupleType'
         obj is AsmStructure && obj.qualifiedTypeName == StdLibDefault.TupleType.qualifiedName -> typedAs(obj, tupleTypeAt(obj, ifNotFound))
-        obj is AsmStructure -> typedAs(obj, typeOfQualifiedNameOrNull(obj.qualifiedTypeName) ?: ifNotFound)
+        obj is AsmStructure -> typedAs(obj, typeOfQualifiedNameOrNull(obj.qualifiedTypeName)?.let { runtimeTypeOfStructure(it, obj) } ?: ifNotFound)
         else -> when (obj) {
             is Boolean -> typedAs(obj, StdLibDefault.Boolean)
             is Byte -> typedAs(obj.toLong(), StdLibDefault.Integer)
@@ -462,7 +462,7 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
         }
         alts.firstOrNull { a -> a.resolvedDefinitionOrNull == StdLibDefault.TupleType && a.typeArguments.mapNotNull { (it as? TypeArgumentNamed)?.name?.value }.toSet() == names }
             ?.let { return it.notNullable() }
-        return typeOfQualifiedNameOrNull(obj.qualifiedTypeName) ?: declared
+        return typeFor(obj, declared) // V-Tuple: the tuple type of its fields (AsmStructureTypeMapping)
     }
 
     override fun createTupleValueWithTypes(typeArgs: Map<String, TypeInstance>, args: Map<String, Any>, keepTypedValues: Boolean, markedFields: Set<String>): TypedObject {
@@ -515,13 +515,17 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
             StdLibDefault.OrderedSet.qualifiedName -> {
                 val elType = collectionType.typeArguments.firstOrNull()?.type ?: StdLibDefault.AnyType
                 val type = StdLibDefault.OrderedSet.type(listOf(elType.asTypeArgument))
-                typedAs(collection.toOrderedSet(), type)
+                val els = collection.toList()
+                clashIn(els)?.let { return clashNothing(collectionType, it) }
+                typedAs(els.toOrderedSet(), type)
             }
 
             StdLibDefault.Set.qualifiedName -> {
                 val elType = collectionType.typeArguments.firstOrNull()?.type ?: StdLibDefault.AnyType
                 val type = StdLibDefault.Set.type(listOf(elType.asTypeArgument))
-                typedAs(collection.toSet(), type)
+                val els = collection.toList()
+                clashIn(els)?.let { return clashNothing(collectionType, it) }
+                typedAs(els.toSet(), type)
             }
 
             // Collection is abstract: a value asked for as a Collection is made as a Bag (unordered, keeps duplicates)
@@ -534,13 +538,26 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
             StdLibDefault.Map.qualifiedName -> {
                 val keyType = collectionType.typeArguments.getOrNull(0)?.type ?: StdLibDefault.AnyType
                 val valType = collectionType.typeArguments.getOrNull(1)?.type ?: StdLibDefault.AnyType
-                val map = collection.associate { it.self as Pair<Any, Any> }
+                val pairs = collection.map { it.self as Pair<Any, Any> }
+                clashIn(pairs.map { it.first })?.let { return clashNothing(collectionType, it) }
+                val map = pairs.toMap()
                 typedAs(map, StdLibDefault.Map.type(listOf(keyType.asTypeArgument, valType.asTypeArgument)))
             }
 
             else -> error("Unsupported collection type: '${collectionType.qualifiedTypeName.value}'")
         }
     }
+
+    // identity design v5.1 rule 5 (no silent loss): building a Set, OrderedSet or the keys of a Map may merge only values that do not clash
+    private fun clashIn(values: List<Any?>): String? = try {
+        values.aglDistinctIn(this)
+        null
+    } catch (e: AglValueClashException) {
+        e.message ?: "clash"
+    }
+
+    private fun clashNothing(collectionType: TypeInstance, message: String): TypedObject =
+        issueErrorReturnNothing(null, ExpressionsIssues.EXP_161_EQUAL_OBJECTS_MERGED, "Creating a '${collectionType.qualifiedTypeName.value}': $message.")
 
     override fun createCollectionFromQualifiedName(qualifiedTypeName: QualifiedName, collection: Iterable<TypedObject>): TypedObject {
         val colType = when (qualifiedTypeName) {

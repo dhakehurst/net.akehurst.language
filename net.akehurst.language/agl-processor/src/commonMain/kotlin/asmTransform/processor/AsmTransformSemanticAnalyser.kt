@@ -194,6 +194,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                     checkAmbiguityNames(trs)
                 }
             }
+            // Part IV N1 (David 31 Dec 2026): the generated rules use the types of the written rules
+            useWrittenRuleTypesInGeneratedRules()
             for (trns in asm.namespace) {
                 for (trs in trns.definition) {
                     replaceUnionAlternativesWithTransformTypes(trs)
@@ -212,6 +214,125 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         }
         asm.reportDuplicateDefinitionName(_issues, locationMap, "asm-transform", AsmTransformIssues.ATR_026_DUPLICATE_TRANSFORM)
         return SemanticAnalysisResultDefault(_resolvedReferences, _issues)
+    }
+
+    /**
+     * as [TypeNamesForTypeOnlyRules], and a non-terminal (or embedded item) whose rule has a written rule of another type than the
+     * generated one has the written rule's type (Part IV N1)
+     */
+    private class TypeNamesAndWrittenRuleTypes(
+        names: Map<Pair<QualifiedName, GrammarRuleName>, SimpleName>,
+        val written: Map<Pair<QualifiedName, GrammarRuleName>, TypeInstance>
+    ) : Grammar2TypesDomainMapping by TypeNamesForTypeOnlyRules(names) {
+        override fun writtenRuleTypeOrNull(grammar: QualifiedName, ruleName: GrammarRuleName): TypeInstance? = written[Pair(grammar, ruleName)]
+    }
+
+    /**
+     * the written rules (in rule sets with '#override-default-transform') whose type is not the type generated for their grammar rule,
+     * by (grammar, rule); rules in error, type-only rules and copied default rules are not written rules here
+     */
+    private fun writtenRuleTypesDifferentFromGenerated(): Map<Pair<QualifiedName, GrammarRuleName>, TypeInstance> {
+        val result = mutableMapOf<Pair<QualifiedName, GrammarRuleName>, TypeInstance>()
+        for (trns in _asm.namespace) {
+            for (trs in trns.definition) {
+                if (trs.options.overrideDefault.not()) continue
+                val defRs = transformFromGrammar.value.findDefinitionByQualifiedNameOrNull(trs.qualifiedName) ?: continue
+                val typeOnly = typeOnlyRules(trs).toSet()
+                for (trr in trs.rule) {
+                    if (trr.isResolved.not() || _copiedDefaultRules.any { it === trr } || trr in _rulesNotUsed || trr in _typeOnlyRulesInError || trr in typeOnly) continue
+                    val rn = trr.grammarRule.key.asGrammarRuleName
+                    val defRule = defRs.findOwnedRuleForGrammarRuleOrNull(rn)?.takeIf { it.isResolved } ?: continue
+                    // a default rule used for a type-only rule, or a retyped default rule
+                    if (defRule === trr) continue
+                    val wt = trr.resolvedType
+                    if (wt.resolvedDefinitionOrNull == StdLibDefault.NothingType.resolvedDefinition && wt.isNullable.not()) continue // in error
+                    if (wt.signature(null, 0) == defRule.resolvedType.signature(null, 0)) continue
+                    result[Pair(trs.qualifiedName, rn)] = wt
+                }
+            }
+        }
+        return result
+    }
+
+    /**
+     * Part IV N1, R4 (David 31 Dec 2026): a non-terminal has the type of the transform's rule for it, written or generated,
+     * everywhere (properties, tuple fields, list elements, optionals), so the generated rules and types that use a rule with a written
+     * rule of another type are made again with the written rule's type: the default transform is generated again with those types,
+     * the copied default rules are replaced by the new ones and the properties of the types cloned from the default transform get the new types.
+     * The written rules are typed against the first default transform; a written rule whose type changes again because of this
+     * (it reads a generated value whose type changed) is typed once more, at most a few times.
+     */
+    private fun useWrittenRuleTypesInGeneratedRules() {
+        var written = writtenRuleTypesDifferentFromGenerated()
+        var rounds = 0
+        while (written.isNotEmpty() && rounds < 3) {
+            rounds++
+            val regenerated = AsmTransformDomainDefault.fromGrammarDomain(_grammarDomain, configuration = TypeNamesAndWrittenRuleTypes(typeOnlyRuleNames(), written))
+            val regenAsm = regenerated.asm ?: return
+            val regenTypes = regenAsm.typesDomain ?: return
+            for (trns in _asm.namespace) {
+                for (trs in trns.definition) {
+                    if (trs.options.overrideDefault.not()) continue
+                    val regenRs = regenAsm.findDefinitionByQualifiedNameOrNull(trs.qualifiedName) ?: continue
+                    val grammar = _grammarDomain.findDefinitionByQualifiedNameOrNull(trs.qualifiedName)
+                    for (trr in trs.rule.toList()) {
+                        if (_copiedDefaultRules.none { it === trr }) continue
+                        // a choice rule keeps its type: the written alternatives' types replace its members (replaceUnionAlternativesWithTransformTypes)
+                        if (grammar?.findAllGrammarRuleOrNull(trr.grammarRule.key.asGrammarRuleName)?.rhs is Choice) continue
+                        val nr = regenRs.findOwnedRuleForGrammarRuleOrNull(trr.grammarRule.key.asGrammarRuleName)?.takeIf { it.isResolved } ?: continue
+                        if (nr.resolvedType.signature(null, 0) == trr.resolvedType.signature(null, 0) && nr.expression.asString() == trr.expression.asString()) continue
+                        val ntype = nr.resolvedType.findInOrCloneTo(_typesDomain)
+                        val newRule = AsmTransformationRuleDefault(nr.expression)
+                        newRule.grammarRule = ResolvableReferenceDefault(trr.grammarRule.key, trr.grammarRule.resolved)
+                        trr.modifyClauses.forEach { newRule.addModifyClause(it) }
+                        newRule.resolveTypeAs(ntype)
+                        newRule.setUnionMemberIndexByOption(nr.unionMemberIndexByOption)
+                        _copiedDefaultRules.removeAll { it === trr }
+                        _copiedDefaultRules.add(newRule)
+                        trs.setRule(newRule)
+                    }
+                }
+            }
+            // the properties of the generated types (cloned from the default transform, never a supplied type) get the types made again
+            for (ns in _typesDomain.namespace) {
+                if (ns !is GrammarTypesNamespace) continue
+                val regenNs = regenTypes.findNamespaceOrNull(ns.qualifiedName) ?: continue
+                for (t in ns.ownedTypes) {
+                    // a union (of a choice rule) is not changed here, see above
+                    if (isSupplied(t) || t !is StructuredType) continue
+                    val rt = regenNs.findOwnedTypeOrNull(t.name) as? StructuredType ?: continue
+                    for (rp in rt.property) {
+                        if (rp !is PropertyDeclarationStored) continue
+                        when (val p = t.findOwnedPropertyOrNull(rp.name)) {
+                            // R4: a rule that gives no property by its grammar gives one with a written rule
+                            null -> t.appendPropertyStored(rp.name, rp.typeInstance.findInOrCloneTo(_typesDomain), rp.characteristics)
+                                .also { (it as? net.akehurst.language.types.asm.PropertyDeclarationAbstract)?.metaInfo?.putAll(rp.metaInfo) }
+                            is PropertyDeclarationStored -> if (p.typeInstance.signature(null, 0) != rp.typeInstance.signature(null, 0)) {
+                                p.replaceTypeInstance(rp.typeInstance.findInOrCloneTo(_typesDomain))
+                            }
+                            else -> Unit
+                        }
+                    }
+                }
+            }
+            _typesDomain.resolveImports()
+            // the written rules typed again, against the new generated rules
+            val before = written
+            for (trns in _asm.namespace) {
+                for (trs in trns.definition) {
+                    for (trr in trs.rule) {
+                        if (trr.isResolved.not() || _copiedDefaultRules.any { it === trr } || trr in _rulesNotUsed || trr in _typeOnlyRulesInError) continue
+                        if (Pair(trs.qualifiedName, trr.grammarRule.key.asGrammarRuleName) !in before) continue
+                        trr.resolveTypeAs(typeFor(trs, trr))
+                    }
+                }
+            }
+            val again = writtenRuleTypesDifferentFromGenerated()
+            written = when {
+                again.keys == before.keys && again.all { (k, v) -> v.signature(null, 0) == before[k]?.signature(null, 0) } -> emptyMap()
+                else -> again
+            }
+        }
     }
 
     /**
@@ -793,9 +914,12 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                     }
                     continue
                 }
-                val ok = ass.isReference || null == vt.resolvedDefinitionOrNull || isFullyResolved(pd.typeInstance).not() || ExpressionTypeResolver.fitsStore(vt, pd.typeInstance)
-                        // a property derived from the grammar or created, changed into a 'ref' property later by the references definition (EP36/EP43)
-                        || ("true" == pd.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR] && isNameOrReferenceType(vt))
+                val fits = ass.isReference || null == vt.resolvedDefinitionOrNull || isFullyResolved(pd.typeInstance).not() || ExpressionTypeResolver.fitsStore(vt, pd.typeInstance)
+                // a property derived from the grammar or created, changed into a 'ref' property later by the references definition (EP36/EP43):
+                // then 'p := name' is an ERROR (DP32.7), given once the references definition is known
+                val nameToInferred = ass.isReference.not() && "true" == pd.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR] && isNameOrReferenceType(vt)
+                if (nameToInferred) recordNameGivenToInferredProperty(typeDecl, ass.variable.name, _locationMap?.get(ass) ?: locationOfRuleName(trr), "the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}'")
+                val ok = fits || nameToInferred
                 if (!ok) {
                     _issues.error(
                         _locationMap?.get(ass) ?: locationOfRuleName(trr), AsmTransformIssues.ATR_014_VALUE_TYPE,
@@ -804,6 +928,10 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                 }
             }
         }
+    }
+
+    private fun recordNameGivenToInferredProperty(owner: TypeDefinition, propertyName: String, location: InputLocation?, where: String) {
+        (_asm as? AsmTransformDomainDefault)?.namesGivenToInferredProperties?.add(AsmTransformDomainDefault.NameGivenToInferredProperty(owner, propertyName, location, where))
     }
 
     /**
@@ -1021,8 +1149,11 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                         }
                         continue
                     }
-                    val ok = ass.isReference || null == vt.resolvedDefinitionOrNull || ExpressionTypeResolver.fitsStore(vt, pd.typeInstance)
-                            || ("true" == pd.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR] && isNameOrReferenceType(vt))
+                    val fits = ass.isReference || null == vt.resolvedDefinitionOrNull || ExpressionTypeResolver.fitsStore(vt, pd.typeInstance)
+                    // see the same check in the rules above (EP36/EP43, DP32.7)
+                    val nameToInferred = ass.isReference.not() && "true" == pd.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR] && isNameOrReferenceType(vt)
+                    if (nameToInferred) recordNameGivenToInferredProperty(typeDef, ass.variable.name, _locationMap?.get(ass) ?: loc, rule)
+                    val ok = fits || nameToInferred
                     if (!ok) {
                         _issues.error(
                             _locationMap?.get(ass) ?: loc, AsmTransformIssues.ATR_014_VALUE_TYPE,
@@ -1040,6 +1171,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
      * The type of a rule ('r: T() {...}', '{ T -> ...}') is checked where the rule is typed.
      * BT4 (David 2026-12-11): a property set in a rule or in a created object ('T() { p := e }') must not be derived ('drv'), else an ERROR;
      * a transformation sets the stored properties a derived property is computed from.
+     * B25-E check A1 (F6): nor may it be 'idn', or a property of a value type: only the constructor sets those (ATR-030).
      */
     private fun checkTypeNames(trs: AsmTransformRuleSet) {
         val lookup = typeLookupFor(trs)
@@ -1054,6 +1186,12 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                         _issues.error(
                             _locationMap?.get(ass) ?: locationOfRuleName(trr), AsmTransformIssues.ATR_019_DERIVED_PROPERTY_SET,
                             "Property '${st.name.value}.${pd.name.value}' is derived, it cannot be set (in the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}')"
+                        )
+                    } else if (pd.isIdentity || st is ValueType) {
+                        // B25-E check A1 (F6): only the constructor sets an 'idn' property or a property of a value type
+                        _issues.error(
+                            _locationMap?.get(ass) ?: locationOfRuleName(trr), AsmTransformIssues.ATR_031_CONSTRUCTOR_ONLY_PROPERTY,
+                            "Property '${st.name.value}.${pd.name.value}' is ${if (pd.isIdentity) "'idn'" else "a property of a value type"}, only the constructor sets it (in the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}')"
                         )
                     }
                 }
@@ -1190,9 +1328,16 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                 }
             }
 
-            // self is the parse node of the rule (as for the property assignments of a created object), so 'children', 'child', '\$alternative' can be used
-            expr is CreateTupleExpression -> exprTypeResolver.typeFor(expr, AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE)
-            expr is CastExpression -> exprTypeResolver.typeFor(expr, AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE)
+            // self is the parse node of the rule (as for the property assignments of a created object), so 'children', 'child', '\$alternative' can be used;
+            // they, and the places '\$ambiguity[k]' of an '||' rule, are typed from the grammar rule (Part IV, DP49)
+            expr is CreateTupleExpression -> {
+                setChildTypes(exprTypeResolver, trs, trr)
+                exprTypeResolver.typeFor(expr, AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE)
+            }
+            expr is CastExpression -> {
+                setChildTypes(exprTypeResolver, trs, trr)
+                exprTypeResolver.typeFor(expr, AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE)
+            }
             else -> unsupportedRuleExpression(trr)
         }
         return exprType

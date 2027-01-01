@@ -135,7 +135,7 @@ object StdFunctionLib : FunctionLib {
             NamedTypeReferenceDefault(StdLibDefault.Map.qualifiedName, emptyList(), false),
             null
         ).also {
-            it.execution = { args -> args.associate { a -> a as Pair<*, *> } }
+            it.execution = { args -> args.map { a -> a as Pair<*, *> }.also { ps -> ps.map { p -> p.first }.aglDistinct() }.toMap() } // rule 5: keys that clash are an ERROR (EXP-161)
         }
     }
 
@@ -458,13 +458,6 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                         check(args.isEmpty()) { "Method '${methodName}' takes no arguments, received ${args.size}" }
                         Collection_resolved(self)
                     }
-                }
-                // DP49 (generated '||' rules): the elements that are not \$nothing, a Collection of the same kind with non-nullable element type
-                methodPrimitive("filterNotNothing", "Collection") {
-                    description("The elements of this Collection that are not \$nothing, a Collection of the same kind; the element type is not nullable.")
-                    returnTypeArgument("E")
-                    execution { self, args -> Collection_convert(methodName, self, args) { c -> Collection_filterNotNothing(self, c) } }
-                    executionSuspend { self, args -> Collection_convert(methodName, self, args) { c -> Collection_filterNotNothing(self, c) } }
                 }
                 methodPrimitive("toBag", "Bag") {
                     description("A Bag of the elements of this Collection, duplicates kept.")
@@ -960,7 +953,9 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
         val elType = elementTypeOf(self)
         // TypedObjects are equal when their values are, so the keys group by value; LinkedHashMap keeps the first-seen order
         val groups = LinkedHashMap<TypedObject, MutableList<TypedObject>>()
-        typedElements(self).forEach { el -> groups.getOrPut(invoke(lambda, el)) { mutableListOf() }.add(el) }
+        val keyed = typedElements(self).map { el -> Pair(invoke(lambda, el), el) }
+        keyed.map { it.first }.aglDistinct() // rule 5: keys that clash are an ERROR (EXP-161)
+        keyed.forEach { (k, el) -> groups.getOrPut(k) { mutableListOf() }.add(el) }
         val keyType = groups.keys.map { it.type }.toSet().singleOrNull() ?: AnyType
         val listType = StdLibDefault.List.type(listOf(elType.asTypeArgument))
         val map = LinkedHashMap<TypedObject, TypedObject>()
@@ -1147,16 +1142,6 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
         else -> error("Expected a Collection, got '${self?.let { it::class.simpleName }}'")
     }
 
-    private fun isNothingElement(e: Any?): Boolean = null == e || Unit == e || e is net.akehurst.language.asm.api.AsmNothing
-
-    /** 'filterNotNothing' (DP49): the elements that are not \$nothing, of the kind of [self] (a Map is not changed: its entries are Pairs) */
-    private fun Collection_filterNotNothing(self: Any, elements: Collection<*>): Collection<*> = when (self) {
-        is Map<*, *> -> elements
-        is OrderedSet<*> -> elements.filterNot { isNothingElement(it) }.toOrderedSet()
-        is Set<*> -> elements.filterNot { isNothingElement(it) }.toCollection(LinkedHashSet())
-        is Bag<*> -> elements.filterNot { isNothingElement(it) }.toBag()
-        else -> elements.filterNot { isNothingElement(it) }
-    }
 
     private fun Collection_convert(methodName: String, self: Any, args: List<*>, convert: (Collection<*>) -> Collection<*>): Collection<*> {
         check(args.isEmpty()) { "Method '${methodName}' takes no arguments, received ${args.size}" }
@@ -1188,7 +1173,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
 
     private fun Collection_asMap(self: Any): Map<Any, Any>? {
         check(self is Collection<*>) { "Property 'asMap' is not applicable to '${self::class.simpleName}' objects." }
-        return self.associate {
+        return self.map {
             val el = when (it) {
                 is TypedObject -> it.self
                 else -> it
@@ -1202,6 +1187,6 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
 
                 else -> error("To convert a Collection via 'asMap' the elements must be either Pairs or Maps with key and value entries")
             }
-        }
+        }.also { ps -> ps.map { p -> p.first }.aglDistinct() }.toMap() // rule 5: keys that clash are an ERROR (EXP-161)
     }
 }

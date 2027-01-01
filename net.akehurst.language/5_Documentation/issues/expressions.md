@@ -349,7 +349,7 @@ A value typed `Any` is not checked (see [Indexes](../dsl/expressions.md#indexes)
 ### EXP-035
 
 **`==` or `!=` with an object that the expression builds, of a `data` type without `idn` properties (warning).**
-Hint: A data object without 'idn' properties equals only itself: compare a property, give the type 'idn' properties, or use '.sameIdentityAs(..)' (see 'Equality' in the expressions documentation).
+Hint: A data object without 'idn' properties equals only itself: compare a property, give the type 'idn' properties, or give the type an identity ('identify T by ..') (see 'Equality' in the expressions documentation).
 
 ```
 $self == Circle() { }
@@ -441,6 +441,20 @@ $self as TupleType<ref n: String>
 
 The same rules as for a `ref` property apply to every field marked `ref` (see [Tuples](../dsl/expressions.md#tuples) and
 [TYP-002](types.md#typ-002)).
+
+### EXP-043
+
+**An `idn` property, or a property of a `value` type, is set in the block of a created object (error).**
+Hint: Give it as a constructor argument, 'T(p := e)': only the constructor sets an 'idn' property or a property of a value type (see 'Setting properties' in the expressions documentation).
+
+With `data Tagged { constructor(val idn id: String) }`
+
+```
+Tagged(id := 'a') { id := 'b' }
+```
+
+The key of an object (its `idn` values) and every value object are fixed when the constructor ends
+(see [Setting properties](../dsl/expressions.md#setting-properties)).
 
 ### EXP-101
 
@@ -777,3 +791,136 @@ Hint: Give the tuple its marks: a tuple from Kotlin holds a kotlinx Reference at
 
 The read gives `$nothing`. A Kotlin `Map` used as a tuple has no marks, so it can't be a tuple whose type has marked fields
 (see [Tuples](../dsl/expressions.md#tuples)).
+
+### EXP-151
+
+**A method without a body is called on an object created by agl (error).**
+Hint: Give the method a body ('fun m(x: T): R = e'), or create the object from a Kotlin class that implements it (see 'Defining expressions' in the types documentation).
+
+```
+data Item { fun size(): Integer }
+```
+
+`Item() { }.size()` has nothing to run: an object created by agl has no Kotlin code. The call gives `$nothing`.
+See [Defining expressions](../dsl/types.md#defining-expressions).
+
+### EXP-152
+
+**A derived property without a derivation is read on an object created by agl (error).**
+Hint: Give the property a derivation ('drv p: T = e'), or create the object from a Kotlin class that implements it (see 'Defining expressions' in the types documentation).
+
+```
+data Item { drv size: Integer }
+```
+
+The read gives `$nothing`. See [Defining expressions](../dsl/types.md#defining-expressions).
+
+### EXP-153
+
+**Reading a derived property (or calling a method without parameters) of an object leads back to reading it again on the same object (error).**
+Hint: The derivation leads back to itself on the same object, so it would never end: compute it from other properties (see 'Defining expressions' in the types documentation).
+
+```
+data Node {
+  constructor(ref val other: Node)
+  drv x: Integer = other.x
+}
+```
+
+When `other` refers back to the same node, reading `x` reads `x` of the same node again. A cycle within one type is found
+before evaluation ([TYP-045](types.md#typ-045)); one through other objects is found here. The read gives `$nothing`.
+See [Defining expressions](../dsl/types.md#defining-expressions).
+
+### EXP-154
+
+**A `val` that has an initialiser is assigned (error).**
+Hint: Remove the assignment: the initialiser sets the property. To set it from outside, make it a 'var', or a constructor parameter without an initialiser (see 'Defining expressions' in the types documentation).
+
+```
+data A { constructor(n: Integer)  val a: Integer = n }
+```
+
+`A(n := 1) { a := 2 }` is an error: `a` is set only by its initialiser. An initialised `var` may be assigned afterwards.
+See [Defining expressions](../dsl/types.md#defining-expressions).
+
+### EXP-149
+
+**A modify rule or modify clause sets a property that the object's own type declares derived or `idn`, or that belongs to a `value` type (error).**
+Hint: Modify only objects whose type lets the property be set, e.g. name a narrower type in the clause ('u: T -> ...') (see 'Setting properties' in the expressions documentation).
+
+With `data A { val q: String? }` and `data C : A { drv q: String? }`, the asm-transform clause
+
+```agl
+modify ($result.item) { u: A -> q := 'set' }
+```
+
+sets `q` of each `A`, but not of a `C`, where `q` is derived. The property is not set; the other assignments are still made
+(see [Setting properties](../dsl/expressions.md#setting-properties)).
+
+### EXP-150
+
+**A value does not fit the type of the property in the object's own type (error, the store check).**
+Hint: Give a value of the property's type in the object's own type: a subtype may redefine a 'val' with a narrower type (see 'Setting properties' in the expressions documentation).
+
+With `data A { val p: Any }` and `data B : A { val p: String }`, the asm-transform clause
+
+```agl
+modify ($result.item) { u: A -> p := 1 }
+```
+
+sets `p` of each `A` to `1`, but `1` is not a `String`, so `p` of a `B` is not set
+(see [Setting properties](../dsl/expressions.md#setting-properties)).
+
+### EXP-155
+
+**A write would change an association end that a key reads, after the object was created (error).**
+Hint: Set the end when the object is created, or let the key read something else (see 'Associations' in the types documentation).
+
+```
+data Tag { drv idn id: String = item.toString() }
+data Item { }
+association { end ref var item: Item?  end ref var tag: Tag? }
+```
+
+With `t` a `Tag`, `i.tag := t` would also set `t.item`, and so change the key of `t`. Nothing is set.
+See [Associations](../dsl/types.md#associations).
+
+### EXP-160
+
+**A property that the object's identity reads is written after the object was built (error).**
+Hint: The property is part of the object's identity, which is fixed when the object is built: set it when creating the object, or make a new object (see 'Identity' in the references documentation).
+
+```
+identify Cls by name
+```
+
+With `c` made by `Cls('A')`, `c.name := 'B'` (a modify clause, an m2m update of an object it found, or the API) would change its identity.
+Nothing is set. See [Identity](../dsl/references.md#identity).
+
+### EXP-161
+
+**Two different objects that are `==` would be merged into one element or key (error).**
+Hint: Two different objects are '==' (equal identity), so agl would have to drop one: collect them in a List, give them a distinguishing identity, or use a 'value' type (see 'Identity' in the references documentation).
+
+```
+identify Cls by name
+```
+
+`Set(Cls(name := 'A') {}, Cls(name := 'A') {})` holds two different objects with the same identity. A Set, an OrderedSet, the keys of a Map,
+`toSet`, `toOrderedSet`, `groupBy` and `asMap` keep only one of two `==` values, so one object would be lost without notice.
+The same holds when the two objects are held inside equal tuples or collections. Equal values that are not objects (`Set(1, 1.0)`)
+and the same object twice are merged as before. The result is `$nothing`.
+Reading a stored Set or OrderedSet whose elements have come to clash (see REF-076) is this error too: the stored value keeps both. See [Identity](../dsl/references.md#identity).
+
+### EXP-156
+
+**A write would make an object own itself (error).**
+Hint: An object cannot own itself: take it out of its owner first, or hold it by a 'ref' property (see 'Ownership' in the types documentation).
+
+```
+data Node { cmp var child: List<Node> }
+```
+
+With `a` owning `b` (`a.child := List(b)`), `b.child := List(a)` would make `a` own itself through `b`. Nothing is set.
+The same holds for a `cmp` association end, also when it is set as the opposite of the end written.
+See [Ownership](../dsl/types.md#ownership).

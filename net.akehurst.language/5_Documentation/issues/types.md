@@ -158,8 +158,8 @@ The first declaration is kept.
 
 ### TYP-013
 
-**An association end has a type that is not found or is not a data type (error).**
-Hint: Give each end a data type, or List<T> of a data type T.
+**An association end has a type that is not found, is not a data type, or is not an allowed collection of one (error).**
+Hint: Give each end a data type without type parameters, or a List, Set, OrderedSet, Bag or Collection of one (see 'Associations' in the types documentation).
 
 ```
 data Person { }
@@ -167,6 +167,8 @@ association { end owner: Person  end name: String }
 ```
 
 An association links objects, so each end is a data type (or a list of one). The association is not created.
+
+See [Associations](../dsl/types.md#associations).
 
 ### TYP-014
 
@@ -387,7 +389,7 @@ the tuple's type to be clear (see [Tuples](../dsl/expressions.md#tuples)). The n
 ### TYP-034
 
 **A constructor parameter that is not used (warning).**
-Hint: Mark it 'val' or 'var' to set the property of that name, or remove it: a plain parameter is used only by a Kotlin constructor.
+Hint: Mark it 'val' or 'var' to set the property of that name, read it in an initialiser, or remove it: a plain parameter is used only by initialisers and Kotlin constructors.
 
 ```
 data Person {
@@ -395,7 +397,8 @@ data Person {
 }
 ```
 
-A parameter without `val` or `var` sets no property (see [Syntax](../dsl/types.md#syntax)). Only the constructor of a Kotlin class could use it,
+A parameter without `val` or `var` sets no property (see [Syntax](../dsl/types.md#syntax)). Only an initialiser (`val n: String = nickname`, see
+[Defining expressions](../dsl/types.md#defining-expressions)) or the constructor of a Kotlin class could use it,
 and `Person` has none here (its objects are AsmStructures), so `nickname` is given and then dropped. Reported for a language's written types
 definition; code that builds its own object mapping reports it with `ObjectMappingPolicy.checkImplementations`.
 
@@ -532,3 +535,161 @@ data Model { ref var byLink: Map<Link, String> }
 ```
 
 See [Keys](../dsl/types.md#keys).
+
+### TYP-045
+
+**Derived properties, or methods without parameters, read each other in a cycle on the same object (error).**
+Hint: Compute one of them from stored properties, so that reading it does not lead back to itself on the same object.
+
+```
+data A {
+  drv x: Integer = y + 1
+  drv y: Integer = x
+}
+```
+
+Reading `x` reads `y`, which reads `x` again: it would never end. A method with parameters may call itself. See [Defining expressions](../dsl/types.md#defining-expressions).
+
+### TYP-046
+
+**An initialiser reads a property that is not initialised before it (error).**
+Hint: An initialiser sees only the constructor parameters and the properties initialised before it: move it below the property it reads, or read a constructor parameter.
+
+```
+data A {
+  constructor(n: Integer)
+  val a: Integer = b
+  val b: Integer = n
+}
+```
+
+Initialisers run in order, supertypes first, before the object exists. See [Defining expressions](../dsl/types.md#defining-expressions).
+
+### TYP-047
+
+**An initialiser reads a constructor parameter that a constructor of the type does not have (error).**
+Hint: Add the parameter to that constructor, or redefine the property in this type with its own initialiser.
+
+```
+data A {
+  constructor(n: Integer)
+  constructor()
+  val a: Integer = n
+}
+```
+
+Every constructor of the type created must give each parameter that its initialisers, and those of its supertypes, read.
+See [Defining expressions](../dsl/types.md#defining-expressions).
+
+### TYP-048
+
+**Creating an object runs initialisers or defaults that create objects of the same kind again, with nothing that can stop it (error).**
+Hint: Creating the object would never end: make one of the initialisers depend on a constructor parameter (so the recursion can stop), or remove the creation.
+
+```
+data Node {
+  constructor()
+  cmp val next: Node = Node() { }
+}
+```
+
+See [Defining expressions](../dsl/types.md#defining-expressions).
+
+### TYP-049
+
+**A type inherits different defining expressions for one member (error).**
+Hint: Redefine the member in this type, with its own expression.
+
+```
+interface X { drv d: Integer = 1 }
+interface Y { drv d: Integer = 2 }
+data Z : X, Y { }
+```
+
+Which expression `Z` would use is not clear. If one supertype redefines the other's declaration, its expression is used.
+See [Defining expressions](../dsl/types.md#defining-expressions).
+
+### TYP-050
+
+**A derived `idn` property reads something a key may not depend on (error).**
+Hint: A key may read only 'val' properties set when the object is created (by a constructor parameter or an initialiser), derived properties that pass the same check, and std functions; not 'var' properties, '$identity' or user methods.
+
+```
+data A {
+  constructor(val n: String)
+  var m: String
+  drv idn k: String = n + m
+}
+```
+
+A key must not change after the object is created. See [Syntax](../dsl/types.md#syntax).
+
+### TYP-051
+
+**Keys depend on each other in a cycle through single, non-nullable `ref` properties (error).**
+Hint: Make one of the 'ref' properties on the cycle nullable (so a chain can end), or compute the key without the referred object's key (see 'Keys' in the types documentation).
+
+```
+data Package {
+  constructor(val name: String, ref val parent: Package)
+  drv idn id: String? = parent.id + name
+}
+```
+
+Every package needs a parent whose key is known first, so no package could ever get a key. With `ref val parent: Package?` the chain ends at a package
+without a parent. See [Keys](../dsl/types.md#keys).
+
+### TYP-052
+
+**Both ends of an association are `cmp` (error).**
+Hint: Make one of the ends 'ref' (see 'Associations' in the types documentation).
+
+```
+data Whole { }
+data Part { }
+association { end cmp var part: Part?  end cmp var whole: Whole? }
+```
+
+Each object would own the other. See [Associations](../dsl/types.md#associations).
+
+### TYP-053
+
+**The opposite of a `cmp` association end holds several objects (error).**
+Hint: Give the opposite end a single type, such as 'Whole?' instead of 'List<Whole>' (see 'Associations' in the types documentation).
+
+```
+data Whole { }
+data Part { }
+association { end cmp var part: List<Part>  end ref var whole: List<Whole> }
+```
+
+A part could then have several owners. See [Associations](../dsl/types.md#associations).
+
+### TYP-054
+
+**The name of an association end is already used by the type that gets it, a supertype or a subtype (error).**
+Hint: Give the end a name that the type, its supertypes and its subtypes do not use (see 'Associations' in the types documentation).
+
+```
+data Person { var name: String }
+data Car { }
+association { end ref var name: Car?  end ref var owner: Person? }
+```
+
+`Person` already has `name`, and a name must say which property or end is meant. See [Associations](../dsl/types.md#associations).
+
+### TYP-055
+
+**A redefinition of an association end changes it (error).**
+Hint: Redefine the end with the same type and the same characteristics, as a stored property (see 'Associations' in the types documentation).
+
+```
+data Animal { }
+data Dog : Animal { }
+data Person { }
+data Child : Person { ref var pet: Dog? }
+association { end ref var pet: Animal?  end ref var owner: Person? }
+```
+
+The end is set from the other side (`animal.owner := child`) without seeing the redefinition, so `Child.pet` could get a cat.
+See [Associations](../dsl/types.md#associations).

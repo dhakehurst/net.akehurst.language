@@ -98,6 +98,11 @@ class AsmSimpleBuilder(
         _asm.addRoot(value)
     }
 
+    /** a root that is $nothing, e.g. the value of an optional with no value */
+    fun nothing() {
+        _asm.addRoot(AsmNothingSimple)
+    }
+
     fun element(typeName: String, init: AsmElementSimpleBuilder.() -> Unit): AsmStructure {
         val path = AsmPathSimple.ROOT + (_asm.root.size).toString()
         val b = AsmElementSimpleBuilder(_typesDomain, _defaultNamespace, _crossReferenceDomain, _context, _scopeMap, this._asm, _identifyingValueInFor, path, typeName, true, _sentenceScope)
@@ -290,6 +295,14 @@ class AsmElementSimpleBuilder(
         return list
     }
 
+    /** a Set of elements, for a property whose type is a Set (the elements in the order given, each once) */
+    fun propertySetOfElement(name: String, init: ListAsmElementSimpleBuilder.() -> Unit): Set<Any> {
+        val list = this.propertyListOfElement(name, init)
+        val set: Set<Any> = list.elements.toCollection(LinkedHashSet<Any>())
+        this._element.setProperty(PropertyValueName(name), set)
+        return set
+    }
+
     /** a separated list: the values given in [init] are the items and separators alternating, item first, e.g. item, separator, item */
     fun propertyListSeparatedOfElement(name: String, init: ListAsmElementSimpleBuilder.() -> Unit): AsmListSeparated {
         val list = this.propertyListOfElement(name, init)
@@ -314,6 +327,15 @@ class AsmElementSimpleBuilder(
     fun referenceByLocator(name: String, locator: String) {
         val ref = AsmReferenceSimple.fromLocator(net.akehurst.language.asm.api.ReferenceLocator.parse(locator).getOrThrow())
         _element.setProperty(PropertyValueName(name), ref)
+    }
+
+    /** a list of references to objects of type [targetQualifiedTypeName] with the given locators, e.g. an opposite end set by an association's two-way write */
+    fun listOfReferencesByLocator(name: String, targetQualifiedTypeName: String, vararg locators: String) {
+        val refs = locators.map {
+            AsmReferenceSimple.fromLocator(net.akehurst.language.asm.api.ReferenceLocator.parse(it).getOrThrow())
+                .also { r -> r.targetTypeName = net.akehurst.language.base.api.QualifiedName(targetQualifiedTypeName) }
+        }
+        _element.setProperty(PropertyValueName(name), AsmListSimple(refs))
     }
 
     fun build(): AsmStructure {

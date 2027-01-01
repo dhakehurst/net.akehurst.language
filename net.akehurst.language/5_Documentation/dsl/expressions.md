@@ -99,7 +99,7 @@ Bindings of Kotlin objects (accessors and mutators given with the types builder)
 | `list.size`, `.isEmpty`, `.first`, `.last`, `.getOrNothing(i)`, `.map(f)`, `.filter(f)` | list properties and methods; `l.getOrNothing(i)` is an `E?`, the element at position `i`, `$nothing` when `i` is out of range (`l[i]` is an `E` and an error then) |
 | `set.size`, `.isEmpty`, `.map(f)`, `.filter(f)` | properties and methods of any collection (`List`, `Set`, `OrderedSet`, `Bag`, `Map`); an `OrderedSet` also has `.first` and `.last`. A `Bag` is unordered and keeps duplicates; it is also the value made for a property typed with the abstract `Collection` |
 | `c.toList()`, `.toSet()`, `.toOrderedSet()`, `.toBag()` | the elements of any collection as a `List`, a `Set`, an `OrderedSet` or a `Bag` (in order, `Set`/`OrderedSet` without duplicates, `Bag` with duplicates), with the same element type; e.g. to give a `List` to an `OrderedSet` property |
-| `c.filterNotNothing()` | the elements of a collection that are not `$nothing`, a collection of the same kind whose element type is not nullable (`List<T?>` gives `List<T>`); a `Map` is not changed. Used by the generated rule of an `\|\|` choice, whose value is a std `Ambiguity<T>` (see [asm-transform](asm-transform.md#ambiguous-choices-)) |
+| `c.filter({ x -> b })` | the elements for which `b` is `true`, always a `List` (also for a `Set`, `Bag` or `Map`, whose elements are `Pair`s). The result is a `List<E>` for elements of type `E`, unless `b` being `true` narrows `x` itself to a type `N`, by `x is T`, `x != $nothing`, `$nothing != x`, or an `and` of these: then it is a `List<N>`, e.g. `List(1, $nothing).filter({ x -> x != $nothing })` is a `List<Integer>`. Only a narrowing of `x` counts, not of `x.p` or of an `x` of an inner lambda; on a union of collections the result is the union of the results for each |
 | `c.groupBy({ e -> key })` | a `Map<K, List<E>>` from each key to the elements with that key; keys in the order first seen, elements in order; `K` is the type of the lambda |
 | `c.count()`, `c.count({ e -> Boolean })` | the number of elements (as `size`), or of those for which the lambda is `true`; an `Integer` |
 | `c.sum({ e -> n })`, `c.average({ e -> n })` | the sum / average of the `Integer` or `Real` values of the lambda; `sum` is an `Integer` if the lambda is `Integer` (a mix of values gives a `Real`), `0` for no values, and an error if an `Integer` sum is outside the range of an `Integer` (see [Partial operations](#partial-operations)); `average` is a `Real?`, `$nothing` for no values. As with the operators, if the lambda gives `$nothing` for any element the result is `$nothing` (`sum` is typed nullable exactly when the lambda's result is); filter first to leave such elements out: `c.filter({ e -> e.n != $nothing }).sum({ e -> e.n })` |
@@ -342,9 +342,28 @@ When equal values meet, the first one is kept: `Set(1, 1.0)` has one element, `1
 A Kotlin `Set` or `Map` read from a Kotlin object uses Kotlin's equality. If two of its elements (or keys) are equal for agl, reading it is an error
 (EXP-127); if storing an agl collection into a Kotlin `Set` or `Map` property makes Kotlin merge elements that agl keeps apart, that is an error (EXP-128).
 
-`==` does not compare the identity that the references DSL gives an object (its qualified name, for example). To compare by that identity, use
-`a.$identity` (a `List<String>?`, `$nothing` when the object has none) or `a.sameIdentityAs(b)`, which is `false` when either has no identity.
-Use `sameIdentityAs` rather than `a.$identity == b.$identity`, which is `true` for two objects that both have no identity.
+An object whose type has an identity (`identify T by e` in the references file, or `idn` properties) is equal to another object of the same
+runtime type with an equal identity: with `identify State by name`, two states named `X` are `==`, whatever their parents
+(see [Identity](references.md#identity)). `a.$identity` gives the identity, always a `List` (`c.$identity == List('A')`, not `== 'A'`), or `$nothing`
+when the object has none; `a.$qualifiedIdentity` adds the identities of its uniqueness parents and `==` on two of them compares them exactly;
+`a.$qualifiedPath` gives them as names, for messages and display only.
+
+### Setting properties
+
+A property is set when an object is made, by a constructor argument `T(p := e)` or in its block `T() { p := e }`, and by the
+transform DSLs while they build their objects (for example an asm-transform modify rule or modify clause). A `val` may be set
+like this only while the run that made its object is still building it; expressions never change an existing object.
+
+* An `idn` property, and every property of a `value` type, is set only by the constructor: setting one in a block, a modify rule
+  or a modify clause is an error (EXP-043, ATR-031). Give it as a constructor argument, `T(p := e)`.
+* Each value is checked against the type of the property in the object's own (run-time) type before it is stored (the store check).
+  It matters when the object's type is a subtype of the one the assignment was checked against: a subtype may redefine a `val`
+  with a narrower type. With `data A { val p: Any }` and `data B : A { val p: String }`, the asm-transform clause
+  `modify ($result.item) { u: A -> p := 1 }` cannot set `p` of a `B`: that is an error (EXP-150), and the property is not set.
+* A modify rule or clause is also checked on the property as the object's own type declares it: if that type makes it derived
+  or `idn`, or is a `value` type, the property cannot be set (EXP-149).
+
+The other assignments of the block or clause are still made.
 
 ## Values
 

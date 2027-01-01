@@ -58,13 +58,13 @@ class test_ReferenceResolverSimple_castAndLast {
         val referenceStr = CrossReferenceString(
             """
             namespace test.Test
-                identify Def by id
-                identify Part by id
-                identify Sub by id
-                identify Perform by (typeRef as Qref).&path.reference.part.last
-                scope Def { identify Def by id }
-                scope Part { identify Def by id identify Perform by (typeRef as Qref).&path.reference.part.last }
-                scope Sub { identify Def by id inherit members-of qref.last.path }
+                refer-to Def by id
+                refer-to Part by id
+                refer-to Sub by id
+                refer-to Perform by (typeRef as Qref).&path.reference.part.last
+                scope Def { refer-to Def by id }
+                scope Part { refer-to Def by id refer-to Perform by (typeRef as Qref).&path.reference.part.last }
+                scope Sub { refer-to Def by id inherit members-of qref.last.path }
                 scope Perform { inherit members-of (typeRef as Qref).path }
                 references {
                     in Qref { property path refers-to Def }

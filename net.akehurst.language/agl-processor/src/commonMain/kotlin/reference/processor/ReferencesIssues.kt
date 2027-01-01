@@ -78,7 +78,7 @@ object ReferencesIssues {
     /** The of-type of a 'forall' is not a subtype of the type of the loop variable. */
     val REF_017_OF_TYPE_NOT_SUBTYPE = LanguageIssueDefinition("REF-017", "Use a subtype of the elements of the collection.")
 
-    /** 'refers-to entry' is used with 'by global-identifier'. */
+    /** 'refers-to entry' is used for a type that is looked up through the identity index ('globally-identify'). */
     val REF_018_ENTRY_WITH_GLOBAL_IDENTIFIER = LanguageIssueDefinition("REF-018", "Use one of them.")
 
     /** 'else' is used where there is no 'from $previous...'; it is ignored. */
@@ -90,10 +90,10 @@ object ReferencesIssues {
     /** The referring property is not declared 'ref' in the types. */
     val REF_021_REFERRING_PROPERTY_NOT_REF = LanguageIssueDefinition("REF-021", "Declare the property 'ref' in the types definition.")
 
-    /** 'by global-identifier' is used with 'from'. */
+    /** 'from' is used for a type that is looked up through the identity index ('globally-identify'). */
     val REF_022_GLOBAL_IDENTIFIER_WITH_FROM = LanguageIssueDefinition("REF-022", "Remove the 'from': a global identity is not looked up in scopes.")
 
-    /** 'by global-identifier' is used for a type that has no 'globally-identify'. */
+    /** No longer reported (identity design v5.1 rule 9): was 'by global-identifier' for a type without 'globally-identify'; see REF-072, REF-073. */
     val REF_023_NO_GLOBAL_IDENTITY = LanguageIssueDefinition("REF-023", "Add a 'globally-identify' for the type or one of its supertypes.")
 
     /** A global identity used to look up references reads a reference. */
@@ -167,11 +167,11 @@ object ReferencesIssues {
     /** In 'identify T by e as A | b', 'b' is read as a second alternative of the union type 'A | b', but is not a type. */
     val REF_046_UNION_ALTERNATIVE_NOT_A_TYPE = LanguageIssueDefinition("REF-046", "To separate identifying expressions, write (e as A) | b.")
 
-    /** R7b: an 'identify' or 'globally-identify' expression reads the object's own '$identity', which it defines. */
+    /** R7b: a 'refer-to' expression reads the object's own '$identity' (an identity line that reads '$identity' is REF-064). */
     val REF_047_OWN_IDENTITY_USED = LanguageIssueDefinition("REF-047", "Use the object's properties, or the '\$identity' of another object such as its owner (see 'Identity' in the references documentation).")
 
-    /** R7b: identity expressions read each other's '$identity' in a cycle. */
-    val REF_048_IDENTITY_CYCLE = LanguageIssueDefinition("REF-048", "Break the cycle: let one of the identities use only properties (see 'Identity' in the references documentation).")
+    /** identity design rule 3: identities that hold each other's objects in a circle (by type); those objects have no identity. */
+    val REF_048_IDENTITY_CYCLE = LanguageIssueDefinition("REF-048", "Break the circle: let one of the identities read a value of the other object, such as its name (see 'Identity' in the references documentation).")
 
     /** DP15 C5: the element found for a reference is not of the type the reference was made for, e.g. '&{ 'a' : Item }' finds an 'Other'. */
     val REF_049_TARGET_NOT_OF_RECORDED_TYPE = LanguageIssueDefinition("REF-049", "Give the reference the type of the element it should find, or rename the elements so that the name finds one of that type (see 'References' in the expressions documentation).")
@@ -187,4 +187,71 @@ object ReferencesIssues {
 
     /** DP45b, D7d: the key of an object, set at resolution, cannot be set: a reference it holds is not resolved, or reading it fails. */
     val REF_053_KEY_NOT_SET = LanguageIssueDefinition("REF-053", "Resolve the object's references, or make its derived 'idn' readable once they are resolved (see 'Keys' in the types documentation).")
+
+    /** DP75a: names resolved at association ends would give a single-valued end two different objects; nothing is linked for them */
+    val REF_054_END_CONFLICT = LanguageIssueDefinition("REF-054", "Give the single-valued end one object: remove one of the names, or make the end a collection (see 'Associations' in the types documentation).")
+
+    /** DP75a, W16 (c): a name resolved at an association end would change an end that the key of the other object reads */
+    val REF_055_END_READ_BY_KEY = LanguageIssueDefinition("REF-055", "Set that end when the object is created, or let its key read something else (see 'Associations' in the types documentation).")
+
+    /** DP75a, G1: a name resolved at an association end would give an object a second owner, or make an object own itself */
+    /** DP85a, DP87a: at the end of a step, an object of the domain holds (by a reference made from an object, or a link) an object with no owner in the domain */
+    val REF_057_HELD_OUTSIDE_DOMAIN = LanguageIssueDefinition("REF-057", "Give the object an owner in the sentence (a 'cmp' property), or refer to it by name (see 'Domains' in the references documentation).")
+
+    val REF_056_END_OWNERSHIP = LanguageIssueDefinition("REF-056", "An object has at most one owner and never owns itself: take it out of its other owner, or hold it by 'ref' at both ends (see 'Ownership' in the types documentation).")
+    // --- identity design v5.1 (31 December 2026), Part C; REF-060 onwards ---
+
+    /** rule 1: an identity ('identify', 'globally-identify') on a 'value' type or a singleton. */
+    val REF_060_IDENTITY_ON_VALUE_TYPE = LanguageIssueDefinition("REF-060", "Use content equality: values of a 'value' type compare by their content (see 'Identity' in the references documentation).")
+
+    /** rule 1: 'idn' properties and an identity line whose expression is not exactly those properties. */
+    val REF_061_IDN_AND_LINE_DIFFER = LanguageIssueDefinition("REF-061", "Write one of them: the 'idn' properties, or the line (see 'Identity' in the references documentation).")
+
+    /** rule 1: a type inherits different identity definitions from two supertypes and declares none. */
+    val REF_062_TWO_SUPERTYPE_IDENTITIES = LanguageIssueDefinition("REF-062", "Declare an identity on the type itself (see 'Identity' in the references documentation).")
+
+    /** rule 1: one type is identified by different expressions (in several 'scope' blocks, or by 'identify' and 'globally-identify'). */
+    val REF_063_DIFFERENT_IDENTITY_EXPRESSIONS = LanguageIssueDefinition("REF-063", "Use one expression per type (see 'Identity' in the references documentation).")
+
+    /** rule 3: an identity reads '$owner', '$container', '$identity', '$qualifiedIdentity', '$qualifiedPath' or a reference itself ('&p'). */
+    val REF_064_IDENTITY_READS_FORBIDDEN = LanguageIssueDefinition("REF-064", "Read a 'val' set when the object is built, or 'target.name' instead of '&target' (see 'Identity' in the references documentation).")
+
+    /** rule 3: an identity reads an association-owned end. */
+    val REF_065_IDENTITY_READS_ASSOCIATION_END = LanguageIssueDefinition("REF-065", "Read a class-owned end set when the object is built (see 'Identity' in the references documentation).")
+
+    /** rule 3: an identity of a supplied (not grammar-made) type reads a property that is not 'val'. */
+    val REF_066_IDENTITY_READS_VAR = LanguageIssueDefinition("REF-066", "Make the property 'val': it is part of the identity and cannot change after the object is built (see 'Identity' in the references documentation).")
+
+    /** rule 3, DP101a: an identity line in an extending language makes a grammar property 'val' that the replaced type has as 'var'. */
+    val REF_067_IDENTITY_VAL_OVER_INHERITED_VAR = LanguageIssueDefinition("REF-067", "Put the 'identify' line in the base language's references file (see 'Identity' in the references documentation).")
+
+    /** rule 3: an identity holds an object that its own object contains. */
+    val REF_068_IDENTITY_HOLDS_CONTAINED = LanguageIssueDefinition("REF-068", "Read a value of the contained object instead, such as its name (see 'Identity' in the references documentation).")
+
+    /** rule 2: a 'globally-identify' value that can be '$nothing'. */
+    val REF_069_GLOBAL_IDENTITY_NULLABLE = LanguageIssueDefinition("REF-069", "Read non-null properties, or give a default (see 'Identity' in the references documentation).")
+
+    /** rule 2 (WARNING): an identity holds an object that has an identity. */
+    val REF_070_IDENTITY_HOLDS_IDENTIFIED = LanguageIssueDefinition("REF-070", "Read its name instead of the object (see 'Identity' in the references documentation).")
+
+    /** rule 2 (WARNING): a part of an identity can be '$nothing'; the object then has no identity. */
+    val REF_071_IDENTITY_NULLABLE_PART = LanguageIssueDefinition("REF-071", "Give the property a default, or read a non-null one (see 'Identity' in the references documentation).")
+
+    /** rule 9: 'refers-to T' where neither T nor a subtype has an identity or a 'refer-to' line. */
+    val REF_072_REFERS_TO_WITHOUT_NAME = LanguageIssueDefinition("REF-072", "Write 'identify T by ..' or 'refer-to T by ..' (see 'Lookup' in the references documentation).")
+
+    /** rule 9: 'refers-to T' (no 'by') finds T by its identity, but that identity is not exactly one String, or reads a reference. */
+    val REF_073_REFERS_TO_IDENTITY_NOT_A_NAME = LanguageIssueDefinition("REF-073", "Write 'refer-to T by name' (see 'Lookup' in the references documentation).")
+
+    /** rule 9 (WARNING): a subtype's own identity, searched by 'refers-to T', is not exactly one String; its objects are not found by it. */
+    val REF_074_REFERS_TO_SUBTYPE_IDENTITY_NOT_A_NAME = LanguageIssueDefinition("REF-074", "Write a 'refer-to' line for the subtype (see 'Lookup' in the references documentation).")
+
+    /** rule 9: 'refers-to T by e' where 'e' does not give a String. */
+    val REF_075_REFERS_TO_BY_NOT_STRING = LanguageIssueDefinition("REF-075", "Let 'e' give the name the reference is written with, a String (see 'Lookup' in the references documentation).")
+
+    /** identity rule 5, rule 10 (iv) (DP98a, DP104a): at the end of a step a stored Set or OrderedSet holds two different objects that are '=='; it keeps both, reading it is an error. */
+    val REF_076_STORED_SET_CLASH = LanguageIssueDefinition("REF-076", "Two different objects in the Set are '==' (equal identity): hold them in a List, give them a distinguishing identity, or use a 'value' type (see 'Identity' in the references documentation).")
+
+    /** identity rule 7 (Part D): two different objects of one domain have equal qualified identities (only the outermost pair is reported), unless their type is shared (rule 8). */
+    val REF_077_DUPLICATE_IDENTITY = LanguageIssueDefinition("REF-077", "Make the identity or its parent distinguish them (see 'Identity' in the references documentation).")
 }

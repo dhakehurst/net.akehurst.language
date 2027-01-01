@@ -85,7 +85,7 @@ abstract class SyntaxAnalyserByMethodRegistrationAbstract<AsmType : Any>
                     // no begin handler
                 } else {
                     val numChildren = nodeInfo.child.index
-                    val siblings = stack.peek(numChildren)
+                    val siblings = stack.peekN(numChildren)
                     handler.invoke(nodeInfo, siblings, sentence)
                 }
             }
@@ -93,7 +93,7 @@ abstract class SyntaxAnalyserByMethodRegistrationAbstract<AsmType : Any>
             override fun endBranch(nodeInfo: SpptDataNodeInfo) {
                 val opt = nodeInfo.alt.option
                 val numChildren = nodeInfo.numChildrenAlternatives[opt]!!
-                val reverseChildren = stack.pop(numChildren)
+                val reverseChildren = stack.popN(numChildren)
                 val branchName = nodeInfo.node.rule.tag
                 val handler = syntaxAnalyserStack.peek().findBranchHandler<Any>(branchName, false)
                 when {
@@ -156,7 +156,7 @@ abstract class SyntaxAnalyserByMethodRegistrationAbstract<AsmType : Any>
 
                 val handlerName = nodeInfo.node.rule.tag
                 val handler = syntaxAnalyserStack.peek().findBranchHandler<Any>(handlerName, false)
-                val children = stack.pop(1)
+                val children = stack.popN(1)
                 val obj = when (handler) {
                     null -> children[0]
                     else -> {

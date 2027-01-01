@@ -206,6 +206,8 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
                 if (null != locMap) addDefinitionIssues("types definition", TypesSemanticAnalyser.checkPropertiesFromSeveralSupertypes(definition, locMap, complete))
                 if (null != locMap) addDefinitionIssues("types definition", TypesSemanticAnalyser.checkRedefinedMethods(definition, locMap, complete))
                 if (null != locMap) addDefinitionIssues("types definition", TypesSemanticAnalyser.checkParameterDefaults(definition, locMap, complete))
+                // issue #84: derivations, initialisers and method bodies
+                if (null != locMap) addDefinitionIssues("types definition", net.akehurst.language.types.processor.TypesDefiningExpressionsCheck.check(definition, locMap, complete))
                 // DP12 (David 29 Dec 2026): the written types as the default mapping (AsmStructures) implements them
                 if (null != locMap) addDefinitionIssues(
                     "types definition",
@@ -247,6 +249,22 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
                 if (nf.path !in net.akehurst.language.agl.simple.TupleFieldCoverage.coveredPaths(crd, nf.ownerType)) issues.warn(
                     nf.location, ReferencesIssues.REF_051_TUPLE_FIELD_NO_RULE,
                     "No refers-to rule for '${nf.path}' of '${nf.ownerType.name.value}', so the name given to it in ${nf.where} is not resolved"
+                )
+            }
+            if (issues.isNotEmpty()) addDefinitionIssues("transform definition", issues)
+        }
+        // DP32.7 (David 30 Dec 2026): a property the references definition changed into a 'ref' property (EP36) is set by its reference,
+        // '&p := e': the generated rules do so, a written rule that gives it a name with 'p := e' is an ERROR
+        (this.transformDomain as? net.akehurst.language.asmTransform.asm.AsmTransformDomainDefault)?.let { tdd ->
+            val types = tdd.typesDomain ?: return@let
+            net.akehurst.language.agl.simple.markGeneratedReferenceAssignments(tdd.allDefinitions.flatMap { it.rule }, types)
+            val issues = IssueHolder(LanguageProcessorPhase.ALL)
+            tdd.namesGivenToInferredProperties.forEach { n ->
+                val owner = types.findTypeByQualifiedNameOrNull(n.ownerType.qualifiedName) as? net.akehurst.language.types.api.StructuredType
+                val pd = owner?.findAllPropertyOrNull(net.akehurst.language.types.api.PropertyName(n.propertyName))
+                if (true == pd?.isReference) issues.error(
+                    n.location, net.akehurst.language.asmTransform.processor.AsmTransformIssues.ATR_015_REFERENCE_ASSIGNMENT,
+                    "Property '${n.propertyName}' of '${n.ownerType.name.value}' is a 'ref' property (the references definition refers from it), so '${n.propertyName} := ...' needs an object; use '&${n.propertyName} := ...' to set its reference from a name (in ${n.where})"
                 )
             }
             if (issues.isNotEmpty()) addDefinitionIssues("transform definition", issues)

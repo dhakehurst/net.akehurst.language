@@ -37,7 +37,9 @@ import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.expressions.processor.ExpressionTypeResolver
 import net.akehurst.language.grammarTypemodel.api.GrammarTypesNamespace
 import net.akehurst.language.grammarTypemodel.api.META_INFO_DERIVED_FROM_GRAMMAR
+import net.akehurst.language.grammarTypemodel.api.ruleWithoutOwnTypeNoteOrNull
 import net.akehurst.language.types.asm.PropertyDeclarationStored
+import net.akehurst.language.types.processor.TypesDefiningExpressions
 import net.akehurst.language.expressions.api.*
 import net.akehurst.language.expressions.asm.NavigationExpressionDefault
 import net.akehurst.language.expressions.asm.PropertyCallDefault
@@ -88,16 +90,18 @@ class ReferencesSemanticAnalyser(
     private var _previousType: TypeDefinition? = null
     private var _typeResolver: ExpressionTypeResolver? = null
     private var _typesDomain: TypesDomain? = null
+    /** the lookup of the definition being checked over its types domain (identity definitions, rule 9) */
+    private var _lookup: CrossReferenceLookup? = null
 
     override fun clear() {
         _grammarNamespace = null
         _typesDomain = null
+        _lookup = null
         _containerTypes.clear()
         _containerTypesNamespace = null
         _locationMap = null
         _issues.clear()
         _resolvedReferences.clear()
-        _identityReads.clear()
     }
 
     override fun analyse(
@@ -115,15 +119,19 @@ class ReferencesSemanticAnalyser(
             // EP36/EP37: a property derived from the grammar that refers to something becomes a 'ref' property of the referred to type(s);
             // the referring properties are collected by a first pass, then the definition is checked against the changed types
             _collectReferringProperties = mutableMapOf()
+            _collectIdentityValProperties = mutableSetOf()
             checkAll(asm, typesDomain)
             val referring = _collectReferringProperties!!
+            val identityVals = _collectIdentityValProperties!!
             _collectReferringProperties = null
+            _collectIdentityValProperties = null
             _issues.clear()
             _resolvedReferences.clear()
             _containerTypes.clear()
             _containerTypesNamespace = null
             changeToReferenceProperties(referring)
             checkAll(asm, typesDomain)
+            changeToValProperties(identityVals)
         } else {
             _issues.raise(
                 LanguageIssueKind.WARNING,
@@ -223,6 +231,7 @@ class ReferencesSemanticAnalyser(
 
                     else -> {
                         _typeResolver = ExpressionTypeResolver(typesDomain, ns, _issues, refReadsBeforeResolution = true)
+                        if (null == _lookup) _lookup = CrossReferenceLookup(asm, typesDomain)
                         _grammarNamespace = ns
                         _declarations = it
                         resolveTypeReferences(it, importedNamespaces)
@@ -237,8 +246,144 @@ class ReferencesSemanticAnalyser(
                     }
                 }
             }
-            checkIdentityCycles()
+            checkIdentityDefinitions(asm, typesDomain)
     }
+
+    /** identity design v5.1 rule 1: the static problems of the identity definitions (Part C) */
+    private fun checkIdentityDefinitions(asm: CrossReferenceDomain, typesDomain: TypesDomain) {
+        val defs = CrossReferenceLookup(asm, typesDomain).identityDefinitions
+        defs.checkAll(typesDomain.namespace.flatMap { it.ownedTypes })
+        defs.problems.forEach { p ->
+            val code = when (p.kind) {
+                IdentityDefinitionProblem.Kind.ON_VALUE_OR_SINGLETON -> ReferencesIssues.REF_060_IDENTITY_ON_VALUE_TYPE
+                IdentityDefinitionProblem.Kind.IDN_AND_LINE_DIFFER -> ReferencesIssues.REF_061_IDN_AND_LINE_DIFFER
+                IdentityDefinitionProblem.Kind.TWO_SUPERTYPE_DEFINITIONS -> ReferencesIssues.REF_062_TWO_SUPERTYPE_IDENTITIES
+                IdentityDefinitionProblem.Kind.DIFFERENT_EXPRESSIONS -> ReferencesIssues.REF_063_DIFFERENT_IDENTITY_EXPRESSIONS
+            }
+            raiseError(p.location, code, p.message)
+        }
+        checkIdentityValues(defs, typesDomain)
+    }
+
+    /** the parts of an identity value (rule 2): the elements of 'List(..)', the fields of a tuple, else the expression itself */
+    private fun identityParts(expr: Expression): List<Expression> = when {
+        expr is FunctionCall && "List" == expr.possiblyQualifiedName.simpleName.value -> expr.arguments
+        expr is CreateTupleExpression -> expr.propertyAssignments.map { it.rhs }
+        expr is GroupExpression -> identityParts(expr.expression)
+        else -> listOf(expr)
+    }
+
+    /** the structured types of the objects a value of type [t] holds: the type itself, or the element types of a collection, at any depth */
+    private fun heldStructuredTypes(t: TypeInstance, seen: MutableSet<TypeInstance> = mutableSetOf()): List<TypeDefinition> {
+        if (!seen.add(t)) return emptyList()
+        val td = t.resolvedDefinitionOrNull ?: return emptyList()
+        return when {
+            td is DataType || td is InterfaceType -> listOf(td)
+            td is TupleType || td.conformsTo(StdLibDefault.Collection) || td.conformsTo(StdLibDefault.Map) -> t.typeArguments.flatMap { heldStructuredTypes(it.type, seen) }
+            else -> emptyList()
+        }
+    }
+
+    /** rule 3: [e], evaluated on an object of [selfType], reads only 'cmp' properties, so what it gives is contained by that object */
+    private fun readsContainedObject(e: Expression, selfType: TypeDefinition): Boolean {
+        fun cmpStep(owner: TypeDefinition?, name: String): TypeDefinition? {
+            val st = owner as? StructuredType ?: return null
+            val pd = st.findAllPropertyOrNull(PropertyName(name)) ?: return null
+            return if (pd.isComposite && pd.isReference.not()) (pd.typeInstance.resolvedDefinitionOrNull ?: StdLibDefault.AnyType.resolvedDefinition) else null
+        }
+        return when (e) {
+            is RootExpression -> !e.asReference && !e.name.startsWith("\$") && null != cmpStep(selfType, e.name)
+            is NavigationExpression -> {
+                val start = e.start as? RootExpression ?: return false
+                if (start.asReference) return false
+                var t: TypeDefinition? = when {
+                    isSelf(start) -> selfType
+                    start.name.startsWith("\$") -> return false
+                    else -> cmpStep(selfType, start.name) ?: return false
+                }
+                for (p in e.parts) {
+                    val pc = p as? PropertyCall ?: return false
+                    if (pc.asReference) return false
+                    // a collection: its elements are what the owner contains
+                    val owner = t?.takeUnless { it.conformsTo(StdLibDefault.Collection) } ?: return false
+                    t = cmpStep(owner, pc.propertyName) ?: return false
+                }
+                e.parts.isNotEmpty() || !isSelf(start)
+            }
+
+            is GroupExpression -> readsContainedObject(e.expression, selfType)
+            else -> false
+        }
+    }
+
+    /**
+     * identity design v5.1, rules 2 and 3 (Part C): an identity holds no object that its object contains (ERROR); identities that hold each other's
+     * objects in a circle (ERROR); a 'globally-identify' value that can be '$nothing' (ERROR); a part that holds an object with an identity or
+     * can be '$nothing' (WARNINGs)
+     */
+    private fun checkIdentityValues(defs: IdentityDefinitions, typesDomain: TypesDomain) {
+        val all = mutableListOf<IdentityDefinition>()
+        typesDomain.namespace.flatMap { it.ownedTypes }.forEach { t -> defs.definitionFor(t)?.let { d -> if (all.none { it === d }) all.add(d) } }
+        val holds = mutableListOf<Pair<IdentityDefinition, Set<TypeDefinition>>>()
+        all.forEach { d ->
+            val selfType = d.declaringType
+            val ns = selfType.namespace as? TypesNamespace ?: return@forEach
+            val location = d.declarations.firstOrNull()
+            val exprLoc = location?.let { l ->
+                listOf("expression", "identifiedBy").map { ReferencesSyntaxAnalyser.PropertyValue(l, it) }.firstOrNull { null != _locationMap?.get(it) }
+            } ?: location
+            val what = "The identity of '${selfType.name.value}'"
+            val resolver = ExpressionTypeResolver(
+                typesDomain, ns, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), strict = false,
+                specialValueTypes = SPECIAL_VALUE_TYPES + ("\$container" to containerTypeOf(selfType))
+            )
+            val parts: List<Pair<Expression?, TypeInstance>> = when (val e = d.expression) {
+                null -> d.idnProperties.map { Pair(null, it.typeInstance) }
+                else -> identityParts(e).map { Pair(it, resolver.typeFor(it, selfType.type())) }
+            }
+            val held = mutableSetOf<TypeDefinition>()
+            parts.forEach { (e, t) ->
+                val partText = e?.asString() ?: d.idnProperties.joinToString { it.name.value }
+                if (t.isNullable) when (d.kind) {
+                    IdentityDefinitionKind.GLOBAL -> raiseError(exprLoc, ReferencesIssues.REF_069_GLOBAL_IDENTITY_NULLABLE, "$what, '$partText' can be '\$nothing', a global identity must always have a value")
+                    IdentityDefinitionKind.SCOPED -> raiseWarning(exprLoc, ReferencesIssues.REF_071_IDENTITY_NULLABLE_PART, "$what, '$partText' can be '\$nothing', an object whose '$partText' is '\$nothing' has no identity")
+                }
+                val heldTypes = heldStructuredTypes(t)
+                when {
+                    heldTypes.isEmpty() -> Unit
+                    null != e && readsContainedObject(e, selfType) ->
+                        raiseError(exprLoc, ReferencesIssues.REF_068_IDENTITY_HOLDS_CONTAINED, "$what, '$partText' gives an object that the object itself contains")
+
+                    else -> heldTypes.filter { null != defs.definitionFor(it) }.forEach { ht ->
+                        held.add(ht)
+                        raiseWarning(exprLoc, ReferencesIssues.REF_070_IDENTITY_HOLDS_IDENTIFIED, "$what, '$partText' holds a '${ht.name.value}', an object with an identity; it is compared by its qualified identity")
+                    }
+                }
+            }
+            if (held.isNotEmpty()) holds.add(Pair(d, held))
+        }
+        // circles: the identity of T holds an S whose identity holds ... a T (by type; subtypes count)
+        fun heldBy(t: TypeDefinition): Set<TypeDefinition> = holds.filter { (d, _) -> t.conformsTo(d.declaringType) || d.declaringType.conformsTo(t) }.flatMap { it.second }.toSet()
+        holds.forEach { (d, first) ->
+            val start = d.declaringType
+            val visited = mutableSetOf<TypeDefinition>()
+            val todo = ArrayDeque(first.toList())
+            var circle = false
+            while (todo.isNotEmpty() && !circle) {
+                val t = todo.removeFirst()
+                if (t == start || t.conformsTo(start) || start.conformsTo(t)) circle = true
+                else if (visited.add(t)) todo.addAll(heldBy(t))
+            }
+            if (circle) raiseError(
+                d.declarations.firstOrNull(), ReferencesIssues.REF_048_IDENTITY_CYCLE,
+                "The identity of '${start.qualifiedName.value}' holds objects whose identity holds a '${start.name.value}', in a circle; those objects have no identity"
+            )
+        }
+    }
+
+    /** rule types (Part IV, Q7): ': rule s has no type of its own; its values have type X' where [typeName] names such a rule's type, else "" */
+    private fun noOwnTypeNote(typeName: String): String =
+        _typesDomain?.ruleWithoutOwnTypeNoteOrNull(typeName)?.let { ": $it" } ?: ""
 
     private fun raiseError(obj: Any?, definition: LanguageIssueDefinition, message: String) {
         val loc = obj?.let { _locationMap?.get(obj) }
@@ -270,7 +415,7 @@ class ReferencesSemanticAnalyser(
     private fun checkReferredToTypeNames(ref: ReferenceDefinitionDefault, refExpr: ReferenceExpressionPropertyDefault, importedNamespaces: List<TypesNamespace>) {
         writtenTypes(refExpr.refersTo).forEach { (n, referredTo) ->
             when {
-                null == referredTo -> raiseError(n, ReferencesIssues.REF_011_TYPE_NOT_FOUND, "For references in '${ref.inType.key.asString(".")}', referred to type '$n' not found")
+                null == referredTo -> raiseError(n, ReferencesIssues.REF_011_TYPE_NOT_FOUND, "For references in '${ref.inType.key.asString(".")}', referred to type '$n' not found" + noOwnTypeNote("$n"))
                 referredTo.isReferableType.not() -> raiseError(n, ReferencesIssues.REF_012_REFERRED_TYPE_NOT_REFERABLE, "For references in '${ref.inType.key.asString(".")}', referred to type '$n' is not a data type or interface")
                 else -> Unit //OK
             }
@@ -285,7 +430,7 @@ class ReferencesSemanticAnalyser(
             val scopedType = findReferredToType(scopeDef.scopeForType.key.asPossiblyQualifiedName, importedNamespaces)
             if (null == scopedType) {
                 //if (context.rootScope.isMissing(scope.scopeFor, ContextFromTypeModel.TYPE_NAME_FOR_TYPES)) {
-                raiseError(ReferencesSyntaxAnalyser.PropertyValue(scopeDef, "typeReference"), ReferencesIssues.REF_011_TYPE_NOT_FOUND, "Scope type '${scopeDef.scopeForType.key.asString(".")}' not found")
+                raiseError(ReferencesSyntaxAnalyser.PropertyValue(scopeDef, "typeReference"), ReferencesIssues.REF_011_TYPE_NOT_FOUND, "Scope type '${scopeDef.scopeForType.key.asString(".")}' not found" + noOwnTypeNote(scopeDef.scopeForType.key.asString(".")))
             } else {
                 //OK
             }
@@ -297,7 +442,7 @@ class ReferencesSemanticAnalyser(
             //val typeScope = context.rootScope.childScopes[identifiable.typeName]
             when {
                 null == identifiedType -> {
-                    raiseError(ReferencesSyntaxAnalyser.PropertyValue(identifiable, "simpleTypeName"), ReferencesIssues.REF_011_TYPE_NOT_FOUND, "Type to identify '${identifiable.typeDefinition.key.asString(".")}' not found")
+                    raiseError(ReferencesSyntaxAnalyser.PropertyValue(identifiable, "simpleTypeName"), ReferencesIssues.REF_011_TYPE_NOT_FOUND, "Type to identify '${identifiable.typeDefinition.key.asString(".")}' not found" + noOwnTypeNote(identifiable.typeDefinition.key.asString(".")))
                 }
 
                 else -> {
@@ -311,8 +456,11 @@ class ReferencesSemanticAnalyser(
                 null == identifiedType -> Unit
                 else -> identifiable.identifiedByAlternatives.forEach { identifiedBy ->
                     checkTypeNames(identifiedBy, ReferencesSyntaxAnalyser.PropertyValue(identifiable, "expression"), msgStart, importedNamespaces)
-                    checkOwnIdentityNotUsed(identifiedBy, ReferencesSyntaxAnalyser.PropertyValue(identifiable, "expression"), "$msgStart, identify '${identifiable.typeDefinition.key.asString(".")}'")
-                    recordIdentityReads(identifiedType, identifiedBy)
+                    when {
+                        // a lookup name may read anything but the object's own '$identity' (R7b)
+                        identifiable.referTo -> checkOwnIdentityNotUsed(identifiedBy, ReferencesSyntaxAnalyser.PropertyValue(identifiable, "expression"), "$msgStart, refer-to '${identifiable.typeDefinition.key.asString(".")}'")
+                        else -> checkIdentityReads(identifiedType, identifiedBy, ReferencesSyntaxAnalyser.PropertyValue(identifiable, "expression"), "$msgStart, identify '${identifiable.typeDefinition.key.asString(".")}'")
+                    }
                     // the properties navigated to must exist (a later one may be a property of a subtype, see missingProperties);
                     // the type resolver is used only to report why when one does not
                     when {
@@ -410,8 +558,7 @@ class ReferencesSemanticAnalyser(
             null -> raiseError(typeLoc, ReferencesIssues.REF_011_TYPE_NOT_FOUND, "Type to globally-identify '${gid.typeDefinition.key.asString(".")}' not found")
             else -> {
                 val what = "In 'globally-identify ${gid.typeDefinition.key.asString(".")}'"
-                checkOwnIdentityNotUsed(gid.identifiedBy, exprLoc, what)
-                recordIdentityReads(identifiedType, gid.identifiedBy)
+                checkIdentityReads(identifiedType, gid.identifiedBy, exprLoc, what)
                 val missing = missingProperties(gid.identifiedBy, identifiedType)
                 when {
                     missing.isNotEmpty() -> missing.forEach { raiseError(exprLoc, ReferencesIssues.REF_013_PROPERTY_NOT_FOUND, "$what, $it") }
@@ -430,8 +577,101 @@ class ReferencesSemanticAnalyser(
         }
     }
 
-    /** R7b: the types whose '$identity' the identity expressions of each type read (for the cycle check) */
-    private val _identityReads = mutableMapOf<TypeDefinition, MutableSet<TypeDefinition>>()
+    /** rule 3: grammar-made properties read by an identity, which become 'val' (collected by the first pass, changed between the passes) */
+    private var _collectIdentityValProperties: MutableSet<PropertyDeclaration>? = null
+
+    /**
+     * identity design v5.1 rule 3 (Part C): an identity reads no '$owner', '$container', '$identity', '$qualifiedIdentity' and no reference itself
+     * ('&p'); on its object no association-owned end; a property of a supplied type that it reads (also through derived properties) is a 'val';
+     * a grammar-made property that it reads becomes a 'val'.
+     */
+    private fun checkIdentityReads(identifiedType: TypeDefinition, expr: Expression, location: Any, what: String) {
+        val forbidden = setOf("\$owner", "\$container", PropertyCallDefault.IDENTITY, PropertyCallDefault.QUALIFIED_IDENTITY, PropertyCallDefault.QUALIFIED_PATH)
+        fun walkForbidden(e: Expression) {
+            when (e) {
+                is RootExpression -> when {
+                    e.name in forbidden -> raiseError(location, ReferencesIssues.REF_064_IDENTITY_READS_FORBIDDEN, "$what, '${expr.asString()}' reads '${e.name}'")
+                    e.asReference -> raiseError(location, ReferencesIssues.REF_064_IDENTITY_READS_FORBIDDEN, "$what, '${expr.asString()}' reads the reference '&${e.name}' itself")
+                }
+
+                is NavigationExpression -> e.parts.forEach { p ->
+                    when {
+                        p is PropertyCall && p.propertyName in forbidden -> raiseError(location, ReferencesIssues.REF_064_IDENTITY_READS_FORBIDDEN, "$what, '${expr.asString()}' reads '${p.propertyName}'")
+                        p is PropertyCall && p.asReference -> raiseError(location, ReferencesIssues.REF_064_IDENTITY_READS_FORBIDDEN, "$what, '${expr.asString()}' reads the reference '&${p.propertyName}' itself")
+                    }
+                }
+
+                else -> Unit
+            }
+            TypesDefiningExpressions.subExpressions(e).forEach { walkForbidden(it) }
+        }
+        walkForbidden(expr)
+        val st = identifiedType as? StructuredType ?: return
+        val visited = mutableSetOf<String>()
+        fun checkReads(e: Expression) {
+            TypesDefiningExpressions.sameObjectReads(e).forEach { n ->
+                if (!visited.add(n)) return@forEach
+                if (null != _typesDomain?.findAssociationOwnedEndOrNull(st.type(), PropertyName(n))) {
+                    raiseError(location, ReferencesIssues.REF_065_IDENTITY_READS_ASSOCIATION_END, "$what, '${expr.asString()}' reads '$n', an association-owned end")
+                    return@forEach
+                }
+                val q = st.findAllPropertyOrNull(PropertyName(n)) ?: return@forEach // a missing property is reported by missingProperties
+                when {
+                    q.isDerived -> TypesDefiningExpressions.derivationOf(q)?.let { TypesDefiningExpressions.parse(it) }?.let { checkReads(it) }
+                    q.isReadWrite.not() -> Unit
+                    isDerivedFromGrammar(q) -> _collectIdentityValProperties?.add(TypesDefiningExpressions.declarationOf(q))
+                    else -> raiseError(location, ReferencesIssues.REF_066_IDENTITY_READS_VAR, "$what, '${expr.asString()}' reads '$n', a 'var' property of '${q.owner.name.value}'")
+                }
+            }
+        }
+        checkReads(expr)
+    }
+
+    /**
+     * rule 3: the grammar-made properties read by identities become 'val', in every type that has them in the subtype family
+     * (identity review A14); DP101a: a 'var' with the same name in a supertype that is not made 'val' too is an ERROR
+     */
+    private fun changeToValProperties(props: Set<PropertyDeclaration>) {
+        val changed = mutableSetOf<PropertyDeclaration>()
+        fun change(pd: PropertyDeclaration) {
+            val stored = pd as? PropertyDeclarationStored ?: return
+            if (!changed.add(stored)) return
+            stored.changeToReadOnly()
+        }
+        props.forEach { pd ->
+            change(pd)
+            // the same grammar-made property in the subtypes (redefinitions), so that the family agrees
+            val owner = pd.owner as? StructuredType ?: return@forEach
+            allSubtypesOf(owner).forEach { sub -> (sub as? StructuredType)?.property?.firstOrNull { it.name == pd.name && isDerivedFromGrammar(it) }?.let { change(it) } }
+        }
+        // a supertype made from the same grammar (a choice) that has the property pulled up: it becomes 'val' too (A14), transitively
+        var grew = true
+        while (grew) {
+            grew = false
+            changed.toList().forEach { pd ->
+                val owner = pd.owner as? StructuredType ?: return@forEach
+                owner.supertypes.mapNotNull { it.resolvedDefinitionOrNull as? StructuredType }.forEach { sup ->
+                    val inherited = sup.findAllPropertyOrNull(pd.name)?.let { TypesDefiningExpressions.declarationOf(it) }
+                    if (null != inherited && inherited.isReadWrite && inherited !in changed && isDerivedFromGrammar(inherited) && inherited.owner.namespace == owner.namespace) {
+                        change(inherited)
+                        grew = true
+                    }
+                }
+            }
+        }
+        changed.forEach { pd ->
+            val owner = pd.owner as? StructuredType ?: return@forEach
+            owner.supertypes.mapNotNull { it.resolvedDefinitionOrNull as? StructuredType }.forEach { sup ->
+                val inherited = sup.findAllPropertyOrNull(pd.name)
+                if (null != inherited && inherited.isReadWrite && TypesDefiningExpressions.declarationOf(inherited) !in changed) {
+                    raiseError(
+                        null, ReferencesIssues.REF_067_IDENTITY_VAL_OVER_INHERITED_VAR,
+                        "An identity of '${owner.name.value}' reads '${pd.name.value}', which becomes a 'val', but '${sup.name.value}' (replaced or extended) has it as a 'var'"
+                    )
+                }
+            }
+        }
+    }
 
     /** the navigations in 'expr' that read '$identity', each as the navigation before it ('$self' when it is read on the object itself) */
     private fun identityNavigations(expr: Expression?): List<Expression> {
@@ -477,37 +717,6 @@ class ReferencesSemanticAnalyser(
     private fun checkOwnIdentityNotUsed(expr: Expression, location: Any, what: String) {
         if (identityNavigations(expr).any { isSelf(it) }) {
             raiseError(location, ReferencesIssues.REF_047_OWN_IDENTITY_USED, "$what, '${expr.asString()}' reads the object's own '\$identity', which it defines")
-        }
-    }
-
-    /** R7b: remember the types of the objects whose '$identity' the identity expression of 'identifiedType' reads */
-    private fun recordIdentityReads(identifiedType: TypeDefinition, expr: Expression) {
-        val navs = identityNavigations(expr).filterNot { isSelf(it) }
-        if (navs.isEmpty()) return
-        val resolver = ExpressionTypeResolver(_typesDomain!!, _grammarNamespace!!, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), strict = false, specialValueTypes = SPECIAL_VALUE_TYPES + ("\$container" to containerTypeOf(identifiedType)))
-        navs.forEach { nav ->
-            val t = resolver.typeFor(nav, identifiedType.type())
-            val td = t.resolvedDefinitionOrNull
-            if (null != td && td != StdLibDefault.AnyType.resolvedDefinitionOrNull) _identityReads.getOrPut(identifiedType) { mutableSetOf() }.add(td)
-        }
-    }
-
-    /** R7b: identity expressions that read each other's '$identity' in a cycle (by type, where the types are known): ERROR */
-    private fun checkIdentityCycles() {
-        fun reads(t: TypeDefinition): Set<TypeDefinition> = _identityReads.entries.filter { (k, _) -> t == k || t.conformsTo(k) || k.conformsTo(t) }.flatMap { it.value }.toSet()
-        val reported = mutableSetOf<TypeDefinition>()
-        _identityReads.keys.forEach { start ->
-            val visited = mutableSetOf<TypeDefinition>()
-            val todo = ArrayDeque(reads(start).toList())
-            var cycle = false
-            while (todo.isNotEmpty() && !cycle) {
-                val t = todo.removeFirst()
-                if (t == start || t.conformsTo(start) || start.conformsTo(t)) cycle = true
-                else if (visited.add(t)) todo.addAll(reads(t))
-            }
-            if (cycle && reported.add(start)) {
-                raiseError(null, ReferencesIssues.REF_048_IDENTITY_CYCLE, "The identity of '${start.qualifiedName.value}' reads the '\$identity' of objects whose identity reads its own, in a cycle")
-            }
         }
     }
 
@@ -696,7 +905,7 @@ class ReferencesSemanticAnalyser(
             (null == contextType) -> {
                 raiseError(
                     ReferencesSyntaxAnalyser.PropertyValue(ref, "in"), ReferencesIssues.REF_011_TYPE_NOT_FOUND,
-                    "Referring type '${ref.inType.key.asString(".")}' not found"
+                    "Referring type '${ref.inType.key.asString(".")}' not found" + noOwnTypeNote(ref.inType.key.asString("."))
                 )
             }
 
@@ -814,9 +1023,7 @@ class ReferencesSemanticAnalyser(
         // 'from' and 'else' are evaluated on the element of the 'in' block
         val inType = _inType ?: contextType
         checkNavigations(refExpr.fromNavigation, inType, "$what, from", refExpr)
-        if (refExpr.byGlobalIdentifier) checkByGlobalIdentifier(crossReferenceDomain, refExpr, what, importedNamespaces)
-        // 'refers-to entry T': the entry of a scope item; a lookup by global identity finds no scope item
-        if (refExpr.byGlobalIdentifier && refExpr.refersToEntry) raiseError(refExpr, ReferencesIssues.REF_018_ENTRY_WITH_GLOBAL_IDENTIFIER, "$what: 'refers-to entry' cannot be used with 'by global-identifier'")
+        checkLookup(refExpr, what)
         refExpr.fromElseNavigation?.let { elseNav ->
             val fromStart = refExpr.fromNavigation?.start
             when {
@@ -871,28 +1078,99 @@ class ReferencesSemanticAnalyser(
     }
 
     /**
-     * 'refers-to T by global-identifier' (I5, I10): the reference is looked up by global identity, not in scopes, so 'from' does not apply;
-     * each referred-to type must have a declared global identity ('globally-identify' for it or a supertype)
+     * identity design v5.1 rule 9 (Part C): how the reference is looked up.
+     * - 'refers-to T' where neither T nor a subtype has an identity or a 'refer-to' line: nothing can be found by it (ERROR REF-072)
+     * - 'refers-to T by e': 'e', evaluated on a T, must give a String (ERROR REF-075)
+     * - 'refers-to T' (no 'by', no 'refer-to' line for T): T is looked up by its identity, which must be exactly one String (a 'globally-identify':
+     *   also a List of Strings) and read no reference (ERROR REF-073; a 'globally-identify' reading a reference REF-024);
+     *   a subtype's own identity that is not exactly one String is a WARNING (REF-074), one that reads a reference an ERROR (REF-073)
+     * - looked up through the identity index: 'from' and 'refers-to entry' do not apply (REF-022, REF-018)
      */
-    private fun checkByGlobalIdentifier(crossReferenceDomain: CrossReferenceDomain, refExpr: ReferenceExpressionPropertyDefault, what: String, importedNamespaces: List<TypesNamespace>) {
-        if (null != refExpr.fromNavigation) raiseError(refExpr, ReferencesIssues.REF_022_GLOBAL_IDENTIFIER_WITH_FROM, "$what: 'by global-identifier' is looked up by global identity, not in scopes, 'from' can't be used with it")
-        val declared = crossReferenceDomain.declarationsForNamespace.flatMap { it.globalIdentifiable }
-            .mapNotNull { gid -> findReferredToType(gid.typeDefinition.key.asPossiblyQualifiedName, importedNamespaces)?.let { Pair(gid, it) } }
-        val checked = mutableSetOf<GlobalIdentifiable>()
-        writtenTypes(refExpr.refersTo).forEach { (tn, type) ->
-            val t = type ?: return@forEach
-            if (declared.none { (_, d) -> t.conformsTo(d) }) {
-                raiseError(refExpr, ReferencesIssues.REF_023_NO_GLOBAL_IDENTITY, "$what: 'by global-identifier' needs a global identity for '${tn.value}', but there is no 'globally-identify' for it or a supertype")
+    private fun checkLookup(refExpr: ReferenceExpressionPropertyDefault, what: String) {
+        val lookup = _lookup ?: return
+        val typesDomain = _typesDomain ?: return
+        val defs = lookup.identityDefinitions
+        val written = writtenTypes(refExpr.refersTo).mapNotNull { (tn, t) -> t?.let { Pair(tn, it) } }.filter { it.second.isReferableType }
+        val exprLoc = refExpr.identifiedBy?.let { e -> _locationMap?.get(e)?.let { e } } ?: refExpr
+        written.forEach { (tn, t) ->
+            val family = lookup.typesConformingTo(t).ifEmpty { listOf(t) }
+            val hasName = family.any { null != defs.definitionFor(it) || lookup.hasReferToLine(it) }
+            if (hasName.not() && refExpr.refersToEntry.not()) {
+                raiseError(
+                    refExpr, ReferencesIssues.REF_072_REFERS_TO_WITHOUT_NAME,
+                    "$what: nothing can be found by 'refers-to ${tn.value}', neither '${t.name.value}' nor a subtype of it has an identity or a 'refer-to' line"
+                )
+                return@forEach
             }
-            // I10 (David 15 Dec 2026): a global identity used to look up a reference is evaluated before the references are resolved,
-            // so it may not read a reference; this applies to the identity of the referred type and of each of its subtypes
-            declared.filter { (gid, d) -> (t.conformsTo(d) || d.conformsTo(t)) && checked.add(gid) }.forEach { (gid, d) ->
-                referencesReadBy(gid.identifiedBy, d).forEach { p ->
-                    raiseError(
-                        refExpr, ReferencesIssues.REF_024_GLOBAL_IDENTITY_READS_REFERENCE,
-                        "$what: 'by global-identifier' looks up the global identity 'globally-identify ${gid.typeDefinition.key.asString(".")} by ${gid.identifiedBy.asString()}', which reads the reference '$p'; an identity used to look up references is evaluated before they are resolved, so it may not read one"
+            val by = refExpr.identifiedBy
+            when {
+                null != by -> {
+                    val ti = ExpressionTypeResolver(typesDomain, _grammarNamespace!!, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), refReadsBeforeResolution = true).typeFor(by, t.type())
+                    if (ti.resolvedDefinitionOrNull?.let { it == StdLibDefault.String.resolvedDefinition } != true) raiseError(
+                        exprLoc, ReferencesIssues.REF_075_REFERS_TO_BY_NOT_STRING,
+                        "$what: 'by ${by.asString()}' gives a '${ti.signature(null, 0)}' for a '${t.name.value}', a reference text is matched against a String"
                     )
                 }
+
+                lookup.hasReferToLine(t) -> Unit // found by the names of the 'refer-to' line
+
+                else -> {
+                    val own = defs.definitionFor(t)
+                    if (null != own) checkLookupIdentity(own, refExpr, tn, what, isError = true)
+                    family.filter { it !== t && lookup.hasReferToLine(it).not() }
+                        .mapNotNull { defs.definitionFor(it) }
+                        .filter { d -> d !== own }
+                        .fold(mutableListOf<IdentityDefinition>()) { acc, d -> if (acc.none { it === d }) acc.add(d); acc }
+                        .forEach { d -> checkLookupIdentity(d, refExpr, tn, what, isError = false) }
+                }
+            }
+        }
+        val byIndex = null == refExpr.identifiedBy && written.isNotEmpty() && written.all { (_, t) -> lookup.isLookedUpByIdentityIndex(t.qualifiedName) }
+        if (byIndex && null != refExpr.fromNavigation) raiseError(
+            refExpr, ReferencesIssues.REF_022_GLOBAL_IDENTIFIER_WITH_FROM,
+            "$what: the referred type(s) are looked up through the identity index ('globally-identify'), not in scopes, 'from' can't be used"
+        )
+        if (byIndex && refExpr.refersToEntry) raiseError(
+            refExpr, ReferencesIssues.REF_018_ENTRY_WITH_GLOBAL_IDENTIFIER,
+            "$what: 'refers-to entry' finds the entry of a scope item, but the referred type(s) are looked up through the identity index ('globally-identify')"
+        )
+    }
+
+    /** rule 9: the identity [d], used by 'refers-to T' (no 'by') to find a T, must be exactly one String (a 'globally-identify': or a List of Strings) that reads no reference */
+    private fun checkLookupIdentity(d: IdentityDefinition, refExpr: ReferenceExpressionPropertyDefault, tn: PossiblyQualifiedName, what: String, isError: Boolean) {
+        val typesDomain = _typesDomain ?: return
+        val ns = d.declaringType.namespace as? TypesNamespace ?: _grammarNamespace ?: return
+        val resolver = ExpressionTypeResolver(typesDomain, ns, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), refReadsBeforeResolution = true)
+        val (valueType, text) = when (val e = d.expression) {
+            null -> when (d.idnProperties.size) {
+                1 -> Pair(d.idnProperties[0].typeInstance, "idn ${d.idnProperties[0].name.value}")
+                else -> Pair(null, "idn ${d.idnProperties.joinToString { it.name.value }}")
+            }
+            else -> Pair(resolver.typeFor(e, d.declaringType.type()), e.asString())
+        }
+        val isString = { ti: TypeInstance? -> ti?.resolvedDefinitionOrNull == StdLibDefault.String.resolvedDefinition }
+        val isListOfString = { ti: TypeInstance? ->
+            ti?.resolvedDefinitionOrNull?.conformsTo(StdLibDefault.List) == true && isString(ti.typeArguments.firstOrNull()?.type)
+        }
+        val ok = isString(valueType) || (d.kind == IdentityDefinitionKind.GLOBAL && isListOfString(valueType))
+        val identityText = "'${d.declaringType.name.value}' is identified by '$text'"
+        if (ok.not()) {
+            val msg = "$what: 'refers-to ${tn.value}' finds a '${d.declaringType.name.value}' by its identity, but $identityText, which is not exactly one String"
+            if (isError) raiseError(refExpr, ReferencesIssues.REF_073_REFERS_TO_IDENTITY_NOT_A_NAME, msg)
+            else raiseWarning(refExpr, ReferencesIssues.REF_074_REFERS_TO_SUBTYPE_IDENTITY_NOT_A_NAME, msg)
+        }
+        // Part C (1 January 2027): an identity that reads a reference is an ERROR also for a subtype searched with T
+        val reads = d.expression?.let { referencesReadBy(it, d.declaringType) } ?: emptyList()
+        reads.forEach { p ->
+            when (d.kind) {
+                IdentityDefinitionKind.GLOBAL -> raiseError(
+                    refExpr, ReferencesIssues.REF_024_GLOBAL_IDENTITY_READS_REFERENCE,
+                    "$what: 'refers-to ${tn.value}' looks up the global identity 'globally-identify ${d.declaringType.name.value} by $text', which reads the reference '$p'; an identity used to look up references is known only after they are resolved, so it may not read one"
+                )
+                IdentityDefinitionKind.SCOPED -> raiseError(
+                    refExpr, ReferencesIssues.REF_073_REFERS_TO_IDENTITY_NOT_A_NAME,
+                    "$what: 'refers-to ${tn.value}' finds a '${d.declaringType.name.value}' by its identity, but $identityText, which reads the reference '$p'; an identity used to look up references is known only after they are resolved"
+                )
             }
         }
     }

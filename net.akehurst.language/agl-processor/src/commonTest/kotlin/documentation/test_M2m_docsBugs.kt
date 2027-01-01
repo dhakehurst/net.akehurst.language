@@ -188,13 +188,13 @@ class test_M2m_docsBugs {
 
     @Test
     fun D23_when_missing_target_argument_is_a_partial_call() {
-        // A9 (28 Dec 2026): a call may leave out the target domain; it holds if some object of the target model matches
+        // DP61 (30 Dec 2026, replaces A9): '$something' for the target domain: the call holds if some object of the target model matches, and binds nothing
         val result = transformResult(
             CIRCLE_TO_DISC + """
             top mapping CircleToCopy {
               domain s c:Circle { name == n }
               domain d disc:Disc := Disc() { label := 'copy' }
-              when { mapped CircleToDisc { s := c } }
+              when { mapped CircleToDisc { s := c  d := ${'$'}something } }
             }
             """, input = input("circle c r 5")
         )
@@ -253,7 +253,8 @@ class test_M2m_docsBugs {
 
     @Test
     fun D23b_rule_applied_once_per_source() {
-        // CircleToDisc is a top rule and is also called by the 'where' of UnitToDrawing: one Disc per Circle
+        // CircleToDisc is a top rule and is also called by the 'where' of UnitToDrawing, which puts its targets in the 'cmp' property 'discs':
+        // DP56a, DP62a (David 30 Dec 2026) the trace key includes that place, so each Circle has a top entry and an entry in 'discs' (two Discs), with a WARNING
         val result = transformResult(
             CIRCLE_TO_DISC + """
             top mapping UnitToDrawing {
@@ -264,6 +265,7 @@ class test_M2m_docsBugs {
             """, input("circle c r 5  circle d r 50", withUnit = true)
         )
         val discs = result.record.entries.first { it.key.name.value == "CircleToDisc" }.value.alternatives
-        assertEquals(2, discs.size, discs.toString())
+        assertEquals(4, discs.size, discs.toString())
+        assertTrue(result.issues.warnings.any { it.code?.value == "M2M-125" }, result.issues.toString())
     }
 }

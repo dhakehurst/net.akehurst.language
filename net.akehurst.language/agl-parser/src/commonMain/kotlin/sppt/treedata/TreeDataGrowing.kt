@@ -16,7 +16,11 @@
 
 package net.akehurst.language.sppt.treedata
 
+import net.akehurst.language.agl.runtime.structure.RuntimeRule
+import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsListSeparated
+import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsListSimple
 import net.akehurst.language.agl.util.Debug
+import net.akehurst.language.parser.api.Rule
 import net.akehurst.language.sppt.api.SpptDataNode
 import net.akehurst.language.sppt.api.TreeData
 
@@ -58,7 +62,7 @@ internal class ChildChain<CN> private constructor(
     var group: MutableList<ChildChain<CN>>? = null
 
     /** set on the chains of a [group] when the growing node is a node of a list rule (see [compareGrowingAlternatives]) */
-    var groupOfList: Boolean = false
+    var groupOfList: Int = NOT_A_LIST
 
     /** set when a chain before this one had a group when this one was made (see TreeDataGrowing.groupBelowNow) */
     var groupBelow: Boolean = false
@@ -90,12 +94,14 @@ internal class ChildChain<CN> private constructor(
 /**
  * Order independent choice between two child lists of the same node (same rule, start and end).
  * > 0 prefers [a], < 0 prefers [b].
- * Rule: at the first child that differs, the longer child wins, then (same rule) the higher option,
- * then a fixed order on rule number and option so that the result never depends on the order of the parse.
+ * Rule (formal definition Def treeorder, criterion 3): at the first child that differs in its original symbol or span, the longer child
+ * wins; children are compared by their original symbol and span, not by their version or context. For a node of a list ([isList],
+ * criterion 1 (f)) at the same span the item that is not self-nested wins. When all children have the same symbol and span, the result is 0:
+ * the children's own selected trees decide, when the tree is read out (see ParseGraph.compareSelectedTrees).
  * Used both when two derivations meet at the same growing node and when they give the same complete node
  * that the merge decision can not decide (see ParseGraph).
  */
-internal fun compareChildAlternatives(a: List<SpptDataNode>, b: List<SpptDataNode>): Int {
+internal fun compareChildAlternatives(a: List<SpptDataNode>, b: List<SpptDataNode>, isList: Boolean = false): Int {
     for (i in 0 until minOf(a.size, b.size)) {
         val x = a[i]
         val y = b[i]
@@ -103,22 +109,91 @@ internal fun compareChildAlternatives(a: List<SpptDataNode>, b: List<SpptDataNod
         val lx = x.nextInputPosition - x.startPosition
         val ly = y.nextInputPosition - y.startPosition
         if (lx != ly) return lx.compareTo(ly)
-        if (x.rule == y.rule && x.option != y.option) return x.option.asIndex.compareTo(y.option.asIndex)
+        // at the same span, the item that is not self-nested (for an empty text: does not hold an empty list), Def treeorder 1 (f)
+        if (isList) {
+            val vx = (x as? CompleteTreeDataNode)?.versionIs ?: false
+            val vy = (y as? CompleteTreeDataNode)?.versionIs ?: false
+            if (x.rule == y.rule && vx != vy) return if (vx) -1 else 1
+        }
+        // two children of one option at one index have the same symbol (a choice of the parent is decided by its option)
         if (x.rule.number != y.rule.number) return -x.rule.number.compareTo(y.rule.number)
-        if (x.option != y.option) return x.option.asIndex.compareTo(y.option.asIndex)
     }
     return a.size.compareTo(b.size)
 }
 
+/** kinds of node for [compareGrowingAlternatives] */
+internal const val NOT_A_LIST = 0
+internal const val LIST_SIMPLE = 1
+internal const val LIST_SEPARATED = 2
+
+/** added to the kind of a list whose item is the list itself (`L = [L / s]*`), see [isOwnItem] */
+internal const val LIST_OWN_ITEM = 4
+
+internal fun listKindOf(rule: Rule): Int = when {
+    rule.isListSeparated -> LIST_SEPARATED + (if (isOwnItem(rule)) LIST_OWN_ITEM else 0)
+    rule.isList -> LIST_SIMPLE + (if (isOwnItem(rule)) LIST_OWN_ITEM else 0)
+    else -> NOT_A_LIST
+}
+
 /**
- * The choice between two child lists of the same growing node (formal proof C2: one order per node, extension stable).
- * For a node of a list rule more children wins first (lists produce flat lists, David P7, 2026-12-05), as in the merge of
- * complete list nodes (ParseGraph.mergeDecision); then [compareChildAlternatives].
- * Adding the same children to both keeps the order, so choosing when the node is reached twice is the same as choosing at completion.
+ * The choice between two child lists of the same node, growing or complete (formal definition Def treeorder: one order per node, extension stable).
+ * For a node of a list (criterion 1, the flat-list rule), counting the real children (an empty list has none: its empty-list marker
+ * is not a child): (a) fewer self-nested items; (b) fewer empty children, items and separators together; (c) fewer empty items;
+ * (d) more items; (e) fewer empty items that hold an empty list; then (f) at the first child that differs the longer one, at the same
+ * span the one that is not self-nested ([compareChildAlternatives]). An item of a list whose items have versions is the version of the
+ * item for that list (see ParseGraph.childFor), so (a) and (e) are read from the children.
+ * Adding the same children to both keeps the order (all counts add up), so choosing when the node is reached twice is the same
+ * as choosing at completion.
  */
-internal fun compareGrowingAlternatives(a: List<SpptDataNode>, b: List<SpptDataNode>, isList: Boolean): Int = when {
-    isList && a.size != b.size -> a.size.compareTo(b.size)
-    else -> compareChildAlternatives(a, b)
+internal fun compareGrowingAlternatives(a: List<SpptDataNode>, b: List<SpptDataNode>, listKind: Int): Int {
+    if (NOT_A_LIST != listKind) {
+        val ca = listCounts(a, listKind)
+        val cb = listCounts(b, listKind)
+        if (ca.selfNested != cb.selfNested) return cb.selfNested.compareTo(ca.selfNested)
+        if (ca.emptyChildren != cb.emptyChildren) return cb.emptyChildren.compareTo(ca.emptyChildren)
+        if (ca.emptyItems != cb.emptyItems) return cb.emptyItems.compareTo(ca.emptyItems)
+        if (ca.items != cb.items) return ca.items.compareTo(cb.items)
+        if (ca.holdingEmpty != cb.holdingEmpty) return cb.holdingEmpty.compareTo(ca.holdingEmpty)
+    }
+    return compareChildAlternatives(a, b, NOT_A_LIST != listKind)
+}
+
+private class ListCounts(val items: Int, val emptyChildren: Int, val emptyItems: Int, val selfNested: Int, val holdingEmpty: Int)
+
+/**
+ * true if [rule] is a list whose item is the list itself (`L = [L / s]*`): every item of a node of such a list is a node of L, so it is
+ * L again over its text (self-nested, or for an empty text it holds an empty L), formal definition: X = L gives self-nested items
+ * (break-it B6)
+ */
+private fun isOwnItem(rule: Rule): Boolean = when (val rhs = (rule as? RuntimeRule)?.rhs) {
+    is RuntimeRuleRhsListSimple -> rhs.repeatedRhsItem == rule
+    is RuntimeRuleRhsListSeparated -> rhs.repeatedRhsItem == rule
+    else -> false
+}
+
+/** the counts of the children of a list node: an empty list (only the empty-list marker) has none; a separated list has an item at each even index */
+private fun listCounts(children: List<SpptDataNode>, kind: Int): ListCounts {
+    val listKind = kind and LIST_OWN_ITEM.inv()
+    val ownItem = 0 != (kind and LIST_OWN_ITEM)
+    if (1 == children.size && children[0].rule.isEmptyListTerminal) return ListCounts(0, 0, 0, 0, 0)
+    var emptyChildren = 0
+    var emptyItems = 0
+    var selfNested = 0
+    var holdingEmpty = 0
+    for (i in children.indices) {
+        val c = children[i]
+        val isItem = LIST_SIMPLE == listKind || 0 == i % 2
+        val isL = isItem && ((c as? CompleteTreeDataNode)?.versionIs == true || ownItem)
+        if (c.startPosition == c.nextInputNoSkip) {
+            emptyChildren++
+            if (isItem) emptyItems++
+            if (isL) holdingEmpty++
+        } else if (isL) {
+            selfNested++
+        }
+    }
+    val items = if (LIST_SEPARATED == listKind) (children.size + 1) / 2 else children.size
+    return ListCounts(items, emptyChildren, emptyItems, selfNested, holdingEmpty)
 }
 
 class TreeDataGrowing<GN, CN : SpptDataNode>(
@@ -221,6 +296,11 @@ class TreeDataGrowing<GN, CN : SpptDataNode>(
         }
     }
 
+    /** [to] has the same children as [from] (a node that stands for some members of the merged node [from]) */
+    fun copyGrowingChildren(from: GN, to: GN) {
+        this._growingChildren[from]?.let { this.addGrowingChildren(to, it) }
+    }
+
     fun setNextChildForGrowingParent(oldParent: GN, newParent: GN, nextChild: CN) {
         if (Debug.CHECK) check(this._growingChildren.containsKey(oldParent)) { "no growing entry for $oldParent" }
         val chain = this._growingChildren[oldParent]
@@ -244,7 +324,7 @@ class TreeDataGrowing<GN, CN : SpptDataNode>(
         private set
 
     /** true when the growing node is a node of a list rule, see [compareGrowingAlternatives] */
-    var isListNode: (GN) -> Boolean = { false }
+    var listKindOfNode: (GN) -> Int = { NOT_A_LIST }
 
     /**
      * true when the choice of children in [chain] can only be made when the tree is read out:
@@ -366,7 +446,7 @@ class TreeDataGrowing<GN, CN : SpptDataNode>(
             // so the two chains may have a different number of children. The choice is still the same as
             // keeping all chains and choosing when the node completes, because both chains get the same suffix
             // (the choice is extension stable), without keeping more than one chain.
-            val isList = isListNode(parent)
+            val isList = listKindOfNode(parent)
             if (compareGrowingAlternatives(children.toList(), existing.toList(), isList) <= 0) this._growingChildren[parent] = existing
             if (keywordReadOut) {
                 // keep both: the keyword tree choice between them is made when the tree is read out

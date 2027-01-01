@@ -63,9 +63,9 @@ class test_TreeData {
 
         val sentence = "a"
 
-        val a = graph.createGrowingNodeIndex(state_a, setOf(LookaheadSet.ANY), 0, 1, 1, 0, emptyList()).complete
-        val S = graph.createGrowingNodeIndex(state_S, setOf(LookaheadSet.ANY), 0, 1, 1, 1, emptyList()).complete
-        val Ge = graph.createGrowingNodeIndex(state_Ge, setOf(LookaheadSet.ANY), 0, 1, 1, 1, emptyList()).complete
+        val a = graph.createGrowingNodeIndex(state_a, setOf(LookaheadSet.ANY), 0, 1, 1, 0, emptyList(), null).complete
+        val S = graph.createGrowingNodeIndex(state_S, setOf(LookaheadSet.ANY), 0, 1, 1, 1, emptyList(), null).complete
+        val Ge = graph.createGrowingNodeIndex(state_Ge, setOf(LookaheadSet.ANY), 0, 1, 1, 1, emptyList(), null).complete
 
         // S = 'a' .
         sut.setFirstChildForComplete(S, a, false)
@@ -109,13 +109,13 @@ class test_TreeData {
 
         val sentence = "abc"
 
-        val a = graph.createGrowingNodeIndex(state_a, setOf(LookaheadSet.ANY), 0, 1, 1, 0, emptyList()).complete
-        val b = graph.createGrowingNodeIndex(state_b, setOf(LookaheadSet.ANY), 1, 2, 2, 0, emptyList()).complete
-        val c = graph.createGrowingNodeIndex(state_c, setOf(LookaheadSet.ANY), 2, 3, 3, 0, emptyList()).complete
-        val S1 = graph.createGrowingNodeIndex(state_S1, setOf(LookaheadSet.ANY), 0, 1, 1, 1, emptyList())
-        val S2 = graph.createGrowingNodeIndex(state_S2, setOf(LookaheadSet.ANY), 0, 2, 2, 2, emptyList())
-        val S3 = graph.createGrowingNodeIndex(state_S3, setOf(LookaheadSet.ANY), 0, 3, 3, 3, emptyList()).complete
-        val Ge = graph.createGrowingNodeIndex(state_Ge, setOf(LookaheadSet.ANY), 0, 3, 3, 1, emptyList()).complete
+        val a = graph.createGrowingNodeIndex(state_a, setOf(LookaheadSet.ANY), 0, 1, 1, 0, emptyList(), null).complete
+        val b = graph.createGrowingNodeIndex(state_b, setOf(LookaheadSet.ANY), 1, 2, 2, 0, emptyList(), null).complete
+        val c = graph.createGrowingNodeIndex(state_c, setOf(LookaheadSet.ANY), 2, 3, 3, 0, emptyList(), null).complete
+        val S1 = graph.createGrowingNodeIndex(state_S1, setOf(LookaheadSet.ANY), 0, 1, 1, 1, emptyList(), null)
+        val S2 = graph.createGrowingNodeIndex(state_S2, setOf(LookaheadSet.ANY), 0, 2, 2, 2, emptyList(), null)
+        val S3 = graph.createGrowingNodeIndex(state_S3, setOf(LookaheadSet.ANY), 0, 3, 3, 3, emptyList(), null).complete
+        val Ge = graph.createGrowingNodeIndex(state_Ge, setOf(LookaheadSet.ANY), 0, 3, 3, 1, emptyList(), null).complete
 
         // S = 'a' . 'b' 'c'
         sut.setFirstChildForGrowing(S1, a)

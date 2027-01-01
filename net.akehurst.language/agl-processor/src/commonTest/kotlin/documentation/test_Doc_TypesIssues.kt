@@ -171,4 +171,36 @@ class test_Doc_TypesIssues {
 
     @Test
     fun TYP_037() = assertRaises(TypesIssues.TYP_037_VALUE_TYPE_HOLDS_OBJECT, "data Person { }\nvalue Owner(val p: Person)")
+
+    @Test
+    fun TYP_045() = assertRaises(TypesIssues.TYP_045_DERIVED_CYCLE, "data A {\n  drv x: Integer = y + 1\n  drv y: Integer = x\n}")
+
+    @Test
+    fun TYP_046() = assertRaises(TypesIssues.TYP_046_INITIALISER_ORDER, "data A {\n  constructor(n: Integer)\n  val a: Integer = b\n  val b: Integer = n\n}")
+
+    @Test
+    fun TYP_047() = assertRaises(TypesIssues.TYP_047_INITIALISER_PARAMETER_MISSING, "data A {\n  constructor(n: Integer)\n  constructor()\n  val a: Integer = n\n}")
+
+    @Test
+    fun TYP_049() = assertRaises(TypesIssues.TYP_049_INHERITED_EXPRESSIONS_DIFFER, "interface X { drv d: Integer = 1 }\ninterface Y { drv d: Integer = 2 }\ndata Z : X, Y { }")
+
+    @Test
+    fun TYP_050() = assertRaises(TypesIssues.TYP_050_DERIVED_IDN_READS, "data A {\n  constructor(val n: String)\n  var m: String\n  drv idn k: String = n + m\n}")
+
+    @Test
+    fun TYP_048() = assertRaises(TypesIssues.TYP_048_INITIALISER_CYCLE, "data Node {\n  constructor()\n  cmp val next: Node = Node() { }\n}")
+
+    @Test
+    fun TYP_051() = assertRaises(TypesIssues.TYP_051_KEY_CYCLE, "data Package {\n  constructor(val name: String, ref val parent: Package)\n  drv idn id: String? = parent.id + name\n}")
+    @Test
+    fun TYP_052() = assertRaises(TypesIssues.TYP_052_TWO_CMP_ENDS, "data Whole { }\ndata Part { }\nassociation { end cmp var part: Part?  end cmp var whole: Whole? }")
+
+    @Test
+    fun TYP_053() = assertRaises(TypesIssues.TYP_053_CMP_OPPOSITE_NOT_SINGLE, "data Whole { }\ndata Part { }\nassociation { end cmp var part: List<Part>  end ref var whole: List<Whole> }")
+
+    @Test
+    fun TYP_054() = assertRaises(TypesIssues.TYP_054_END_NAME_CLASH, "data Person { var name: String }\ndata Car { }\nassociation { end ref var name: Car?  end ref var owner: Person? }")
+
+    @Test
+    fun TYP_055() = assertRaises(TypesIssues.TYP_055_END_REDEFINITION, "data Animal { }\ndata Dog : Animal { }\ndata Person { }\ndata Child : Person { ref var pet: Dog? }\nassociation { end ref var pet: Animal?  end ref var owner: Person? }")
 }

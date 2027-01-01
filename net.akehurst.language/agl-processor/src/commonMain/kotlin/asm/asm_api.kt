@@ -29,6 +29,7 @@ import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.Import
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.kotlinx.collections.ListSeparated
+import net.akehurst.language.types.api.TypeInstance
 
 interface AsmPath {
     val value: String
@@ -215,6 +216,12 @@ interface AsmStructure : AsmValue {
      * The semantic identity (semanticQualifiedPath) is separate: it is set later, by semantic analysis.
      */
     val identity: Any
+
+    /**
+     * the type arguments of the creation that made this structure ('Box<Integer>() { }' gives Integer), so its run-time type is 'Box<Integer>'
+     * (Part II E-New, David 30 Dec 2026); empty if its type has no type parameters or none were given
+     */
+    val typeArguments: List<TypeInstance>
 
     /** '/' separated String representation of ParsePath */
     val parsePath: String

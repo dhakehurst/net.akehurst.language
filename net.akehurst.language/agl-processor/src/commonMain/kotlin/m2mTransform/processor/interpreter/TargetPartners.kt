@@ -65,12 +65,41 @@ interface TargetPartners {
      */
     fun conflictingSet(obj: TypedObject, property: String, value: TypedObject, binding: String): String?
 
-    /** DP52a (David 30 Dec 2026): property [property] of [obj] is set, or added to, by the binding described by [binding] */
-    fun touched(obj: TypedObject, property: String, binding: String)
+    /**
+     * DP52a (David 30 Dec 2026): property [property] of [obj] is set, or added to, by the binding described by [binding], to [value] if known;
+     * called before the change (the value before the run is kept, X4, Z3, DP57a)
+     */
+    fun touched(obj: TypedObject, property: String, binding: String, value: TypedObject? = null)
 
     /** DP58e Z2, Z3: the candidates for the partner of a top binding without an owner (the input objects as the list was before the run) */
     fun topCandidates(): List<TypedObject>
 
+    /**
+     * DP58e Z2-Z4 (David 30 Dec 2026): the partner of the object of a binding applied as top, of type [type] made with [constructorArgs],
+     * whose own template gives the owner [owner] and property [ownerProperty] (null: none). [matchesBefore] says whether an input object, as it was
+     * before the run, matches the whole target template; [matchesNow] the same for an object built in this run; [whereHoldsBefore] whether the
+     * binding's 'where' calls already hold for a candidate (DP57a: of several matches, such a one is taken).
+     */
+    fun findTop(
+        type: TypeInstance, constructorArgs: Map<String, TypedObject>, owner: TypedObject?, ownerProperty: String?, pivotValues: Map<String, TypedObject>,
+        matchesBefore: (TypedObject) -> Boolean, matchesNow: (TypedObject) -> Boolean, whereHoldsBefore: ((TypedObject) -> Boolean)? = null
+    ): PartnerAnswer = find(type, constructorArgs, owner, ownerProperty, pivotValues, matchesNow)
+
+    /** DP58e Z3: [obj] was built by a binding applied as top whose own place is [owner], [ownerProperty] (null: none) */
+    fun builtForTop(obj: TypedObject, owner: TypedObject?, ownerProperty: String?) {}
+
     /** the binding described by [binding] reported an ERROR and was not applied (it is not matched again at the end, DP52a) */
     fun aborted(binding: String)
+
+    /**
+     * the deletion switch (#93 Q10): the elements of property [property] of the existing [owner] that no source element of a 'relate all'/'map all'
+     * call of [calledRule] relates to (each with its position after the write); they are kept, with the switch on judged at the end
+     */
+    /** DP58e X4: the setting of [property] of [obj] by a call for a 'ref' property waits until the end of the run */
+    fun deferred(obj: TypedObject, property: String) {}
+
+    /** DP58e X4: whether the setting of [property] of [obj] by a call for a 'ref' property waits until the end of the run */
+    fun isDeferred(obj: TypedObject, property: String): Boolean = false
+
+    fun relatedExtras(owner: TypedObject, property: String, calledRule: Any, extras: List<Pair<Int, TypedObject>>) {}
 }

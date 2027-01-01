@@ -115,7 +115,9 @@ class test_AsmTransformSemanticAnalyser_typeNames {
         // (the static EP45 error above does not stop the evaluation)
         val (issues, asm) = process("name := child[1] p := child[2] as Part", "", staticErrorsExpected = true)
         assertTrue(issues.none { it.message.contains("Cannot cast") }, issues.toString())
-        assertTrue(asm!!.contains("p := test.Test.Part()"), asm)
+        // F7 (store check, Part I Q5): the test.Test.Part the cast gives does not fit 'p: test.model.Part', so it is not stored
+        assertTrue(issues.any { it.code == net.akehurst.language.expressions.processor.ExpressionsIssues.EXP_150_STORE_CHECK.code && it.message.contains("'test.Test.Part'") }, issues.toString())
+        assertTrue(asm!!.contains("p := ").not(), asm)
     }
 
     @Test

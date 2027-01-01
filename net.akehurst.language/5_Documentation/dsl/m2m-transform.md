@@ -87,6 +87,10 @@ result.targets   // the target model: the given target objects, then the created
 result.issues
 ```
 
+A `top` rule is matched against the input objects of its source domains only, not against the objects they contain. If no input object has the
+type of a `top` rule's source template, but the input objects contain objects of that type, enforcing and checking give a warning (M2M-122):
+give those objects as inputs, or call the rule from a `where` of a rule that matches their container.
+
 `Agl.transformSuspend` does the same, and uses the suspending functions of the accessors (`getPropertySuspend`, ...).
 
 The transform text is parsed on every call. To run the same transform many times, parse it once with
@@ -118,7 +122,7 @@ At the end of the transform the identities are set again from the targets. Error
 same deduced identity, and for a declared identity that is also the identity of another object. A `globally-identify` that gives no value
 is not an error: the object keeps its deduced identity, or has none.
 A reference to a created object always follows that object's current identity: its text is the identifier its property is resolved by (I5),
-the declared global identity for a property that `refers-to T by global-identifier`, otherwise the object's absolute scope path (where it is found by name),
+the declared global identity for a property that `refers-to T` where `T` has a `globally-identify` (found through the identity index), otherwise the object's absolute scope path (where it is found by name),
 with the `global-prefix` first when the references definition declares one.
 No global `identify` lines are needed for nested objects: with `identify Schema by name` and `scope Schema { identify Table by name }`,
 a Table `Cls1` in Schema `pkg1` has the identity `[pkg1, Cls1]` (see `test_CreatedObjectIdentity` and the umlRdbms suite).
@@ -136,14 +140,27 @@ The partner of an object template is found by, in this order:
   template's constructor arguments as if the object were already at its place (its place: the property of the object that contains it;
   for the target of a `where` call, the property the calling rule's template sets to it; the object a template gives through an association end
   whose opposite end is composite, e.g. `owner == o`; otherwise the root scope).
-  A binding applied as `top` never waits for another binding to place its object: its place is the owner its own template gives through such an end,
-  otherwise none. Without an owner, an object given in the target domain that already matches the whole template is its partner, and nothing is changed.
   Two identities are the same when they have the same scope names from the same unnamed scope owner (or the root), and the same name in that scope;
 * if its type has no such identity, its `idn` properties (see [Equality](expressions.md#equality)): an owned object is looked for in the property
   being set, a top-level one in the whole model;
 * then, for the target object of a relation, the relation's `pivot` variables: the object of the template's type whose properties set to pivot variables
   have their values; of several such objects, the one that already matches the whole template is the partner, and nothing changes;
-* otherwise, in a single-valued property the object already there; in a collection an element that already matches the whole template, as check matches it (otherwise a new element is added).
+* otherwise, in a single-valued property the object already there; in a collection an element that already matches the whole template, as check matches it (otherwise a new element is added);
+  of several such elements for the target of a rule, one for which the rule's `where` calls already hold, else the first.
+
+A binding applied as `top` (also an extending rule chosen in place of a `top` rule) never waits for another binding to place its object: its place is
+the owner its own template gives through an association end, otherwise none. Its partner is chosen among the objects given in the target domain, as
+that list and those objects were before the run (if the template gives the owner, only those in it):
+
+* one that already matches the whole template, wherever it is contained; nothing is changed. If several do, one for which the rule's `where` calls
+  already hold is taken, else the first of the list;
+* otherwise one whose identity the new object would have if it were at *that object's own place* (so a given Table inside its Schema is found by a
+  `top` rule that does not say which Schema); then by `idn` properties and pivots as above. Several such objects at different places are an error (M2M-133);
+* otherwise, if the template gives the owner, an object with the identity in that owner, also if it was not given (it is then part of the result);
+* otherwise a new object is built.
+
+An object built in this run is a candidate only for a `top` binding with the same own place, and only if its type has an identity, `idn` properties
+or the relation has pivots: two `top` bindings whose type has none build one object each.
 
 A mapping whose target is written as an object construction, `domain d t: Disc := Disc(label := n) { size := r }`, finds its partner by the same rules,
 with the constructor arguments in place of the template's; the partner gets the `:=` values. Any other target expression of a mapping builds a new value.
@@ -163,8 +180,8 @@ At the end, enforce matches the target template of every binding it applied agai
 so that it no longer matches is an error naming both bindings (M2M-121), e.g. a rule that adds an element to a list another rule's template describes
 exactly. Adding with a template that keeps the existing elements (`[ ... x ... ]`) does not change what such templates match.
 
-Existing objects that are the partner of no binding are kept, with a warning (M2M-119); deleting them is not supported yet.
-Two bindings that give the same identity get one object.
+Two bindings that give the same identity get one object. What happens to existing objects that are the partner of no binding is
+decided by the deletion switch, see [Unmatched targets and the deletion switch](#unmatched-targets-and-the-deletion-switch).
 
 ```agl
 top relation CircleToDisc {
@@ -175,6 +192,37 @@ top relation CircleToDisc {
 
 Run on `circle c r 5` this builds `Disc(label := 'c') { size := '5' }`. Run again on `circle c r 7`, with that result given as the target domain's objects,
 it sets `size` of the same Disc to `'7'`.
+
+### Unmatched targets and the deletion switch
+
+`Agl.transform`, `Agl.transformDomain` and `Agl.checkDomain` (and their suspending forms) take `deleteUnmatched` (default `false`).
+Give the same value to check and enforce: enforce with no error then gives a model that check with that value accepts.
+
+* **Off** (default): existing target objects that no source relates to are kept, with a warning (M2M-119), at the top level and in the collections
+  that `relate all` / `map all` calls fill. Check is one-directional: each related source element needs *a* partner; several source elements
+  may share one (unless a `unique` domain forbids it, see [Unique domains](#unique-domains)), and further target elements are allowed.
+* **On**: target objects that match a rule's target template and have no source are deleted, at the top level and in related collections,
+  and check is two-directional: such an object makes check fail (it is listed in `result.unmatched`). Objects outside every template are never touched.
+
+In a related collection the source elements are paired with target elements: each related source element with one, in source order for a `List` or
+`OrderedSet` (the partners are a subsequence, other elements may be anywhere between them). A partner that is a value (a primitive, an enum, a
+`value` object, a tuple or a collection of values) in a `List` or `Bag` is never shared: each source element gets a place of its own, so
+`map all` of `[1, 1, 2]` into an empty `List<Integer>` gives `[1, 1, 2]`. When enforce writes a `List` of an existing object, the old list is cut
+into blocks, a front block of the elements before the first partner and one block for each partner with the elements after it, and the front block,
+then the blocks in source order are written, each new partner as a block of its own; so an element no source relates to keeps its neighbour.
+Source elements that share a partner object (without `unique`) share its place when they are next to each other in source order (source `[A, C, B]`,
+A and C sharing `p`: `[p, q]`); with another partner between them, a `ref` List holds it a second time (`[p, q, p]`), and an owned List or an
+`OrderedSet`, which cannot, gives an error (M2M-135).
+
+With the switch on, an element or object with no source is not deleted (and gets a warning) when
+
+* it contains an object that is related (M2M-128), e.g. a schema that no package relates to but that holds a table which is related;
+* an object that is kept refers to it (M2M-129), so that no reference is left dangling;
+* a kept object holds it in a `val` property, or in a single-valued property that is not nullable (M2M-130).
+
+An element of a related `ref` collection that no source relates to is removed from the collection (the object itself is deleted only if it has no
+source at its own place); in a collection that cannot be changed (a `val` or `idn` property, or a property of a `value` type) it stays (M2M-131).
+Nothing is deleted when the run has an error.
 
 ## Checking relations
 
@@ -212,6 +260,14 @@ result.ruleCheck   // for each top rule and direction: held, notHeld (each with 
   `partner found by pivot n = 'c' but property size differs: '3' vs '4'` (or the `where` that does not hold);
   otherwise `no object in domain 'd' matches: <template>` or the `where` that does not hold.
 * `related R` / `mapped R` (and `related all` / `mapped all`) in a `when` are checked, never applied.
+* Check looks for one choice of partners for the whole transform: if the first fitting object for each binding does not give a result that holds
+  (e.g. with a `unique` domain, circle `a` takes the disc that circle `b` needs, while another disc would do for `a`), the next choices are tried, in
+  order, until one holds. The reasons reported are those of the first choice. Check stops after 1000 choices for one direction (the parameter
+  `maxCheckChoices` of check and enforce changes that), with a warning (M2M-136); the result may then be wrong.
+* Enforce, on a target that already has objects, takes the choice that check finds: a binding applied as `top` that has several fitting objects
+  takes the one of the first choice for which check holds (or, if there is none, of the first that holds except for unmatched targets). So in the
+  example above enforce gives `a` the other disc instead of reporting M2M-132 for `b`. An abstract `top` rule is checked through the rules that
+  extend it.
 * A `top mapping` is checked only towards its own target domain. A `top table` is checked in every direction:
   each combination of the other domains' objects that a row has must have an object equal to the row's value in the checked domain
   (a combination that no row has is not a binding). A `where` call of a table holds if the first row that has the source values
@@ -301,9 +357,11 @@ Result: only `:Disc { label = 'c' }`.
 
 A `when` can also ask whether another rule holds: `related R { ... }` for a relation, `mapped R { ... }` for a mapping.
 It holds if `R` applies to the given source values (its source templates match and its own `when` holds) and the target model
-has an object that matches `R`'s target template (for a mapping, its target expression). Give a value for each source domain and a
-variable for the target domain; the variable is bound to the object found. The target domain may be left out: the call then asks
-whether any object of the target model matches, and binds nothing. `related all` / `mapped all` ask it for every element of a collection.
+has an object that matches `R`'s target template (for a mapping, its target expression). Every call, in a `when` and in a `where`,
+gives every domain of the called rule (M2M-058). Give a value for each source domain and a variable for the target domain; the variable
+is bound to the object found. Write `$something` for the target domain to ask only whether some object of the target model matches,
+binding nothing; `$something` may stand only there, as the value of a domain in a call (M2M-060). A variable that the call binds and
+that is used nowhere else gives a warning, as it may be a typo (M2M-059). `related all` / `mapped all` ask it for every element of a collection.
 A call only asks: it never applies `R`.
 
 ```
@@ -356,8 +414,18 @@ A call in such a `when` about a binding on the way down to it (the `top` binding
 at once, because that binding has already built its target. A call about another binding of the same unit (one built beside it
 or later) is an error (M2M-111), because the answer would depend on the order inside the unit.
 
+A call is also not answered "true" while a rule that has not run yet could still *break* the partner it found (set a property the called rule's
+target template reads, or add to a list it describes exactly), and not "false" while such a rule could still change an object so that it becomes a
+partner. An expression in a `when` that reads a target object (`when { related S { s := c  d := x } and x.size == 1 }`) waits in the same way while
+a rule that has not run yet could still set a property it reads. These are judged by type and property name; the rule that asks is not counted, and
+what it changes later is reported by the re-check at the end.
+
+A call that binds a partner (`when { related S { s := c  d := x } }`) gives one binding for each partner: the rule is applied once for each `x`
+found, also for a partner that appears after the call was first answered.
+
 If the bindings left wait only for each other, a call that waits does not hold, unless it stands under `not`:
-then it is an error (M2M-110), and that binding is not applied. At the end of an enforce, every `when` that contained a call is evaluated
+then it is an error (M2M-110), and that binding is not applied. An expression that waits is then judged on the present values: false stays false,
+and true is an error (M2M-134), since one of the waiting rules could still change it. At the end of an enforce, every `when` that contained a call is evaluated
 again on the final models; if its answer, or a value it bound, has changed, that is an error (M2M-112).
 
 When the semantic analysis sees that a `when` reached through `where` may ask about another binding of its own unit,
@@ -388,12 +456,35 @@ The first row (in the order written) that matches the source values is used, whe
 all domains but one are those of an earlier row is never used towards that domain: that is a warning (M2M-051).
 A `table` has no `when` or `where` (that is an error).
 
+### Unique domains
+
+A domain of a rule can be marked `unique`, written before `domain`: `unique domain s c: Class { name == n }`. As in UML, where the marker is
+at the "1" end, each object of the other domain relates by the rule to only one object of the marked domain: with `unique` on the class
+domain a class may relate to several tables, but no table relates to two classes. Without the marker several source objects may share one
+partner (two classes with one name give one table).
+Check and enforce test it on the pairs they choose, for all the top bindings and calls of the rule together (a pair also counts for the rules the
+rule extends), independent of the deletion switch: a pair against it makes check fail, and in enforce it is an error for the second binding,
+which is not applied (M2M-132). The marker works the same on a source domain of a mapping; on a mapping's target domain it is an error
+(M2M-137), because each binding of a mapping builds or finds its own target object. A rule that extends another inherits its markers: dropping one
+on a domain is an error (M2M-138), adding one is allowed (it only narrows the extending rule). On a domain of a `value` type, "only one" is
+counted by `==`: two equal values are one object of the marked domain. With more than two domains, `unique` on a domain `d` is read per pair: for
+every other domain, each of its objects relates by the rule to only one object of `d`. With `unique` on the target side, a call for a `ref` property takes the
+partner of the rule's `top` application, or of a call with a `cmp` place, for the same source object, even if the property held another fitting
+object before the run; it keeps that earlier object only if there is no such application.
+
 ## Calling rules
 
 `where { ... }` calls other rules after the templates have matched:
 
 * `map Rule { s := x  d := y }` calls a mapping (or table), `relate Rule { ... }` calls a relation.
 * `map all Rule { s := xs  d := ys }` calls it for every element of the collection `xs`, and `ys` is the list of results.
+* A call gives every domain of the called rule (M2M-058). A variable that nothing else binds, given for a domain, is bound by the call
+  (for `relate all` / `map all` to the list of partners, one for each related source element, in source order); `$something` asks only that
+  partners exist and binds nothing: `relate all ClassToTable { uml := cs  rdbms := $something }`, where the called rule says where each table belongs.
+  A domain found this way cannot be a source domain in the direction the rule is used: towards such a direction a relation cannot be checked or
+  enforced (M2M-108, M2M-015), and in a mapping it is an error (M2M-061).
+* An object that a called rule builds and that, after the transform has run, no object of the target model contains (through a `cmp`
+  property) is a top-level object of the target model: it is listed in `result.targets` after the others, with a warning (M2M-123).
 * The `when` of a called rule is a precondition on its source values (as QVT): for an element whose `when` does not hold nothing is
   created and the call does not fail, so `relate all` / `map all` relate only the elements whose `when` holds (and `ys` has only their results).
 * A rule can have parameters, `mapping R(prefix:String) { ... }`, passed as `map R(prefix := 'disc-') { ... }`.
@@ -417,12 +508,22 @@ Result: one `Drawing` with the discs `disc-c` and `disc-d`. Items that are not a
 
 The target and the `where` calls are done in the order their variables need, in a mapping as in a relation. A `where` call runs before a target expression that uses the variable it binds (`domain d l:String := x  where { map Up { s := n  d := x } }`), and after the target is created when it uses the target (`map Up { s := disc.label  d := x }`). The `{ ... }` properties of a constructor are set once the variables they use are bound. If the target and a `where` call each need a variable the other binds, that is an error.
 
-A rule is applied at most once for the same variable binding, so a `top` rule that is also called from `where` or `when` gives no duplicate targets.
+A rule is applied at most once for the same variable binding and the same place: the place is the `cmp` property of the caller's object that
+the call's target is put into, if there is one (`p == y`, or an element of a collection template, `disc == [ y ]`; in a mapping, a property that its
+target construction sets, `Drawing(name := n) { main := y }`). A call for a property that is not `cmp` (or with no place) uses the result the rule already has
+for those values (the `top` one, or the only one at a place); with several such results it is an error. So a `top` rule that is also called from
+`where` for a `ref` property gives no duplicate targets, but a `top` rule that is also called for a `cmp` property builds two objects, one at the
+top level and one in that property, with a warning (M2M-125); give the type an identity or an `idn` key if one object is meant.
+For a binding applied as `top`, the place is the owner and property its own template gives (`owner == o` through a composite opposite end), or none:
+a `top` binding and a call that puts the same source values at that same place are one application, and build one object.
+A rule that comes back to the same source values with a target object that its own earlier application built, and would build again, is an
+error (M2M-126): otherwise the calls would not end. Give the rule a parameter with a source value that changes, e.g. a depth `n + 1`.
 
 ### Calls whose source does not match
 
 A value given to a `where` call that the called rule's source template does not match is skipped, like one for which the rule's `when` does not hold,
-when enforcing and when checking, with warning M2M-109 naming it: nothing is made for it and the call does not fail.
+when enforcing and when checking, with warning M2M-109 naming it: nothing is made for it and the call does not fail. If its target argument is
+the caller's own target variable, that object is still found or built by the caller's template.
 For `relate all` / `map all` that is each element the template does not match; a source collection that is `$nothing` has no elements.
 
 ### Bounded collection calls
@@ -613,8 +714,11 @@ This follows the notation of RELAX NG compact syntax (`,` sequence, `&` interlea
 
 A segment that is the target of a `where` call is given by that call: it holds the elements that the called rule's template for that domain matches.
 That includes expressions over variables the same template binds (`name == 'p_' + n  value == n`); an expression over a variable that only another domain binds is not used to choose the part. When the called rule is abstract, or other rules extend it, the segment holds the elements that any of the rules the call can apply matches.
-Only a template claims an element, together with the rule's `when` where the template binds its variables: a mapping that constructs this side (`domain t c:C := C(...)`) claims none.
-So a part that a mapping fills in one direction needs a rule the other way, with a template, to be checked or enforced back (for example a mapping `domain t c:C { n == m } ... when { m.hasPrefix('A2Row_') }` that extends the same abstract rule).
+A template claims an element together with the rule's `when` where the template binds its variables. A side that only constructs
+(`domain t c:C := C(...)`, a mapping's target) claims the objects of the constructed type (or a subtype) whose properties have the
+*literal* values the construction gives, in the braces or to constructor parameters that are properties; every other value (from variables,
+other expressions, a name given with `&p := 'x'`) is not evaluated and accepts. So `Disc() { label := n }` claims every `Disc`, and
+`Column() { kind := 'data' }` every `Column` whose `kind` is `'data'`. A mapping target that is no construction claims the objects of the domain's type.
 So two lists related to one are written:
 
 ```
@@ -638,8 +742,11 @@ relation SquareDisc { domain s q:Square { name == n }  domain d disc:Disc { labe
 
 An element that no guided segment accepts goes to the remainder `...`; an element that a guided segment accepts is never in the remainder.
 Each segment must be given by at most one `relate all` or `map all` call. A group of `&` or `|` can have at most one part that can hold
-the remaining elements. If the templates of two calls in a `,` or `&` can match the same element, a warning is given, and when an element
-is matched by both, an error ([M2M-041 to M2M-047, M2M-107](../issues/m2m-transform.md#collection-templates-with-combined-parts)).
+the remaining elements. Any two guided segments of one `,` or `&` group, constructing or not, must differ in type or in a literal value:
+if one accepts every element the other accepts (decided from types and literals), no split is possible and it is an error (M2M-127);
+`Column() { name := n }` accepts every `Column`, so also all that `Column { kind == 'key' }` accepts. Where it cannot be decided that way,
+or they can match only some of the same elements, a warning is given (M2M-045), and when an element is matched by both, an error (M2M-107)
+([M2M-041 to M2M-047, M2M-107, M2M-127](../issues/m2m-transform.md#collection-templates-with-combined-parts)).
 
 #### Members in `&` and `|`
 
@@ -647,6 +754,12 @@ A member template in an `&` or `|` group takes exactly one element, and every wa
 So `[ x:Item { } & ... ]` on a list with two items gives two bindings, and `[ x & y ]` on two elements gives two. In `&` a member does not take an element
 that a guided segment of the group accepts. When two members of one group can match the same element a warning is given (M2M-053):
 the bindings may be more than intended, and a long collection gives many. Error M2M-107 is only for elements accepted by two guided segments.
+
+When enforcing builds a `Set` or `OrderedSet`, two members of a `,` or `&` group that are equal (and so would be one element) are an error
+(M2M-124), for every kind of value: `tag == [ x & y ]` with `x == y`. Write `|` between members that may be the same element.
+For the elements a `relate all` / `map all` call puts into a `Set` it depends on the called rule: if its source domain is marked `unique`
+(see [Unique domains](#unique-domains)) two equal elements for different source elements are the same error; otherwise the source elements
+share the one element, which the `Set` holds once.
 
 Updating an existing target collection (keeping its elements where they are valid) is not implemented yet: enforcing creates the collection.
 

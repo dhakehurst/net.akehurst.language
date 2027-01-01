@@ -59,8 +59,8 @@ class test_ReferenceResolverSimple_specificRuleWins {
             """
             namespace test.Test
                 identify Def by id
-                identify Port by id in-scope owner.ref.&id.reference
-                identify Part by id in-scope owner.ref.&id.reference
+                refer-to Port by id in-scope owner.ref.&id.reference
+                refer-to Part by id in-scope owner.ref.&id.reference
 
                 scope Def { }
 

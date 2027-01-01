@@ -35,6 +35,11 @@ import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator
 import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutatorCommon
 import net.akehurst.language.objectgraph.api.TypedObject
 import net.akehurst.language.types.api.DataType
+import net.akehurst.language.types.api.InterfaceType
+import net.akehurst.language.reference.asm.IdentityDefinition
+import net.akehurst.language.reference.asm.IdentityTuple
+import net.akehurst.language.reference.asm.ObjectIdentity
+import net.akehurst.language.reference.asm.QualifiedIdentity
 import net.akehurst.language.types.api.EnumType
 import net.akehurst.language.types.api.SingletonType
 import net.akehurst.language.agl.simple.TupleFieldCoverage
@@ -134,6 +139,8 @@ internal object AglValueEquality {
             x is Number && y is Number -> false // other numbers are not agl values
             x is ByteArray && y is ByteArray -> x.contentEquals(y) // Binary by content
             x is Reference<*, *> || y is Reference<*, *> -> referenceEqual(ctx, x, y)
+            // parts of an identity (rule 6): compared exactly, see QualifiedIdentity
+            x is QualifiedIdentity || y is QualifiedIdentity || x is IdentityTuple || y is IdentityTuple -> x == y
             isPlainValue(x) || isPlainValue(y) -> x == y
             else -> objectEqual(ctx, x, y)
         }
@@ -161,6 +168,8 @@ internal object AglValueEquality {
                 else -> hs(ctx, t)
             }
 
+            is QualifiedIdentity -> x.hashCode()
+            is IdentityTuple -> x.hashCode()
             else -> when {
                 isTuple(x) -> (x as AsmStructure).property.values.sumOf { it.name.value.hashCode() xor hs(ctx, fieldAsRead(x, it.name, it.value)) }
                 isPlainValue(x) -> x.hashCode()
@@ -200,10 +209,19 @@ internal object AglValueEquality {
         class Singleton(val def: TypeDefinition) : ObjectKind()
         class Value(val def: TypeDefinition, val props: List<Any?>) : ObjectKind()
         class Keyed(val def: TypeDefinition, val key: List<Any?>) : ObjectKind()
+
+        /** identity design v5.1 rule 4: an object with an identity, compared by runtime type, definition (===) and identity */
+        class Identified(val runtimeType: QualifiedName, val definition: IdentityDefinition, val identity: List<Any?>) : ObjectKind()
     }
 
     private fun kindOf(ctx: ObjectGraphAccessorMutatorCommon?, x: Any): ObjectKind {
         if (x is Throwable || x is Function<*>) return ObjectKind.Same // D3a: an Exception only to itself; lambdas only to themselves
+        // identity design v5.1: the identity kept with an AsmStructure, whoever compares it
+        when (val kept = (x as? AsmStructureSimple)?.objectIdentity) {
+            null -> Unit
+            is ObjectIdentity.Known -> return ObjectKind.Identified(x.qualifiedTypeName, kept.definition, kept.identity)
+            else -> return ObjectKind.Same
+        }
         val og = ctx as? ObjectGraphAccessorMutator ?: return ObjectKind.Same
         val type = og.typeFor(x, StdLibDefault.AnyType)
         val def = type.resolvedDefinitionOrNull ?: return ObjectKind.Same
@@ -215,13 +233,27 @@ internal object AglValueEquality {
                 ObjectKind.Value(def, props)
             }
 
-            is DataType -> {
+            is DataType, is InterfaceType -> when (val id = og.objectIdentityOf(x)) {
+                is ObjectIdentity.Known -> ObjectKind.Identified(def.qualifiedName, id.definition, id.identity)
+                null -> idnKindOf(og, x, type, def)
+                else -> ObjectKind.Same // no identity (yet): only itself
+            }
+
+            else -> ObjectKind.Same
+        }
+    }
+
+    /** an accessor-mutator that does not compute identities: the 'idn' properties, computed now (as before identity design v5.1) */
+    private fun idnKindOf(og: ObjectGraphAccessorMutator, x: Any, type: TypeInstance, def: TypeDefinition): ObjectKind {
+        return when {
+            def !is DataType -> ObjectKind.Same
+            else -> {
                 val idn = og.allResolvedPropertyOf(type).filter { it.isIdentity }.sortedBy { it.name.value }
                 when {
                     idn.isEmpty() -> ObjectKind.Same
                     // DP45b, D7d: a key set at resolution: before its references are resolved the object has no key, it equals only itself
                     // (a key that cannot be read then, e.g. a Kotlin getter that throws, is reported at resolution; '==' never fails)
-                    idn.any { it.isDerived } && TypesSemanticAnalyser.keyIsSetAtResolution(type) -> {
+                    idn.any { it.isDerived } && TypesSemanticAnalyser.keyIsSetAtResolution(type, og.typesDomain) -> {
                         val tobj = og.toTypedObject(x, type)
                         val key = when {
                             TupleFieldCoverage.unresolvedReferencesOf(og, tobj, type).isNotEmpty() -> null
@@ -248,8 +280,6 @@ internal object AglValueEquality {
                     }
                 }
             }
-
-            else -> ObjectKind.Same
         }
     }
 
@@ -261,6 +291,9 @@ internal object AglValueEquality {
             kx is ObjectKind.Value && ky is ObjectKind.Value -> kx.def.qualifiedName == ky.def.qualifiedName && kx.props.size == ky.props.size &&
                     kx.props.indices.all { eq(ctx, kx.props[it], ky.props[it]) }
 
+            kx is ObjectKind.Identified && ky is ObjectKind.Identified -> kx.runtimeType == ky.runtimeType && kx.definition.sameAs(ky.definition) &&
+                    eq(ctx, kx.identity, ky.identity)
+
             kx is ObjectKind.Keyed && ky is ObjectKind.Keyed -> kx.def.qualifiedName == ky.def.qualifiedName && kx.key.size == ky.key.size &&
                     kx.key.indices.all { eq(ctx, kx.key[it], ky.key[it]) }
 
@@ -271,6 +304,7 @@ internal object AglValueEquality {
     private fun objectHash(ctx: ObjectGraphAccessorMutatorCommon?, x: Any): Int = when (val k = kindOf(ctx, x)) {
         is ObjectKind.Singleton -> k.def.qualifiedName.hashCode()
         is ObjectKind.Value -> k.props.fold(k.def.qualifiedName.hashCode()) { acc, p -> 31 * acc + hs(ctx, p) }
+        is ObjectKind.Identified -> 31 * k.runtimeType.hashCode() + hs(ctx, k.identity)
         is ObjectKind.Keyed -> k.key.fold(k.def.qualifiedName.hashCode()) { acc, p -> 31 * acc + hs(ctx, p) }
         ObjectKind.Same -> identityHashCodeOf(x)
     }
@@ -331,6 +365,45 @@ internal object AglValueEquality {
     }
 
     internal fun equalIn(ctx: ObjectGraphAccessorMutatorCommon?, a: Any?, b: Any?): Boolean = eq(ctx, a, b)
+
+    /**
+     * identity design v5.1 rule 5 (Part I 'No silent loss'): two values that are '==' *clash* when they differ at some object position: comparing them
+     * with objects taken by sameness, not by identity, they differ (two different '==' objects, or tuples, Pairs or collections that hold such objects
+     * at the same position; a resolved reference counts as its target). Values '==' without a clash (1 and 1.0, two value objects with equal content) do not.
+     * [a] and [b] must be '=='.
+     */
+    internal fun clashIn(ctx: ObjectGraphAccessorMutatorCommon?, a: Any?, b: Any?): Boolean = cl(ctx, a, b)
+
+    private fun cl(outer: ObjectGraphAccessorMutatorCommon?, a: Any?, b: Any?): Boolean {
+        val ctx = ctxOf(a, b, outer)
+        var x: Any = plain(a)
+        var y: Any = plain(b)
+        if (x is Reference<*, *>) x = resolvedTarget(x) ?: x
+        if (y is Reference<*, *>) y = resolvedTarget(y) ?: y
+        if (x === y) return false
+        return when {
+            x is Pair<*, *> && y is Pair<*, *> -> cl(ctx, x.first, y.first) || cl(ctx, x.second, y.second)
+            isTuple(x) && isTuple(y) -> (x as AsmStructure).property.any { (n, p) ->
+                (y as AsmStructure).property[n]?.let { q -> cl(ctx, fieldAsRead(x, n, p.value), fieldAsRead(y, n, q.value)) } ?: false
+            }
+
+            x is List<*> && y is List<*> -> x.indices.any { i -> i < y.size && cl(ctx, x[i], y[i]) }
+            x is OrderedSet<*> && y is OrderedSet<*> -> x.toList().let { xl -> y.toList().let { yl -> xl.indices.any { i -> i < yl.size && cl(ctx, xl[i], yl[i]) } } }
+            x is Map<*, *> && y is Map<*, *> -> x.entries.any { ex ->
+                y.entries.firstOrNull { eq(ctx, ex.key, it.key) }?.let { ey -> cl(ctx, ex.key, ey.key) || cl(ctx, ex.value, ey.value) } ?: false
+            }
+
+            x is Collection<*> && y is Collection<*> -> x.any { ex -> y.firstOrNull { eq(ctx, ex, it) }?.let { ey -> cl(ctx, ex, ey) } ?: false }
+            x is Reference<*, *> || y is Reference<*, *> -> false // an unresolved reference equals only itself
+            x is QualifiedIdentity || y is QualifiedIdentity || x is IdentityTuple || y is IdentityTuple -> false
+            x is Number || x is ByteArray || isPlainValue(x) -> false
+            else -> when (kindOf(ctx, x)) {
+                // two different objects that are '==' by their identity (or 'idn' key)
+                is ObjectKind.Identified, is ObjectKind.Keyed -> true
+                else -> false // a value object holds only values; a singleton is one object
+            }
+        }
+    }
     internal fun hashIn(ctx: ObjectGraphAccessorMutatorCommon?, v: Any?): Int = hs(ctx, v)
 }
 
@@ -342,16 +415,38 @@ internal class AglValueKey(val value: Any?, private val ctx: ObjectGraphAccessor
     override fun toString(): String = "$value"
 }
 
-/** the elements of this, without later elements that equal (by agl value equality) an earlier one; the first one is kept */
-internal fun <T> Iterable<T>.aglDistinct(): List<T> {
-    val seen = HashSet<AglValueKey>()
-    return this.filter { seen.add(AglValueKey(it)) }
-}
+/**
+ * identity design v5.1 rule 5: building a Set, OrderedSet, Map key set, groupBy or distinct met two values that are '==' but clash
+ * (see [AglValueEquality.clashIn]); agl would have to drop one, so it is an ERROR (EXP-161)
+ */
+internal class AglValueClashException(message: String) : RuntimeException(message)
+
+/**
+ * the elements of this, without later elements that equal (by agl value equality) an earlier one; the first one is kept.
+ * Two elements that are equal but clash (rule 5: two different '==' objects) throw [AglValueClashException].
+ */
+internal fun <T> Iterable<T>.aglDistinct(): List<T> = aglDistinctIn(null)
 
 /** as [aglDistinct], with the runtime types of the objects known to [ctx] */
 internal fun <T> Iterable<T>.aglDistinctIn(ctx: ObjectGraphAccessorMutatorCommon?): List<T> {
-    val seen = HashSet<AglValueKey>()
-    return this.filter { seen.add(AglValueKey(it, ctx)) }
+    val seen = HashMap<AglValueKey, T>()
+    return this.filter { e ->
+        val k = AglValueKey(e, ctx)
+        val first = seen[k]
+        when {
+            null == first && seen.containsKey(k).not() -> {
+                seen[k] = e
+                true
+            }
+
+            else -> {
+                if (AglValueEquality.clashIn(ctx, first, e)) throw AglValueClashException(
+                    "Two different objects that are '==' ($first and $e) would be merged into one element or key"
+                )
+                false
+            }
+        }
+    }
 }
 
 /** true if this contains an element equal (by agl value equality) to [element] */

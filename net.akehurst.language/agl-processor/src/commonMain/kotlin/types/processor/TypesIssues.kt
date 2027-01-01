@@ -61,7 +61,7 @@ object TypesIssues {
     val TYP_012_DUPLICATE_METHOD = LanguageIssueDefinition("TYP-012", "Rename one of them, or remove the duplicate.")
 
     /** An association end has a type that is not found or is not a data type. */
-    val TYP_013_ASSOCIATION_END_TYPE = LanguageIssueDefinition("TYP-013", "Give each end a data type, or List<T> of a data type T.")
+    val TYP_013_ASSOCIATION_END_TYPE = LanguageIssueDefinition("TYP-013", "Give each end a data type without type parameters, or a List, Set, OrderedSet, Bag or Collection of one (see 'Associations' in the types documentation).")
 
     /** A namespace defines two types of the same name. */
     val TYP_014_DUPLICATE_TYPE = LanguageIssueDefinition("TYP-014", "Rename one of them, or remove the duplicate.")
@@ -112,7 +112,7 @@ object TypesIssues {
     val TYP_032_DEFAULT_CYCLE = LanguageIssueDefinition("TYP-032", "Remove the creation from one default in the cycle, give the argument in it, e.g. make the parameter nullable and give '\$nothing', or require the argument.")
 
     /** A constructor parameter without characteristics of a type with no Kotlin class: it is not used, as agl has no initialisers yet (DP12). */
-    val TYP_034_UNUSED_CONSTRUCTOR_PARAMETER = LanguageIssueDefinition("TYP-034", "Mark it 'val' or 'var' to set the property of that name, or remove it: a plain parameter is used only by a Kotlin constructor.")
+    val TYP_034_UNUSED_CONSTRUCTOR_PARAMETER = LanguageIssueDefinition("TYP-034", "Mark it 'val' or 'var' to set the property of that name, read it in an initialiser, or remove it: a plain parameter is used only by initialisers and Kotlin constructors.")
 
     /** The Kotlin class of a type has no function for a declared method, with the declared parameters (W12). */
     val TYP_035_METHOD_NOT_IMPLEMENTED = LanguageIssueDefinition("TYP-035", "Give the Kotlin class a function of that name whose parameters are exactly the declared ones (Integer is Long, Real is Double), or change the declaration.")
@@ -143,4 +143,37 @@ object TypesIssues {
 
     /** DP45b: a Map key type holds an object type whose key is set at resolution (a derived 'idn' implemented in Kotlin on a type that holds references). */
     val TYP_044_MAP_KEY_SET_AT_RESOLUTION = LanguageIssueDefinition("TYP-044", "Key the Map by the object's identifying values, e.g. a String, or use a List of Pairs (see 'Keys' in the types documentation).")
+
+    /** Derived properties (or methods without parameters) that read each other on the same object: reading one never ends (#84, TE6, TE10). */
+    val TYP_045_DERIVED_CYCLE = LanguageIssueDefinition("TYP-045", "Compute one of them from stored properties, so that reading it does not lead back to itself on the same object.")
+
+    /** An initialiser reads a property that is not initialised before it (#84, TE3, W15 ii). */
+    val TYP_046_INITIALISER_ORDER = LanguageIssueDefinition("TYP-046", "An initialiser sees only the constructor parameters and the properties initialised before it: move it below the property it reads, or read a constructor parameter.")
+
+    /** An initialiser reads a constructor parameter that a constructor of the type being created does not have (#84, TE4, W15 iii). */
+    val TYP_047_INITIALISER_PARAMETER_MISSING = LanguageIssueDefinition("TYP-047", "Add the parameter to that constructor, or redefine the property in this type with its own initialiser.")
+
+    /** Initialisers (and defaults) that create objects whose initialisers lead back to them, with none depending on a constructor parameter (#84, DP46c). */
+    val TYP_048_INITIALISER_CYCLE = LanguageIssueDefinition("TYP-048", "Creating the object would never end: make one of the initialisers depend on a constructor parameter (so the recursion can stop), or remove the creation.")
+
+    /** A type inherits different defining expressions (derivations, initialisers or method bodies) for one member (#84, DP47a, K1). */
+    val TYP_049_INHERITED_EXPRESSIONS_DIFFER = LanguageIssueDefinition("TYP-049", "Redefine the member in this type, with its own expression.")
+
+    /** Keys that depend on each other in a cycle through single, non-nullable 'ref' properties: no object of these types could get a key (#84, D7d). */
+    val TYP_051_KEY_CYCLE = LanguageIssueDefinition("TYP-051", "Make one of the 'ref' properties on the cycle nullable (so a chain can end), or compute the key without the referred object's key (see 'Keys' in the types documentation).")
+
+    /** A derived 'idn' property whose derivation reads something a key may not depend on (#84, W9 b). */
+    val TYP_050_DERIVED_IDN_READS = LanguageIssueDefinition("TYP-050", "A key may read only 'val' properties set when the object is created (by a constructor parameter or an initialiser), derived properties that pass the same check, and std functions; not 'var' properties, '\$identity' or user methods.")
+
+    /** Both ends of an association are 'cmp' (W16 a). */
+    val TYP_052_TWO_CMP_ENDS = LanguageIssueDefinition("TYP-052", "Make one of the ends 'ref' (see 'Associations' in the types documentation).")
+
+    /** The opposite of a 'cmp' association end holds several objects (DP79a). */
+    val TYP_053_CMP_OPPOSITE_NOT_SINGLE = LanguageIssueDefinition("TYP-053", "Give the opposite end a single type, such as 'Whole?' instead of 'List<Whole>' (see 'Associations' in the types documentation).")
+
+    /** The name of an association end clashes with a property or end of the type that gets it, its supertypes or subtypes (W16 a). */
+    val TYP_054_END_NAME_CLASH = LanguageIssueDefinition("TYP-054", "Give the end a name that the type, its supertypes and its subtypes do not use (see 'Associations' in the types documentation).")
+
+    /** A redefinition of an association end changes its type, is derived, or changes val/var or cmp/ref (N7, G3). */
+    val TYP_055_END_REDEFINITION = LanguageIssueDefinition("TYP-055", "Redefine the end with the same type and the same characteristics, as a stored property (see 'Associations' in the types documentation).")
 }

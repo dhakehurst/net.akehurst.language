@@ -71,7 +71,7 @@ class test_mscript {
                 var str literalValue: String
               }
               data Matrix : Lhs {
-                cmp var str row: List<ListSeparated<FunctionCallOrIndex | GroupExpression | ListSeparated<Expression${'$'}1, Expression, String> | LiteralExpression | Matrix | PrefixExpression | RootVariable | RowSep, Expression, RowSep>>
+                cmp var str row: List<ListSeparated<(FunctionCallOrIndex | GroupExpression | ListSeparated<Expression${'$'}1, Expression, String> | LiteralExpression | Matrix | PrefixExpression | RootVariable | String)?, Expression, String?>>
               }
               data PrefixExpression {
                 var str prefixOperator: String
@@ -79,9 +79,6 @@ class test_mscript {
               }
               data RootVariable : Lhs {
                 var str name: String
-              }
-              data RowSep {
-                
               }
               data Script {
                 cmp var str statementList: ListSeparated<Line | String, Line, String>
@@ -765,7 +762,7 @@ class test_mscript {
               lhs := com.yakindu.modelviewer.parser.MScript.Matrix() { row := List(List(
                 com.yakindu.modelviewer.parser.MScript.RootVariable() { name := 'x' },
                 com.yakindu.modelviewer.parser.MScript.RootVariable() { name := 'y' }
-              ).separatedBy(com.yakindu.modelviewer.parser.MScript.RowSep() { })) }
+              ).separatedBy(',')) }
               expression := com.yakindu.modelviewer.parser.MScript.RootVariable() { name := 'pair' }
             }
         """.trimIndent()

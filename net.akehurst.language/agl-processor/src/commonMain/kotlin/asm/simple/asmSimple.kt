@@ -590,6 +590,8 @@ class AsmStructureSimple(
             return id
         }
 
+    override var typeArguments: List<net.akehurst.language.types.api.TypeInstance> = emptyList()
+
     /** true if an identity was given (by the constructor or setIdentity), or generated */
     val hasIdentity: Boolean get() = null != _identity
 
@@ -608,6 +610,12 @@ class AsmStructureSimple(
     override var syntaxAnalyserPath: AsmPath? = null //TODO: not sure if still need this
     override var semanticQualifiedPath: List<String>? = null
     override var semanticScopePath: List<String>? = null
+
+    /**
+     * identity design v5.1 rules 2, 3 (Part I 'Keys'): the identity kept with this structure, computed once when it is built (for grammar-made
+     * types at the start of semantic analysis) and again only at the end of a step (rule 10 (ii)); null while it has not been computed
+     */
+    var objectIdentity: net.akehurst.language.reference.asm.ObjectIdentity? = null
 
     override val property: Map<PropertyValueName, AsmStructureProperty> = _properties
 

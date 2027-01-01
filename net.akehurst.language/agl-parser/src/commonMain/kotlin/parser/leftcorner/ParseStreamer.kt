@@ -24,6 +24,7 @@ import net.akehurst.language.agl.runtime.structure.RuntimeRule
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsEmbedded
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleSet
 import net.akehurst.language.sppt.treedata.CompleteTreeDataNode
+import net.akehurst.language.sppt.treedata.contextTag
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.parser.api.ParseStreamListener
 import net.akehurst.language.parser.api.Rule
@@ -318,7 +319,9 @@ internal class ParseStreamer(
         val expanded: Boolean,
         val numChildren: Int,
         /** the rule set whose parse gave [treeData] */
-        val ruleSet: RuntimeRuleSet
+        val ruleSet: RuntimeRuleSet,
+        /** the ancestors of the same span on a same-span cycle (see ParseGraph.cycleResolve) */
+        val path: List<SpptDataNode> = emptyList()
     )
 
     /** the node as sent to the listener: with the own rule of [rs] when the parse of [rs] ran over canonical rules */
@@ -326,7 +329,12 @@ internal class ParseStreamer(
         val fam = rs.family ?: return node
         val rule = node.rule as RuntimeRule
         val own = fam.toOwn(rule)
-        return if (own === rule) node else CompleteTreeDataNode(own, node.startPosition, node.nextInputPosition, node.nextInputNoSkip, node.option, node.dynamicPriority, node.isRepair)
+        val cn = node as? CompleteTreeDataNode
+        val versionOf = cn?.versionOf?.let { fam.toOwn(it as RuntimeRule) }
+        return if (own === rule && versionOf === cn?.versionOf) node else CompleteTreeDataNode(
+            own, node.startPosition, node.nextInputPosition, node.nextInputNoSkip, node.option, node.dynamicPriority, node.isRepair, node.contextTag,
+            versionOf, cn?.versionIs ?: false
+        )
     }
 
     /**
@@ -376,6 +384,9 @@ internal class ParseStreamer(
                 else -> {
                     // the keyword tree choice of this node is made before it is sent (see ParseGraph.keywordReadOut)
                     if (null != item.growing) graph?.kwResolve(node)
+                    // a node on a same-span cycle is chosen along the path (formal definition F4); the top of a subtree sent before
+                    // the end of the parse has no ancestor of its span, since its parent has grown past it
+                    if (null != item.growing) graph?.cycleResolve(node, item.path)
                     val alternatives = td.childrenFor(node)
                     if (alternatives.size > 1) ambiguity(node)
                     if (stopped) return
@@ -389,7 +400,7 @@ internal class ParseStreamer(
                     val unsent = unsentChildrenOf(chain, children)
                     stack.add(Item(node, td, item.growing, true, children.size, item.ruleSet))
                     for (i in unsent.indices.reversed()) {
-                        stack.add(Item(unsent[i], td, item.growing, false, 0, item.ruleSet))
+                        stack.add(Item(unsent[i], td, item.growing, false, 0, item.ruleSet, graph?.cycleChildPath(node, item.path, unsent[i]) ?: emptyList()))
                     }
                 }
             }

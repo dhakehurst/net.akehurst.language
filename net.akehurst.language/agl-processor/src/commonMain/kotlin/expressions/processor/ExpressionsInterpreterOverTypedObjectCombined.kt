@@ -17,6 +17,8 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.reference.asm.ObjectIdentity
+import net.akehurst.language.types.asm.viewsAsSupertype
 import kotlin.time.Instant
 import net.akehurst.language.types.asm.UnionTypes
 import net.akehurst.language.issues.api.LanguageIssueDefinition
@@ -43,6 +45,7 @@ import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.types.api.*
+import net.akehurst.language.grammarTypemodel.api.META_INFO_DERIVED_FROM_GRAMMAR
 import net.akehurst.language.types.asm.TypeArgumentNamedSimple
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.asm.api.AsmStructure
@@ -141,21 +144,45 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     // the depth of nested evaluateExpression calls, issues are given their context when the outermost one ends
     private var _evaluationDepth = 0
 
+    /** true if the last outermost evaluation failed (its ERROR is reported; its result is \$nothing), see [EvaluationFailure] */
+    var lastEvaluationFailed: Boolean = false
+        private set
+
+    /** one error per failure: reading a failed value fails the evaluation without a new issue */
+    private fun failIfFailedValue(value: TypedObject): TypedObject {
+        if (value.self === EvaluationFailure) throw EvaluationFailedException("it reads a value whose evaluation failed")
+        return value
+    }
+
+    /** as [failIfFailedValue] for 'children', which holds the values of all the children */
+    private fun failIfHoldsFailedValue(name: String, value: TypedObject): TypedObject {
+        if ("children" == name && (value.self as? Collection<*>)?.any { (it as? TypedObject)?.self === EvaluationFailure || it === EvaluationFailure } == true) {
+            throw EvaluationFailedException("it reads a value whose evaluation failed")
+        }
+        return failIfFailedValue(value)
+    }
+
     /**
      * Issues raised while evaluating [expression] (the outermost evaluation) that have no location get the location of 'self'
      * in the object graph (e.g. the element of the user's sentence), and each message quotes the expression. (issue #20, ER7)
      */
     private inline fun withIssueContext(evc: EvaluationContext, expression: Expression, eval: () -> TypedObject): TypedObject {
         _evaluationDepth++
+        if (1 == _evaluationDepth) lastEvaluationFailed = false
         val before = if (1 == _evaluationDepth) issues.mark() else null
+        // DP81a: with no catch point, a failure undoes the end writes made since the start of the evaluation
+        val endWrites = if (1 == _evaluationDepth) objectGraph.beginEndWriteJournal() else null
+        var failed = false
         try {
             return try {
                 eval()
             } catch (failure: EvaluationFailedException) {
+                failed = true
                 // Q4: no catch point up to the outermost evaluation, so the evaluation fails; its ERROR is reported, the user of the interpreter carries on
-                if (1 == _evaluationDepth) objectGraph.nothing() else throw failure
+                if (1 == _evaluationDepth) objectGraph.nothing().also { lastEvaluationFailed = true } else throw failure
             }
         } finally {
+            if (null != endWrites) objectGraph.endEndWriteJournal(endWrites, failed)
             _evaluationDepth--
             if (null != before && issues.issuesRaisedSince(before).isNotEmpty()) {
                 val loc = evc.self?.let { self -> locationMap[self.self] }
@@ -172,12 +199,19 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
      * a failure of the evaluation (e.g. a failed 'as', its ERROR is already reported) gives \$nothing there; otherwise the failure goes on outwards.
      * [expectedIsNullable] is only called when the evaluation fails.
      */
-    private inline fun catchFailureIf(expectedIsNullable: () -> Boolean, eval: () -> TypedObject): TypedObject =
+    private inline fun catchFailureIf(expectedIsNullable: () -> Boolean, eval: () -> TypedObject): TypedObject {
+        // DP81a: a failure undoes the end writes made since this point
+        val mark = objectGraph.beginEndWriteJournal()
+        var failed = false
         try {
-            eval()
+            return eval()
         } catch (failure: EvaluationFailedException) {
-            if (expectedIsNullable()) objectGraph.nothing() else throw failure
+            failed = true
+            return if (expectedIsNullable()) objectGraph.nothing() else throw failure
+        } finally {
+            objectGraph.endEndWriteJournal(mark, failed)
         }
+    }
 
     /**
      * E1a (David 28 Dec 2026): the result of a call of a function defined in the expression language, '[body]' evaluated in [evc]
@@ -397,7 +431,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                     is CreateObjectExpression -> this.evaluateCreateObject(evc, expression)
                     is FunctionCall -> this.evaluateFunctionCall(evc, expression)
                     is CreateTupleExpression -> this.evaluateCreateTuple(evc, expression)
-                    is OnExpression -> evaluateExpression(evc, expression.expression).also { self -> propertyAssignmentBlock(evc, self, expression.propertyAssignments) }
+                    is OnExpression -> evaluateExpression(evc, expression.expression).also { self -> propertyAssignmentBlock(evc, self, expression.propertyAssignments, modifiesExisting = true) }
                     is NavigationExpression -> this.evaluateNavigation(evc, expression)
                     is LambdaExpression -> this.evaluateLambda(evc, expression)
                     is WithExpression -> this.evaluateWith(evc, expression)
@@ -421,23 +455,24 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
      * Separation of construct and setProperties needed for M2m interpreter
      */
     fun constructObject(evc: EvaluationContext, expression: CreateObjectExpression): TypedObject =
-        constructObjectInternal(evc, expression, { c, x -> evaluateExpression(c, x) }) { tn, args -> objectGraph.createStructureValue(tn, args) }
+        constructObjectInternal(evc, expression, { c, x -> evaluateExpression(c, x) }) { tn, args, targs -> objectGraph.createStructureValue(tn, args, targs) }
 
     /**
      * Execute a property assignment block for self.
-     * Separation of construct and setProperties needed for M2m interpreter
+     * Separation of construct and setProperties needed for M2m interpreter.
+     * [modifiesExisting]: self was made before, by another rule of the run (an asm-transform modify rule or modify clause), see [propertyAssignmentBlockInternal]
      */
-    fun propertyAssignmentBlock(evc: EvaluationContext, self: TypedObject, propertyAssignments: List<VariableAssignmentStatement>) =
-        propertyAssignmentBlockInternal(evc, self, propertyAssignments, { c, x -> evaluateExpression(c, x) }) { o, n, v -> o.setProperty(n, v) }
+    fun propertyAssignmentBlock(evc: EvaluationContext, self: TypedObject, propertyAssignments: List<VariableAssignmentStatement>, modifiesExisting: Boolean = false) =
+        propertyAssignmentBlockInternal(evc, self, propertyAssignments, modifiesExisting, { c, x -> evaluateExpression(c, x) }) { o, n, v -> o.setProperty(n, v) }
 
     protected open fun evaluateFunctionCall(evc: EvaluationContext, expression: FunctionCall): TypedObject =
         evaluateFunctionCallInternal(evc, expression, { c, x -> evaluateExpression(c, x) }) { f, a, r -> objectGraph.callFunction(f, a, r) }
 
     private fun evaluateRootExpression(evc: EvaluationContext, expression: RootExpression): TypedObject =
-        evaluateRootExpressionInternal(evc, expression) { o, n, r -> if (r) propertyAsReference(o, n) else o.getProperty(n) }
+        evaluateRootExpressionInternal(evc, expression) { o, n, r -> if (r) propertyAsReference(o, n) else failIfHoldsFailedValue(n, o.getProperty(n)) }
 
     private fun evaluateNavigation(evc: EvaluationContext, expression: NavigationExpression): TypedObject =
-        evaluateNavigationInternal(evc, expression, { c, x -> evaluateExpression(c, x) }, { o, n, r -> if (r) propertyAsReference(o, n) else o.getProperty(n) }) { o, n, a -> o.executeMethod(n, a) }
+        evaluateNavigationInternal(evc, expression, { c, x -> evaluateExpression(c, x) }, { o, n, r -> if (r) propertyAsReference(o, n) else failIfHoldsFailedValue(n, o.getProperty(n)) }) { o, n, a -> o.executeMethod(n, a) }
 
     private fun evaluateTernaryCondition(evc: EvaluationContext, expression: TernaryConditionExpression): TypedObject =
         evaluateTernaryConditionInternal(evc, expression) { c, x -> evaluateExpression(c, x) }
@@ -481,6 +516,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     private fun evaluateCreateObject(evc: EvaluationContext, expression: CreateObjectExpression): TypedObject =
         constructObject(evc, expression).also { self ->
             propertyAssignmentBlock(evc, self, expression.propertyAssignments)
+            // identity design v5.1 (E-New): the identity is computed when the constructor, initialisers and block have run
+            if (objectGraph.isNothing(self).not()) objectGraph.objectConstructed(self.self)
         }
 
     // --- Suspending API ---
@@ -506,7 +543,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                     is CreateObjectExpression -> this.evaluateCreateObjectSuspend(evc, expression)
                     is FunctionCall -> this.evaluateFunctionCallSuspend(evc, expression)
                     is CreateTupleExpression -> this.evaluateCreateTupleSuspend(evc, expression)
-                    is OnExpression -> evaluateExpressionSuspend(evc, expression.expression).also { self -> propertyAssignmentBlockSuspend(evc, self, expression.propertyAssignments) }
+                    is OnExpression -> evaluateExpressionSuspend(evc, expression.expression).also { self -> propertyAssignmentBlockSuspend(evc, self, expression.propertyAssignments, modifiesExisting = true) }
                     is NavigationExpression -> this.evaluateNavigationSuspend(evc, expression)
                     is LambdaExpression -> this.evaluateLambdaSuspend(evc, expression)
                     is WithExpression -> this.evaluateWithSuspend(evc, expression)
@@ -530,14 +567,14 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
      * Separation of construct and setProperties needed for M2m interpreter
      */
     suspend fun constructObjectSuspend(evc: EvaluationContext, expression: CreateObjectExpression): TypedObject =
-        constructObjectInternal(evc, expression, { c, x -> evaluateExpressionSuspend(c, x) }) { tn, args -> objectGraph.createStructureValueSuspend(tn, args) }
+        constructObjectInternal(evc, expression, { c, x -> evaluateExpressionSuspend(c, x) }) { tn, args, targs -> objectGraph.createStructureValueSuspend(tn, args, targs) }
 
     /**
      * Execute a property assignment block for self.
-     * Separation of construct and setProperties needed for M2m interpreter
+     * Separation of construct and setProperties needed for M2m interpreter, see [propertyAssignmentBlock]
      */
-    suspend fun propertyAssignmentBlockSuspend(evc: EvaluationContext, self: TypedObject, propertyAssignments: List<VariableAssignmentStatement>) =
-        propertyAssignmentBlockInternal(evc, self, propertyAssignments, { c, x -> evaluateExpressionSuspend(c, x) }) { o, n, v -> o.setPropertySuspend(n, v) }
+    suspend fun propertyAssignmentBlockSuspend(evc: EvaluationContext, self: TypedObject, propertyAssignments: List<VariableAssignmentStatement>, modifiesExisting: Boolean = false) =
+        propertyAssignmentBlockInternal(evc, self, propertyAssignments, modifiesExisting, { c, x -> evaluateExpressionSuspend(c, x) }) { o, n, v -> o.setPropertySuspend(n, v) }
 
     protected open suspend fun evaluateFunctionCallSuspend(evc: EvaluationContext, expression: FunctionCall): TypedObject =
         evaluateFunctionCallInternal(evc, expression, { c, x -> evaluateExpressionSuspend(c, x) }) { f, a, r -> objectGraph.callFunctionSuspend(f, a, r) }
@@ -590,6 +627,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     private suspend fun evaluateCreateObjectSuspend(evc: EvaluationContext, expression: CreateObjectExpression): TypedObject =
         constructObjectSuspend(evc, expression).also { self ->
             propertyAssignmentBlockSuspend(evc, self, expression.propertyAssignments)
+            // identity design v5.1 (E-New): the identity is computed when the constructor, initialisers and block have run
+            if (objectGraph.isNothing(self).not()) objectGraph.objectConstructed(self.self)
         }
 
     // --- Shared, not dependent on suspend ---
@@ -612,7 +651,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     fun evaluateTypeReference(typeReference: TypeReference, preferredTypesDomain: TypesDomain?): TypeInstance = when (typeReference) {
         // union types design (David 26 Dec 2026): the normalised union of the alternatives
         is UnionTypeReference -> unionTypeOf(typeReference, typeReference.alternatives.map { evaluateTypeReference(it, preferredTypesDomain) })
-        is NamedTypeReference -> {
+        is NamedTypeReference -> boundTypeParameterOrNull(typeReference) ?: run {
             val domains = (listOfNotNull(preferredTypesDomain, typesDomain) + otherTypesDomains).distinct()
             val decl = typeLookup?.invoke(typeReference.typeName)
                 ?: domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.typeName) }
@@ -639,6 +678,34 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         else -> error("Unsupported TypeReference ${typeReference::class.simpleName}")
     }
 
+    /**
+     * U3 (expressions-core 'Defaults'): while a default is evaluated, the type parameters of the declaration that gives it stand for the
+     * type arguments of the creation; innermost binding only, as a default sees only its own declaration's type parameters
+     */
+    private val _typeParameterBinding = ArrayDeque<Map<String, TypeInstance>>()
+
+    private inline fun <R> withTypeParameterBinding(binding: Map<TypeParameter, TypeInstance>, body: () -> R): R {
+        _typeParameterBinding.addLast(binding.entries.associate { (tp, ti) -> Pair(tp.name.value, ti) })
+        try {
+            return body()
+        } finally {
+            _typeParameterBinding.removeLast()
+        }
+    }
+
+    /** the type argument bound to the type parameter named by [typeReference] (a simple name with no type arguments), or null */
+    private fun boundTypeParameterOrNull(typeReference: NamedTypeReference): TypeInstance? {
+        val binding = _typeParameterBinding.lastOrNull() ?: return null
+        if (typeReference.typeArguments.isNotEmpty()) return null
+        val bound = binding[typeReference.typeName.value] ?: return null
+        return if (typeReference.isNullable) bound.nullable() else bound
+    }
+
+    /** the parsed default values of parameters, by their text */
+    private val _parsedDefaults = mutableMapOf<String, Expression>()
+
+    private fun parsedDefault(default: String): Expression = _parsedDefaults.getOrPut(default) { parseExpression(default) }
+
     /** the normalised union of [alternatives] (the types of the alternatives of [typeReference]), nullable if [typeReference] is */
     private fun unionTypeOf(typeReference: UnionTypeReference, alternatives: List<TypeInstance>): TypeInstance {
         val ns = alternatives.firstOrNull()?.namespace ?: StdLibDefault.AnyType.namespace
@@ -649,7 +716,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     /** as [evaluateTypeReference], but null if the type (or a type argument) is not found */
     protected fun evaluateTypeReferenceOrNull(typeReference: TypeReference, preferredTypesDomain: TypesDomain?): TypeInstance? = when (typeReference) {
         is UnionTypeReference -> unionTypeOf(typeReference, typeReference.alternatives.map { evaluateTypeReferenceOrNull(it, preferredTypesDomain) ?: return null })
-        is NamedTypeReference -> {
+        is NamedTypeReference -> boundTypeParameterOrNull(typeReference) ?: run {
             val domains = (listOfNotNull(preferredTypesDomain, typesDomain) + otherTypesDomains).distinct()
             val decl = typeLookup?.invoke(typeReference.typeName)
                 ?: domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.typeName) }
@@ -689,6 +756,19 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         // a value of a union type is a value of one of its alternatives
         if (tgtDecl is UnionType) return tgtDecl.alternatives.any { valueConformsTo(obj, it) }
         val objDecl = obj.type.resolvedDefinitionOrNull ?: return false
+        if (tgtDecl is TupleType) {
+            // V-Tuple (Part I): the same fields, each field's value typed by the field's type (a field marked 'ref' must be marked in the value too)
+            if (objDecl !is TupleType) return false
+            val tgtArgs = (tgtType as? TupleTypeInstance)?.typeArguments ?: return false
+            val objArgs = (obj.type as? TupleTypeInstance)?.typeArguments ?: return false
+            if (objArgs.map { it.name }.toSet() != tgtArgs.map { it.name }.toSet()) return false
+            return tgtArgs.all { ta ->
+                when {
+                    ta.isReference -> objArgs.first { it.name == ta.name }.let { it.isReference && it.type.conformsTo(ta.type) }
+                    else -> valueConformsTo(obj.getProperty(ta.name.value), ta.type)
+                }
+            }
+        }
         if (objDecl.conformsTo(tgtDecl).not()) return false
         val tArgs = tgtType.typeArguments.map { it.type }
         if (tArgs.isEmpty()) return true
@@ -708,6 +788,13 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 allElements(obj, StdLibDefault.Pair.type(listOf(tArgs[0].asTypeArgument, tArgs[1].asTypeArgument)))
 
             tgtDecl is CollectionType && 1 == tArgs.size -> allElements(obj, tArgs[0])
+            // David 30 Dec 2026: an object whose run-time type does not say its type arguments (a Kotlin object, e.g. a std Ambiguity) fits when
+            // each stored property whose declared type uses a type parameter holds a value that fits that type under the arguments of 'tgtType'
+            obj.type.typeArguments.isEmpty() && objDecl == tgtDecl && objDecl is StructuredType ->
+                resolvedPropertiesOf(tgtType).values
+                    .filter { it.isDerived.not() && isFullyResolved(it.original.typeInstance).not() }
+                    .all { valueConformsTo(obj.getProperty(it.name.value), it.typeInstance) }
+
             else -> false
         }
     }
@@ -1175,38 +1262,38 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         }
     }
 
-    /** R7: the semantic identity of [obj] (its 'globally-identify' value or its scope path, see [ObjectGraphAccessorMutator.globalIdentityOf]), null if it has none (yet) */
-    private fun identityOrNull(obj: TypedObject): List<String>? = when {
+    /** identity design v5.1: the identity of [obj] if it has one (rules 2-4), null if it has none (yet) or no identity is computed here */
+    private fun knownIdentityOrNull(obj: TypedObject): ObjectIdentity.Known? = when {
         objectGraph.isNothing(obj) -> null
-        else -> (obj.accessor as? ObjectGraphAccessorMutator ?: objectGraph).globalIdentityOf(obj)
+        else -> (obj.accessor as? ObjectGraphAccessorMutator ?: objectGraph).objectIdentityOf(obj.self) as? ObjectIdentity.Known
     }
 
-    /** R7 (B25-E, David 28 Dec 2026): '.\$identity', a List<String>, or \$nothing when the object has no semantic identity (yet) */
-    private fun evaluateIdentityOf(obj: TypedObject): TypedObject = when (val id = identityOrNull(obj)) {
+    /** a part of an identity as an agl value: a List as a List, other values (Strings, numbers, qualified identities, objects) as they are */
+    private fun identityPartValue(v: Any?): TypedObject = when (v) {
+        null, Unit -> objectGraph.nothing()
+        is List<*> -> objectGraph.createCollection(StdLibDefault.List.type(listOf(StdLibDefault.AnyType.asTypeArgument)), v.map { identityPartValue(it) })
+        else -> objectGraph.toTypedObject(v, StdLibDefault.AnyType)
+    }
+
+    /** rule 2: '.\$identity', always a List, or \$nothing when the object has no identity (yet) */
+    private fun evaluateIdentityOf(obj: TypedObject): TypedObject = when (val id = knownIdentityOrNull(obj)) {
+        null -> objectGraph.nothing()
+        else -> identityPartValue(id.identity)
+    }
+
+    /** rule 6: '.\$qualifiedIdentity', compared exactly by '==', or \$nothing */
+    private fun evaluateQualifiedIdentityOf(obj: TypedObject): TypedObject = when (val id = knownIdentityOrNull(obj)) {
+        null -> objectGraph.nothing()
+        else -> objectGraph.toTypedObject(id.qualified, StdLibDefault.AnyType)
+    }
+
+    /** rule 6: '.\$qualifiedPath', the qualified identity as names (a parent without identity as '<TypeName>'), for display; or \$nothing */
+    private fun evaluateQualifiedPathOf(obj: TypedObject): TypedObject = when (val id = knownIdentityOrNull(obj)) {
         null -> objectGraph.nothing()
         else -> objectGraph.createCollection(
             StdLibDefault.List.type(listOf(StdLibDefault.String.asTypeArgument)),
-            id.map { objectGraph.createPrimitiveValue(StdLibDefault.String.qualifiedTypeName, it) }
+            id.qualified.path { o -> objectGraph.typeFor(o, StdLibDefault.AnyType).typeName.value }.map { objectGraph.createPrimitiveValue(StdLibDefault.String.qualifiedTypeName, it) }
         )
-    }
-
-    /**
-     * R7 (B25-E, David 28 Dec 2026): 'a.sameIdentityAs(b)': false if either has no semantic identity; otherwise true if the runtime type of one
-     * conforms to that of the other (related types) and their identities are equal
-     */
-    private fun evaluateSameIdentityAs(a: TypedObject, b: TypedObject): TypedObject {
-        val ia = identityOrNull(a)
-        val ib = identityOrNull(b)
-        val same = when {
-            null == ia || null == ib -> false
-            ia != ib -> false
-            else -> {
-                val ta = a.accessor.typeFor(a.self, a.type)
-                val tb = b.accessor.typeFor(b.self, b.type)
-                ta.conformsTo(tb) || tb.conformsTo(ta)
-            }
-        }
-        return objectGraph.createPrimitiveValue(StdLibDefault.Boolean.qualifiedTypeName, same)
     }
 
     private fun evaluateRuntimeTypeOf(obj: TypedObject): TypedObject = when {
@@ -1247,12 +1334,13 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                     is PropertyCall -> when {
                         it.propertyName == PropertyCallDefault.TYPE -> evaluateRuntimeTypeOf(acc)
                         it.propertyName == PropertyCallDefault.IDENTITY -> evaluateIdentityOf(acc)
+                        it.propertyName == PropertyCallDefault.QUALIFIED_IDENTITY -> evaluateQualifiedIdentityOf(acc)
+                        it.propertyName == PropertyCallDefault.QUALIFIED_PATH -> evaluateQualifiedPathOf(acc)
                         it.propertyName.startsWith("\$") -> evaluateSpecialProperty(acc, it.propertyName) ?: evaluatePropertyNameInternal(acc, PropertyName(it.propertyName), it.asReference, getProperty)
                         else -> evaluatePropertyNameInternal(acc, PropertyName(it.propertyName), it.asReference, getProperty)
                     }
                     is MethodCall -> when {
                         METHOD_TO_ENUM == it.methodName && it.typeArguments.isNotEmpty() -> evaluateToEnum(acc, it.typeArguments[0])
-                        METHOD_SAME_IDENTITY_AS == it.methodName && 1 == it.arguments.size -> evaluateSameIdentityAs(acc, eval(evc, it.arguments[0]))
                         else -> evaluateMethodCallInternal(evc, acc, MethodName(it.methodName), it.arguments, eval, executeMethod)
                     }
                     is IndexOperation -> evaluateIndexOperationInternal(evc, acc, it.indices, eval)
@@ -1552,7 +1640,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             idx.type.conformsTo(StdLibDefault.Integer) -> {
                 val i = objectGraph.valueOf(idx) as Long
                 failIfIndexOutOfRange(obj, i)
-                val elem = objectGraph.getFromListWithIndex(obj, i.toInt())
+                val elem = failIfFailedValue(objectGraph.getFromListWithIndex(obj, i.toInt()))
                 castListElement(obj, elem)
             }
 
@@ -1981,7 +2069,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         evc: EvaluationContext,
         expression: CreateObjectExpression,
         eval: (evc: EvaluationContext, expression: Expression) -> TypedObject,
-        createStructureValue: (possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>) -> TypedObject
+        createStructureValue: (possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>, typeArguments: List<TypeInstance>) -> TypedObject
     ): TypedObject {
         val typeDef = typeLookup?.invoke(expression.possiblyQualifiedTypeName)
             ?: typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(expression.possiblyQualifiedTypeName)
@@ -2014,12 +2102,53 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 // FR2 (David 24 Dec 2026): an argument that is \$nothing because its evaluation raised an ERROR (e.g. a property that could not be read)
                 // gives no second ERROR when no constructor fits, the first one reports the cause
                 val argumentFailed = args.any { it.isNothing } && errorsRaised() > errorsBefore
-                val constructorArgs = constructorArgumentsFor(
+                val (constructor, constructorArgs) = constructorArgumentsFor(
                     expression, typeDef, expression.constructorArguments.map { it.variable.name }, args, expression.constructorArguments.map { it.isReference },
                     reportNotFound = argumentFailed.not(), typeArgs = typeArgs
                 ) ?: return objectGraph.nothing() // EC3: the issue is already reported
+                // E-New, 'Defaults' (David 30 Dec 2026: agl evaluates left-out defaults at creation, for every kind of object): each parameter of the
+                // chosen constructor that is left out gets its default, evaluated after the given arguments, in parameter order, with no variables and
+                // no '\$self', under the creation's type arguments (U3); a nullable parameter type (after the type arguments are put in) is a catch point (DP32.8)
+                val subst = typeArgumentMapOf(typeDef, typeArgs)
+                val allArgs = constructorArgs.toMutableMap()
+                constructor?.parameters?.forEach { p ->
+                    val default = p.defaultValue
+                    if (null != default && p.name.value !in constructorArgs) {
+                        allArgs[p.name.value] = withTypeParameterBinding(subst) {
+                            catchFailureIf({ p.typeInstance.withTypeArguments(subst).isNullable }) { eval(EvaluationContext.of(emptyMap()), parsedDefault(default)) }
+                        }
+                    }
+                }
                 // the qualified name of the type found, so the object graph makes an object of that type (EP49)
-                createStructureValue(typeDef.qualifiedName, constructorArgs)
+                val byReflection = objectGraph as? ObjectGraphAccessorMutatorByReflection
+                byReflection?.initialisersRunByCaller = true
+                val created = createStructureValue(typeDef.qualifiedName, allArgs, typeArgs)
+                byReflection?.initialisersRunByCaller = false
+                // E-New, issue #84 (W15 ii, TE2-TE4, K2, A4): an object made by agl gets its initialisers, supertypes first, each evaluated with the
+                // arguments (given and defaults) and the properties initialised before it, no '\$self', under the creation's type arguments as seen by the
+                // declaring type; a Kotlin constructor does its own (TE7)
+                if (typeDef is StructuredType && created.self is net.akehurst.language.asm.api.AsmStructure) {
+                    val order = net.akehurst.language.types.processor.TypesDefiningExpressions.initialiserOrder(typeDef)
+                    if (order.isNotEmpty()) {
+                        val createdType = typeDef.type(typeArgs.map { it.asTypeArgument })
+                        val env = allArgs.toMutableMap()
+                        for ((name, decl) in order) {
+                            val e = net.akehurst.language.types.processor.TypesDefiningExpressions.parse(decl.initialiser!!) ?: continue
+                            val owner = decl.owner
+                            val binding = when {
+                                owner == typeDef -> subst
+                                owner.typeParameters.isEmpty() || typeArgs.isEmpty() -> emptyMap()
+                                else -> createdType.viewsAsSupertype(owner).firstOrNull()?.let { v -> owner.typeParameters.zip(v.typeArguments.map { it.type }).toMap() } ?: emptyMap()
+                            }
+                            val v = withTypeParameterBinding(binding) { eval(EvaluationContext.of(env.toMap()), e) }
+                            env[name] = v
+                            objectGraph.setProperty(created, name, v)
+                        }
+                    }
+                }
+                // E-New (Part II, recheck R2): then the opposites of the new object's ends
+                if (typeDef is StructuredType) byReflection?.writeOppositesOfNew(typeDef, created.self)
+                created
             }
 
             else -> issueErrorReturnNothing(expression, ExpressionsIssues.EXP_122_NOT_CREATABLE, "Cannot create an object of type '${typeDef.qualifiedName.value}', it is not a data type or value type")
@@ -2031,7 +2160,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
      * first by parameter name, otherwise by position.
      * Returns the arguments keyed by parameter name.
      * With no arguments: a declared 0 parameter constructor is required, unless the type declares no constructors.
-     * A parameter with a default value may be left out (MA5); the object graph gives it its default value.
+     * A parameter with a default value may be left out (MA5); E-New evaluates its default (see [constructObjectInternal]).
+     * Returns the constructor chosen (null if the type declares none) with the arguments given.
      */
     private fun constructorArgumentsFor(
         expression: CreateObjectExpression,
@@ -2041,7 +2171,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         argIsReference: List<Boolean> = argNames.map { false },
         reportNotFound: Boolean = true,
         typeArgs: List<TypeInstance> = emptyList()
-    ): Map<String, TypedObject>? {
+    ): Pair<ConstructorDefinition?, Map<String, TypedObject>>? {
         // DP32.8: parameter types with the creation's type arguments put in
         val subst = typeArgumentMapOf(typeDef, typeArgs)
         // RQ3 (David 23 Dec 2026): '&p := e' for a parameter that defines a 'ref' property gives its reference (a name or a reference),
@@ -2063,7 +2193,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         val declared = { constructors.joinToString { c -> "(${c.parameters.joinToString { p -> "${p.name.value}: ${p.typeInstance.signature(null, 0)}" }})" } }
         return when {
             args.isEmpty() -> when {
-                constructors.isEmpty() || constructors.any { c -> c.parameters.all { null != it.defaultValue } } -> emptyMap()
+                constructors.isEmpty() -> Pair(null, emptyMap())
+                constructors.any { c -> c.parameters.all { null != it.defaultValue } } -> Pair(constructors.first { c -> c.parameters.all { null != it.defaultValue } }, emptyMap())
                 else -> null.also { issueError(expression, ExpressionsIssues.EXP_123_CONSTRUCTOR_NOT_FOUND, "Type '${typeDef.qualifiedName.value}' has no declared constructor with 0 parameters, declared constructors are: ${declared()}") } // EC3
             }
 
@@ -2075,7 +2206,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                     }
                 }
                 when {
-                    null != byName -> byName.parameters.filter { argsByName.containsKey(it.name.value) }.associate { p -> Pair(p.name.value, argsByName[p.name.value]!!) }
+                    null != byName -> Pair(byName, byName.parameters.filter { argsByName.containsKey(it.name.value) }.associate { p -> Pair(p.name.value, argsByName[p.name.value]!!) })
                     else -> {
                         val byPosition = constructors.firstOrNull { cons ->
                             cons.parameters.size >= args.size
@@ -2089,7 +2220,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                             )
                             return null
                         }
-                        byPosition.parameters.mapIndexed { idx, pd -> Pair(pd.name.value, args[idx]) }.toMap()
+                        Pair(byPosition, byPosition.parameters.zip(args).associate { (pd, a) -> Pair(pd.name.value, a) })
                     }
                 }
             }
@@ -2114,25 +2245,102 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         else -> false
     }
 
+    /**
+     * Sets the properties of [self] by [propertyAssignments], each value evaluated by [eval] and stored by [setProperty].
+     * Before it is stored, the assignment is checked against the declaration of the property in the run-time type of [self]
+     * (Part I Q5, Part IV L2 and P4; findings F6, F7), see [storeIssueOrNull]: if it fails, an ERROR, and the property is not set
+     * (the object is unchanged by that assignment); the other assignments are still made.
+     * [modifiesExisting]: self was made before, by another rule of the same run (an asm-transform modify rule or modify clause),
+     * so its type may be a subtype of the one the assignments were checked against statically.
+     */
     private inline fun propertyAssignmentBlockInternal(
         evc: EvaluationContext,
         self: TypedObject,
         propertyAssignments: List<VariableAssignmentStatement>,
+        modifiesExisting: Boolean,
         eval: (evc: EvaluationContext, expression: Expression) -> TypedObject,
         setProperty: (obj: TypedObject, name: String, value: TypedObject) -> Unit
     ) {
         when {
             objectGraph.isNothing(self) -> Unit // no object was created (an error issue is given), so no properties to set
-            else -> propertyAssignments.forEach {
-                // Q4: setting a nullable property is a catch point
-                val value = catchFailureIf({ propertyIsNullable(self.type, it.variable.name) }) {
-                    withExpectedTupleType(it.rhs, { self.type.allResolvedProperty.firstOrNull { p -> p.name.value == it.variable.name }?.typeInstance }) { eval(evc, it.rhs) }
+            else -> {
+                val runtimeType = runtimeTypeOf(self)
+                propertyAssignments.forEach {
+                    // Q4: setting a nullable property is a catch point
+                    val value = catchFailureIf({ propertyIsNullable(self.type, it.variable.name) }) {
+                        withExpectedTupleType(it.rhs, { self.type.allResolvedProperty.firstOrNull { p -> p.name.value == it.variable.name }?.typeInstance }) { eval(evc, it.rhs) }
+                    }
+                    val issue = storeIssueOrNull(runtimeType, it, value, modifiesExisting)
+                    if (null == issue) {
+                        valueForCreatedObject(it.rhs, value, self, it.variable.name)
+                        setProperty(self, it.variable.name, value)
+                    } else {
+                        issueError(it, issue.first, issue.second)
+                    }
                 }
-                valueForCreatedObject(it.rhs, value, self, it.variable.name)
-                setProperty(self, it.variable.name, value)
             }
         }
     }
+
+    /**
+     * the run-time type of [obj]: the type its value has in the object graph, or the type [obj] carries when that is
+     * of the same definition (it may give the type arguments the object was created with)
+     */
+    private fun runtimeTypeOf(obj: TypedObject): TypeInstance {
+        val rt = objectGraph.typeFor(objectGraph.untyped(obj), obj.type)
+        return when {
+            rt.resolvedDefinitionOrNull == obj.type.resolvedDefinitionOrNull -> obj.type
+            else -> rt
+        }
+    }
+
+    /**
+     * The check of the assignment [ass] of [value] to an object whose run-time type is [runtimeType] (findings F6, F7), the ERROR and its message, or null if it may be stored.
+     * - [modifiesExisting] (Part IV L2): the run-time declaration of the property must not be derived or 'idn', nor a property of a value type
+     *   (a subtype may redefine a stored 'val' as derived; static checks see only the type named in the modify rule or clause).
+     * - the store check (Part I Q5, Part IV P4): the value must fit the type of the property in [runtimeType], with its type arguments
+     *   (a subtype may redefine a 'val' with a narrower type, W6: 'data A { val p: Any }', 'data B : A { val p: String }', 'modify (x) { u: A -> p := 1 }' on a B).
+     *   Not checked: '&p := e' (the reference of a 'ref' property, stored as given), a property derived from a grammar (it may be given a name,
+     *   EP36/EP43), and a property type with type parameters the run-time type does not give.
+     */
+    private fun storeIssueOrNull(runtimeType: TypeInstance, ass: VariableAssignmentStatement, value: TypedObject, modifiesExisting: Boolean): Pair<LanguageIssueDefinition, String>? {
+        val name = ass.variable.name
+        val pd = resolvedPropertiesOf(runtimeType)[name] ?: return null // not a property: reported statically
+        val owner = qualifiedSignature(runtimeType)
+        if (modifiesExisting) {
+            val why = when {
+                pd.isDerived -> "derived"
+                pd.isIdentity -> "'idn'"
+                runtimeType.resolvedDefinitionOrNull is ValueType -> "a property of a value type"
+                else -> null
+            }
+            if (null != why) return Pair(ExpressionsIssues.EXP_149_PROPERTY_NOT_SETTABLE, "Property '$name' of the object being modified, a '$owner', is $why, it cannot be set; the object is unchanged")
+        }
+        return when {
+            ass.isReference -> null
+            "true" == pd.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR] -> null
+            isFullyResolved(pd.typeInstance).not() -> null
+            valueConformsTo(value, pd.typeInstance) -> null
+            else -> Pair(
+                ExpressionsIssues.EXP_150_STORE_CHECK,
+                "The value of type '${qualifiedSignature(value.type)}' does not fit property '$name' of type '${qualifiedSignature(pd.typeInstance)}' of the object, a '$owner'; the property is not set"
+            )
+        }
+    }
+
+    // the resolved properties of each run-time type met by [storeIssueOrNull], by name: computing them is costly for types with many properties
+    // (an immutable map replaced as a whole, so a read from another thread sees either the old or the new map)
+    // (keyed by the definition too: a type instance written with a simple name is equal to another of that name in another namespace)
+    private var _resolvedPropertiesByType: Map<Pair<TypeDefinition, TypeInstance>, Map<String, PropertyDeclarationResolved>> = emptyMap()
+
+    private fun resolvedPropertiesOf(type: TypeInstance): Map<String, PropertyDeclarationResolved> {
+        val def = type.resolvedDefinitionOrNull ?: return type.allResolvedProperty.associateBy { it.name.value }
+        val key = Pair(def, type)
+        return _resolvedPropertiesByType[key] ?: type.allResolvedProperty.associateBy { it.name.value }.also { _resolvedPropertiesByType = _resolvedPropertiesByType + (key to it) }
+    }
+
+    /** true if [t] and its type arguments are resolved, at any depth (no type parameter left) */
+    private fun isFullyResolved(t: TypeInstance): Boolean = null != t.resolvedDefinitionOrNull && t.typeArguments.all { isFullyResolved(it.type) }
 }
 
 /**
@@ -2198,3 +2406,11 @@ internal fun evaluateComparisonOperator(objectGraph: ObjectGraphAccessorMutatorC
  * or at the outermost evaluation, so it never leaves the interpreter.
  */
 internal class EvaluationFailedException(message: String) : RuntimeException(message)
+
+/**
+ * The error value ε of an evaluation that failed with no catch point, kept where a later evaluation may read it (e.g. the value of a parse node
+ * whose transform rule failed, Part IV, Def. Evaluation). Reading it fails that evaluation too, silently: one error per failure (David 31 Dec 2026).
+ */
+internal object EvaluationFailure {
+    override fun toString(): String = "<failed>"
+}

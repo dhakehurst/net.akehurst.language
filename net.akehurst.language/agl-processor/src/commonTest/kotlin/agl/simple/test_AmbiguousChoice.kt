@@ -58,18 +58,31 @@ class test_AmbiguousChoice {
         val proc = processor("S = E ; E = X || Y ; X = 'a' ; Y = 'a' ;")
         val types = proc.typesDomain.asString().lines().dropWhile { !it.contains("namespace test.Test") }.joinToString("\n") { it.trimEnd() }
         assertTrue(types.contains("cmp var str e: Ambiguity<E>"), types)
+        // Part IV: the readings' type is the join of the alternatives' types, a supertype as for '|'
+        assertTrue(types.contains("data X : E"), types)
+        assertTrue(types.contains("data Y : E"), types)
         val expectedRule = """
             E: Ambiguity(alternative := List(when {
-              ${'$'}ambiguity[0] != ${'$'}nothing -> ${'$'}ambiguity[0][0]
+              ${'$'}ambiguity[0] != ${'$'}nothing -> tuple { v := ${'$'}ambiguity[0][0] }
               else -> ${'$'}nothing
             }, when {
-              ${'$'}ambiguity[1] != ${'$'}nothing -> ${'$'}ambiguity[1][0]
+              ${'$'}ambiguity[1] != ${'$'}nothing -> tuple { v := ${'$'}ambiguity[1][0] }
               else -> ${'$'}nothing
-            }).filterNotNothing()) { }
+            }).filter({ x -> x != ${'$'}nothing }).map({ x -> x.v })) { }
         """.trimIndent()
         val transform = proc.transformDomain.asString()
         assertTrue(transform.contains(expectedRule.lines().first()), transform)
         assertTrue(transform.replace(Regex("\\s+"), " ").contains(expectedRule.replace(Regex("\\s+"), " ")), transform)
+    }
+
+    @Test
+    fun reading_whose_value_is_nothing_is_kept() {
+        // Part IV (5): the filter tests the place, not the value: both readings of the empty text are kept, their values are ${'$'}nothing
+        val proc = processor("S = E 'z' ; E = X? || Y? ; X = 'a' ; Y = 'a' ;")
+        val amb = ambiguityOf(proc, "z", "e")
+        assertEquals(listOf<Any?>(null, null), amb.alternative.map { if (it is net.akehurst.language.asm.api.AsmNothing) null else it })
+        val ambA = ambiguityOf(proc, "a z", "e")
+        assertEquals(listOf("X", "Y"), ambA.alternative.map { (it as AsmStructure).typeName.value })
     }
 
     @Test
@@ -137,6 +150,9 @@ class test_AmbiguousChoice {
         """.trimIndent()
         val proc = processor("S = E ; E = X || Y ; X = 'a' ; Y = 'a' ;", transform)
         assertTrue(proc.allIssues.errors.isEmpty(), proc.allIssues.toString())
+        // Part IV: '\$ambiguity[k][i]' has the type of item i of alternative k, nullable; S.e has the written rule's type (N1)
+        val types = proc.typesDomain.asString()
+        assertTrue(types.contains("e: TupleType<first:Boolean, cmp x:X?, cmp y:Y?>"), types)
         val res = proc.process("a")
         assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
         val e = (res.asm!!.root.single() as AsmStructure).prop("e") as AsmStructure

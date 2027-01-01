@@ -17,6 +17,7 @@
 
 package net.akehurst.language.format.processor
 
+import net.akehurst.language.grammarTypemodel.api.ruleWithoutOwnTypeNoteOrNull
 import net.akehurst.language.types.asm.UnionTypes
 import net.akehurst.language.expressions.processor.ExpressionsIssues
 import net.akehurst.language.issues.api.LanguageIssueDefinition
@@ -146,6 +147,9 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
             domain, ns, exprIssues, strict = true,
             specialValueTypes = mapOf(FormatterOverTypedObject.EOL_NAME to StdLibDefault.String),
             typeLookup = { name -> domain.findFirstDefinitionByPossiblyQualifiedNameOrNull(name) },
+            // a function body may be a template (or another format expression), typed as in a rule; a 'via' in a function is not checked
+            // against the format set's parameters, because a function belongs to no format set
+            otherExpressionType = { r, e, self -> formatExpressionType(r, e, self, location, mutableListOf()) },
             functionLib = object : FunctionLib {
                 override val declaration: List<FunctionDefinitionFloating> get() = formatDomain.namespace.flatMap { it.function }
                 override fun findOwnedDeclarationOrNull(functionName: String) = formatDomain.findFirstFunctionOrNull(SimpleName(functionName))
@@ -263,7 +267,8 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
                 else -> rule.forTypeName.typeDefinition.resolved = ruleType
             }
             when {
-                null == ruleType || null == domain -> issueError(rule, AglFormatIssues.FMT_007_RULE_TYPE_NOT_FOUND, "Type '${typeName.value}' of format rule '${typeName.value} -> ...' not found in the types of the language", null)
+                null == ruleType || null == domain -> issueError(rule, AglFormatIssues.FMT_007_RULE_TYPE_NOT_FOUND, "Type '${typeName.value}' of format rule '${typeName.value} -> ...' not found in the types of the language" +
+                        (typesDomains.firstNotNullOfOrNull { it.ruleWithoutOwnTypeNoteOrNull(typeName.value) }?.let { ": $it" } ?: ""), null)
                 else -> {
                     val vias = mutableListOf<PossiblyQualifiedName>()
                     checkRuleExpressionTypes(formatDomain, rule, domain, ruleType, paramTypes, vias)

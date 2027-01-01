@@ -41,6 +41,16 @@ internal object AssociationEnds {
             .map { it.resolved(emptyMap()) }
     }
 
+    /** the name of the opposite end of the association end [property] of the type of [t] (or of a supertype), null if it is not an association end */
+    fun oppositeOf(t: TypeInstance, property: String): String? {
+        val def = t.resolvedDefinitionOrNull ?: return null
+        val defs = listOf(def) + def.allSuperTypes.mapNotNull { it.resolvedDefinitionOrNull }
+        return defs.map { it.namespace }.distinct().flatMap { it.association }.firstNotNullOfOrNull { a ->
+            val mine = a.property.firstOrNull { p -> p.name.value == property && defs.any { it === p.owner } }
+            mine?.let { m -> a.property.firstOrNull { it !== m }?.name?.value }
+        }
+    }
+
     /** the properties of the type of [t] and the association ends it owns through associations */
     fun allProperty(t: TypeInstance): List<PropertyDeclarationResolved> {
         val own = t.allResolvedProperty

@@ -319,6 +319,16 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
     /** end of a run started by [beginTypeCache] */
     fun endTypeCache() {}
 
+    /**
+     * DP81a (an ERROR undoes end writes): starts a part of an evaluation (up to a catch point, or the whole evaluation) whose
+     * two-way writes of association ends are recorded, and returns a mark for [endEndWriteJournal]. Parts may be nested;
+     * the record is dropped when the outermost part ends. By default nothing is recorded.
+     */
+    fun beginEndWriteJournal(): Int = 0
+
+    /** end of a part started by [beginEndWriteJournal] with [mark]; if [undo], the end writes made since [mark] are undone */
+    fun endEndWriteJournal(mark: Int, undo: Boolean) {}
+
     /** type.allResolvedProperty, cached while in a run (see [beginTypeCache]) */
     fun allResolvedPropertyOf(type: TypeInstance): List<PropertyDeclarationResolved> = type.allResolvedProperty
 
@@ -327,7 +337,11 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
 
     fun createLambdaValue(lambda: (it: TypedObject) -> TypedObject): TypedObject
 
-    fun createStructureValue(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>): TypedObject
+    /**
+     * creates an object of the named type; [typeArguments] are those written in the creation ('Box<Integer>() { }'), kept by an object created
+     * as an AsmStructure, whose run-time type then has them (David 30 Dec 2026); a Kotlin object's type arguments are not known
+     */
+    fun createStructureValue(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>, typeArguments: List<TypeInstance> = emptyList()): TypedObject
 
     /**
      * value of the given PropertyDeclaration or Nothing if no such property exists
@@ -358,6 +372,19 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
      */
     fun globalIdentityOf(obj: TypedObject): List<String>? = null
 
+    /**
+     * identity design v5.1 rules 2-4: the identity of [obj] (kept with an AsmStructure, else computed now), from the identity definitions of the
+     * types and the references definition this accessor-mutator knows; null if this accessor-mutator does not compute identities
+     */
+    fun objectIdentityOf(obj: Any): net.akehurst.language.reference.asm.ObjectIdentity? = null
+
+    /**
+     * identity design v5.1 (Part I 'Keys'): [obj] has been built (its constructor, initialisers and creation block have run), so its identity is computed
+     * and kept with it, if this accessor-mutator knows the references definition; from then on a write of a property its identity reads is an ERROR.
+     * By default nothing is done.
+     */
+    fun objectConstructed(obj: Any) {}
+
     /** #93: the objects reached from [roots] are an existing graph given to a transform (see [ObjectMapping.existingGraph]). By default nothing is done. */
     fun existingGraph(roots: List<TypedObject>) {}
 
@@ -374,7 +401,7 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
     fun identityAsIfAt(type: TypeInstance, constructorArgs: Map<String, TypedObject>, container: TypedObject?): TargetIdentity = TargetIdentity.None
 
     suspend fun createLambdaValueSuspend(lambda: suspend (it: TypedObject) -> TypedObject): TypedObject
-    suspend fun createStructureValueSuspend(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>): TypedObject
+    suspend fun createStructureValueSuspend(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>, typeArguments: List<TypeInstance> = emptyList()): TypedObject
     suspend fun getPropertySuspend(tobj: TypedObject, propertyName: String): TypedObject
     suspend fun getPropertyAsReferenceSuspend(tobj: TypedObject, propertyName: String): TypedObject = getPropertyAsReference(tobj, propertyName)
     suspend fun setPropertySuspend(tobj: TypedObject, propertyName: String, value: TypedObject)

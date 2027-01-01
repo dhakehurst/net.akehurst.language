@@ -61,6 +61,7 @@ import net.akehurst.language.reference.api.ReferenceExpression
 import net.akehurst.language.reference.api.ReferenceExpressionProperty
 import net.akehurst.language.reference.api.ScopeImport
 import net.akehurst.language.reference.api.ScopeImportKind
+import net.akehurst.language.reference.asm.IdentityIndex
 import net.akehurst.language.reference.asm.CrossReferenceDomainDefault
 import net.akehurst.language.reference.asm.ReferenceExpressionCollectionDefault
 import net.akehurst.language.reference.asm.ReferenceExpressionPropertyDefault
@@ -102,10 +103,11 @@ class ReferenceResolverSimple(
     private val _locationMap: LocationMap,
     private val _accessor: ObjectGraphAccessorMutator,
     /**
-     * the declared global identity ('globally-identify') of an element, used to look up 'refers-to T by global-identifier' (I5, I10);
-     * null if it has none
+     * identity design v5.1 rule 9, Part D: looks up, through the identity index of the domain, the objects whose 'globally-identify' identity
+     * is the name (as a List of Strings) and whose type is one of the types (or a subtype): one object per identity definition searched;
+     * [net.akehurst.language.reference.asm.IdentityIndex.FOUND_WRONG_TYPE] stands for an object found that is not of the types
      */
-    private val globalIdentityForLookup: (AsmStructure) -> List<String>? = { null },
+    private val lookupByIdentityIndex: (types: List<TypeDefinition>, name: List<String>) -> List<Any> = { _, _ -> emptyList() },
     /** what is done with a reference that is already resolved (CN8) */
     private val resolvedReferenceHandling: ResolvedReferenceHandling = ResolvedReferenceHandling.RESOLVE_AGAIN
 ) : AsmTreeWalker, ElementWalker {
@@ -169,7 +171,7 @@ class ReferenceResolverSimple(
                 val type = _elements.typeOf(element)
                 val td = type.resolvedDefinitionOrNull ?: return
                 val isPending = pending.getOrPut(td) {
-                    _accessor.allResolvedPropertyOf(type).any { it.isIdentity && it.isDerived } && TypesSemanticAnalyser.keyIsSetAtResolution(type)
+                    _accessor.allResolvedPropertyOf(type).any { it.isIdentity && it.isDerived } && TypesSemanticAnalyser.keyIsSetAtResolution(type, typesDomain)
                 }
                 if (isPending.not()) return
                 val name = (_elements.scopePathOf(element)?.joinToString("::") ?: "").let { if (it.isEmpty()) "a '${td.name.value}'" else "'$it' (a '${td.name.value}')" }
@@ -203,11 +205,14 @@ class ReferenceResolverSimple(
     }
 
     /**
-     * L7 (D6b, D7d): after resolution, a Set or OrderedSet held in an AsmStructure (directly, or inside a List, a tuple or another Set)
-     * whose elements have become equal (references resolved to equal targets, keys set) is replaced by a new one: equal elements merge, the first is kept.
+     * Identity rule 10 (iv), DP98a, DP104a: a stored Set or OrderedSet is never merged or rebuilt at resolution or at the end of a step; it keeps
+     * every element as built or written, and reading it merges (see the accessor). Here, at the end of the step, a stored Set held in an
+     * AsmStructure (directly, or inside a List, a tuple or another Set) whose elements clash (two different '==' objects, e.g. once the
+     * identities have been computed or the references resolved) is reported, naming the property, unless reading it in this step already
+     * gave that ERROR ([alreadyReported]); nothing is changed.
      * Objects other than AsmStructures hold Kotlin collections, which agl checks when it reads them (K3, R1).
      */
-    fun rebuildCollections(roots: List<Any>) {
+    fun reportClashingSets(roots: List<Any>, alreadyReported: (element: Any, property: String) -> Boolean = { _, _ -> false }) {
         _elements.traverseDepthFirst(roots, object : ElementWalker {
             override fun beforeRoot(root: Any) {}
             override fun afterRoot(root: Any) {}
@@ -215,36 +220,28 @@ class ReferenceResolverSimple(
             override fun beforeElement(element: Any) {
                 if (element !is AsmStructure) return
                 element.propertyOrdered.forEach { p ->
-                    val v = p.value
-                    val nv = rebuilt(v)
-                    if (nv !== v) element.setProperty(p.name, nv)
+                    // reported once: not again if reading it in this step already gave the ERROR (EXP-161)
+                    if (alreadyReported.invoke(element, p.name.value)) return@forEach
+                    clashIn(p.value)?.let { msg ->
+                        raiseError(element, ReferencesIssues.REF_076_STORED_SET_CLASH, "Property '${p.name.value}' of '${element.typeName.value}': $msg")
+                    }
                 }
             }
         })
     }
 
-    /** [v] with each Set in it rebuilt where elements merge, or [v] itself if nothing changes */
-    private fun rebuilt(v: Any): Any = when (v) {
-        is Set<*> -> {
-            val inner = v.map { e -> if (null == e) e else rebuilt(e) }
-            val distinct = inner.aglDistinctIn(_accessor)
-            if (distinct.size == v.size && inner.indices.all { inner[it] === v.elementAt(it) }) v else distinct.toCollection(LinkedHashSet())
+    /** the message of the first clash in a Set held in [v] (at any depth, not inside another AsmStructure than a tuple), or null */
+    private fun clashIn(v: Any?): String? = when (v) {
+        is Set<*> -> v.firstNotNullOfOrNull { clashIn(it) } ?: try {
+            v.toList().aglDistinctIn(_accessor)
+            null
+        } catch (e: AglValueClashException) {
+            e.message
         }
 
-        is List<*> -> {
-            val inner = v.map { e -> if (null == e) e else rebuilt(e) }
-            if (inner.indices.all { inner[it] === v[it] }) v else inner
-        }
-
-        // a tuple: its fields (a Set held in a marked field is rebuilt, a single reference is left as it is)
-        is AsmStructure -> v.also {
-            if (v.qualifiedTypeName == StdLibDefault.TupleType.qualifiedName) v.propertyOrdered.forEach { p ->
-                val nv = rebuilt(p.value)
-                if (nv !== p.value) v.setProperty(p.name, nv)
-            }
-        }
-
-        else -> v
+        is List<*> -> v.firstNotNullOfOrNull { clashIn(it) }
+        is AsmStructure -> if (v.qualifiedTypeName == StdLibDefault.TupleType.qualifiedName) v.propertyOrdered.firstNotNullOfOrNull { clashIn(it.value) } else null
+        else -> null
     }
 
     private fun referenceNameOf(r: Any): String = when (r) {
@@ -526,6 +523,7 @@ class ReferenceResolverSimple(
                 if (raisedError || dependsOnFailed) {
                     ref.resolutionFailed()
                     _failedInThisRun.add(identityOfReference(ref))
+                    keyOfReference(ref)?.let { _failedKeysInThisRun.add(Pair(unwrapped(self), it)) }
                 }
             }
         }
@@ -617,6 +615,7 @@ class ReferenceResolverSimple(
                         skipsResolved(self, element) -> keepResolved(self, elType, refExpr, element as Reference<*, *>, index)
                         // not found earlier in this run (by another rule reaching the same slot): not looked up again, already reported
                         failedInThisRun(element) -> Unit
+                        failedKeyInThisRun(self, element) -> (element as? ResolvableReference<*, *>)?.resolutionFailed() ?: Unit
                         true == qname?.isEmpty() -> Unit
                         else -> when (qname) {
                         null -> raiseError(self, ReferencesIssues.REF_036_REFERRING_VALUE, "Referring value '${elType.typeName.value}.${refExpr.referringPropertyNavigation}' element $index on element $self is not a String or List<String>")
@@ -635,6 +634,9 @@ class ReferenceResolverSimple(
             if (skipsResolved(self, referringValue)) return keepResolved(self, elType, refExpr, referringValue as Reference<*, *>, null)
             // not found earlier in this run (e.g. one slot of an object reached by two referring properties): not looked up again, already reported
             if (failedInThisRun(referringValue)) return
+            // David 30 Dec 2026: another reference of the same element with the same name failed in this run, e.g. SysML ConjugatedPortTyping
+            // conjugatedPortDefinition and general, made from one written name: it fails too and is not reported again
+            if (failedKeyInThisRun(self, referringValue)) { (referringValue as? ResolvableReference<*, *>)?.resolutionFailed(); return }
             if (referringValue is Reference<*, *>) {
                 // an AsmReference, or the kotlinx reference held by a property of a Kotlin object: the name it holds
                 referringValue = referringValue.reference
@@ -829,7 +831,9 @@ class ReferenceResolverSimple(
         scope: Scope, contextScope: Scope, fromScopes: List<Scope>?, chain: ChainLookup?, self: Any, type: TypeInstance, refExpr: ReferenceExpressionPropertyDefault, qName: List<String>,
         index: Int? = null
     ) {
-        if (refExpr.byGlobalIdentifier) {
+        // rule 9: without 'by', a reference to types whose identity is a 'globally-identify' (and that have no 'refer-to' line) is looked up through the identity index
+        val referable = refExpr.refersToTypeDefinition.filter { it.isReferableType }
+        if (null == refExpr.identifiedBy && referable.isNotEmpty() && referable.all { crossReferenceDomain.isLookedUpByIdentityIndex(typesDomain, it.qualifiedName) }) {
             handleCreateReferenceByGlobalIdentity(self, type, refExpr, qName, index)
             return
         }
@@ -850,6 +854,11 @@ class ReferenceResolverSimple(
         val selfStr = _elements.elementOrNull(self)
         val outerExcluding = _excluding
         _excluding = selfStr?.let { r -> { f: Found -> isNamedByReference(f, r, refExpr) } }
+        // 'refers-to T by e' (rule 9): the last part of the name is matched against the value of 'e' on each item, not against the item's name
+        val outerMatchBy = _matchBy
+        val outerIsLastPart = _isLastPart
+        _matchBy = refExpr.identifiedBy
+        _isLastPart = false
         // 'global-prefix': a name whose first part is the prefix is looked up from the root scopes only, without that part
         val globalPrefix = crossReferenceDomain.globalPrefixFor(typesDomain, refExpr)
         val isGlobal = null != globalPrefix && qName.size > 1 && qName.first() == globalPrefix
@@ -871,6 +880,8 @@ class ReferenceResolverSimple(
             }
         } } finally {
             _excluding = outerExcluding
+            _matchBy = outerMatchBy
+            _isLastPart = outerIsLastPart
         }
         val targets = when {
             // 'refers-to entry T': the entries of the items found (an alias is its own entry), not what they stand for
@@ -952,40 +963,28 @@ class ReferenceResolverSimple(
 
     // ---- lookup by global identity ----
 
-    /** declared global identity -> the elements (of every sentence in the context) that have it, built when first needed */
-    private val _byGlobalIdentity: Map<List<String>, List<Any>> by lazy {
-        val map = mutableMapOf<List<String>, MutableList<Any>>()
-        val visited = IdentitySet<Any>()
-        // only an AsmStructure stores a declared global identity; the elements of other objects (e.g. Kotlin objects) are walked for theirs
-        fun walk(el: Any) {
-            if (!visited.add(el)) return
-            if (el is AsmStructure) globalIdentityForLookup.invoke(el)?.let { map.getOrPut(it) { mutableListOf() }.add(el) }
-            _elements.containedElementsOf(el).forEach { walk(it) }
-        }
-        val roots = sentenceContext.scopeForSentence.values.flatMap { sentenceRootsOf(it) } + _containersRecordedFor
-        roots.forEach { walk(it) }
-        map
-    }
-
     /**
-     * 'refers-to T by global-identifier' (I5, I10): the referring value is the declared global identity of the target,
-     * found among the elements of the sentences in the context, not in the scopes
+     * identity design v5.1 rule 9 (I5, I10): the referring value is the 'globally-identify' identity of the target (a List of Strings),
+     * found through the identity index of the domain (Part D: by declaring type, then by instance), not in the scopes
      */
     private fun handleCreateReferenceByGlobalIdentity(self: Any, type: TypeInstance, refExpr: ReferenceExpressionPropertyDefault, qName: List<String>, index: Int? = null) {
         val referredToTypes = refExpr.refersToTypeDefinition
-        val targets = (_byGlobalIdentity[qName] ?: emptyList()).filter { el ->
-            val itemType = _elements.typeOf(el).resolvedDefinitionOrNull ?: StdLibDefault.NothingType.resolvedDefinition
-            referredToTypes.any { td -> itemType.conformsTo(td) }
-        }
+        val answers = lookupByIdentityIndex.invoke(referredToTypes, qName)
+        val wrongType = answers.any { it === IdentityIndex.FOUND_WRONG_TYPE }
+        val targets = answers.filterNot { it === IdentityIndex.FOUND_WRONG_TYPE }
         val referringProperty = refExpr.referringPropertyPath.propertyFor(self, type, index)
         when {
             targets.isEmpty() -> {
-                raiseError(self, ReferencesIssues.REF_037_NOT_RESOLVED, "Reference '${qName.joinToString("/")}' not resolved, no element of type(s) ${refExpr.refersToTypeDefinition.map { it.name }} has that global identity")
+                val why = if (wrongType) " (an object has that global identity, but it is not of those types)" else ""
+                raiseError(self, ReferencesIssues.REF_037_NOT_RESOLVED, "Reference '${qName.joinToString("/")}' not resolved, no element of type(s) ${refExpr.refersToTypeDefinition.map { it.name }} has that global identity$why")
                 createReference(self, referringProperty, null, qName)
             }
 
             1 < targets.size -> {
-                raiseError(self, ReferencesIssues.REF_038_AMBIGUOUS_REFERENCE, "Reference '${qName.joinToString("/")}' is ambiguous, ${targets.size} elements of type(s) ${refExpr.refersToTypeDefinition.map { it.name }} have that global identity")
+                raiseError(
+                    self, ReferencesIssues.REF_038_AMBIGUOUS_REFERENCE,
+                    "Reference '${qName.joinToString("/")}' is ambiguous, ${targets.size} elements of type(s) ${refExpr.refersToTypeDefinition.map { it.name }} have that global identity"
+                )
                 createReference(self, referringProperty, null, qName)
             }
 
@@ -1046,10 +1045,10 @@ class ReferenceResolverSimple(
         val first = qName.first()
         var found = emptyList<Found>()
         for (s in chain.asReversed()) {
-            found = when {
+            found = lastPart(qName.size == 1) { when {
                 s.scopePath.isEmpty() && s !== homeRoot -> ownedItems(s, first, Access.INSIDE)
                 else -> localResolve(s, first, Access.INSIDE, mutableListOf())
-            }
+            } }
             if (found.isEmpty() && qName.size > 1) {
                 // a child scope with that name, without an item
                 s.getChildScopeOrNull(first)?.let { found = listOf(Found(first, it.forTypeName, null, s)) }
@@ -1072,7 +1071,7 @@ class ReferenceResolverSimple(
         val first = qName.first()
         var found = emptyList<Found>()
         for (d in (maxDepth - 1) downTo 0) {
-            found = chains.filter { it.size > d }.flatMap { ch -> firstPartIn(ch[d], first, qName.size > 1, homeRoot) }.distinct()
+            found = lastPart(qName.size == 1) { chains.filter { it.size > d }.flatMap { ch -> firstPartIn(ch[d], first, qName.size > 1, homeRoot) }.distinct() }
             if (found.isNotEmpty()) break
         }
         return resolveRest(found, qName.drop(1)).filter { null != it.item }
@@ -1093,8 +1092,8 @@ class ReferenceResolverSimple(
     /** the remaining parts of a qualified name, each looked up only inside the scope found for the part before, and only items visible from outside are found */
     private fun resolveRest(start: List<Found>, rest: List<String>): List<Found> {
         var found = start
-        for (seg in rest) {
-            found = found.flatMap { f ->
+        for ((i, seg) in rest.withIndex()) {
+            found = lastPart(i == rest.size - 1) { found.flatMap { f ->
                 // an item found by a further name ('identify T by a | b') has its scope under its first name
                 val ns = f.owner.getChildScopeOrNull(f.name) ?: elementOf(f.item)?.let { scopeOfElement(it) }
                 when (ns) {
@@ -1107,14 +1106,61 @@ class ReferenceResolverSimple(
                         }
                     }
                 }
-            }
+            } }
         }
         return found
     }
 
-    /** items named 'name' owned by scope 's', that are visible with 'access' */
-    private fun ownedItems(s: Scope, name: String, access: Access): List<Found> =
-        s.items[name]?.map { (typeName, p) -> Found(name, typeName, p.second, s) }?.filter { isVisible(visibilityOf(it), access) && _excluding?.invoke(it) != true } ?: emptyList()
+    /**
+     * items named 'name' owned by scope 's', that are visible with 'access';
+     * for the last part of a name looked up by 'refers-to T by e': the items (of any name) whose element gives 'name' as the value of 'e'
+     */
+    private fun ownedItems(s: Scope, name: String, access: Access): List<Found> {
+        val by = _matchBy?.takeIf { _isLastPart }
+        val items = when (by) {
+            null -> s.items[name]?.map { (typeName, p) -> Found(name, typeName, p.second, s) } ?: emptyList()
+            else -> s.items.flatMap { (n, byType) -> byType.map { (typeName, p) -> Found(n, typeName, p.second, s) } }
+                .distinctBy { f -> IdentityKey(elementOf(f.item) ?: f) }
+                .filter { f -> byValueOf(by, f) == name }
+        }
+        return items.filter { isVisible(visibilityOf(it), access) && _excluding?.invoke(it) != true }
+    }
+
+    /** true if the found item is found by 'name': its own name, or for the last part of a lookup 'by e' the value of 'e' on its element */
+    private fun isFoundBy(f: Found, name: String): Boolean = when (val by = _matchBy?.takeIf { _isLastPart }) {
+        null -> f.name == name
+        else -> byValueOf(by, f) == name
+    }
+
+    /** the value of 'e' of 'refers-to T by e' on the element of the found item, as a name; cached per expression and element */
+    private fun byValueOf(by: Expression, f: Found): String? {
+        val el = elementOf(f.item) ?: return null
+        val cache = _byValueCache.getOrPut(by) { IdentityMap() }
+        return when {
+            cache.containsKey(el) -> cache[el]
+            else -> {
+                val v = try { nameValue(evaluate(by, el)) } catch (e: Throwable) { null }
+                cache[el] = v
+                v
+            }
+        }
+    }
+
+    private val _byValueCache = mutableMapOf<Expression, IdentityMap<Any, String?>>()
+
+    // while a reference 'refers-to T by e' is looked up: 'e'; and whether the part of the name being looked up is its last part
+    private var _matchBy: Expression? = null
+    private var _isLastPart: Boolean = false
+
+    private inline fun <R> lastPart(isLast: Boolean, f: () -> R): R {
+        val outer = _isLastPart
+        _isLastPart = isLast
+        try {
+            return f()
+        } finally {
+            _isLastPart = outer
+        }
+    }
 
     // while a reference is looked up: the items that are not targets of it (see handleCreateReference)
     private var _excluding: ((Found) -> Boolean)? = null
@@ -1174,9 +1220,9 @@ class ReferenceResolverSimple(
                     targetsOf(si, impEl, s).flatMap { t ->
                         val direct = when (si.kind) {
                             // the element is imported under the name it is imported by (e.g. an alias for it), or its own name
-                            ScopeImportKind.IMPORT_ELEMENT -> foundForElement(t).filter { it.name == name || importedNameOf(si, impEl) == name }.map { Found(name, it.typeName, it.item, it.owner) }
+                            ScopeImportKind.IMPORT_ELEMENT -> foundForElement(t).filter { isFoundBy(it, name) || importedNameOf(si, impEl) == name }.map { Found(name, it.typeName, it.item, it.owner) }
                             // the items whose entry is the referred object, by their own names or the name they are imported by
-                            ScopeImportKind.IMPORT_ENTRY -> itemsWithEntry(t).filter { it.name == name || importedNameOf(si, impEl) == name }.map { Found(name, it.typeName, it.item, it.owner) }
+                            ScopeImportKind.IMPORT_ENTRY -> itemsWithEntry(t).filter { isFoundBy(it, name) || importedNameOf(si, impEl) == name }.map { Found(name, it.typeName, it.item, it.owner) }
                             else -> scopeOfAnyElement(t)?.let { localResolve(it, name, Access.OUTSIDE, visited) } ?: emptyList()
                         }
                         // for an entry import, the nested scopes are those of the elements its items stand for
@@ -1301,7 +1347,7 @@ class ReferenceResolverSimple(
     private fun resolveMembersOf(s: Scope, qName: List<String>): List<Found> {
         if (qName.isEmpty()) return emptyList()
         val first = qName.first()
-        val found = localResolve(s, first, Access.OUTSIDE, mutableListOf()).ifEmpty {
+        val found = lastPart(qName.size == 1) { localResolve(s, first, Access.OUTSIDE, mutableListOf()) }.ifEmpty {
             childScopeInSame(s, first)?.let { (o, ch) -> listOf(Found(first, ch.forTypeName, null, o)) } ?: emptyList()
         }
         return resolveRest(found, qName.drop(1)).filter { null != it.item }
@@ -1310,7 +1356,7 @@ class ReferenceResolverSimple(
     /** items for 'qName' among the members of the inherited scope 's', as seen from a subtype (then the rest as seen from outside) */
     private fun resolveInheritedMembersOf(s: Scope, qName: List<String>): List<Found> {
         if (qName.isEmpty()) return emptyList()
-        val found = localResolve(s, qName.first(), Access.SUBTYPE, mutableListOf())
+        val found = lastPart(qName.size == 1) { localResolve(s, qName.first(), Access.SUBTYPE, mutableListOf()) }
         return resolveRest(found, qName.drop(1)).filter { null != it.item }
     }
 
@@ -2029,6 +2075,117 @@ class ReferenceResolverSimple(
      */
     private class ReferringProperty(val owner: Any, val propertyName: String, val asmProperty: AsmStructureProperty?, val index: Int? = null)
 
+    // --- resolution with association ends (DP75a, DP91a; Part I, Def. Associations) ---
+
+    private class PendingEndLink(val holder: Any, val end: EndOfAssociation, val target: Any, val ref: ResolvableReference<*, *>)
+
+    /** the names resolved at association ends in this resolution, by reference, in the order of the model */
+    private val _pendingEndLinks = LinkedHashMap<IdentityKey<Any>, PendingEndLink>()
+
+    private val _hasAssociations: Boolean by lazy { typesDomain.namespace.any { it.association.isNotEmpty() } }
+    private val _endCache = mutableMapOf<Pair<QualifiedName, String>, EndOfAssociation?>()
+
+    /** the association end (not owned by the association) that property [propertyName] of [source] is for, or null */
+    private fun endOfAssociationOrNull(source: Any, propertyName: String): EndOfAssociation? {
+        if (_hasAssociations.not()) return null
+        val td = _elements.typeOf(source).resolvedDefinitionOrNull as? StructuredType ?: return null
+        val key = Pair(td.qualifiedName, propertyName)
+        return if (_endCache.containsKey(key)) _endCache[key] else {
+            val e = EndOfAssociation.findOrNull(typesDomain, td, propertyName)?.takeIf { it.isOwnedByAssociation.not() }
+            _endCache[key] = e
+            e
+        }
+    }
+
+    /**
+     * DP75a: links the opposite ends of the names resolved at association ends, all together, after every target was looked up on the model
+     * as it was before (scopes and containment unchanged by these links). A name fails, with an ERROR and nothing linked for it, if its link,
+     * counted with the links already there and those of all the names resolved now, would give a single-valued end two different objects
+     * (an end holding a name that is not resolved counts as holding it), if it would change an end that the other object's key reads (W16 c;
+     * a 'val' end may be linked, DP91a), or if an object would then have two owners or own itself (G1). Links demanded from both sides that agree,
+     * or already there, are one link.
+     */
+    fun linkAssociationEnds() {
+        if (_pendingEndLinks.isEmpty()) return
+        val am = _accessor as? ObjectGraphAccessorMutatorByReflection ?: return
+        val links = _pendingEndLinks.values.toList()
+        val failed = LinkedHashMap<IdentityKey<Any>, Pair<LanguageIssueDefinition, String>>()
+        fun fail(l: PendingEndLink, definition: LanguageIssueDefinition, message: String) {
+            if (failed.containsKey(IdentityKey(l))) return
+            failed[IdentityKey(l)] = Pair(definition, message)
+        }
+        fun nameOf(l: PendingEndLink) = "'${referenceNameOf(l.ref)}' at '${l.end.name}' of '${_elements.typeOf(l.holder).typeName.value}'"
+
+        // single-valued ends: the objects each would hold
+        val demanded = LinkedHashMap<Pair<IdentityKey<Any>, EndOfAssociation>, MutableList<Pair<Any, PendingEndLink>>>()
+        links.forEach { l ->
+            demanded.getOrPut(Pair(IdentityKey(l.holder), l.end)) { mutableListOf() }.add(Pair(l.target, l))
+            demanded.getOrPut(Pair(IdentityKey(l.target), l.end.oppositeEnd)) { mutableListOf() }.add(Pair(l.holder, l))
+        }
+        demanded.forEach { (slot, ds) ->
+            val end = slot.second
+            if (end.isMany.not()) {
+                val obj = slot.first.obj
+                val (existing, holdsName) = am.objectsAtEnd(obj, end)
+                val all = mutableListOf<Any>()
+                (ds.map { it.first } + existing).forEach { o -> if (all.none { it === o }) all.add(o) }
+                if (all.size > 1 || (holdsName && ds.any { d -> existing.none { it === d.first } })) {
+                    val names = ds.map { nameOf(it.second) }.distinct()
+                    ds.forEach { (_, l) ->
+                        fail(
+                            l, ReferencesIssues.REF_054_END_CONFLICT,
+                            "Reference ${nameOf(l)} not linked: the single-valued end '${end.name}' of '${_elements.typeOf(obj).typeName.value}' would hold more than one object" +
+                                    (if (names.size > 1) ", with ${names.filter { it != nameOf(l) }.joinToString()}" else "") +
+                                    (if (existing.isNotEmpty() || holdsName) ", besides what it holds already" else "")
+                        )
+                    }
+                }
+            }
+        }
+        // W16 (c): an end read by a key is not changed by the other side (resolving an end's own reference is no change, R1)
+        links.forEach { l ->
+            val opp = l.end.oppositeEnd
+            if (am.isReadByKey(l.target, opp.name) && am.objectsAtEnd(l.target, opp).first.none { it === l.holder }) {
+                fail(l, ReferencesIssues.REF_055_END_READ_BY_KEY, "Reference ${nameOf(l)} not linked: it would change '${opp.name}' of '${_elements.typeOf(l.target).typeName.value}', which its key reads")
+            }
+        }
+        // G1: no object gets a second owner or owns itself (computed on the links that pass the tests above)
+        val newOwner = IdentityMap<Any, Any>()
+        val owning = links.filter { failed.containsKey(IdentityKey(it)).not() && it.end.oppositeEnd.isComposite }
+        owning.forEach { l -> newOwner[l.holder] = l.target }
+        owning.forEach { l ->
+            recordContainersFor(l.holder)
+            val c = containerOf(l.holder)
+            if (null != c && c !== l.target) {
+                fail(l, ReferencesIssues.REF_056_END_OWNERSHIP, "Reference ${nameOf(l)} not linked: '${l.end.oppositeEnd.name}' would own the object, which already has an owner")
+            } else {
+                val visited = IdentityMap<Any, Unit>()
+                var x: Any? = l.target
+                while (null != x && null == visited[x]) {
+                    if (x === l.holder) {
+                        fail(l, ReferencesIssues.REF_056_END_OWNERSHIP, "Reference ${nameOf(l)} not linked: the object would own itself")
+                        break
+                    }
+                    visited[x] = Unit
+                    recordContainersFor(x)
+                    x = newOwner[x] ?: containerOf(x)
+                }
+            }
+        }
+        links.forEach { l ->
+            val f = failed[IdentityKey(l)]
+            when (f) {
+                null -> am.linkOppositeByResolution(l.holder, l.end, l.target)
+                else -> {
+                    raiseError(l.holder, f.first, f.second)
+                    l.ref.resolutionFailed()
+                    resolvedReferences.removeAll { it.source === l.holder && it.target === l.target }
+                }
+            }
+        }
+        _pendingEndLinks.clear()
+    }
+
     /** [referringProperty] null: the referring property could not be found, the error is already reported, nothing is created (EC5) */
     private fun createReference(source: Any, referringProperty: ReferringProperty?, found: Any?, lookedUpName: List<String>, dependsOnFailed: Boolean = false) {
         if (null == referringProperty) return
@@ -2058,6 +2215,10 @@ class ReferenceResolverSimple(
             if (null == refersTo) _createdUnresolved.add(Pair(it, dependsOnFailed))
         }
         if (null != refersTo) {
+            // DP75a: a name at an association end; its opposite is linked when the resolution ends (linkAssociationEnds)
+            if (null != ref) endOfAssociationOrNull(source, referringProperty.propertyName)?.let { end ->
+                _pendingEndLinks[IdentityKey<Any>(ref)] = PendingEndLink(source, end, refersTo, ref)
+            }
             ref?.let { _resolvedInThisRun.add(identityOfReference(it)) }
             _stateChanges++
             val srcLocation = _locationMap[source]
@@ -2129,6 +2290,25 @@ class ReferenceResolverSimple(
      * properties, as a property and the property it redefines: SysML ConjugatedPortTyping conjugatedPortDefinition and general)
      */
     private val _failedInThisRun = IdentitySet<Any>()
+
+    /** (element, name) of each reference whose lookup failed (finally) in this run; few, so a list compared by identity of the element */
+    private val _failedKeysInThisRun = mutableListOf<Pair<Any, Any>>()
+
+    /** the name a reference holds (a ReferenceKey, or the String or List of Strings it was made from), null if none */
+    private fun keyOfReference(ref: Any): Any? = (ref as? Reference<*, *>)?.reference?.let { k -> (k as? ReferenceKey)?.part ?: k }
+
+    /**
+     * true if [ref] is an unresolved reference of [self] whose name is that of another reference of [self] that failed (finally) in this run:
+     * an unresolved name is reported once per element and name (David 30 Dec 2026)
+     */
+    private fun failedKeyInThisRun(self: Any, ref: Any?): Boolean {
+        if (ref !is Reference<*, *> || ResolutionState.RESOLVED == ref.resolution) return false
+        val key = keyOfReference(ref) ?: return false
+        val el = unwrapped(self)
+        return _failedKeysInThisRun.any { (s, k) -> s === el && k == key }
+    }
+
+    private fun unwrapped(o: Any): Any = (o as? TypedObject)?.self ?: o
 
     /** true if [ref] is a reference whose lookup failed (finally) earlier in this run */
     private fun failedInThisRun(ref: Any?): Boolean = ref is Reference<*, *> && _failedInThisRun.contains(identityOfReference(ref))

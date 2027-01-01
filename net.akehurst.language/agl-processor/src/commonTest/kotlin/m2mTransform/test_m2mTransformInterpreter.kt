@@ -2188,7 +2188,7 @@ class test_m2mTransformInterpreter {
                         element("Schema") {
                             propertyString("name", "pkg1")
                             // an unset collection property (Package.elements) reads as an empty collection
-                            propertyListOfElement("table") {}
+                            propertySetOfElement("table") {}
                         }
                     }
                 }
@@ -2202,7 +2202,7 @@ class test_m2mTransformInterpreter {
                     target("rdbms") {
                         element("Schema") {
                             propertyString("name", "pkg1")
-                            propertyListOfElement("table") {}
+                            propertySetOfElement("table") {}
                         }
                     }
                 }
@@ -2221,7 +2221,7 @@ class test_m2mTransformInterpreter {
                     target("rdbms") {
                         element("Schema") {
                             propertyString("name", "pkg1")
-                            propertyListOfElement("table") {}
+                            propertySetOfElement("table") {}
                         }
                     }
                 }
@@ -2241,7 +2241,7 @@ class test_m2mTransformInterpreter {
                     target("rdbms") {
                         element("Schema") {
                             propertyString("name", "pkg1")
-                            propertyListOfElement("table") {}
+                            propertySetOfElement("table") {}
                         }
                     }
                 }
@@ -2264,7 +2264,7 @@ class test_m2mTransformInterpreter {
                     target("rdbms") {
                         element("Schema") {
                             propertyString("name", "pkg1")
-                            propertyListOfElement("table") {}
+                            propertySetOfElement("table") {}
                         }
                     }
                 }
@@ -2285,15 +2285,17 @@ class test_m2mTransformInterpreter {
                     target("rdbms", resolveReferences = true, failIfIssues = true, context = contextAsmSimple(), sentenceId = 0) {
                         element("Schema") {
                             propertyString("name", "pkg1")
-                            propertyListOfElement("table") {
+                            propertySetOfElement("table") {
                                 element("Table") {
                                     referenceByLocator("schema", "scope:/pkg1")
                                     propertyString("name", "Cls1")
-                                    propertyListOfElement("column") {
+                                    propertySetOfElement("column") {
                                         element("Column") {
                                             referenceByLocator("owner", "scope:/pkg1/Cls1")
                                             propertyString("name", "_id")
                                             propertyString("type", "NUMBER")
+                                            // the opposite of Key.column, set by the association's two-way write (DP69a)
+                                            listOfReferencesByLocator("key", "rdbms.Key", "scope:/pkg1/Cls1/_pk")
                                         }
                                     }
                                     propertyElementExplicitType("key", "Key") {
@@ -2324,15 +2326,17 @@ class test_m2mTransformInterpreter {
                     target("rdbms", resolveReferences = true, failIfIssues = false, context = contextAsmSimple(), sentenceId = 0) {
                         element("Schema") {
                             propertyString("name", "pkg1")
-                            propertyListOfElement("table") {
+                            propertySetOfElement("table") {
                                 element("Table") {
                                     referenceByLocator("schema", "scope:/pkg1")
                                     propertyString("name", "Cls1")
-                                    propertyListOfElement("column") {
+                                    propertySetOfElement("column") {
                                         element("Column") {
                                             referenceByLocator("owner", "scope:/pkg1/Cls1")
                                             propertyString("name", "_id")
                                             propertyString("type", "NUMBER")
+                                            // the opposite of Key.column, set by the association's two-way write (DP69a)
+                                            listOfReferencesByLocator("key", "rdbms.Key", "scope:/pkg1/Cls1/_pk")
                                         }
                                     }
                                     propertyElementExplicitType("key", "Key") {

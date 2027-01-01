@@ -386,8 +386,12 @@ data class PropertyCallDefault(
         const val TYPE = "\$type"
         /** RQ4 (David 23 Dec 2026): 'T.\$self' is the type T itself (a TypeLiteralExpression); after anything else it is an ERROR (RQ7) */
         const val SELF = "\$self"
-        /** R7 (B25-E, David 28 Dec 2026): '.\$identity', the semantic identity of an object (List<String>?), \$nothing when it has none (yet) */
+        /** identity design v5.1 rule 2: '.\$identity', the identity of an object, always a List (List<Any>?), \$nothing when it has none (yet) */
         const val IDENTITY = "\$identity"
+        /** identity design v5.1 rule 6: '.\$qualifiedIdentity', the identity with those of the uniqueness parents (Any?), \$nothing when it has none */
+        const val QUALIFIED_IDENTITY = "\$qualifiedIdentity"
+        /** identity design v5.1 rule 6: '.\$qualifiedPath', the qualified identity as names only (List<String>?), for messages and display */
+        const val QUALIFIED_PATH = "\$qualifiedPath"
     }
 
     override fun asString(indent: Indent, imports: List<Import>): String {

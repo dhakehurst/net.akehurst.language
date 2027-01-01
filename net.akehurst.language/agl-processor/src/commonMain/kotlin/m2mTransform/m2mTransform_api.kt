@@ -134,6 +134,9 @@ interface M2mTransformRule : Formatable {
 interface DomainSignature {
     val domainRef: DomainReference
     val variable: VariableDefinition
+
+    /** 'unique domain ..' (David 30 Dec 2026): each object of the other domains relates by the rule to only one object of this domain */
+    val isUnique: Boolean
 }
 
 interface VariableDefinition {

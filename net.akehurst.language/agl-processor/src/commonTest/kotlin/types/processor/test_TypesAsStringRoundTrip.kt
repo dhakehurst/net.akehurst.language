@@ -452,8 +452,9 @@ class test_TypesAsStringRoundTrip {
     }
 
     @Test
-    fun data_collection_type_not_resolvable() {
-        // std not imported, printing must not fail
+    fun data_collection_type_without_import_std() {
+        // std not imported: its types are still found, by the domain (std last, types.md), and printing must not fail;
+        // a type of a namespace that is not imported is written with its qualified name (TP20/21)
         val types = typesDomain("Test", true) {
             namespace("test", imports = emptyList()) {
                 data("Node") {
@@ -464,7 +465,7 @@ class test_TypesAsStringRoundTrip {
             }
         }
         val actual = assertRoundTrip(types)
-        assertTrue(actual.contains("val str tags: List<String>"), actual)
+        assertTrue(actual.contains("val str tags: std.List<std.String>"), actual)
     }
 
     @Test

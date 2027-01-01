@@ -37,14 +37,18 @@ import kotlin.reflect.KProperty1
 /**
  * Find the type named 'name', as written in namespace 'context', by looking in this domain.
  * A qualified name is found without needing an import (its namespace must be in this domain).
- * A simple name is looked for in 'context' and then in the namespaces 'context' imports.
+ * A simple name is looked for in 'context', then in the namespaces 'context' imports, then in the other namespaces of this domain ('std' last).
  * Unlike TypesNamespace.findVisibleTypeByPossiblyQualifiedNameOrNull this does not need resolveImports to be called,
  * and namespaces do not need to know the domain, so they can be moved to, or shared between, domains.
  */
 fun TypesDomain.findTypeDefinitionOrNull(context: TypesNamespace, name: PossiblyQualifiedName): TypeDefinition? = when (name) {
     is QualifiedName -> findNamespaceOrNull(name.front)?.findOwnedTypeOrNull(name.last)
+    // the same order as TypesNamespace.findVisibleTypeByPossiblyQualifiedNameOrNull: own types, the imports ('std' last of them),
+    // then the other namespaces of this domain ('std' last)
     is SimpleName -> context.findOwnedTypeOrNull(name)
-        ?: context.import.firstNotNullOfOrNull { findNamespaceOrNull(it.asQualifiedName)?.findOwnedTypeOrNull(name) }
+        ?: context.import.partition { it.asQualifiedName == StdLibDefault.qualifiedName }.let { (std, other) -> other + std }
+            .firstNotNullOfOrNull { findNamespaceOrNull(it.asQualifiedName)?.findOwnedTypeOrNull(name) }
+        ?: findFirstDefinitionOrNull(name)
 }
 
 /**
@@ -81,7 +85,14 @@ internal fun String.asTypesName(): String = this
 /** the methods of this type as written in the AglTypes language, e.g. 'fun startsWith(prefix: String): Boolean' (TD-Q1) */
 internal fun TypeDefinition.methodsAsTypesString(context: TypesNamespace): List<String> = this.method.map { m ->
     val params = m.parameters.joinToString(separator = ", ") { "${it.name.value.asTypesName()}: ${it.typeInstance.signature(context, 0)}" + (it.defaultValue?.let { d -> " = $d" } ?: "") }
-    "fun ${m.name.value.asTypesName()}($params): ${m.returnType.signature(context, 0)}"
+    "fun ${m.name.value.asTypesName()}($params): ${m.returnType.signature(context, 0)}" + ((m as? MethodDefinitionDerivedSimple)?.body?.let { " = $it" } ?: "")
+}
+
+/** issue #84: ' = e' for a derived property with a derivation or a stored property with an initialiser, as written in the AglTypes language, else '' */
+internal fun PropertyDeclaration.definingExpressionAsTypesString(): String = when (this) {
+    is PropertyDeclarationDerived -> this.expression.takeIf { it.isNotBlank() }?.let { " = $it" } ?: ""
+    is PropertyDeclarationStored -> this.initialiser?.let { " = $it" } ?: ""
+    else -> ""
 }
 
 /** each part as asTypesName */
@@ -509,7 +520,14 @@ abstract class TypeInstanceAbstract() : TypeInstance {
                 val nameAsGiven = (this as? TypeInstanceSimple)?.qualifiedOrImportedTypeName?.asTypesName() ?: this.typeName.value.asTypesName()
                 val name = when {
                     typeArguments.isEmpty() -> resolvedDefinitionOrNull?.signature(context, currentDepth + 1) ?: nameAsGiven
-                    else -> resolvedDefinitionOrNull?.name?.value?.asTypesName() ?: nameAsGiven
+                    // a type with type arguments follows the same rule as one without (TypeDefinition.isFoundBySimpleNameIn):
+                    // e.g. 'std.List<std.String>' in a namespace that does not import std (David 31 Dec 2026)
+                    else -> resolvedDefinitionOrNull?.let { d ->
+                        when {
+                            null == context || context == d.namespace || d.isFoundBySimpleNameIn(context) -> d.name.value.asTypesName()
+                            else -> d.qualifiedName.asTypesName()
+                        }
+                    } ?: nameAsGiven
                 }
                 return "${name}$args$n"
             }
@@ -1339,6 +1357,18 @@ abstract class TypesNamespaceAbstract(
 
     override fun isImported(qualifiedNamespaceName: QualifiedName): Boolean = import.contains(Import(qualifiedNamespaceName.value))
 
+    /**
+     * the domain this namespace was last resolved in (by resolveImports), used to find a type by its simple name
+     * in the other namespaces of the domain (see findVisibleTypeByPossiblyQualifiedNameOrNull).
+     * Not kept for 'std', which is shared by all domains and names only its own types.
+     */
+    private var _resolvedInDomain: Domain<Namespace<TypeDefinition>, TypeDefinition>? = null
+
+    override fun resolveImports(domain: Domain<Namespace<TypeDefinition>, TypeDefinition>) {
+        super.resolveImports(domain)
+        if (this.qualifiedName != StdLibDefault.qualifiedName) _resolvedInDomain = domain
+    }
+
     /*
         override fun addDefinition(decl: TypeDefinition) {
             if (ownedTypesByName.containsKey(decl.name)) {
@@ -1395,6 +1425,9 @@ abstract class TypesNamespaceAbstract(
                 // own types, then the imported namespaces in order, except that 'std' is searched last
                 // (as in TypesDomain.findFirstDefinitionOrNull), so an imported language type (e.g. KerML 'Type')
                 // is found before a 'std' type with the same name
+                // then, as the types DSL defines it (5_Documentation/dsl/types.md), the other namespaces of the domain
+                // this namespace was resolved in, with 'std' last (TypesDomain.findFirstDefinitionOrNull),
+                // so that e.g. 'List' is found without 'import std', as the types semantic analyser finds it
                 val tn = qualifiedOrImportedTypeName
                 val (stdImports, otherImports) = import.partition { it.asQualifiedName == StdLibDefault.qualifiedName }
                 findOwnedTypeOrNull(tn)
@@ -1403,6 +1436,7 @@ abstract class TypesNamespaceAbstract(
                         //    ?: error("namespace '$it' not resolved in namespace '$qualifiedName', have you called resolveImports() on the TypeModel and does it contain the required namespace?")
                         (tns as TypesNamespace?)?.findOwnedTypeOrNull(tn)
                     }
+                    ?: _resolvedInDomain?.findFirstDefinitionOrNull(tn)
             }
         }
     }
@@ -2309,7 +2343,7 @@ class InterfaceTypeSimple(
         // properties for association ends are written in the association
         val props = this.property
             .filter { it.opposite.isEmpty() }
-            .map { asTypesString(it.characteristics, "${it.name.value.asTypesName()}:${it.typeInstance.signature(context, 0)}") }
+            .map { asTypesString(it.characteristics, "${it.name.value.asTypesName()}:${it.typeInstance.signature(context, 0)}") + it.definingExpressionAsTypesString() }
         val body = (props + methodsAsTypesString(context)).joinToString(separator = "\n    ")
         return "interface ${name.value.asTypesName()}${targs}${sups} {\n    $body\n  }"
     }
@@ -2394,7 +2428,7 @@ class DataTypeSimple(
         val setByConstructor = this.constructors.flatMap { it.parameters }.mapNotNull { it.property }.toSet()
         val props = this.property
             .filter { setByConstructor.contains(it).not() && it.opposite.isEmpty() }
-            .map { asTypesString(it.characteristics, "${it.name.value.asTypesName()}: ${it.typeInstance.signature(context, 0)}") }
+            .map { asTypesString(it.characteristics, "${it.name.value.asTypesName()}: ${it.typeInstance.signature(context, 0)}") + it.definingExpressionAsTypesString() }
         val body = (cons + props + methodsAsTypesString(context)).joinToString(separator = "\n    ")
         return "data ${name.value.asTypesName()}${targs}${sups} {\n    $body\n  }"
     }
@@ -2444,7 +2478,7 @@ class CollectionTypeSimple(
             "<" + this.typeParameters.joinToString(",") { it.name.value } + ">"
         }
         val sups = if (this.supertypes.isEmpty()) "" else " : " + this.supertypes.sortedBy { it.signature(context, 0) }.joinToString { it.signature(context, 0) }
-        val members = this.property.filter { it.opposite.isEmpty() }.map { asTypesString(it.characteristics, "${it.name.value.asTypesName()}: ${it.typeInstance.signature(context, 0)}") } +
+        val members = this.property.filter { it.opposite.isEmpty() }.map { asTypesString(it.characteristics, "${it.name.value.asTypesName()}: ${it.typeInstance.signature(context, 0)}") + it.definingExpressionAsTypesString() } +
                 methodsAsTypesString(context)
         val body = if (members.isEmpty()) "" else members.joinToString(prefix = " {\n    ", separator = "\n    ", postfix = "\n  }")
         return "collection ${signature(context)}$targs$sups$body"
@@ -2542,6 +2576,12 @@ class PropertyDeclarationStored(
     /** part of the Kotlin binding (see [PropertyDeclaration.kotlinHoldsReference]), set by the types builder */
     override var kotlinHoldsReference: Boolean = false
 
+    /**
+     * issue #84 (TE2-TE5, David 29 Dec 2026): an agl expression (as text) evaluated once when an object of an agl-implemented type is created;
+     * it sees the constructor parameters and the properties initialised before it, no '$self' (W15)
+     */
+    var initialiser: String? = null
+
     override var typeInstance: TypeInstance = typeInstance
         private set
     override var characteristics: Set<PropertyCharacteristic> = characteristics
@@ -2582,6 +2622,14 @@ class PropertyDeclarationStored(
         this.characteristics = this.characteristics - PropertyCharacteristic.COMPOSITE + PropertyCharacteristic.REFERENCE
     }
 
+    /**
+     * identity design v5.1 rule 3 (31 December 2026): changes this property into a 'val' (in place), for a property made from a grammar
+     * that an identity reads; it is then set only when the object is built (the creation block counts as construction)
+     */
+    fun changeToReadOnly() {
+        this.characteristics = this.characteristics - PropertyCharacteristic.READ_WRITE + PropertyCharacteristic.READ_ONLY
+    }
+
     override fun findInOrCloneTo(other: TypesDomain): PropertyDeclaration =
         owner.findInOrCloneTo(other).findOwnedPropertyOrNull(this.name)
             ?: run {
@@ -2589,7 +2637,10 @@ class PropertyDeclarationStored(
                     this.name,
                     this.typeInstance.findInOrCloneTo(other),
                     this.characteristics
-                ).also { (it as? PropertyDeclarationAbstract)?.metaInfo?.putAll(this.metaInfo) }
+                ).also {
+                    (it as? PropertyDeclarationAbstract)?.metaInfo?.putAll(this.metaInfo)
+                    (it as? PropertyDeclarationStored)?.initialiser = this.initialiser
+                }
             }
 }
 
@@ -2627,6 +2678,9 @@ class PropertyDeclarationDerived(
     /** an 'idn' derived property ('drv idn id: String'), allowed where Kotlin implements it (W9 c) */
     val isIdentityProperty: Boolean = false
 ) : PropertyDeclarationAbstract() {
+
+    /** D7d (#84): whether the derivation reads through a reference (so a key it gives is set at resolution); worked out once, see TypesSemanticAnalyser.keyIsSetAtResolution */
+    internal var derivationReadsReference: Boolean? = null
 
     override val characteristics: Set<PropertyCharacteristic>
         get() = if (isIdentityProperty) setOf(PropertyCharacteristic.READ_ONLY, PropertyCharacteristic.DERIVED, PropertyCharacteristic.IDENTITY)

@@ -133,7 +133,7 @@ object ExpressionsIssues {
     val EXP_034_NOT_INDEXABLE = LanguageIssueDefinition("EXP-034", "Convert the value first, e.g. 's.toList()[0]', or use a method such as 'first' (see 'Indexes' in the expressions documentation).")
 
     /** B25-E: '==' or '!=' with a new object of a data type without 'idn' properties, which equals only itself. */
-    val EXP_035_COMPARE_WITH_NEW_OBJECT = LanguageIssueDefinition("EXP-035", "A data object without 'idn' properties equals only itself: compare a property, give the type 'idn' properties, or use '.sameIdentityAs(..)' (see 'Equality' in the expressions documentation).")
+    val EXP_035_COMPARE_WITH_NEW_OBJECT = LanguageIssueDefinition("EXP-035", "A data object without 'idn' properties equals only itself: compare a property, give the type 'idn' properties, or give the type an identity ('identify T by ..') (see 'Equality' in the expressions documentation).")
 
     /** '\$self' (or a property of it, by a bare name) in the body of a file-level function or in a parameter default (DP19a). */
     val EXP_036_NO_SELF = LanguageIssueDefinition("EXP-036", "Pass the object as a parameter, e.g. 'fun f(o: T) = o.p' (see 'Functions' in the expressions documentation).")
@@ -155,6 +155,9 @@ object ExpressionsIssues {
 
     /** DP43a, D5a: a field marked 'ref' of a tuple type written in an expression whose type cannot be referred to. */
     val EXP_042_TUPLE_FIELD_REF_TYPE = LanguageIssueDefinition("EXP-042", "Mark 'ref' only a field whose type holds only objects to refer to: data, interface, value or singleton types, or collections or unions of them (see 'Tuples' in the expressions documentation).")
+
+    /** B25-E check A1, F6: an 'idn' property, or a property of a value type, set in a creation block 'T() { p := e }': only the constructor sets it. */
+    val EXP_043_CONSTRUCTOR_ONLY_PROPERTY = LanguageIssueDefinition("EXP-043", "Give it as a constructor argument, 'T(p := e)': only the constructor sets an 'idn' property or a property of a value type (see 'Setting properties' in the expressions documentation).")
 
     // ---- evaluation ----
 
@@ -300,4 +303,30 @@ object ExpressionsIssues {
 
     /** D9a: a tuple value whose type marks a field 'ref' but which does not hold it as a marked field (e.g. a tuple from Kotlin in another form). */
     val EXP_148_TUPLE_WITHOUT_MARKS = LanguageIssueDefinition("EXP-148", "Give the tuple its marks: a tuple from Kotlin holds a kotlinx Reference at each field marked 'ref' and records the marks (see 'Tuples' in the expressions documentation).")
+
+    /** Issue #84 (TE9, round-4 B6): a method without a body called on an object created by agl (not a Kotlin object). */
+    val EXP_151_METHOD_WITHOUT_BODY = LanguageIssueDefinition("EXP-151", "Give the method a body ('fun m(x: T): R = e'), or create the object from a Kotlin class that implements it (see 'Defining expressions' in the types documentation).")
+
+    /** Issue #84 (TE8): a derived property without a derivation read on an object created by agl (not a Kotlin object). */
+    val EXP_152_DERIVED_WITHOUT_DERIVATION = LanguageIssueDefinition("EXP-152", "Give the property a derivation ('drv p: T = e'), or create the object from a Kotlin class that implements it (see 'Defining expressions' in the types documentation).")
+
+    /** Issue #84 (TE6, TE10a): reading a derived property (or calling a method without parameters) of an object again while it is being read. */
+    val EXP_153_MEMBER_REENTERED = LanguageIssueDefinition("EXP-153", "The derivation leads back to itself on the same object, so it would never end: compute it from other properties (see 'Defining expressions' in the types documentation).")
+
+    /** Issue #84 (TE5, W15 iv): a 'val' that has an initialiser is assigned in a creation block, an asm-transform or an m2m rule. */
+    val EXP_154_INITIALISED_VAL_SET = LanguageIssueDefinition("EXP-154", "Remove the assignment: the initialiser sets the property. To set it from outside, make it a 'var', or a constructor parameter without an initialiser (see 'Defining expressions' in the types documentation).")
+
+    /** L2, F7: a modify clause or rule sets a property that the run-time type of the object declares derived, 'idn', or as a property of a value type. */
+    val EXP_149_PROPERTY_NOT_SETTABLE = LanguageIssueDefinition("EXP-149", "Modify only objects whose type lets the property be set, e.g. name a narrower type in the clause ('u: T -> ...') (see 'Setting properties' in the expressions documentation).")
+
+    /** Q5, F7: the store check, a value that does not fit the property's type in the run-time type of the object (a subtype may narrow a 'val'). */
+    val EXP_150_STORE_CHECK = LanguageIssueDefinition("EXP-150", "Give a value of the property's type in the object's own type: a subtype may redefine a 'val' with a narrower type (see 'Setting properties' in the expressions documentation).")
+
+    /** A write would change an association end that a key reads, after the object's constructor has ended (W16 c). */
+    val EXP_155_END_READ_BY_KEY = LanguageIssueDefinition("EXP-155", "Set the end when the object is created, or let the key read something else (see 'Associations' in the types documentation).")
+    /** identity design v5.1 rule 3: a property that the object's identity reads is written after the object was built (modify clause, m2m update, API). */
+    val EXP_160_IDENTITY_PROPERTY_WRITTEN = LanguageIssueDefinition("EXP-160", "The property is part of the object's identity, which is fixed when the object is built: set it when creating the object, or make a new object (see 'Identity' in the references documentation).")
+    /** identity design v5.1 rule 5: a Set, OrderedSet, Map key, groupBy or distinct meets two different objects that are '==' (a clash). */
+    val EXP_161_EQUAL_OBJECTS_MERGED = LanguageIssueDefinition("EXP-161", "Two different objects are '==' (equal identity), so agl would have to drop one: collect them in a List, give them a distinguishing identity, or use a 'value' type (see 'Identity' in the references documentation).")
+    val EXP_156_OWNS_ITSELF = LanguageIssueDefinition("EXP-156", "An object cannot own itself: take it out of its owner first, or hold it by a 'ref' property (see 'Ownership' in the types documentation).")
 }

@@ -208,14 +208,33 @@ class SyntaxAnalysisStream<AsmType : Any, AsmValueType : Any>(
         root.cell.embeddedIn = cell
         if (null != value) locations.add(Located(value, cell, node))
         val typed = value?.let { syntaxAnalyser.objectGraph.toTypedObject(it, StdLibDefault.AnyType) }
-        stack.add(Item(NodeInfo(node, 1), typed, cell))
+        // as walkTree: a grammar rule whose right-hand side is one embedded item has no node of its own, its transform rule is evaluated here
+        val info = NodeInfo(node, 1)
+        val outer = sa
+        val outerTr = if (node.rule.isPseudo) null else outer.findTrRuleForGrammarRuleNamedOrNull(node.rule.tag)
+        val nodeValue = when (outerTr) {
+            null -> typed
+            else -> {
+                val downData = outer.resolveCompressed(PATH_NOT_KNOWN, outerTr, info)
+                outer.createValueFromBranch(sentence, downData, info, listOf(ChildData(info, typed))).also { v ->
+                    val self = v?.self
+                    if (null != self && self !== value) {
+                        if (self is AsmStructureSimple) structures.add(Pair(self, cell))
+                        locations.add(Located(self, cell, node))
+                    }
+                }
+            }
+        }
+        stack.add(Item(info, nodeValue, cell))
     }
 
     override fun finished(issues: IssueCollection<LanguageIssue>) {
         val root = pop(1)[0]
         @Suppress("UNCHECKED_CAST")
         // a root value that is a list (e.g. goal rule 'unit = decl*', A33) is held as a plain list of its (untyped) elements
-        syntaxAnalyser.addAsmRoot(syntaxAnalyser.asm, syntaxAnalyser.objectGraph.untyped(root.value!!) as AsmValueType)
+        // a root whose rule failed with no catch point is \$nothing (one error per failure, Part IV)
+        val rootValue = root.value!!.let { if (it.self === net.akehurst.language.expressions.processor.EvaluationFailure) syntaxAnalyser.objectGraph.nothing() else it }
+        syntaxAnalyser.addAsmRoot(syntaxAnalyser.asm, syntaxAnalyser.objectGraph.untyped(rootValue) as AsmValueType)
         setPathsAndLocations()
         done()
         result = SyntaxAnalysisResultDefault(syntaxAnalyser.asm, syntaxAnalyser.issues, syntaxAnalyser.locationMap)

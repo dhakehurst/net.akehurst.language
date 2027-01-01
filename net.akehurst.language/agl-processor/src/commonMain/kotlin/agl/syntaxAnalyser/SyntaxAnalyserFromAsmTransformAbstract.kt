@@ -190,7 +190,10 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
                 if (skipDepth > 0) return // the embedded tree of a skipped embedded node (EC6)
                 val root = stack.pop()
                 // a root value that is a list (e.g. goal rule 'unit = decl*', A33) is held as a plain list of its (untyped) elements
-                syntaxAnalyserStack.peek().addAsmRoot(asm, syntaxAnalyserStack.peek().objectGraph.untyped(root.value!!) as AsmValueType)
+                val og = syntaxAnalyserStack.peek().objectGraph
+                // a root whose rule failed with no catch point is \$nothing (one error per failure, Part IV)
+                val rootValue = root.value!!.let { if (it.self === net.akehurst.language.expressions.processor.EvaluationFailure) og.nothing() else it }
+                syntaxAnalyserStack.peek().addAsmRoot(asm, og.untyped(rootValue) as AsmValueType)
                 //do not pop the asm, leave it here, so it can be retrieved when wanted.
                 // embedded ASMs are popped in endEmbedded
             }
@@ -249,7 +252,7 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
                 if (skipDepth > 0) return
                 val opt = nodeInfo.alt.option
                 val numChildren = nodeInfo.numChildrenAlternatives[opt]!!
-                val adjChildren = stack.pop(numChildren)
+                val adjChildren = stack.popN(numChildren)
                 val downData = downStack.pop()
                 val ambiguousRhs = ((nodeInfo.node.rule as? RuntimeRule)?.rhs as? RuntimeRuleRhsChoice)?.takeIf { it.choiceKind == RuntimeRuleChoiceKind.AMBIGUOUS }
                 if (null != ambiguousRhs) {
@@ -315,7 +318,19 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
                 val value = rootList(embeddedAsm).last()
                 removeAsmRoot(asm, value)
                 value?.let { setLocationFor(value, nodeInfo, sentence) }
-                stack.push(ChildData(nodeInfo, objectGraph.toTypedObject(value, StdLibDefault.AnyType)))
+                val innerValue = objectGraph.toTypedObject(value, StdLibDefault.AnyType)
+                // a grammar rule whose right-hand side is one embedded item ('query = Queries::query') has no node of its own (the runtime rule is the
+                // embedded rule): its transform rule is evaluated here, with child[0] the embedded root's value (Part IV: a non-terminal gives the value of
+                // the transform's rule for it, everywhere)
+                val outer = syntaxAnalyserStack.peek()
+                val rr = nodeInfo.node.rule as RuntimeRule
+                val outerTr = if (rr.isPseudo) null else outer.findTrRuleForGrammarRuleNamedOrNull(rr.tag)
+                val nodeValue = when (outerTr) {
+                    null -> innerValue
+                    else -> outer.createValueFromBranch(sentence, DownData2(nodeInfo.path, NodeTrRules(outerTr)), nodeInfo, listOf(ChildData(nodeInfo, innerValue)))
+                        ?.also { v -> if (v.self !== value) setLocationFor(v.self, nodeInfo, sentence) }
+                }
+                stack.push(ChildData(nodeInfo, nodeValue))
             }
 
             override fun skip(skipData: TreeData) {

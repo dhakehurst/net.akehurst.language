@@ -59,7 +59,7 @@ namespace KerML.Root.Namespaces
     // (the transform puts the redefined feature's name in 'general', which redefinedFeature redefines in the metamodel).
     // A redefined feature given as a feature chain ('redefines b.a') is an owned Feature of the Redefinition, and also its 'general'
     // (the same object, CN9, as the SysML BNF); its effective name is that of its last chaining feature.
-    identify Element by declaredName | declaredShortName
+    refer-to Element by declaredName | declaredShortName
         | when { $self is Feature -> when {
                 ownedRelationship.filter({ r -> r is Redefinition }).size == 0 -> $nothing
                 // before resolution the name is the written name of the reference (its last part); after it, the resolved Feature (its declared name)
@@ -72,8 +72,8 @@ namespace KerML.Root.Namespaces
     // An alias: a Membership that is not an OwningMembership gives another name to its memberElement (KerML 7.2.5.3).
     // An OwningMembership has no memberName of its own (KerML OwningMembership: ownedMemberName, ownedMemberShortName are derived from the owned member,
     // which is named itself), so it gives no alias and is not read (a Kotlin object may compute it, e.g. from an unresolved reference).
-    identify Membership by memberName | memberShortName visibility visibility alias-for memberElement
-    identify OwningMembership by $nothing
+    refer-to Membership by memberName | memberShortName visibility visibility alias-for memberElement
+    refer-to OwningMembership by $nothing
 
     scope Namespace {
         // KerML 7.2.5.4: an import makes the visible memberships of another namespace (or one membership) visible here.

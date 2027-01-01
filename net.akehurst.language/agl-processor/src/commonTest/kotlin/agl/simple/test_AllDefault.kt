@@ -18,7 +18,6 @@
 package net.akehurst.language.agl.simple
 
 import net.akehurst.language.agl.Agl
-import net.akehurst.language.grammar.processor.AglGrammarIssues
 import net.akehurst.language.agl.grammarTypeModel.GrammarTypeModelTest
 import net.akehurst.language.agl.processor.LanguageProcessorAbstract
 import net.akehurst.language.agl.processor.contextFromRegistryGrammars
@@ -39,14 +38,10 @@ import net.akehurst.language.asmTransform.test.AsmTransformDomainTest
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.grammarTypemodel.builder.grammarTypeNamespace
 import net.akehurst.language.issues.api.LanguageIssue
-import net.akehurst.language.issues.api.LanguageIssueKind
-import net.akehurst.language.issues.api.LanguageProcessorPhase
-import net.akehurst.language.sentence.api.InputLocation
 import net.akehurst.language.parser.api.RuleSet
 import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.builder.typesDomain
-import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -1609,8 +1604,8 @@ class test_AllDefault {
         }
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
-                dataFor("S", "S") {
-                }
+                // an optional-only rule has no data type of its own, only the type of the value it passes on
+                stringTypeFor("S", true)
             }
         }
         val expectedTr = asmGrammarTransform(
@@ -1621,7 +1616,7 @@ class test_AllDefault {
             }.also { it.resolveImports() },
             true
         ) {
-            createObject("S", "S")
+            transRule("S", "String", "with(child[0]) \$self", isNullable = true)
         }
         test(
             grammarStr = grammarStr,
@@ -1630,14 +1625,10 @@ class test_AllDefault {
             expectedTr = expectedTr
         ) {
             define(sentence = "", sppt = "S { <EMPTY> }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") { }
-                }
+                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) { nothing() }
             }
             define(sentence = "a", sppt = "S { 'a' }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") { }
-                }
+                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) { string("a") }
             }
         }
     }
@@ -1657,9 +1648,8 @@ class test_AllDefault {
         }
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
-                dataFor("S", "S") {
-                    propertyPrimitiveType("a", "String", true)
-                }
+                // an optional-only rule has no data type of its own, only the type of the value it passes on
+                stringTypeFor("S", true)
                 stringTypeFor("a")
             }
         }
@@ -1671,9 +1661,7 @@ class test_AllDefault {
             }.also { it.resolveImports() },
             true
         ) {
-            createObject("S", "S") {
-                assignment("a", "child[0]")
-            }
+            transRule("S", "String", "with(child[0]) \$self", isNullable = true)
             leafStringRule("a")
         }
         test(
@@ -1683,18 +1671,10 @@ class test_AllDefault {
             expectedTr = expectedTr
         ) {
             define(sentence = "", sppt = "S { <EMPTY> }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyNothing("a")
-                    }
-                }
+                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) { nothing() }
             }
             define(sentence = "a", sppt = "S { a:'a' }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyString("a", "a")
-                    }
-                }
+                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) { string("a") }
             }
         }
     }
@@ -1857,9 +1837,8 @@ class test_AllDefault {
         }
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
-                dataFor("S", "S") {
-                    propertyDataTypeOf("a", "A", true)
-                }
+                // an optional-only rule has no data type of its own, only the type of the value it passes on
+                typeFor("S", "A", true)
                 dataFor("A", "A") {
                     propertyPrimitiveType("a", "String", false)
                 }
@@ -1874,12 +1853,10 @@ class test_AllDefault {
             }.also { it.resolveImports() },
             true
         ) {
-            createObject("S", "S") {
-                assignment("a", "child[0]")
-            }
             createObject("A", "A") {
                 assignment("a", "child[0]")
             }
+            transRule("S", "A", "with(child[0]) \$self", isNullable = true)
             leafStringRule("a")
         }
         test(
@@ -1889,19 +1866,11 @@ class test_AllDefault {
             expectedTr = expectedTr
         ) {
             define(sentence = "", sppt = "S { <EMPTY> }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyNothing("a")
-                    }
-                }
+                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) { nothing() }
             }
             define(sentence = "a", sppt = "S { A { a:'a' } }") {
                 asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyElementExplicitType("a", "A") {
-                            propertyString("a", "a")
-                        }
-                    }
+                    element("A") { propertyString("a", "a") }
                 }
             }
         }
@@ -2003,11 +1972,10 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyDataTypeOf("oA", "OA", false)
+                    propertyDataTypeOf("oA", "A", true)
                 }
-                dataFor("oA", "OA") {
-                    propertyDataTypeOf("a", "A", true)
-                }
+                // an optional-only rule has no data type of its own, only the type of the value it passes on
+                typeFor("oA", "A", true)
                 dataFor("A", "A") {
                     propertyPrimitiveType("a", "String", false)
                 }
@@ -2022,16 +1990,14 @@ class test_AllDefault {
             }.also { it.resolveImports() },
             true
         ) {
-            createObject("S", "S") {
-                assignment("oA", "child[0]")
-            }
-            createObject("oA", "OA") {
-                assignment("a", "child[0]")
-            }
             createObject("A", "A") {
                 assignment("a", "child[0]")
             }
+            createObject("S", "S") {
+                assignment("oA", "child[0]")
+            }
             leafStringRule("a")
+            transRule("oA", "A", "with(child[0]) \$self", isNullable = true)
         }
         test(
             grammarStr = grammarStr,
@@ -2041,28 +2007,19 @@ class test_AllDefault {
         ) {
             define(sentence = "", sppt = "S { oA { <EMPTY> } }") {
                 asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyElementExplicitType("oA", "OA") {
-                            propertyNothing("a")
-                        }
-                    }
+                    element("S") { propertyNothing("oA") }
                 }
             }
             define(sentence = "a", sppt = "S { oA { A { a:'a' } } }") {
                 asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
                     element("S") {
-                        propertyElementExplicitType("oA", "OA") {
-                            propertyElementExplicitType("a", "A") {
-                                propertyString("a", "a")
-                            }
-                        }
+                        propertyElementExplicitType("oA", "A") { propertyString("a", "a") }
                     }
                 }
             }
         }
     }
 
-    // --- ListSimple ---
     @Test //  S = 'a'* ;
     fun _501_list_literal_nonLeaf() {
         val grammarStr = """
@@ -2645,8 +2602,6 @@ class test_AllDefault {
         }
     }
 
-    // TODO: the parser adds extra empty 'ao' items for this list of optionals (see agl-parser test_ListOfOptionals); David 2026-12-25: ignore until the parser picks these trees
-    @Ignore
     @Test //S = as ; as = ao* ; ao= a? ;
     fun _509_nonTerm_list_literal_leaf() {
         //TODO: use test-data ListOfOptionals when testFixtures work
@@ -2665,17 +2620,14 @@ class test_AllDefault {
             optional("ao", "a")
             literal("a", "a")
         }
+        // the optional rule 'ao' and the list rule 'as' have no data type of their own, they hand the value on
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyListTypeOf("as", "Ao", false)
+                    propertyListType("as", false) { ref("String", true) }
                 }
-                dataFor("as", "As") {
-                    propertyListTypeOf("ao", "Ao", false)
-                }
-                dataFor("ao", "Ao") {
-                    propertyPrimitiveType("a", "String", true)
-                }
+                typeFor("as", "List") { ref("String", true) }
+                stringTypeFor("ao", true)
                 stringTypeFor("a")
             }
         }
@@ -2688,78 +2640,28 @@ class test_AllDefault {
             true
         ) {
             createObject("S", "S") {
-                assignment("as", "child[0].ao")
-            }
-            createObject("as", "As") {
-                assignment("ao", "children")
-            }
-            createObject("ao", "Ao") {
-                assignment("a", "child[0]")
+                assignment("as", "child[0]")
             }
             leafStringRule("a")
+            transRule("ao", "String", "with(child[0]) \$self", isNullable = true)
+            transRule("as", "List", "children") { typeArgument("String", nullable = true) }
         }
         test(
             grammarStr = grammarStr,
             expectedRrs = expectedRrs,
             expectedTm = expectedTm,
-            expectedTr = expectedTr,
-            expectedProcessorIssues = setOf(
-                LanguageIssue(
-                    LanguageIssueKind.WARNING, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(52, 10, 4, 3, null), AglGrammarIssues.GRM_010_LIST_INFINITE_TREES.code,
-                    "In rule 'as', the list of 'ao' has no maximum and its item can be empty: a sentence has infinitely many trees.", AglGrammarIssues.GRM_010_LIST_INFINITE_TREES.hint
-                )
-            )
+            expectedTr = expectedTr
         ) {
-            define(sentence = "", sppt = "S { as { ao { <EMPTY> } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("as") {
-                            element("Ao") {
-                                propertyNothing("a")
-                            }
-                        }
-                    }
-                }
-            }
-            define(sentence = "a", sppt = "S { as { ao { a:'a' } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("as") {
-                            element("Ao") {
-                                propertyString("a", "a")
-                            }
-                        }
-                    }
-                }
-            }
-            define(sentence = "aa", sppt = "S { as { ao { a:'a' } ao { a:'a' } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("as") {
-                            element("Ao") {
-                                propertyString("a", "a")
-                            }
-                            element("Ao") {
-                                propertyString("a", "a")
-                            }
-                        }
-                    }
-                }
-            }
-            define(sentence = "aaa", sppt = "S { as { ao { a:'a' } ao { a:'a' } ao { a:'a' } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("as") {
-                            element("Ao") {
-                                propertyString("a", "a")
-                            }
-                            element("Ao") {
-                                propertyString("a", "a")
-                            }
-                            element("Ao") {
-                                propertyString("a", "a")
-                            }
-                        }
+            // an empty item only where min needs it (formal definition Def minempty, C16): ao* on empty text has no item
+            for ((sentence, sppt, items) in listOf(
+                Triple("", "S { as { <EMPTY_LIST> } }", emptyList()),
+                Triple("a", "S { as { ao { a:'a' } } }", listOf("a")),
+                Triple("aa", "S { as { ao { a:'a' } ao { a:'a' } } }", listOf("a", "a")),
+                Triple("aaa", "S { as { ao { a:'a' } ao { a:'a' } ao { a:'a' } } }", listOf("a", "a", "a"))
+            )) {
+                define(sentence = sentence, sppt = sppt) {
+                    asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
+                        element("S") { propertyListOfString("as", items) }
                     }
                 }
             }
@@ -3560,7 +3462,8 @@ class test_AllDefault {
         ) {
             // each item of ass is a list with this number of A objects
             for ((sentence, sppt, counts) in listOf(
-                Triple("", "S { ass { as { <EMPTY_LIST> } } }", listOf(0)),
+                // a lone empty item of a separated list is removable: empty text gives the empty list (Def minempty, C16b, Def treeorder)
+                Triple("", "S { ass { <EMPTY_LIST> } }", emptyList()),
                 Triple("a", "S { ass { as { a { 'a' } } } }", listOf(1)),
                 Triple("aa", "S { ass { as { a { 'a' } a { 'a' } } } }", listOf(2)),
                 Triple("a,a", "S{ ass{ as{ a{ 'a' } } ',' as{ a{ 'a' } } } }", listOf(1, 1)),
@@ -7708,18 +7611,25 @@ class test_AllDefault {
                     propertyPrimitiveType("id2", "String", false)
                 }
                 dataFor("attr_list", "Attr_list") {
-                    propertyListSeparatedTypeOf("attr_list_content", "Attr", "Sep", false)
+                    propertyListSeparatedType("attr_list_content", false) {
+                        unionType(true) { typeRef("Attr"); typeRef("String") }
+                        ref("Attr")
+                        ref("String", true)
+                    }
                 }
-                listSeparatedTypeOf("attr_list_content", "Attr", "Sep")
+                typeFor("attr_list_content", "ListSeparated") {
+                    unionType(true) { typeRef("Attr"); typeRef("String") }
+                    ref("Attr")
+                    ref("String", true)
+                }
                 typeFor("attr_lists", "List") { ref("Attr_list") }
                 dataFor("attr_stmt", "Attr_stmt") {
                     propertyPrimitiveType("attr_type", "String", false)
                     propertyListTypeOf("attr_lists", "Attr_list", false)
                 }
                 stringTypeFor("attr_type")
-                dataFor("sep", "Sep") {
-                    propertyPrimitiveType("a_list_sep", "String", true)
-                }
+                // an optional-only rule has no data type of its own, only the type of the value it passes on
+                stringTypeFor("sep", true)
                 stringTypeFor("a_list_sep")
                 stringTypeFor("ID")
             }
@@ -7741,13 +7651,11 @@ class test_AllDefault {
             createObject("attr_list", "Attr_list") {
                 assignment("attr_list_content", "child[1]")
             }
-            createObject("sep", "Sep") {
-                assignment("a_list_sep", "child[0]")
-            }
+            transRule("sep", "String", "with(child[0]) \$self", isNullable = true)
             transRule("attr_list_content", "ListSeparated", "children") {
-                unionTypeArgument("Attr", "Sep")
+                unionTypeArgument("Attr", "String", nullable = true)
                 typeArgument("Attr")
-                typeArgument("Sep")
+                typeArgument("String", nullable = true)
             }
             transRule("attr_lists", "List", "children") { typeArgument("Attr_list") }
             createObject("attr_stmt", "Attr_stmt") {

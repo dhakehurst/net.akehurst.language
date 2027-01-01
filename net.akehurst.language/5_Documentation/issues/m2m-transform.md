@@ -422,12 +422,14 @@ Hint: Make the called rules' templates exclusive (e.g. different literal values 
 ```agl
 relation SquareDisc {
   domain s q:Square { name == n }
-  domain d disc:Disc { label == n  size == 1 }
+  domain d disc:Disc { label == 'sq_' + n }
 }
 ```
 
-The templates of `CircleDisc` and `SquareDisc` now both match a `Disc` of size 1. If an element is matched by both when the transform runs, that is [M2M-107](#m2m-107).
-Templates are exclusive when they have different types that are not subtypes of each other, or give values for the same property that cannot be equal: different literals, or strings that start with different literals (`'p_' + n` and `'r_' + t`). For an abstract rule, the rules that extend it are compared. A mapping that constructs this side (`:=`) claims no element, so it never overlaps.
+The templates of `CircleDisc` and `SquareDisc` now both match a `Disc` of size 1 whose label starts with `sq_`, but neither accepts every disc the other accepts
+(that would be [M2M-127](#m2m-127)). If an element is matched by both when the transform runs, that is [M2M-107](#m2m-107).
+Templates are exclusive when they have different types that are not subtypes of each other, or give values for the same property that cannot be equal: different literals, or strings that start with different literals (`'p_' + n` and `'r_' + t`). For an abstract rule, the rules that extend it are compared.
+A side that only constructs (`:=`) is compared by its constructed type and the literal values it gives (DP60a).
 
 ### M2M-046
 
@@ -471,28 +473,11 @@ template is seen from the namespace of the domain variable's type (its own types
 
 ### M2M-049
 
-**A segment is given only by mappings that construct that side (warning).**
-Hint: Add a rule the other way, with a template for this side, that extends the called rule; or accept that this direction cannot be checked.
+**No longer reported.**
 
-```agl
-top relation PictureSheet {
-  domain s p:Picture { circle == cs  square == sq }
-  domain d sh:Sheet { disc == [ cd:... & sd:... ] }
-  where {
-    map all CircleDiscMake { s := cs  d := cd }
-    relate all SquareDisc { s := sq  d := sd }
-  }
-}
-mapping CircleDiscMake {
-  domain s c:Circle { name == n }
-  domain d disc:Disc := Disc() { label := n  size := 1 }
-}
-```
-
-Only a template claims an element for a part (see [Combining parts](../dsl/m2m-transform.md#combining-parts-of-a-collection)).
-Enforcing towards `d` puts the discs `CircleDiscMake` makes into `cd`, but checking towards `d` finds no rule whose template
-accepts them, so they are in no part and the relation does not hold. Make `CircleDiscMake` extend an abstract rule, call that rule, and add
-a rule extending it with a template for `d` (e.g. `domain d disc:Disc { label == n  size == 1 }`).
+It warned that a segment was given only by mappings that construct that side. Since 30 December 2026 a side that only constructs
+accepts the objects of the constructed type with the literal values it gives (see [Combining parts](../dsl/m2m-transform.md#combining-parts-of-a-collection)),
+so its elements are found in its part when checking. Two segments that cannot be told apart are now [M2M-127](#m2m-127).
 
 ### M2M-050
 
@@ -628,6 +613,66 @@ with `data Key { constructor(val idn code: String) var text: String? }`. Enforci
 by the `code` the template would give, which it does not give, so the partner may not be found and a second object may be built.
 See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets).
 
+### M2M-058
+
+**A rule call does not give every domain of the called rule (error).**
+Hint: Give every domain of the called rule; use a new variable to bind the partner, or '$something' if any partner will do (see 'Calling rules' in the m2m documentation).
+
+```agl
+top mapping CircleToCopy {
+  domain s c:Circle { name == n }
+  domain d disc:Disc := Disc() { label := 'copy'  size := 0 }
+  when { mapped CircleToDisc { s := c } }
+}
+```
+
+The call of `CircleToDisc` gives no value for domain `d`. Write `d := x` to bind the disc found, or `d := $something` to ask only whether
+there is one. See [when](../dsl/m2m-transform.md#when).
+
+### M2M-059
+
+**A variable given for a domain of a call is bound by the call and used nowhere else (warning).**
+Hint: Use the variable elsewhere, or write '$something' if any partner will do (see 'Calling rules' in the m2m documentation).
+
+```agl
+top mapping CircleToCopy {
+  domain s c:Circle { name == n }
+  domain d disc:Disc := Disc() { label := 'copy'  size := 0 }
+  when { mapped CircleToDisc { s := c  d := x } }
+}
+```
+
+`x` is used only here; it may be a typo for a variable used elsewhere. See [when](../dsl/m2m-transform.md#when).
+
+### M2M-060
+
+**`$something` is used other than as the value of a domain in a rule call (error).**
+Hint: Use '$something' only as the value of a domain in a rule call (see 'Calling rules' in the m2m documentation).
+
+```agl
+top mapping CircleToDisc {
+  domain s c:Circle { name == n }
+  domain d disc:Disc := Disc() { label := $something  size := 0 }
+}
+```
+
+See [Calling rules](../dsl/m2m-transform.md#calling-rules).
+
+### M2M-061
+
+**A call in a mapping would have to find a value for a source domain of the mapping (error).**
+Hint: Give a value for each source domain of the call; only the mapping's target domain may be found by the call (see 'Calling rules' in the m2m documentation).
+
+```agl
+top mapping CircleToCopy {
+  domain s c:Circle { name == n }
+  domain d disc:Disc := Disc() { label := 'copy'  size := 0 }
+  when { mapped CircleToDisc { s := $something  d := disc } }
+}
+```
+
+The mapping goes only towards `d`, so the value for `s` must be given, not found. See [Calling rules](../dsl/m2m-transform.md#calling-rules).
+
 ### M2M-101
 
 **The type of a domain of a rule is not resolved; the rule is not run (error).**
@@ -680,7 +725,9 @@ which part it is in cannot be decided, so the relation is not checked. [M2M-045]
 Hint: In the 'when', use only values of the other domains, or check only the directions where it can be evaluated.
 
 The `when` is evaluated before the checked domain is matched, so its variables must come from the other domains. The relation is
-skipped in that direction. See [A `when` that cannot be checked in a direction](../dsl/m2m-transform.md#a-when-that-cannot-be-checked-in-a-direction).
+skipped in that direction. The same holds for a call that would have to find a value for a domain that is a source in that direction
+(`$something`, or a variable nothing else binds, given for it; see [Calling rules](../dsl/m2m-transform.md#calling-rules)).
+See [A `when` that cannot be checked in a direction](../dsl/m2m-transform.md#a-when-that-cannot-be-checked-in-a-direction).
 
 ### M2M-109
 
@@ -785,7 +832,7 @@ the Disc `c`, one with size `5`, the other with size `6`. The later binding is n
 **An object of the given target model corresponds to no binding of the transform (warning).**
 Hint: Remove the object from the target model if it is not wanted (see 'Updating existing targets' in the m2m documentation).
 
-The object is kept. See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets).
+The object is kept (the deletion switch is off, the default). See [Unmatched targets and the deletion switch](../dsl/m2m-transform.md#unmatched-targets-and-the-deletion-switch).
 
 ### M2M-120
 
@@ -797,6 +844,47 @@ See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-target
 E.g. two element templates `Keyed { label == 'x' }` in one `Set`: the second finds the object the first built, and the `Set` would hold one element
 where the template describes two.
 
+### M2M-122
+
+**No input object of a source domain has the type of a `top` rule's source template, but the input objects contain such objects (warning).**
+Hint: Give these objects as inputs, or call the rule from a 'where' (see 'Running a transform' in the m2m documentation).
+
+E.g. a `top` rule over `Circle` run with the `Unit` that contains the circles as the only input: the rule matches no input object.
+See [Running a transform](../dsl/m2m-transform.md#running-a-transform).
+
+### M2M-123
+
+**An object built by a called rule is contained in no object of the target model; it is added at the top level (warning).**
+Hint: Put the object in a composite property of its partner's owner in the calling rule's template, or ignore this if a top-level object is meant (see 'Calling rules' in the m2m documentation).
+
+E.g. `relate all PointToTable { s := ps  d := $something }` where `PointToTable` gives its tables no owner: each table is a top-level object of the
+result. A property that is not `cmp` does not contain the object it holds. See [Calling rules](../dsl/m2m-transform.md#calling-rules).
+
+### M2M-124
+
+**Two members of a `,` or `&` group, or two elements related by a `relate all` / `map all` call whose rule has a `unique` source domain, would be one element of a `Set` (error).**
+Hint: Use '|' where two members may be the same element; for a 'relate all'/'map all' call from a 'unique' source domain, use a List, make the related elements different or drop 'unique' (see 'Combining parts of a collection' in the m2m documentation).
+
+E.g. `tag == [ n, n ]` on a `Set<String>`: the template describes two elements, the `Set` would hold one, and checking afterwards would fail.
+Nothing is applied for the binding. See [Members in `&` and `|`](../dsl/m2m-transform.md#members-in--and-).
+
+### M2M-125
+
+**A rule is applied as `top` and by a call that puts its target in a `cmp` property, for the same source values: two objects are built (warning).**
+Hint: If one object is meant, give the type an identity or an 'idn' key, or do not apply the rule as 'top' (see 'Calling rules' in the m2m documentation).
+
+The place is part of what makes an application of a rule: one object is built at the top level, the other in the property.
+See [Calling rules](../dsl/m2m-transform.md#calling-rules).
+
+### M2M-126
+
+**A rule is called again for the same source values with a target object that its earlier, still running, application built (error).**
+Hint: Give the rule a parameter with a source value that changes on each call (e.g. a depth n + 1), so the calls end (see 'Calling rules' in the m2m documentation).
+
+E.g. a relation that builds a child object and calls itself for that child with the same source: each call would build another child.
+The call is not applied. A walk along objects that existed before the transform is not affected.
+See [Calling rules](../dsl/m2m-transform.md#calling-rules).
+
 ### M2M-121
 
 **At the end of an enforce, the target of a binding no longer matches its template, because another binding changed it (error).**
@@ -805,3 +893,98 @@ Hint: Make the rules agree on the object: use a membership template [ ... x ... 
 Enforce matches the target template of every binding it applied again on the final target model, and names the bindings that set or added to the object.
 E.g. one rule's template describes a list exactly, `disc == [ Disc { label == 'a' } ]`, and another rule adds to the same list with
 `disc == [ ... Disc { label == n } ... ]`. See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets).
+
+### M2M-127
+
+**One of two segments of a `,` or `&` accepts every element the other accepts, so no split is possible (error).**
+Hint: Make the called rules accept different elements (a different type, or a different literal value of a property), or use '|' if an element may be in both parts (see 'Combining parts of a collection' in the m2m documentation).
+
+```agl
+relation SquareDisc {
+  domain s q:Square { name == n }
+  domain d disc:Disc { label == n  size == 1 }
+}
+```
+
+`CircleDisc` and `SquareDisc` now accept the same discs, those of size 1, so which of `cd` and `sd` a disc is in cannot be decided.
+This is decided from types and literal values only, for templates and for sides that only construct (`:=`): `Disc() { label := n }` accepts every `Disc`.
+Where it cannot be decided that way (e.g. a nested template, a `when`, a variable used twice), the warning [M2M-045](#m2m-045) is given instead.
+See [Combining parts](../dsl/m2m-transform.md#combining-parts-of-a-collection).
+
+### M2M-128
+
+**With the deletion switch on, an object with no source contains an object that is related, so it is kept (warning).**
+Hint: Relate the containing object too, or move the related object out of it, if the container is not wanted (see 'Unmatched targets and the deletion switch' in the m2m documentation).
+
+E.g. a schema that no package relates to but that holds a table which a class relates to. See [Unmatched targets and the deletion switch](../dsl/m2m-transform.md#unmatched-targets-and-the-deletion-switch).
+
+### M2M-129
+
+**With the deletion switch on, an object with no source is referred to by an object that is kept, so it is kept (warning).**
+Hint: Remove the reference from the kept object if the referred object is not wanted (see 'Unmatched targets and the deletion switch' in the m2m documentation).
+
+Deleting it would leave a dangling reference, e.g. a kept foreign key that refers to a column with no source. See [Unmatched targets and the deletion switch](../dsl/m2m-transform.md#unmatched-targets-and-the-deletion-switch).
+
+### M2M-130
+
+**With the deletion switch on, an object with no source is held in a `val` or non-nullable property of a kept object, so it is kept (warning).**
+Hint: Make the property 'var' and nullable, or relate the object (see 'Unmatched targets and the deletion switch' in the m2m documentation).
+
+Deleting it would leave the kept object without a required value, or change a `val`. See [Unmatched targets and the deletion switch](../dsl/m2m-transform.md#unmatched-targets-and-the-deletion-switch).
+
+### M2M-131
+
+**With the deletion switch on, an entry with no source in a related `ref` collection cannot be removed, so it stays (warning).**
+Hint: Make the collection property 'var', or relate the entry (see 'Unmatched targets and the deletion switch' in the m2m documentation).
+
+The collection is a `val` or `idn` property, or a property of a `value` type, so it cannot be changed. See [Unmatched targets and the deletion switch](../dsl/m2m-transform.md#unmatched-targets-and-the-deletion-switch).
+
+### M2M-132
+
+**A binding would relate an object to a second object of a `unique` domain (error).**
+Hint: Make the source objects relate to different objects, or drop 'unique' if sharing is meant (see 'Unique domains' in the m2m documentation).
+
+E.g. with `unique domain s c: Circle` and discs identified by their label, two circles named `a` would both relate to the disc `a`.
+The second binding is not applied. See [Unique domains](../dsl/m2m-transform.md#unique-domains).
+
+### M2M-136
+
+**Check tried as many choices of partners for one direction as `maxCheckChoices` allows (1000 by default), none held, and other choices were not tried (warning).**
+Hint: The check result may be wrong: make the partners easier to tell apart (identities, 'idn' keys or more template values), so that fewer choices fit, or give a larger 'maxCheckChoices' (see 'Checking relations' in the m2m documentation).
+
+The transform may hold for a choice that was not tried. See [Checking relations](../dsl/m2m-transform.md#checking-relations).
+
+### M2M-135
+
+**Source elements that share a partner, with another partner between them, would need it twice in an owned `List` or an `OrderedSet` (error).**
+Hint: Order the source elements so that those sharing a partner are next to each other, make the property a 'ref' List, or mark the source domain 'unique' (see 'Unmatched targets and the deletion switch' in the m2m documentation).
+
+E.g. tables identified by their name in a schema, and points `1`, `3`, `1` related to them by `relate all` in source order: the table `1` would have to
+come before and after the table `3`. In a `ref` List it gets a second place. See [Unmatched targets and the deletion switch](../dsl/m2m-transform.md#unmatched-targets-and-the-deletion-switch).
+
+### M2M-134
+
+**An expression in a `when` reads target values that bindings waiting only for each other could still change, and is true now (error).**
+Hint: Break the circle: make the rules read only target values that do not depend on their own answer (see 'Waiting' in the m2m documentation).
+
+E.g. `u` asks `x.size == 1` and sets `y.k`, and `v` asks `y.k == 1` and sets `x.size`, both values 1 before the run: whichever is applied first would
+change the answer of the other, so neither is applied. See [Waiting](../dsl/m2m-transform.md#waiting).
+
+### M2M-137
+
+**A mapping marks its target domain `unique` (error).**
+Hint: Remove 'unique' from the mapping's target domain, or put it on a source domain (see 'Unique domains' in the m2m documentation).
+
+### M2M-138
+
+**A rule that extends a rule with a `unique` domain does not mark that domain `unique` (error).**
+Hint: Mark the domain 'unique' in the extending rule too: it inherits the marker and may not drop it (see 'Unique domains' in the m2m documentation).
+
+### M2M-133
+
+**Several input objects could be the partner of a `top` binding, each by its identity at its own place (error).**
+Hint: Give the owner of the object in the rule's target template, so that only the objects in that owner are candidates (see 'Updating existing targets' in the m2m documentation).
+
+E.g. tables identified by their name within their schema, two schemas `S1` and `S2` each holding a table `c`, both given as inputs, and a `top` rule that makes a
+table `c` without saying in which schema: both tables would have the identity of the new table at their own place. Nothing is applied for the binding.
+See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets).

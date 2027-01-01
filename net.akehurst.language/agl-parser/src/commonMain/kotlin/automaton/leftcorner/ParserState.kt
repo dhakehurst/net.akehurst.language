@@ -62,6 +62,41 @@ class ParserState(
 
     val isGoal = this.firstRule.isGoal
 
+    /**
+     * A recording state of the preference filter (formal definition Def fpref, Def admissible): a state with a rule position (A,o,p)
+     * whose item B has a preference rule and whose graft of B completes A. The static lookahead of that graft, and so whether the
+     * filter keeps a HEIGHT of a complete B in this context, depends on the state of the node below the node in this state,
+     * so a node in a recording state records that state (see GrowingNodeIndex.stateBelowPrevious).
+     */
+    /**
+     * A node in this state records the state of its previous nodes (as a recording state does), and its complete node is tagged
+     * with it (formal definition Def contextual forest, Prop partialtags, see AutomatonCore.contextTaggedOptions). Leaves are not tagged.
+     */
+    val isContextTagged: Boolean by lazy {
+        this.firstRule.isNonTerminal && this.core.contextTaggedOptions.isNotEmpty() && this.rulePosition.any { rp ->
+            this.core.contextTaggedOptions.containsKey(rp.rule) && (this.core.contextTaggedOptions[rp.rule]?.contains(rp.option) ?: true)
+        }
+    }
+
+    val isPreferenceRecording: Boolean by lazy {
+        this.isNotAtEnd && (this.rulePosition.any { rp -> this.core.isPreferenceRecordingPosition(rp) } || this.hasRecordingPrefixMember)
+    }
+
+    /**
+     * A merged state is a recording state iff one of its members is (formal definition, merged automaton). The filter also reads
+     * prefix-merged members that are not rule positions of this state (RuntimeParserAgl.staticMembers: a rule position with the
+     * same consumed symbols X0..X(p-1)), so this state records when any rule position that could be such a member is a recording one.
+     * The members depend on the context below; this takes every context, which can only add recording states (more nodes, same result).
+     */
+    private val hasRecordingPrefixMember: Boolean
+        get() = this.core.recordingPositionsByPrefix.isNotEmpty() && this.rulePosition.any { rp ->
+            val rule = rp.rule
+            when {
+                rule.isListSimple || rule.isListSeparated || rule.isTerminal || rp.isAtStart || rp.isAtEnd -> false
+                else -> this.core.recordingPositionsByPrefix.containsKey(AutomatonCore.bodyOf(rp).subList(0, rp.position))
+            }
+        }
+
     internal fun createLookaheadSet(includesUP: Boolean, includeEOT: Boolean, matchAny: Boolean, content: Set<RuntimeRule>): LookaheadSet =
         this.core.createLookaheadSet(includesUP, includeEOT, matchAny, content)
 

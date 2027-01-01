@@ -98,18 +98,16 @@ leaf v = "[a-z]" ;
 
 ### GRM-009
 
-**A separated list with no maximum, whose item and separator can both be empty (warning).**
-Hint: Make the item or the separator match non-empty text, or give the list a maximum.
-
-Such a list can match the empty text any number of times, so a sentence has infinitely many trees.
-For example `S = [A / C]* ; A = 'a'? ; C = ','? ;`.
+**Withdrawn: no longer raised.** It warned about a separated list with no maximum whose item and separator can both be
+empty, e.g. `S = [A / C]* ; A = 'a'? ; C = ','? ;`. Such a list is fully supported: an empty item and an empty separator
+next to each other occur only where the list's minimum needs them, so every sentence has finitely many trees, and
+`[A / C]*` on the empty text has no items.
 
 ### GRM-010
 
-**A list with no maximum, whose item can be empty (warning).**
-Hint: Make the item match non-empty text, or give the list a maximum.
-
-As [GRM-009](#grm-009), for a simple list, e.g. `S = A* ; A = 'a'? ;`. Write `S = A* ; A = 'a' ;`.
+**Withdrawn: no longer raised.** It warned about a list with no maximum whose item can be empty, e.g. `S = A* ; A = 'a'? ;`.
+Such a list is fully supported: an item is empty only where the list's minimum needs it, so every sentence has finitely
+many trees, and `A*` on the empty text has no items.
 
 ### GRM-011
 
@@ -244,6 +242,46 @@ grammar G { S = 'b' ; }
 ```
 
 The second `G` is reported. A grammar that extends `G` would not know which one it means.
+
+### GRM-026
+
+**A preference option names more than two rules in its spine (error).**
+Hint: Name the alternative, and at most the one rule it is directly in (e.g. `infix <- prefix`).
+
+A spine `infix <- prefix` applies the line to the alternative `prefix` only where it is directly inside `infix`.
+A longer spine, such as `grp <- infix <- prefix`, is not supported.
+See [Preference rules](../dsl/grammar.md#preference-rules).
+
+### GRM-027
+
+**An embedded rule leads back to the rule that embeds it without reading any text (error).**
+Hint: Make the embedded rule read some text before it leads back, or refer to the rule without embedding it.
+
+An embedded rule starts a parse of its grammar, with that grammar's own skip rules. When that parse can come back to
+the embedding rule at the same position, the parse would embed again and again without end:
+
+```agl
+namespace example
+grammar G {
+    S = G::S 'x' | 'b' ;   // GRM-027: G::S -> G::S
+}
+grammar I { S = O::S | 'i' ; }   // GRM-027: I::S -> O::S -> I::S
+grammar O { S = I::S 'o' | 'p' ; }
+```
+
+The embedded grammar's skip rules are part of its parse, so a skip rule of the embedded grammar can close the cycle too:
+
+```agl
+namespace example
+grammar H { skip C = G::S ; X = 'x' ; }
+grammar G { S = H::X | 'b' ; }   // GRM-027: G::S -> H::C -> G::S
+```
+
+The check covers every grammar reached by embedding. A cycle in an embedded grammar that is not in the same text is reported
+at the embedding that reaches it.
+Left recursion and other rule cycles without an embedding (`S = S 'x' | 'b' ;`) are fine.
+See [Embedded grammars](../dsl/grammar.md#embedded-grammars).
+
 
 ### GRM-028
 
@@ -469,3 +507,64 @@ S = [ 'a' / ',' ]{3..2} ; // GRM-041
 S = 'a'{2..3} ;
 ```
 
+### GRM-042
+
+**A rule is named with other preference lines in another preference block (error).**
+Hint: Name the rule with the same lines (the same operators after 'on') in every preference block that names it.
+
+```agl
+preference E {
+    bin on '+' left
+    bin on '^' right
+}
+preference T {
+    bin on '+', '^' left   // GRM-042: E splits the operators of bin into two lines
+}
+```
+
+If two blocks split the operators of a rule differently, a sentence such as `v+v^v` could lose all its trees.
+See [Preference rules](../dsl/grammar.md#preference-rules).
+
+### GRM-043
+
+**A rule with a spine line has another line (error).**
+Hint: Give the alternative of a spine line no other line, and the same parent everywhere (`A <- B` with `A <- C` is fine, `A <- B` with `D <- B` or with `B` is not).
+
+```agl
+preference E {
+    post <- neg on '-' left
+    post on '!' left    // GRM-043: neg has a spine line, so no other line
+    neg on '-' left
+}
+```
+
+A spine line only switches pairs off where the parent is another rule. With a second line, the rank of a node could change
+when the tree is rotated, and a sentence could lose all its trees.
+See [Preference rules](../dsl/grammar.md#preference-rules).
+
+### GRM-044
+
+**A preference line has another associativity in another block (error).**
+Hint: Give the line the same associativity in every preference block that names it.
+
+See [Preference rules](../dsl/grammar.md#preference-rules).
+
+### GRM-045
+
+**The preference blocks order lines in a cycle (error).**
+Hint: Order these lines the same way in every preference block that names them.
+
+For example, one block has the line for `add` before the line for `mul`, and another block, at a rule that is also an operand of both, has them the other way round.
+Each block compares the nodes at its own rule, but one order for all blocks is needed, or a sentence could lose all its trees.
+Only pairs of lines whose nodes can be nested in each other count.
+See [Preference rules](../dsl/grammar.md#preference-rules).
+
+### GRM-046
+
+**A preference line has no effect (warning).**
+Hint: Remove the line, or put it in the block of a rule that the alternative can be an operand of.
+
+A block `preference E` compares a node with the nodes at an operand `E` of it (or with an alternative that begins the same way,
+as for a dangling `else`). A line whose alternative is never part of such a pair does nothing, for example every line of a block
+for a terminal (`preference 'a' { ... }`), or a line for an alternative that cannot stand where an `E` is.
+See [Preference rules](../dsl/grammar.md#preference-rules).
