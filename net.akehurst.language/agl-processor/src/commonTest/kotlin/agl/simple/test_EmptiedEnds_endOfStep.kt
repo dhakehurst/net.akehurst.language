@@ -80,8 +80,8 @@ class test_EmptiedEnds_endOfStep {
             referenceStr = CrossReferenceString(
                 """
                 namespace test.model
-                  identify Person by name
-                  identify Car by name
+                  refer-to Person by name
+                  refer-to Car by name
                   references {
                     in Person { property car refers-to Car }
                     in Car { property owner refers-to Person }
