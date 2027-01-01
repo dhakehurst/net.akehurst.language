@@ -85,7 +85,7 @@ class DeclarationsForNamespaceBuilder(
         val exprResult = Agl.registry.agl.expressions.processor!!.process(expressionStr)
         check(exprResult.allIssues.errors.isEmpty()) { exprResult.allIssues.toString() }
         val expression = exprResult.asm ?: error("No expression created from given expressionStr")
-        val i = IdentifiableDefault(typeName.asPossiblyQualifiedName, expression)
+        val i = IdentifiableDefault(typeName.asPossiblyQualifiedName, listOf(expression))
         _rootIdentifiables.add(i)
     }
 
@@ -94,7 +94,7 @@ class DeclarationsForNamespaceBuilder(
         val exprResult = Agl.registry.agl.expressions.processor!!.process(expressionStr)
         check(exprResult.allIssues.errors.isEmpty()) { exprResult.allIssues.toString() }
         val expression = exprResult.asm ?: error("No expression created from given expressionStr")
-        _rootIdentifiables.add(IdentifiableDefault(typeName.asPossiblyQualifiedName, expression, referTo = true))
+        _rootIdentifiables.add(IdentifiableDefault(typeName.asPossiblyQualifiedName, listOf(expression), referTo = true))
     }
 
     /** 'globally-identify T by e' */
@@ -140,7 +140,7 @@ class ScopeDefinitionBuilder(
         val exprResult = Agl.registry.agl.expressions.processor!!.process(expressionStr)
         check(exprResult.allIssues.errors.isEmpty()) { exprResult.allIssues.toString() }
         val expression = exprResult.asm ?: error("No expression created from given expressionStr")
-        val i = IdentifiableDefault(typeName.asPossiblyQualifiedName, expression)
+        val i = IdentifiableDefault(typeName.asPossiblyQualifiedName, listOf(expression))
         _identifiables.add(i)
     }
 
@@ -149,7 +149,7 @@ class ScopeDefinitionBuilder(
         val exprResult = Agl.registry.agl.expressions.processor!!.process(expressionStr)
         check(exprResult.allIssues.errors.isEmpty()) { exprResult.allIssues.toString() }
         val expression = exprResult.asm ?: error("No expression created from given expressionStr")
-        _identifiables.add(IdentifiableDefault(typeName.asPossiblyQualifiedName, expression, referTo = true))
+        _identifiables.add(IdentifiableDefault(typeName.asPossiblyQualifiedName, listOf(expression), referTo = true))
     }
 
     fun build(): ScopeDefinition {

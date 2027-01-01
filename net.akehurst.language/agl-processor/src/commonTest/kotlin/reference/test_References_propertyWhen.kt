@@ -107,6 +107,19 @@ class test_References_propertyWhen {
     }
 
     @Test
+    fun when_block__one_object_owns_the_navigation_once() {
+        // David 1 January 2027: one object per 'when', holding the navigation once and the options in order
+        val res = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(processor.typesDomain), CrossReferenceString(REFS_WHEN))
+        val ref = res.asm!!.namespace.first().definition.first().references.first()
+        val w = ref.referenceExpressionList.single() as net.akehurst.language.reference.api.ReferenceExpressionPropertyWhen
+        assertEquals("id", w.referringPropertyNavigation.asString())
+        assertEquals(listOf("kind == 'd'", null), w.option.map { it.condition?.asString() })
+        // the options seen as reference expressions share the one navigation and keep their positions
+        assertEquals(listOf(0, 1), w.optionAsProperty.map { it.whenOptionIndex })
+        assertTrue(w.optionAsProperty.all { it.referringPropertyNavigation === w.referringPropertyNavigation })
+    }
+
+    @Test
     fun property_twice_in_a_block__error() {
         val errors = definitionErrors(
             """

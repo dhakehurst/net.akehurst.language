@@ -129,6 +129,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         super.register(this::unionDefinition)
         super.register(this::interfaceDefinition)
         super.register(this::interfaceBody)
+        super.register(this::valueBody)
         super.register(this::dataDefinition)
         super.register(this::typeParameterList)
         super.register(this::supertypes)
@@ -250,7 +251,9 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
     private fun valueDefinition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (namespace: TypesNamespace) -> ValueType? {
         val name = SimpleName(children[1] as String)
         val supertypes = children[2] as List<TypeRefInfo>? ?: emptyList()
-        val cParam = children[4] as (TypeDefinition) -> ParameterDeclaration
+        // Part I W10 (value lookups, 1 January 2027): a value type may have any number (one or more) of constructor parameters
+        val cParams = (children[4] as List<Any>).toSeparatedList<Any, (TypeDefinition) -> ParameterDeclaration, String>().items
+        val body = children[6] as List<(StructuredType) -> PropertyDeclaration>? ?: emptyList()
         return newType(name, nodeInfo, sentence) { namespace: TypesNamespace ->
             ValueTypeSimple(namespace, name).also { vt ->
                 setLocationFor(vt, nodeInfo, sentence)
@@ -258,7 +261,8 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
                     val ti = createTypeInstance(namespace, vt, st)
                     vt.addSupertype(ti)
                 }
-                vt.addConstructor(listOf(cParam.invoke(vt)))
+                vt.addConstructor(cParams.map { it.invoke(vt) })
+                body.forEach { it.invoke(vt).also { p -> setResolvers(p.typeInstance, vt) } }
             }
         }
     }
@@ -301,16 +305,18 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         }
     }
 
-    // interfaceDefinition = 'interface' IDENTIFIER typeParameterList? supertypes? interfaceBody? ;
+    // interfaceDefinition = 'value'? 'interface' IDENTIFIER typeParameterList? supertypes? interfaceBody? ;
     private fun interfaceDefinition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (namespace: TypesNamespace) -> InterfaceType? {
-        val name = SimpleName(children[1] as String)
-        val tParams = children[2] as List<String>? ?: emptyList()
-        val supertypes = children[3] as List<TypeRefInfo>? ?: emptyList()
-        val body = children[4] as Pair<List<((InterfaceType) -> PropertyDeclaration)>, List<(StructuredType) -> MethodDefinition?>>?
+        val isValue = null != children[0]
+        val name = SimpleName(children[2] as String)
+        val tParams = children[3] as List<String>? ?: emptyList()
+        val supertypes = children[4] as List<TypeRefInfo>? ?: emptyList()
+        val body = children[5] as Pair<List<((InterfaceType) -> PropertyDeclaration)>, List<(StructuredType) -> MethodDefinition?>>?
         val property = body?.first ?: emptyList()
         val methods = body?.second ?: emptyList()
         return newType(name, nodeInfo, sentence) { namespace: TypesNamespace ->
             InterfaceTypeSimple(namespace, name).also { ift ->
+                ift.isValue = isValue
                 tParams.forEach { tp -> addTypeParameterOrReport(ift, TypeParameterSimple(SimpleName(tp)), nodeInfo, sentence) }
                 supertypes.forEach { st ->
                     val ti = createTypeInstance(namespace, ift, st)
@@ -323,6 +329,10 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
             }.also { setLocationFor(it, nodeInfo, sentence) }
         }
     }
+
+    // valueBody = '{' property* '}' ;
+    private fun valueBody(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<(StructuredType) -> PropertyDeclaration> =
+        children[1] as List<(StructuredType) -> PropertyDeclaration>
 
     // interfaceBody = '{' property* method* '}' ;
     private fun interfaceBody(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Pair<List<((InterfaceType) -> PropertyDeclaration)>, List<(StructuredType) -> MethodDefinition?>> =

@@ -582,6 +582,13 @@ class AsmStructureSimple(
     private var _identity: Any? = identity
     private var _identityUsed = false
 
+    /** the owned places that have held this object ((owner, property or end name)), so that 'owned at most once' can be tested by any accessor-mutator */
+    internal var ownerPlaces: List<Pair<Any, String>> = emptyList()
+
+    /** the step that built this object (0: built outside any step), and whether an end of step found it in a domain (Part I, places that count) */
+    internal var builtInStep: Long = 0
+    internal var inDomain: Boolean = false
+
     /** see AsmStructure.identity. If none was given, one is generated when it is first used. */
     override val identity: Any
         get() {
@@ -664,6 +671,11 @@ class AsmStructureSimple(
 
     override fun setProperty(name: PropertyValueName, value: Any) {
         _properties[name] = AsmStructurePropertySimple(name, value)
+    }
+
+    /** the property [name] is no longer set (Part I, moving out of a temporary: a single place is left unset); reading it is then as for a property never set */
+    fun unsetProperty(name: PropertyValueName) {
+        _properties.remove(name)
     }
 
     fun addAllProperty(value: List<AsmStructureProperty>) {

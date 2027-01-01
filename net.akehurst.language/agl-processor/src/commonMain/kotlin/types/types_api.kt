@@ -452,6 +452,12 @@ interface ValueType : StructuredType {
 interface InterfaceType : StructuredType {
     override val subtypes: List<TypeInstance>
 
+    /**
+     * W17 (David 1 January 2027): a value interface ('value interface N'): only value types and value interfaces are below it,
+     * so every object it types is a value; its properties hold only values
+     */
+    var isValue: Boolean
+
     fun addSubtype(typeInstance: TypeInstance)
 }
 
@@ -705,3 +711,6 @@ interface ParameterDeclaration {
 
     fun findInOrCloneTo(other: TypesDomain): ParameterDeclaration
 }
+
+/** W17: true for a value type or a value interface, whose objects are values (no identity, compared by their stored properties) */
+val TypeDefinition.isValueKind: Boolean get() = this is ValueType || (this is InterfaceType && this.isValue)

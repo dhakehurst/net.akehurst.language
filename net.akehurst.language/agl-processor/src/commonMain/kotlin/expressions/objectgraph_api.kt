@@ -329,6 +329,35 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
     /** end of a part started by [beginEndWriteJournal] with [mark]; if [undo], the end writes made since [mark] are undone */
     fun endEndWriteJournal(mark: Int, undo: Boolean) {}
 
+    /**
+     * End of a step (Part I, Def. Domains; GL10: processing one sentence, or one m2m check or enforce run), after resolution and m2m deletion:
+     * the tests of the end of a step are made on what this accessor-mutator wrote during the step (DP78a: a non-nullable single-valued
+     * association end that the step emptied, or that is on an object the step built, and that is still empty, is an ERROR), and the step's
+     * record is dropped. The ERRORs go to [issues]. The objects reached from [roots] are in the domain: their owned places count
+     * in later steps (Part I, places that count). By default nothing is done.
+     */
+    fun endOfStep(issues: IssueHolder, roots: List<Any> = emptyList()) {}
+
+    /**
+     * Start of a step (Part I, Def. Domains): the objects built from now until [endOfStep] are built in this step, so their owned places count;
+     * the objects reached from [roots] (the domains the step works on) are in a domain. [movesOnlyWithinEvaluation] is true for an m2m run,
+     * where an object moves out of a temporary only inside the expression evaluation that built both (DP112b). By default nothing is done.
+     */
+    fun beginStep(roots: List<Any> = emptyList(), movesOnlyWithinEvaluation: Boolean = false) {}
+
+    /**
+     * Value lookups (Part I W14, David 1 January 2027): the search that reading a lookup property ('drv q: T? = lookup(c, n)') uses.
+     * Resolution installs it when it starts (the search then runs on the model as it is before this step's links) and it stays for later reads;
+     * [search] null removes it. Without a search (before resolution) a lookup property reads as \$nothing. By default nothing is done.
+     */
+    fun installValueLookupSearch(search: ValueLookupSearch?) {}
+
+    /**
+     * Value lookups (DP105a): the domain that lookups read within [body] search, given by its roots, e.g. the domain of an m2m template.
+     * Outside any such call a lookup searches the domain of the step ([beginStep]'s roots). By default [body] is run as it is.
+     */
+    fun <T> withValueLookupDomain(roots: List<Any>, body: () -> T): T = body()
+
     /** type.allResolvedProperty, cached while in a run (see [beginTypeCache]) */
     fun allResolvedPropertyOf(type: TypeInstance): List<PropertyDeclarationResolved> = type.allResolvedProperty
 
@@ -458,3 +487,25 @@ inline fun <T> Collection<ObjectGraphAccessorMutator>.withTypeCache(block: () ->
         ams.forEach { it.endTypeCache() }
     }
 }
+
+/**
+ * Value lookups (Part I W14, value lookups, David 1 January 2027): the search of a lookup property 'drv q: T? = lookup(c, n)'.
+ * It gives the objects of type [type] that a reference with text [name] would find, standing in the object that [context] names,
+ * in the domain given by [domainRoots] (identity rule 9).
+ */
+fun interface ValueLookupSearch {
+    fun search(context: Any, name: Any, type: TypeInstance, domainRoots: List<Any>): ValueLookupResult
+}
+
+/**
+ * The answer of a [ValueLookupSearch]:
+ * [found] every object that matches (empty: nothing found; several: the rule 9 ERROR), [contextObjects] every object that the context names,
+ * [domainRoots] the domain searched, [problem] an error of the search itself (e.g. in a refers-to expression it evaluates), which is the error of the read.
+ */
+class ValueLookupResult(
+    val found: List<Any>,
+    val contextObjects: List<Any>,
+    val domainRoots: List<Any>,
+    val problem: String? = null
+)
+

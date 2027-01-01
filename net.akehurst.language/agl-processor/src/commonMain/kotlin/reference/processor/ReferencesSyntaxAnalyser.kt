@@ -284,7 +284,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         val shared = true == children[1]
         val simpleTypeName = children[2] as PossiblyQualifiedName
         val expression = children[4] as Expression
-        val identifiable = IdentifiableDefault(simpleTypeName, expression, shared = shared)
+        val identifiable = IdentifiableDefault(simpleTypeName, listOf(expression), shared = shared)
         setLocationFor(identifiable, nodeInfo, sentence)
         locationMap.add(ParsePath(), PropertyValue(identifiable, "simpleTypeName"), locationMap[simpleTypeName]!!)
         locationMap[expression]?.let { locationMap.add(ParsePath(), PropertyValue(identifiable, "expression"), it) }
@@ -300,7 +300,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         val visibility = children[5] as Expression?
         val aliasFor = children[6] as NavigationExpression?
         val entry = children[7] as Expression?
-        val identifiable = IdentifiableDefault(simpleTypeName, expression, visibility, aliasFor, alternatives, inScope, entry, referTo = true)
+        val identifiable = IdentifiableDefault(simpleTypeName, alternatives, visibility, aliasFor, inScope, entry, referTo = true)
         setLocationFor(identifiable, nodeInfo, sentence)
         inScope?.let { locationMap[it]?.let { loc -> locationMap.add(ParsePath(), PropertyValue(identifiable, "inScope"), loc) } }
         locationMap.add(ParsePath(), PropertyValue(identifiable, "simpleTypeName"), locationMap[simpleTypeName]!!)
@@ -499,30 +499,33 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         return def
     }
 
-    // the value of 'referenceExpression*': a 'property p when { ... }' gives one reference expression per option
+    // the value of 'referenceExpression*' (a 'property p when { ... }' is one reference expression, David 1 January 2027)
     private fun flatReferenceExpressions(child: Any?): List<ReferenceExpressionAbstract> =
-        ((child as List<Any?>?) ?: emptyList()).flatMap { if (it is List<*>) it as List<ReferenceExpressionAbstract> else listOf(it as ReferenceExpressionAbstract) }
+        ((child as List<Any?>?) ?: emptyList()).map { it as ReferenceExpressionAbstract }
 
     //referenceExpression = propertyReferenceExpression | propertyReferenceWhen | collectionReferenceExpression ;
     private fun referenceExpression(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Any =
         children[0]!!
 
     // propertyReferenceWhen = 'property' rootOrNavigation 'when' '{' propertyWhenItem+ '}' ;
-    // one reference expression per option, in order, each with the option's condition ('else' has none); the first whose condition holds is used
-    private fun propertyReferenceWhen(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<ReferenceExpressionPropertyDefault> {
+    // one object that owns the navigation and the options, in order ('else' has no condition); the first option whose condition holds is used
+    private fun propertyReferenceWhen(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): ReferenceExpressionPropertyWhenDefault {
         val navigation = asNavigation(children[1] as Expression)
         val options = children[4] as List<WhenOption>
         options.dropLast(1).filter { null == it.condition }.forEach {
             issues.error(locationMap[navigation], ReferencesIssues.REF_009_ELSE_NOT_LAST, "In 'property ${navigation.asString()} when { }', 'else' must be the last option", data = null)
         }
-        return options.mapIndexed { i, opt ->
-            ReferenceExpressionPropertyDefault(navigation, opt.typeReferences.asTypeOrGroupReferences(), opt.from?.first, opt.condition, opt.from?.second, opt.from?.third ?: false, i, opt.refersToEntry, opt.identifiedBy).also {
-                locationMap[children[1]]?.let { loc -> locationMap.add(ParsePath(), PropertyValue(it, "propertyReference"), loc) }
-                opt.typeReferences.forEachIndexed { j, n ->
-                    locationMap.add(ParsePath(), PropertyValue(it, "typeReferences[$j]"), locationMap[n]!!)
-                }
+        val whenExpr = ReferenceExpressionPropertyWhenDefault(navigation, options.map { opt ->
+            ReferenceWhenOptionDefault(opt.condition, opt.typeReferences.asTypeOrGroupReferences(), opt.from?.first, opt.from?.second, opt.from?.third ?: false, opt.refersToEntry, opt.identifiedBy)
+        })
+        // the options seen as reference expressions for the property are where their issues are reported
+        whenExpr.optionAsProperty.forEachIndexed { i, it ->
+            locationMap[children[1]]?.let { loc -> locationMap.add(ParsePath(), PropertyValue(it, "propertyReference"), loc) }
+            options[i].typeReferences.forEachIndexed { j, n ->
+                locationMap.add(ParsePath(), PropertyValue(it, "typeReferences[$j]"), locationMap[n]!!)
             }
         }
+        return whenExpr
     }
 
     // propertyWhenItem = propertyWhenOption | propertyWhenElse ;

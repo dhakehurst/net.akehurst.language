@@ -45,11 +45,15 @@ class test_AssociationTwoWay {
               data Part { }
               data Node { cmp var child: List<Node> }
               data Folder { }
+              data Vehicle { }
+              data Bin { cmp var content: Part? }
+              data Engine { }
               association { end ref var car: List<Car>  end ref var owner: Person? }
               association { end ref var passport: Passport?  end ref var holder: Person? }
               association { end cmp var part: List<Part>  end ref var whole: Whole? }
               association { end ref var item: Item?  end ref var tag: Tag? }
               association { end cmp var sub: List<Folder>  end ref var parent: Folder? }
+              association { end ref var engine: Engine  end ref var vehicle: Vehicle? }
               association { end owned ref var friend: List<Person>  end owned ref var friendOf: List<Car> }
         """.trimIndent()
 
@@ -256,6 +260,177 @@ class test_AssociationTwoWay {
         assertTrue(issues.errors.isNotEmpty())
         assertEquals(listOf(untypedOf(am, p1)), am.objects(c, "owner"))
         assertEquals(listOf(untypedOf(am, c)), am.objects(p1, "car"))
+    }
+
+    @Test
+    fun an_emptied_required_end_is_reported_at_the_end_of_the_step__DP78a() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        val v1 = am.new("Vehicle")
+        val v2 = am.new("Vehicle")
+        val e = am.new("Engine")
+        am.setProperty(v1, "engine", e)
+        am.setProperty(v2, "engine", e) // moves e: v1.engine is emptied
+        assertEquals(emptyList(), am.objects(v1, "engine"))
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+        val stepIssues = IssueHolder()
+        am.endOfStep(stepIssues)
+        assertEquals(listOf("EXP-157"), stepIssues.errors.map { it.code?.value }, stepIssues.toString())
+    }
+
+    @Test
+    fun a_built_object_with_an_empty_required_end_is_reported__DP78a() {
+        val am = am()
+        am.new("Vehicle")
+        val stepIssues = IssueHolder()
+        am.endOfStep(stepIssues)
+        assertEquals(listOf("EXP-157"), stepIssues.errors.map { it.code?.value }, stepIssues.toString())
+    }
+
+    @Test
+    fun a_required_end_filled_before_the_end_of_the_step_is_fine__DP78a() {
+        val am = am()
+        val v1 = am.new("Vehicle")
+        val v2 = am.new("Vehicle")
+        val e1 = am.new("Engine")
+        val e2 = am.new("Engine")
+        am.setProperty(v1, "engine", e1)
+        am.setProperty(v2, "engine", e1) // empties v1.engine
+        am.setProperty(v1, "engine", e2) // fills it again
+        val stepIssues = IssueHolder()
+        am.endOfStep(stepIssues)
+        assertTrue(stepIssues.errors.isEmpty(), stepIssues.toString())
+    }
+
+    @Test
+    fun the_end_of_a_step_tests_only_that_step__DP78a() {
+        val am = am()
+        am.new("Vehicle")
+        am.endOfStep(IssueHolder())
+        // the next step neither built nor emptied anything
+        val stepIssues = IssueHolder()
+        am.endOfStep(stepIssues)
+        assertTrue(stepIssues.errors.isEmpty(), stepIssues.toString())
+    }
+
+    @Test
+    fun a_second_owner_is_refused__EXP_158() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        am.beginStep()
+        val a = am.new("Node")
+        val x = am.new("Node")
+        am.setProperty(a, "child", am.list(x))
+        // a is in the domain of an earlier step, not a temporary of this one (a temporary gives up its part: test_ImplicitMove)
+        am.endOfStep(IssueHolder(), listOf(a))
+        am.beginStep()
+        val b = am.new("Node")
+        am.setProperty(b, "child", am.list(x))
+        assertEquals(listOf("EXP-158"), issues.errors.map { it.code?.value })
+        assertEquals(listOf(untypedOf(am, x)), am.objects(a, "child"))
+        assertEquals(emptyList(), am.objects(b, "child"))
+    }
+
+    @Test
+    fun owned_twice_in_one_list_is_refused__EXP_158() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        am.beginStep()
+        val a = am.new("Node")
+        val x = am.new("Node")
+        am.setProperty(a, "child", am.list(x, x))
+        assertEquals(listOf("EXP-158"), issues.errors.map { it.code?.value })
+        assertEquals(emptyList(), am.objects(a, "child"))
+    }
+
+    @Test
+    fun taken_out_first_then_placed_again() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        am.beginStep()
+        val a = am.new("Node")
+        val b = am.new("Node")
+        val x = am.new("Node")
+        am.setProperty(a, "child", am.list(x))
+        am.setProperty(a, "child", am.list())
+        am.setProperty(b, "child", am.list(x))
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+        assertEquals(listOf(untypedOf(am, x)), am.objects(b, "child"))
+    }
+
+    @Test
+    fun a_cmp_end_and_a_cmp_property_are_two_owners__EXP_158() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        am.beginStep()
+        val w = am.new("Whole")
+        val part = am.new("Part")
+        am.setProperty(part, "whole", w)
+        // w is in the domain of an earlier step, not a temporary of this one
+        am.endOfStep(IssueHolder(), listOf(w))
+        am.beginStep()
+        val bin = am.new("Bin")
+        am.setProperty(bin, "content", part)
+        assertEquals(listOf("EXP-158"), issues.errors.map { it.code?.value })
+        assertEquals(emptyList(), am.objects(bin, "content"))
+    }
+
+    @Test
+    fun moving_along_a_cmp_end_is_fine() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        am.beginStep()
+        val w1 = am.new("Whole")
+        val w2 = am.new("Whole")
+        val part = am.new("Part")
+        am.setProperty(part, "whole", w1)
+        am.setProperty(part, "whole", w2)
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+        assertEquals(emptyList(), am.objects(w1, "part"))
+        assertEquals(listOf(untypedOf(am, part)), am.objects(w2, "part"))
+    }
+
+    @Test
+    fun outside_a_step_places_of_new_owners_do_not_count() {
+        // Part I, places that count: an owner built outside any step counts only once it joins a domain
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        val a = am.new("Node")
+        val b = am.new("Node")
+        val x = am.new("Node")
+        am.setProperty(a, "child", am.list(x))
+        am.setProperty(b, "child", am.list(x))
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+    }
+
+    @Test
+    fun an_owner_in_a_domain_counts_in_a_later_step__EXP_158() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        am.beginStep()
+        val a = am.new("Node")
+        val x = am.new("Node")
+        am.setProperty(a, "child", am.list(x))
+        am.endOfStep(IssueHolder(), listOf(a))
+        am.beginStep()
+        val b = am.new("Node")
+        am.setProperty(b, "child", am.list(x))
+        assertEquals(listOf("EXP-158"), issues.errors.map { it.code?.value })
+    }
+
+    @Test
+    fun a_temporary_of_an_earlier_step_does_not_count() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        am.beginStep()
+        val tmp = am.new("Node")
+        val x = am.new("Node")
+        am.setProperty(tmp, "child", am.list(x))
+        am.endOfStep(IssueHolder(), listOf(x)) // tmp is in no domain
+        am.beginStep()
+        val b = am.new("Node")
+        am.setProperty(b, "child", am.list(x))
+        assertTrue(issues.errors.isEmpty(), issues.toString())
     }
 
     private fun untypedOf(am: ObjectGraphAccessorMutator, o: TypedObject): Any = am.untyped(o)

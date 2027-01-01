@@ -176,4 +176,16 @@ object TypesIssues {
 
     /** A redefinition of an association end changes its type, is derived, or changes val/var or cmp/ref (N7, G3). */
     val TYP_055_END_REDEFINITION = LanguageIssueDefinition("TYP-055", "Redefine the end with the same type and the same characteristics, as a stored property (see 'Associations' in the types documentation).")
+
+    /** A value type's body declares something other than a lookup property, or a lookup is written where it is not allowed or not as 'lookup(c, n)' (W14). */
+    val TYP_056_LOOKUP_FORM = LanguageIssueDefinition("TYP-056", "A value type's body declares only lookup properties, 'drv q: T? = lookup(c, n)', where c and n are stored properties of the value type, and a value interface only 'val' properties and lookup properties; 'lookup' is not allowed anywhere else (see 'Lookup properties' in the types documentation).")
+
+    /** The declared type of a lookup property is not a nullable data or interface type (W14). */
+    val TYP_057_LOOKUP_TYPE = LanguageIssueDefinition("TYP-057", "Declare the lookup property as 'T?', where T is a data or interface type, not a value interface (see 'Lookup properties' in the types documentation).")
+
+    /** W17: a type that is not a value type or value interface has a value interface as a supertype, or a value interface has a supertype that is not one. */
+    val TYP_058_VALUE_INTERFACE_SUPERTYPE = LanguageIssueDefinition("TYP-058", "Only value types and value interfaces may extend a value interface, and a value interface extends only value interfaces: make the type a value type or value interface, or use a plain interface (see 'Value interfaces' in the types documentation).")
+
+    /** DP111a: a value type is a supertype of another type. */
+    val TYP_059_VALUE_TYPE_AS_SUPERTYPE = LanguageIssueDefinition("TYP-059", "A value type is never a supertype: put the shared properties in a value interface and extend that (see 'Value interfaces' in the types documentation).")
 }

@@ -47,12 +47,12 @@ namespace net.akehurst.language.expressions.api
   }
   data FunctionDefinition : Definition {
     cmp var parameters: List<FunctionParameter>
-    cmp var returnTypeReference: TypeReference?
+    var returnTypeReference: TypeReference?
     cmp var body: Expression?
   }
   data FunctionParameter {
     var name: String
-    cmp var typeRef: TypeReference
+    var typeRef: TypeReference
     cmp var defaultValueExpression: Expression?
   }
   data RootExpression : Expression {
@@ -65,13 +65,13 @@ namespace net.akehurst.language.expressions.api
   }
   data CreateObjectExpression : Expression {
     var possiblyQualifiedTypeName: PossiblyQualifiedName
-    cmp var typeArguments: List<TypeReference>
+    var typeArguments: List<TypeReference>
     cmp var constructorArguments: List<VariableAssignmentStatement>
     cmp var propertyAssignments: List<VariableAssignmentStatement>
   }
   data ReferenceLiteralExpression : Expression {
     var locator: String
-    cmp var targetType: TypeReference
+    var targetType: TypeReference
   }
   data FunctionCall : Expression {
     var possiblyQualifiedName: PossiblyQualifiedName
@@ -96,7 +96,7 @@ namespace net.akehurst.language.expressions.api
   data MethodCall : NavigationPart {
     var methodName: String
     cmp var arguments: List<Expression>
-    cmp var typeArguments: List<TypeReference>
+    var typeArguments: List<TypeReference>
   }
   data IndexOperation : NavigationPart {
     cmp var indices: List<Expression>
@@ -116,7 +116,7 @@ namespace net.akehurst.language.expressions.api
   }
   data VariableDefinition {
     var name: String
-    cmp var typeRef: TypeReference?
+    var typeRef: TypeReference?
   }
   data WithExpression : Expression {
     cmp var withContext: Expression
@@ -145,7 +145,7 @@ namespace net.akehurst.language.expressions.api
   }
   data CastExpression : Expression {
     cmp var expression: Expression
-    cmp var targetType: TypeReference
+    var targetType: TypeReference
     var isSafe: Boolean
   }
   data PrefixExpression : Expression {
@@ -154,35 +154,23 @@ namespace net.akehurst.language.expressions.api
   }
   data TypeTestExpression : Expression {
     cmp var expression: Expression
-    cmp var targetType: TypeReference
+    var targetType: TypeReference
   }
   data TypeReferenceExpression : Expression {
-    cmp var targetType: TypeReference
+    var targetType: TypeReference
   }
   data TypeLiteralExpression : Expression {
-    cmp var targetType: TypeReference
+    var targetType: TypeReference
   }
-  data TypeReference { }
-  data NamedTypeReference : TypeReference {
-    var possiblyQualifiedName: PossiblyQualifiedName
-    cmp var typeArguments: List<TypeReference>
-    var isNullable: Boolean
+  // a type reference is a value (David 1 January 2027): it may be held at several places; Kotlin resolves it against the types it is given
+  value interface TypeReference {
+    val isNullable: Boolean
   }
-  data UnionTypeReference : TypeReference {
-    cmp var alternatives: List<TypeReference>
-    var isNullable: Boolean
-  }
+  value NamedTypeReference : TypeReference(val possiblyQualifiedName: PossiblyQualifiedName, val typeArguments: List<TypeReference>, val isNullable: Boolean)
+  value UnionTypeReference : TypeReference(val alternatives: List<TypeReference>, val isNullable: Boolean)
   // DP43a: a tuple type written with its fields
-  data TupleTypeReference : TypeReference {
-    var typeName: PossiblyQualifiedName
-    cmp var field: List<TupleTypeFieldReference>
-    var isNullable: Boolean
-  }
-  data TupleTypeFieldReference {
-    var name: String
-    var characteristics: Set<PropertyCharacteristic>
-    cmp var typeRef: TypeReference
-  }
+  value TupleTypeReference : TypeReference(val typeName: PossiblyQualifiedName, val field: List<TupleTypeFieldReference>, val isNullable: Boolean)
+  value TupleTypeFieldReference(val name: String, val characteristics: Set<PropertyCharacteristic>, val typeRef: TypeReference)
   data GroupExpression : Expression {
     cmp var expression: Expression
   }
@@ -222,8 +210,4 @@ namespace net.akehurst.language.expressions.asm
   data TypeTestExpressionDefault : TypeTestExpression { }
   data TypeReferenceExpressionDefault : TypeReferenceExpression { }
   data TypeLiteralExpressionDefault : TypeLiteralExpression { }
-  data NamedTypeReferenceDefault : NamedTypeReference { }
-  data TupleTypeReferenceDefault : TupleTypeReference { }
-  data TupleTypeFieldReferenceDefault : TupleTypeFieldReference { }
-  data UnionTypeReferenceDefault : UnionTypeReference { }
   data GroupExpressionDefault : GroupExpression { }

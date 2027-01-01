@@ -165,28 +165,28 @@ namespace net.akehurst.language.repository
     methodReference: child[0] as String
     typeReference: (with((children as ListSeparated<Any, TypeReference, String>).items) when {
       size == 1 -> first
-      else -> UnionTypeReference() { alternatives := $self  isNullable := false }
+      else -> UnionTypeReference(alternatives := $self, isNullable := false) { }
     }) as TypeReference
     typeReferenceItem: child[0] as TypeReference
     groupedTypeReference: (when {
       child[3] == $nothing -> child[1]
-      else -> UnionTypeReference() { alternatives := List(child[1])  isNullable := true }
+      else -> UnionTypeReference(alternatives := List(child[1]), isNullable := true) { }
     }) as TypeReference
     // DP43a: 'TupleType<a: A, ...>', all type arguments named, is a tuple type
     namedTypeReference: ({
       n := child[0] as PossiblyQualifiedName
       args := (with(child[1]) when { child[0] == $nothing -> List() else -> child[0] }) as List<Any>
       in when {
-        (n.value == 'TupleType' or n.value == 'std.TupleType') and args.size > 0 and args.filter({ a -> a is TupleTypeFieldReference }).size == args.size -> TupleTypeReference() {
-          typeName := n
-          field := args as List<TupleTypeFieldReference>
+        (n.value == 'TupleType' or n.value == 'std.TupleType') and args.size > 0 and args.filter({ a -> a is TupleTypeFieldReference }).size == args.size -> TupleTypeReference(
+          typeName := n,
+          field := args as List<TupleTypeFieldReference>,
           isNullable := (with(child[2]) child[0]) != $nothing
-        }
-        else -> NamedTypeReference() {
-          possiblyQualifiedName := n
-          typeArguments := args as List<TypeReference>
+        ) { }
+        else -> NamedTypeReference(
+          possiblyQualifiedName := n,
+          typeArguments := args as List<TypeReference>,
           isNullable := (with(child[2]) child[0]) != $nothing
-        }
+        ) { }
       }
     }) as TypeReference
     typeArgumentList: ((with(child[1]) children as ListSeparated<Any, Any, String>).items) as List<Any>
@@ -194,7 +194,7 @@ namespace net.akehurst.language.repository
       n := (with(child[0]) child[0]) as Pair<String, Set<PropertyCharacteristic>>?
       in when {
         n == $nothing -> child[1]
-        else -> TupleTypeFieldReference() { name := n.first  characteristics := n.second  typeRef := child[1] as TypeReference }
+        else -> TupleTypeFieldReference(name := n.first, characteristics := n.second, typeRef := child[1] as TypeReference) { }
       }
     }) as Any
     typeArgumentName: Pair(child[1] as String, List(with(child[0]) child[0]).filter({ c -> c != $nothing }).toSet() as Set<PropertyCharacteristic>) as Pair<String, Set<PropertyCharacteristic>>
@@ -253,7 +253,6 @@ namespace net.akehurst.language.repository
     scopeItem: child[0] as Identifiable
     identifiable: Identifiable() {
       typeName := child[2] as PossiblyQualifiedName
-      identifiedBy := child[4] as Expression
       identifiedByAlternatives := List(child[4]) as List<Expression>
       inScope := $nothing
       visibility := $nothing
@@ -268,7 +267,6 @@ namespace net.akehurst.language.repository
     }
     referTo: Identifiable() {
       typeName := child[1] as PossiblyQualifiedName
-      identifiedBy := (child[3] as List<Expression>).first as Expression
       identifiedByAlternatives := child[3] as List<Expression>
       inScope := (with(child[4]) child[0]) as Expression?
       visibility := (with(child[5]) child[0]) as Expression?
@@ -344,12 +342,11 @@ namespace net.akehurst.language.repository
     references: with(child[2]) children as List<ReferenceDefinition>
     referenceDefinition: ReferenceDefinition() {
       inTypeName := child[1] as PossiblyQualifiedName
-      // a 'property p when { ... }' gives one reference expression per option
-      referenceExpressionList := (with(child[3]) children as List<Any>).flatMap({ e -> when { e is ReferenceExpression -> List(e) else -> e } }) as List<ReferenceExpression>
+      referenceExpressionList := with(child[3]) children as List<ReferenceExpression>
     }
     referenceExpression: child[0] as Any
     propertyReferenceExpression: ({
-      f := (with(child[6]) child[0]) as ReferenceExpressionProperty?
+      f := with(child[6]) child[0]
       in ReferenceExpressionProperty() {
         referringPropertyNavigation := child[1] as NavigationExpression
         refersToTypeName := child[4] as List<PossiblyQualifiedName>
@@ -359,28 +356,17 @@ namespace net.akehurst.language.repository
         identifiedBy := (with(child[5]) child[0]) as Expression?
         refersToEntry := (with(child[3]) child[0]) != $nothing
         condition := (with(child[7]) child[0]) as Expression?
-        whenOptionIndex := -1
       }
     }) as ReferenceExpressionProperty
-    propertyReferenceWhen: ({
-      nav := child[1] as NavigationExpression
-      opts := with(child[4]) children as List<ReferenceExpressionProperty>
-      in opts.foldRight(List(), { o, acc -> List(ReferenceExpressionProperty() {
-        referringPropertyNavigation := nav
-        refersToTypeName := o.refersToTypeName
-        fromNavigation := o.fromNavigation
-        fromElseNavigation := o.fromElseNavigation
-        fromInherited := o.fromInherited
-        identifiedBy := o.identifiedBy
-        refersToEntry := o.refersToEntry
-        condition := o.condition
-        whenOptionIndex := opts.size - (acc as List<Any>).size - 1
-      }) + (acc as List<Any>) })
-    }) as List<ReferenceExpressionProperty>
-    propertyWhenItem: child[0] as ReferenceExpressionProperty
+    // one object owns the navigation, written once, and the options (David 1 January 2027)
+    propertyReferenceWhen: ReferenceExpressionPropertyWhen() {
+      referringPropertyNavigation := child[1] as NavigationExpression
+      option := with(child[4]) children as List<ReferenceWhenOption>
+    }
+    propertyWhenItem: child[0] as ReferenceWhenOption
     propertyWhenOption: ({
-      f := (with(child[6]) child[0]) as ReferenceExpressionProperty?
-      in ReferenceExpressionProperty() {
+      f := with(child[6]) child[0]
+      in ReferenceWhenOption() {
         refersToTypeName := child[4] as List<PossiblyQualifiedName>
         fromNavigation := f.fromNavigation
         fromElseNavigation := f.fromElseNavigation
@@ -389,10 +375,10 @@ namespace net.akehurst.language.repository
         refersToEntry := (with(child[3]) child[0]) != $nothing
         condition := child[0] as Expression
       }
-    }) as ReferenceExpressionProperty
+    }) as ReferenceWhenOption
     propertyWhenElse: ({
-      f := (with(child[6]) child[0]) as ReferenceExpressionProperty?
-      in ReferenceExpressionProperty() {
+      f := with(child[6]) child[0]
+      in ReferenceWhenOption() {
         refersToTypeName := child[4] as List<PossiblyQualifiedName>
         fromNavigation := f.fromNavigation
         fromElseNavigation := f.fromElseNavigation
@@ -400,9 +386,10 @@ namespace net.akehurst.language.repository
         identifiedBy := (with(child[5]) child[0]) as Expression?
         refersToEntry := (with(child[3]) child[0]) != $nothing
       }
-    }) as ReferenceExpressionProperty
+    }) as ReferenceWhenOption
     condition: child[1] as Expression
-    from: ReferenceExpressionProperty() {
+    // a tuple, not an object: it owns nothing, so the reference expression built from it is the only owner of the navigations
+    from: tuple {
       fromNavigation := child[2] as NavigationExpression
       fromElseNavigation := (with(child[3]) child[0]) as NavigationExpression?
       fromInherited := (with(child[1]) child[0]) != $nothing
@@ -415,7 +402,7 @@ namespace net.akehurst.language.repository
       expression := ({ n := child[1] as NavigationExpression  in when { n.parts.isEmpty -> n.start else -> n } }) as Expression
       ofType := (with(child[2]) when { child[0] == $nothing -> List() else -> child[0] }) as List<PossiblyQualifiedName>
       condition := (with(child[3]) child[0]) as Expression?
-      referenceExpressionList := (with(child[5]) children as List<Any>).flatMap({ e -> when { e is ReferenceExpression -> List(e) else -> e } }) as List<ReferenceExpression>
+      referenceExpressionList := with(child[5]) children as List<ReferenceExpression>
     }
     ofType: child[1] as List<PossiblyQualifiedName>
     rootOrNavigation: (when { child[0] is NavigationExpression -> child[0] else -> NavigationExpression() { start := child[0] as Expression  parts := List() as List<NavigationPart> } }) as NavigationExpression

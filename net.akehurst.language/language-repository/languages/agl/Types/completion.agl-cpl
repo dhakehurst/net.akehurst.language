@@ -4,7 +4,8 @@ namespace net.akehurst.language.repository
       CompletionItem() { label := 'data' text := 'data <IDENTIFIER> {  }' }
     ]
     interfaceDefinition -> replace [
-      CompletionItem() { label := 'interface' text := 'interface <IDENTIFIER> {  }' }
+      CompletionItem() { label := 'interface' text := 'interface <IDENTIFIER> {  }' },
+      CompletionItem() { label := 'value interface' text := 'value interface <IDENTIFIER> {  }' }
     ]
     enumDefinition -> replace [
       CompletionItem() { label := 'enum' text := 'enum <IDENTIFIER> { <IDENTIFIER> }' }

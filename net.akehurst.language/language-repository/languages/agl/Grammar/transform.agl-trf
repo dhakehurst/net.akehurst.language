@@ -85,12 +85,13 @@ namespace net.akehurst.language.repository
       }) as List<RuleItem> })) { i: RuleItem -> owningRule := $result }
     overrideOperator: child[0] as String
     ruleTypeLabels: Pair((with(child[0]) child[0]) != $nothing, (with(child[1]) child[0]) != $nothing) as Pair<Boolean, Boolean>
-    rhs: (when { (child[0] as? Concatenation).items.size == 1 -> (child[0] as Concatenation).items.first  else -> child[0] }) as RuleItem
+    rhs: child[0] as RuleItem
     empty: EmptyRule() { }
     choice: child[0] as Choice
-    ambiguousChoice: ChoiceAmbiguous() { alternative := ((children as ListSeparated<Any, Concatenation, String>).items as List<Concatenation>).map({ c -> (when { c.items.size == 1 -> c.items.first else -> c }) as RuleItem }) as List<RuleItem> }
-    simpleChoice: ChoiceLongest() { alternative := ((children as ListSeparated<Any, Concatenation, String>).items as List<Concatenation>).map({ c -> (when { c.items.size == 1 -> c.items.first else -> c }) as RuleItem }) as List<RuleItem> }
-    concatenation: Concatenation() { items := children as List<RuleItem> }
+    ambiguousChoice: ChoiceAmbiguous() { alternative := (children as ListSeparated<Any, RuleItem, String>).items as List<RuleItem> }
+    simpleChoice: ChoiceLongest() { alternative := (children as ListSeparated<Any, RuleItem, String>).items as List<RuleItem> }
+    // one item is that item, not a concatenation of one: so no item is first placed in a concatenation and then moved (an object is owned once)
+    concatenation: (when { children.size == 1 -> child[0] else -> Concatenation() { items := children as List<RuleItem> } }) as RuleItem
     concatenationItem: child[0] as RuleItem
     simpleItemOrGroup: child[0] as RuleItem
     simpleItem: child[0] as SimpleItem
@@ -130,7 +131,7 @@ namespace net.akehurst.language.repository
       c := child[1] as RuleItem
       in when {
         c is Choice -> c
-        else -> Group() { groupedContent := (when { (c as? Concatenation).items.size == 1 -> (c as Concatenation).items.first  else -> c }) as RuleItem }
+        else -> Group() { groupedContent := c }
       }
     }) as RuleItem
     groupedContent: child[0] as RuleItem
