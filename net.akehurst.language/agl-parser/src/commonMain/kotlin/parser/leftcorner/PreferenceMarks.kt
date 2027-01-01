@@ -47,16 +47,10 @@ internal class PreferenceMarks(stateSet: ParserStateSet) {
     companion object {
         /** the value of a step that is refused */
         val REFUSED = Any()
-
-        /**
-         * Switch between the preference rules on finished subtrees (true, the formal definition) and the earlier next-token filter
-         * (false, formal definition Section impl-pref). Only for comparing the two while the earlier filter is still in the code.
-         */
-        var enabled: Boolean = true
     }
 
     private val a: PreferenceAnalysis = stateSet.core.preference
-    val active: Boolean = enabled && a.active
+    val active: Boolean = a.active
     private val places = if (active) a.placesFor(stateSet.canonicalUserGoalRule) else null
     private val goalRule: RuntimeRule? = if (active) stateSet.goalRule as RuntimeRule else null
 

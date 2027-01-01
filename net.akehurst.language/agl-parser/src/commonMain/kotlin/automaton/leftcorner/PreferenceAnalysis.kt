@@ -29,12 +29,15 @@ import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsGoal
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsList
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsListSeparated
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsListSimple
+import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsLiteral
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsOptional
+import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsPattern
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsTerminal
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleSet
 import net.akehurst.language.parser.api.Assoc
 import net.akehurst.language.parser.api.OptionNum
 import net.akehurst.language.parser.api.RulePosition
+import net.akehurst.language.regex.api.RegexMatcher
 
 /**
  * The static part of the preference rules of a rule set (formal definition, Section "Preference rules on finished subtrees":
@@ -296,14 +299,103 @@ internal class PreferenceAnalysis(val runtimeRuleSet: RuntimeRuleSet) {
     fun choiceOptionRank(choice: RuntimeRule, option: OptionNum): Int? {
         if (option.isChoiceOption.not()) return null
         val block = blocks[choice] ?: return null
+        return choiceOptionLine(block, choice, option)?.rank
+    }
+
+    /** the line of [block] that gives the option [option] of [choice] its rank for "later line wins" (see [choiceOptionRank]) */
+    private fun choiceOptionLine(block: Block, choice: RuntimeRule, option: OptionNum): BlockLine? {
         val item = body(choice, option)?.singleOrNull()
-        var best: Int? = null
+        var best: BlockLine? = null
         for (bl in block.lines) {
             val l = bl.line
             val hit = (l.rule == choice && l.names(option)) || (null != item && l.rule == item)
-            if (hit && (null == best || bl.rank > best)) best = bl.rank
+            if (hit && (null == best || bl.rank > best.rank)) best = bl
         }
         return best
+    }
+
+    /**
+     * A static over-approximation of "the bodies [b1] and [b2] can read the same text": both can be empty, or their non-empty texts can
+     * begin with the same character (a literal begins with its first character, a pattern with any character it can begin a match with;
+     * two patterns, a pattern that matches the empty text, or an embedded grammar can begin with any).
+     */
+    private fun maySameText(b1: List<RuntimeRule>, b2: List<RuntimeRule>): Boolean {
+        if (b1.all { nullable.contains(it) || it.isEmptyTerminal } && b2.all { nullable.contains(it) || it.isEmptyTerminal }) return true
+        val f1 = firstOf(b1) ?: return true
+        val f2 = firstOf(b2) ?: return true
+        return when {
+            f1.chars.any { f2.chars.contains(it) } -> true
+            f1.patterns.isNotEmpty() && f2.patterns.isNotEmpty() -> true
+            else -> f1.patterns.any { p -> f2.chars.any { p.isPrefixOfMatch(it.toString()) } } ||
+                    f2.patterns.any { p -> f1.chars.any { p.isPrefixOfMatch(it.toString()) } }
+        }
+    }
+
+    /** the first characters (literals) and first patterns of the non-empty texts of a symbol or body */
+    private class FirstText(val chars: MutableSet<Char> = HashSet(), val patterns: MutableSet<RegexMatcher> = HashSet())
+
+    /** the first texts of the non-empty texts of [body]; null: any character can be first */
+    private fun firstOf(body: List<RuntimeRule>): FirstText? {
+        val res = FirstText()
+        for (x in body) {
+            val f = firstText[x] ?: return null
+            res.chars.addAll(f.chars)
+            res.patterns.addAll(f.patterns)
+            if (nullable.contains(x).not() && x.isEmptyTerminal.not()) break
+        }
+        return res
+    }
+
+    /** per symbol, the first texts of its non-empty texts; no entry: any character can be first */
+    private val firstText: Map<RuntimeRule, FirstText> by lazy {
+        val any = HashSet<RuntimeRule>()
+        val res = HashMap<RuntimeRule, FirstText>()
+        for (r in allRules) {
+            if (r.hasRhs.not()) {
+                any.add(r); continue
+            }
+            when (val rhs = r.rhs) {
+                is RuntimeRuleRhsLiteral -> rhs.literalUnescaped.value.firstOrNull()?.let { res[r] = FirstText(mutableSetOf(it)) } ?: any.add(r)
+                is RuntimeRuleRhsEmpty, is RuntimeRuleRhsEmptyList -> res[r] = FirstText()
+                is RuntimeRuleRhsPattern -> {
+                    val m = rhs.matchable.aglMatcher
+                    if (null == m || null != m.matchAt("", 0)) any.add(r) else res[r] = FirstText(patterns = mutableSetOf(m))
+                }
+
+                else -> if (r.isNonTerminal && r.isEmbedded.not()) res[r] = FirstText() else any.add(r)
+            }
+        }
+        var changed = true
+        while (changed) {
+            changed = false
+            for (r in allRules) {
+                if (any.contains(r) || r.hasRhs.not() || r.isTerminal) continue
+                val bodies: List<List<RuntimeRule>> = when (val rhs = r.rhs) {
+                    is RuntimeRuleRhsGoal -> listOf(listOf(rhs.userGoalRuleItem))
+                    is RuntimeRuleRhsConcatenation -> listOf(rhs.concatItems)
+                    is RuntimeRuleRhsChoice -> rhs.options.map { o -> o.rhsItems[0].map { it as RuntimeRule } }
+                    is RuntimeRuleRhsOptional -> listOf(listOf(rhs.optionalItem))
+                    is RuntimeRuleRhsListSimple -> listOf(listOf(rhs.repeatedRhsItem))
+                    is RuntimeRuleRhsListSeparated -> listOf(listOf(rhs.repeatedRhsItem, rhs.separatorRhsItem))
+                    else -> emptyList()
+                }
+                val cur = res.getOrPut(r) { FirstText() }
+                loop@ for (b in bodies) {
+                    for (x in b) {
+                        if (any.contains(x) || res.containsKey(x).not()) {
+                            any.add(r); changed = true; break@loop
+                        }
+                        res[x]?.let {
+                            if (cur.chars.addAll(it.chars)) changed = true
+                            if (cur.patterns.addAll(it.patterns)) changed = true
+                        }
+                        if (nullable.contains(x).not() && x.isEmptyTerminal.not()) break
+                    }
+                }
+            }
+        }
+        for (r in any) res.remove(r)
+        res
     }
 
     // ---------------- build-time checks (Def prefrule, Def prefblocks) ----------------
@@ -477,7 +569,22 @@ internal class PreferenceAnalysis(val runtimeRuleSet: RuntimeRuleSet) {
             res.add(PreferenceRuleIssue(PreferenceRuleIssue.Kind.ORDER_CYCLE, refs.first(), refs.drop(1)))
         }
 
-        // a line that is never part of a pair has no effect
+        // later line wins (PF4): the line that gives an option of the block's choice its rank decides against another option that may
+        // read the same text and ranks lower (or has no line), so it has an effect
+        for ((choice, block) in blocks) {
+            val rhs = choice.rhs as? RuntimeRuleRhsChoice ?: continue
+            val opts = rhs.options.indices.map { OptionNum(it) }
+            val decider = opts.associateWith { o -> choiceOptionLine(block, choice, o) }
+            for (o in opts) {
+                val d = decider[o] ?: continue
+                val wins = opts.any { o2 ->
+                    o2 != o && (decider[o2]?.let { it.rank < d.rank } ?: true) && maySameText(body(choice, o) ?: emptyList(), body(choice, o2) ?: emptyList())
+                }
+                if (wins) effective.add(d.line.id)
+            }
+        }
+
+        // a line that is never part of a pair, nor decides a choice by "later line wins", has no effect
         for (o in occs) {
             if (effective.contains(o.bl.line.id).not()) res.add(PreferenceRuleIssue(PreferenceRuleIssue.Kind.NO_EFFECT, o.ref, emptyList()))
         }

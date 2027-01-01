@@ -1196,7 +1196,7 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
 
                 PreferenceRuleIssue.Kind.NO_EFFECT -> issueWarn(
                     po, AglGrammarIssues.GRM_046_PREFERENCE_LINE_NO_EFFECT,
-                    "Preference option $line has no effect: a node of the alternative is never compared with another node in this block"
+                    "Preference option $line has no effect: a node of the alternative is never compared with another node in this block, nor can it read the same text as a lower ranked alternative"
                 )
             }
         }
