@@ -2821,7 +2821,12 @@ class M2mTransformInterpreterCombined(
 
     /** the same object (by sameness of the untyped object); values by equality */
     private fun sameObject(og: ObjectGraphAccessorMutator, a: TypedObject, b: TypedObject): Boolean =
-        if (isValueType(a.type) || isValueType(b.type)) og.equalTo(a, b) else og.untyped(a) === og.untyped(b)
+        when {
+            og.untyped(a) === og.untyped(b) -> true
+            // value-interface review A3: the object's own type decides, not the declared one
+            isValueType(og.typeFor(og.untyped(a), a.type)) || isValueType(og.typeFor(og.untyped(b), b.type)) -> og.equalTo(a, b)
+            else -> false
+        }
 
     /**
      * the deletion switch (J2): [el] matches the target template of [rule] (or of a rule that extends it) for domain [tgt], source values ignored,
