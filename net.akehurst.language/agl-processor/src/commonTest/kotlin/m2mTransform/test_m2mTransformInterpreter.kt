@@ -17,6 +17,7 @@
 
 package net.akehurst.language.m2mTransform.processor
 
+import net.akehurst.language.expressions.processor.ExpressionsIssues
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.agl.m2mTransform.testing.TransformTestCase
 import net.akehurst.language.agl.m2mTransform.testing.TransformTestSuit
@@ -826,9 +827,11 @@ class test_m2mTransformInterpreter {
                         }
                     }
                     expectIssue(LanguageIssueKind.WARNING, "In rule 'A1_to_A2' the 'where' clause matched nothing.")
+                    // the skipped call leaves s2 unset, so the construction writes nothing into 'prop2: String': the store check's ERROR (David 1 Jan 2027)
+                    expectIssue(LanguageIssueKind.ERROR, ExpressionsIssues.EXP_150_STORE_CHECK, "The value of type 'std.Nothing' does not fit property 'prop2' of type 'std.String' of the object, a 'n2.A2'; the property is not set")
                     target("d2") {
                         element("A2") {
-                            propertyNothing("prop2")
+                            // the store check leaves prop2 not set
                         }
                     }
                 }

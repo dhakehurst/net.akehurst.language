@@ -22,12 +22,16 @@ import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.agl.simple.identityHashCodeOf
 import net.akehurst.language.types.api.StructuredType
 import net.akehurst.language.types.api.ValueType
+import net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByReflection
 
 /**
  * The deletion switch on (#93 Q10, J2, J3, references (c), DP68a, recheck3 E4, recheck4 A6, recheck6 H1-H3; David 30 Dec 2026), the same for check and enforce:
  * of the extras (objects at the top level or elements of related collections that match a rule's target pattern and are in no pair),
  * which objects are deleted ([Outcome.deleted], the largest set D that nothing outside it refers into, with what they contain),
  * which entries of related 'ref' collections are removed ([Outcome.removedEntry], E), and which stay with a WARNING ([Outcome.kept]).
+ * Links (DP89a, David 31 Dec 2026): an association link with no written name does not keep an extra, and deleting the extra unlinks it on both
+ * sides ([apply]); a name written on the kept object (a parsed reference at a class-owned end) keeps it, as any reference does; where unlinking
+ * would change a 'val' end of a kept object, an end its key reads (W16 (c)), or leave a non-nullable single end empty, the extra stays.
  *
  * @param roots the top-level objects of the target model
  * @param notExtra objects that a binding matches (partners, nested templates, members, kept 'ref' values): never extras
@@ -41,7 +45,7 @@ internal class M2mUnmatchedTargets(
     /** an extra: at the top level ([owner] null), or element [position] of collection property [property] of [owner] */
     class Candidate(val obj: TypedObject, val owner: TypedObject?, val property: String?, val position: Int)
 
-    enum class KeptReason { CONTAINS_PARTNER, REFERRED_TO, HELD_BY_VAL_OR_NOT_NULLABLE, ENTRY_NOT_REMOVABLE }
+    enum class KeptReason { CONTAINS_PARTNER, REFERRED_TO, HELD_BY_VAL_OR_NOT_NULLABLE, ENTRY_NOT_REMOVABLE, LINK_NOT_REMOVABLE }
 
     class Kept(val obj: TypedObject, val reason: KeptReason, val other: TypedObject?)
 
@@ -60,8 +64,19 @@ internal class M2mUnmatchedTargets(
     private val _place = mutableMapOf<Key, Place>()
     private val _children = mutableMapOf<Key, MutableList<TypedObject>>()
 
-    /** non-composite (reference) edges: referred object -> (referring object, property) */
-    private val _referrers = mutableMapOf<Key, MutableList<Pair<TypedObject, String>>>()
+    /** an edge that keeps the object it refers to: a reference (or a link with a written name), or a link that cannot be unlinked ([fixedLink]) */
+    private class Referrer(val from: TypedObject, val property: String, val fixedLink: Boolean)
+
+    /** non-composite (reference) edges that keep what they refer to: referred object -> referrers */
+    private val _referrers = mutableMapOf<Key, MutableList<Referrer>>()
+
+    /** DP89a: a link with no written name at end [property] of [from] to [target], which deleting [target] unlinks */
+    private class Link(val from: TypedObject, val property: String, val target: Key)
+
+    private val _links = mutableListOf<Link>()
+
+    /** the two-way write of association ends is known to this accessor-mutator only (DP89a); without it every link keeps what it links to */
+    private val _byReflection = og as? ObjectGraphAccessorMutatorByReflection
 
     private fun key(o: TypedObject) = Key(og.untyped(o))
 
@@ -109,9 +124,25 @@ internal class M2mUnmatchedTargets(
     private fun references(obj: TypedObject) {
         val type = og.typeFor(og.untyped(obj), obj.type)
         AssociationEnds.allProperty(type).filter { it.isComposite.not() && it.isStored && it.isPrimitive.not() }.forEach { p ->
-            val v = quietGet(obj, p.name.value)
+            val name = p.name.value
+            val links = _byReflection?.linksAt(obj, name)
+            if (null != links) {
+                // DP89a: an association end; a written name keeps, a link with none does not, unless it cannot be unlinked
+                val single = p.typeInstance.isCollection.not()
+                val fixed = p.isReadOnly || _byReflection.isEndReadByKey(obj, name) || (single && p.typeInstance.isNullable.not())
+                links.forEach { (target, written) ->
+                    val k = Key(target)
+                    when {
+                        written -> _referrers.getOrPut(k) { mutableListOf() }.add(Referrer(obj, name, false))
+                        fixed -> _referrers.getOrPut(k) { mutableListOf() }.add(Referrer(obj, name, true))
+                        else -> _links.add(Link(obj, name, k))
+                    }
+                }
+                return@forEach
+            }
+            val v = quietGet(obj, name)
             fun visit(el: TypedObject) {
-                if (isObject(el)) _referrers.getOrPut(key(el)) { mutableListOf() }.add(Pair(obj, p.name.value))
+                if (isObject(el)) _referrers.getOrPut(key(el)) { mutableListOf() }.add(Referrer(obj, name, false))
             }
             when {
                 og.isNothing(v) -> Unit
@@ -204,12 +235,12 @@ internal class M2mUnmatchedTargets(
         while (true) {
             val inD = mutableSetOf<Key>()
             d.forEach { closure(it.obj, inD) }
-            var referrer: Pair<Candidate, TypedObject>? = null
+            var referrer: Pair<Candidate, Referrer>? = null
             for (c in d) {
                 val own = mutableSetOf<Key>()
                 closure(c.obj, own)
                 val r = own.firstNotNullOfOrNull { k ->
-                    _referrers[k]?.firstOrNull { (from, prop) -> key(from) !in inD && (Pair(key(from), prop) to k) !in removedRefs }?.first
+                    _referrers[k]?.firstOrNull { r -> key(r.from) !in inD && (Pair(key(r.from), r.property) to k) !in removedRefs }
                 }
                 if (null != r) {
                     referrer = Pair(c, r)
@@ -217,13 +248,18 @@ internal class M2mUnmatchedTargets(
                 }
             }
             if (null == referrer) break
-            kept.add(Kept(referrer.first.obj, KeptReason.REFERRED_TO, referrer.second))
+            val reason = if (referrer.second.fixedLink) KeptReason.LINK_NOT_REMOVABLE else KeptReason.REFERRED_TO
+            kept.add(Kept(referrer.first.obj, reason, referrer.second.from))
             d = d.filter { it !== referrer.first }
         }
         return Outcome(d, removedEntry, kept)
     }
 
-    /** removes the entries and deletes the objects of [outcome] from the model (top-level ones are dropped from [roots] by the caller) */
+    /**
+     * removes the entries and deletes the objects of [outcome] from the model (top-level ones are dropped from [roots] by the caller), and unlinks
+     * the deleted objects (with what they contain) from the kept objects' association ends that hold them with no written name (DP89a);
+     * [undo] gets the old values of the properties that are not association ends (the end-write journal records the ends, DP81a)
+     */
     fun apply(outcome: Outcome, undo: MutableList<Triple<TypedObject, String, TypedObject>>? = null) {
         // an input object that is also contained in another object (Part III, Model) is taken out of its container too
         val containedInputs = outcome.deleted.filter { null == it.owner }.mapNotNull { c ->
@@ -235,7 +271,7 @@ internal class M2mUnmatchedTargets(
             val owner = cs.first().owner!!
             val property = cs.first().property!!
             val v = quietGet(owner, property)
-            undo?.add(Triple(owner, property, v))
+            if (isAssociationEnd(owner, property).not()) undo?.add(Triple(owner, property, v))
             when {
                 og.isNothing(v) -> Unit
                 v.type.isCollection -> {
@@ -253,5 +289,12 @@ internal class M2mUnmatchedTargets(
                 else -> og.setProperty(owner, property, og.nothing())
             }
         }
+        // DP89a: the links with no written name from kept objects to the deleted objects are unlinked on both sides
+        val deleted = mutableSetOf<Key>()
+        outcome.deleted.forEach { closure(it.obj, deleted) }
+        _links.filter { it.target in deleted && key(it.from) !in deleted }.forEach { l -> _byReflection?.unlink(l.from, l.property, l.target.obj) }
     }
+
+    /** true if [property] of [owner] is an association end (its old value is restored by the end-write journal, DP81a) */
+    fun isAssociationEnd(owner: TypedObject, property: String): Boolean = null != _byReflection?.linksAt(owner, property)
 }

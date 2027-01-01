@@ -325,5 +325,8 @@ object M2mTransformIssues {
     val M2M_138_UNIQUE_DROPPED = LanguageIssueDefinition("M2M-138", "Mark the domain 'unique' in the extending rule too: it inherits the marker and may not drop it (see 'Unique domains' in the m2m documentation).")
 
     /** DP58e Z2 (2) (David 30 Dec 2026): several input objects would be the partner of a top binding by identity, each at its own place */
+    /** DP89a (David 31 Dec 2026): an extra linked by a kept object at an end that unlinking would break ('val', read by its key, non-nullable single) */
+    val M2M_139_LINK_NOT_REMOVABLE = LanguageIssueDefinition("M2M-139", "Make the kept object's association end 'var' (and nullable if single-valued) and not read by its key, or relate the object (see 'Unmatched targets and the deletion switch' in the m2m documentation).")
+
     val M2M_133_TOP_PARTNER_AMBIGUOUS = LanguageIssueDefinition("M2M-133", "Give the owner of the object in the rule's target template, so that only the objects in that owner are candidates (see 'Updating existing targets' in the m2m documentation).")
 }

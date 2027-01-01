@@ -8,6 +8,7 @@ import net.akehurst.language.asm.builder.AsmSimpleBuilder
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.base.api.asQualifiedName
 import net.akehurst.language.issues.api.LanguageIssue
+import net.akehurst.language.issues.api.LanguageIssueDefinition
 import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.m2mTransform.api.DomainReference
@@ -154,6 +155,11 @@ class M2MTransformTestCaseBuilder(
 
     fun expectIssue(kind: LanguageIssueKind, message: String, phase: LanguageProcessorPhase = LanguageProcessorPhase.INTERPRET, location: InputLocation? = null, data: Any? = null) {
         _expectedIssues.add(LanguageIssue(kind, phase, location, null, message, data = data))
+    }
+
+    /** an expected issue that has a [definition] (its code and hint) */
+    fun expectIssue(kind: LanguageIssueKind, definition: LanguageIssueDefinition, message: String, phase: LanguageProcessorPhase = LanguageProcessorPhase.INTERPRET, location: InputLocation? = null, data: Any? = null) {
+        _expectedIssues.add(LanguageIssue(kind, phase, location, definition.code, message, definition.hint, data))
     }
 
     fun target(
