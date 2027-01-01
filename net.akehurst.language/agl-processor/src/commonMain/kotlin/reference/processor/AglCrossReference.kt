@@ -82,13 +82,13 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                 references = 'references' '{' referenceDefinition* '}' ;
                 referenceDefinition = 'in' possiblyQualifiedTypeReference '{' referenceExpression* '}' ;
                 referenceExpression = propertyReferenceExpression | propertyReferenceWhen | collectionReferenceExpression ;
-                propertyReferenceExpression = 'property' rootOrNavigation 'refers-to' refersToEntry? typeReferences byGlobalIdentifier? from? condition? ;
+                propertyReferenceExpression = 'property' rootOrNavigation 'refers-to' refersToEntry? typeReferences identifiedBy? from? condition? ;
                 propertyReferenceWhen = 'property' rootOrNavigation 'when' '{' propertyWhenItem+ '}' ;
                 propertyWhenItem = propertyWhenOption | propertyWhenElse ;
-                propertyWhenOption = expression '->' 'refers-to' refersToEntry? typeReferences byGlobalIdentifier? from? ;
-                propertyWhenElse = 'else' '->' 'refers-to' refersToEntry? typeReferences byGlobalIdentifier? from? ;
+                propertyWhenOption = expression '->' 'refers-to' refersToEntry? typeReferences identifiedBy? from? ;
+                propertyWhenElse = 'else' '->' 'refers-to' refersToEntry? typeReferences identifiedBy? from? ;
                 refersToEntry = 'entry' ;
-                byGlobalIdentifier = 'by' 'global-identifier' ;
+                identifiedBy = 'by' expression ;
                 condition = 'when' expression ;
                 from = 'from' fromInherited? rootOrNavigation fromElse? ;
                 fromInherited = 'inherited' ;
@@ -165,12 +165,12 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             cmp var str referenceExpressionList: List<ReferenceExpression>
           }
           data ReferenceExpressionProperty : ReferenceExpression {
-            constructor(referringPropertyNavigation: NavigationExpression, refersTo: List<TypeDefinition>, fromNavigation: NavigationExpression, condition: Expression, fromElseNavigation: NavigationExpression, fromInherited: Boolean, whenOptionIndex: Integer, byGlobalIdentifier: Boolean, refersToEntry: Boolean)
+            constructor(referringPropertyNavigation: NavigationExpression, refersTo: List<TypeDefinition>, fromNavigation: NavigationExpression, condition: Expression, fromElseNavigation: NavigationExpression, fromInherited: Boolean, whenOptionIndex: Integer, refersToEntry: Boolean, identifiedBy: Expression)
             cmp val str fromNavigation: NavigationExpression?
             cmp val str fromElseNavigation: NavigationExpression?
             val str fromInherited: Boolean
-            val str byGlobalIdentifier: Boolean
             val str refersToEntry: Boolean
+            cmp val str identifiedBy: Expression?
             cmp val str referringPropertyNavigation: NavigationExpression
             ref val str refersTo: List<TypeDefinition>
             drv refersToTypeDefinition: List<TypeDefinition>
@@ -406,15 +406,15 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         ref("propertyWhenElse")
                     }
                     concatenation("propertyWhenOption") {
-                        ref("expression"); lit("->"); lit("refers-to"); opt { ref("refersToEntry") }; ref("typeReferences"); opt { ref("byGlobalIdentifier") }; opt { ref("from") }
+                        ref("expression"); lit("->"); lit("refers-to"); opt { ref("refersToEntry") }; ref("typeReferences"); opt { ref("identifiedBy") }; opt { ref("from") }
                     }
                     concatenation("propertyWhenElse") {
-                        lit("else"); lit("->"); lit("refers-to"); opt { ref("refersToEntry") }; ref("typeReferences"); opt { ref("byGlobalIdentifier") }; opt { ref("from") }
+                        lit("else"); lit("->"); lit("refers-to"); opt { ref("refersToEntry") }; ref("typeReferences"); opt { ref("identifiedBy") }; opt { ref("from") }
                     }
                     concatenation("propertyReferenceExpression") {
-                        lit("property"); ref("rootOrNavigation"); lit("refers-to"); opt { ref("refersToEntry") }; ref("typeReferences"); opt { ref("byGlobalIdentifier") }; opt { ref("from") }; opt { ref("condition") }
+                        lit("property"); ref("rootOrNavigation"); lit("refers-to"); opt { ref("refersToEntry") }; ref("typeReferences"); opt { ref("identifiedBy") }; opt { ref("from") }; opt { ref("condition") }
                     }
-                    concatenation("byGlobalIdentifier") { lit("by"); lit("global-identifier") }
+                    concatenation("identifiedBy") { lit("by"); ref("expression") }
                     concatenation("refersToEntry") { lit("entry") }
                     concatenation("condition") { lit("when"); ref("expression") }
                     concatenation("from") { lit("from"); opt { ref("fromInherited") }; ref("rootOrNavigation"); opt { ref("fromElse") } }
@@ -492,8 +492,8 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     propertyOf(setOf(VAL, CMP, STR), "fromNavigation", "NavigationExpression", true)
                     propertyOf(setOf(VAL, CMP, STR), "fromElseNavigation", "NavigationExpression", true)
                     propertyOf(setOf(VAL, STR), "fromInherited", "Boolean", false)
-                    propertyOf(setOf(VAL, STR), "byGlobalIdentifier", "Boolean", false)
                     propertyOf(setOf(VAL, STR), "refersToEntry", "Boolean", false)
+                    propertyOf(setOf(VAL, CMP, STR), "identifiedBy", "Expression", true)
                     propertyOf(setOf(VAL, CMP, STR), "referringPropertyNavigation", "NavigationExpression", false)
                     propertyOf(setOf(VAL, REF, STR), "refersTo", "List", false, kotlinHoldsReference = true){
                         typeArgument("TypeDefinition")
@@ -511,8 +511,8 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         parameter(setOf(), "fromElseNavigation", "NavigationExpression")
                         parameter(setOf(), "fromInherited", "Boolean")
                         parameter(setOf(), "whenOptionIndex", "Integer")
-                        parameter(setOf(), "byGlobalIdentifier", "Boolean")
                         parameter(setOf(), "refersToEntry", "Boolean")
+                        parameter(setOf(), "identifiedBy", "Expression")
                     }
                 }
                 data("ReferenceExpressionCollection", ReferenceExpressionCollectionDefault::class) {

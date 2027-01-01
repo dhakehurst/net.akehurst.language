@@ -356,7 +356,7 @@ namespace net.akehurst.language.repository
         fromNavigation := f.fromNavigation
         fromElseNavigation := f.fromElseNavigation
         fromInherited := f.fromInherited == true
-        byGlobalIdentifier := (with(child[5]) child[0]) != $nothing
+        identifiedBy := (with(child[5]) child[0]) as Expression?
         refersToEntry := (with(child[3]) child[0]) != $nothing
         condition := (with(child[7]) child[0]) as Expression?
         whenOptionIndex := -1
@@ -371,7 +371,7 @@ namespace net.akehurst.language.repository
         fromNavigation := o.fromNavigation
         fromElseNavigation := o.fromElseNavigation
         fromInherited := o.fromInherited
-        byGlobalIdentifier := o.byGlobalIdentifier
+        identifiedBy := o.identifiedBy
         refersToEntry := o.refersToEntry
         condition := o.condition
         whenOptionIndex := opts.size - (acc as List<Any>).size - 1
@@ -385,7 +385,7 @@ namespace net.akehurst.language.repository
         fromNavigation := f.fromNavigation
         fromElseNavigation := f.fromElseNavigation
         fromInherited := f.fromInherited == true
-        byGlobalIdentifier := (with(child[5]) child[0]) != $nothing
+        identifiedBy := (with(child[5]) child[0]) as Expression?
         refersToEntry := (with(child[3]) child[0]) != $nothing
         condition := child[0] as Expression
       }
@@ -397,7 +397,7 @@ namespace net.akehurst.language.repository
         fromNavigation := f.fromNavigation
         fromElseNavigation := f.fromElseNavigation
         fromInherited := f.fromInherited == true
-        byGlobalIdentifier := (with(child[5]) child[0]) != $nothing
+        identifiedBy := (with(child[5]) child[0]) as Expression?
         refersToEntry := (with(child[3]) child[0]) != $nothing
       }
     }) as ReferenceExpressionProperty
@@ -409,7 +409,7 @@ namespace net.akehurst.language.repository
     }
     fromElse: child[1] as NavigationExpression
     fromInherited: child[0] as String
-    byGlobalIdentifier: child[0] as String
+    identifiedBy: child[1] as Expression
     refersToEntry: child[0] as String
     collectionReferenceExpression: ReferenceExpressionCollection() {
       expression := ({ n := child[1] as NavigationExpression  in when { n.parts.isEmpty -> n.start else -> n } }) as Expression

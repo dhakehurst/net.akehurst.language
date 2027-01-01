@@ -150,19 +150,18 @@ class test_ReferenceResolverSimple_entry {
     }
 
     @Test
-    fun entry_with_by_global_identifier__error() {
+    fun entry_for_a_type_looked_up_by_identity_index__error() {
         val refs = CrossReferenceString(
             """
             namespace test.Test
                 globally-identify Def by List(id)
-                refer-to Def by id entry ${'$'}container
                 references {
-                    in Pick { property qname refers-to entry Member by global-identifier }
+                    in Pick { property qname refers-to entry Def }
                 }
             """.trimIndent()
         )
         val errors = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(processor.typesDomain), refs).allIssues.errors.map { it.message }
-        assertTrue(errors.any { it.contains("'refers-to entry' cannot be used with 'by global-identifier'") }, errors.toString())
+        assertTrue(errors.any { it.contains("'refers-to entry' finds the entry of a scope item, but the referred type(s) are looked up through the identity index") }, errors.toString())
     }
 
     @Test

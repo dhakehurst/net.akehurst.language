@@ -91,6 +91,12 @@ interface CrossReferenceDomain : Domain<CrossReferenceNamespace, DeclarationsFor
      * Empty if there is none (the element's global identity is the one deduced from scopes), more than one candidate if ambiguous.
      */
     fun globalIdentifyingExpressionFor(typesDomain: TypesDomain, typeQualifiedName: QualifiedName): CrossReferenceMatch<GlobalIdentifiable> = CrossReferenceMatch.none()
+
+    /**
+     * identity design v5.1 rule 9: true if a reference to the type written without 'by' is looked up through the identity index
+     * (the type's identity is a 'globally-identify', and no 'refer-to' line names it or a subtype), false if by names in scopes
+     */
+    fun isLookedUpByIdentityIndex(typesDomain: TypesDomain, typeQualifiedName: QualifiedName): Boolean = false
 }
 
 /**
@@ -371,10 +377,11 @@ interface ReferenceExpressionProperty : ReferenceExpression {
     val fromElseNavigation: NavigationExpression? get() = null
 
     /**
-     * 'refers-to T by global-identifier' (I5, I10, David 16 Dec 2026): the reference is looked up by the declared global identity
-     * ('globally-identify') of the target, not by names in scopes; false: by names in scopes
+     * 'property p refers-to T by e' (identity design v5.1 rule 9): the reference text is matched against the value of 'e' on each candidate target
+     * (the objects of T that the reference can see in its scopes), instead of against their names; null: rule 9 default lookup
+     * ('refer-to' line, else the identity of T when it is exactly one String, else for 'globally-identify' through the identity index)
      */
-    val byGlobalIdentifier: Boolean get() = false
+    val identifiedBy: Expression? get() = null
 
     /**
      * 'refers-to entry T': the name is looked up as for 'refers-to', and the reference is set to the entry of the scope item found

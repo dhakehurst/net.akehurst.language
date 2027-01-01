@@ -834,7 +834,9 @@ class ReferenceResolverSimple(
         scope: Scope, contextScope: Scope, fromScopes: List<Scope>?, chain: ChainLookup?, self: Any, type: TypeInstance, refExpr: ReferenceExpressionPropertyDefault, qName: List<String>,
         index: Int? = null
     ) {
-        if (refExpr.byGlobalIdentifier) {
+        // rule 9: without 'by', a reference to types whose identity is a 'globally-identify' (and that have no 'refer-to' line) is looked up through the identity index
+        val referable = refExpr.refersToTypeDefinition.filter { it.isReferableType }
+        if (null == refExpr.identifiedBy && referable.isNotEmpty() && referable.all { crossReferenceDomain.isLookedUpByIdentityIndex(typesDomain, it.qualifiedName) }) {
             handleCreateReferenceByGlobalIdentity(self, type, refExpr, qName, index)
             return
         }
@@ -855,6 +857,11 @@ class ReferenceResolverSimple(
         val selfStr = _elements.elementOrNull(self)
         val outerExcluding = _excluding
         _excluding = selfStr?.let { r -> { f: Found -> isNamedByReference(f, r, refExpr) } }
+        // 'refers-to T by e' (rule 9): the last part of the name is matched against the value of 'e' on each item, not against the item's name
+        val outerMatchBy = _matchBy
+        val outerIsLastPart = _isLastPart
+        _matchBy = refExpr.identifiedBy
+        _isLastPart = false
         // 'global-prefix': a name whose first part is the prefix is looked up from the root scopes only, without that part
         val globalPrefix = crossReferenceDomain.globalPrefixFor(typesDomain, refExpr)
         val isGlobal = null != globalPrefix && qName.size > 1 && qName.first() == globalPrefix
@@ -876,6 +883,8 @@ class ReferenceResolverSimple(
             }
         } } finally {
             _excluding = outerExcluding
+            _matchBy = outerMatchBy
+            _isLastPart = outerIsLastPart
         }
         val targets = when {
             // 'refers-to entry T': the entries of the items found (an alias is its own entry), not what they stand for
@@ -1051,10 +1060,10 @@ class ReferenceResolverSimple(
         val first = qName.first()
         var found = emptyList<Found>()
         for (s in chain.asReversed()) {
-            found = when {
+            found = lastPart(qName.size == 1) { when {
                 s.scopePath.isEmpty() && s !== homeRoot -> ownedItems(s, first, Access.INSIDE)
                 else -> localResolve(s, first, Access.INSIDE, mutableListOf())
-            }
+            } }
             if (found.isEmpty() && qName.size > 1) {
                 // a child scope with that name, without an item
                 s.getChildScopeOrNull(first)?.let { found = listOf(Found(first, it.forTypeName, null, s)) }
@@ -1077,7 +1086,7 @@ class ReferenceResolverSimple(
         val first = qName.first()
         var found = emptyList<Found>()
         for (d in (maxDepth - 1) downTo 0) {
-            found = chains.filter { it.size > d }.flatMap { ch -> firstPartIn(ch[d], first, qName.size > 1, homeRoot) }.distinct()
+            found = lastPart(qName.size == 1) { chains.filter { it.size > d }.flatMap { ch -> firstPartIn(ch[d], first, qName.size > 1, homeRoot) }.distinct() }
             if (found.isNotEmpty()) break
         }
         return resolveRest(found, qName.drop(1)).filter { null != it.item }
@@ -1098,8 +1107,8 @@ class ReferenceResolverSimple(
     /** the remaining parts of a qualified name, each looked up only inside the scope found for the part before, and only items visible from outside are found */
     private fun resolveRest(start: List<Found>, rest: List<String>): List<Found> {
         var found = start
-        for (seg in rest) {
-            found = found.flatMap { f ->
+        for ((i, seg) in rest.withIndex()) {
+            found = lastPart(i == rest.size - 1) { found.flatMap { f ->
                 // an item found by a further name ('identify T by a | b') has its scope under its first name
                 val ns = f.owner.getChildScopeOrNull(f.name) ?: elementOf(f.item)?.let { scopeOfElement(it) }
                 when (ns) {
@@ -1112,14 +1121,61 @@ class ReferenceResolverSimple(
                         }
                     }
                 }
-            }
+            } }
         }
         return found
     }
 
-    /** items named 'name' owned by scope 's', that are visible with 'access' */
-    private fun ownedItems(s: Scope, name: String, access: Access): List<Found> =
-        s.items[name]?.map { (typeName, p) -> Found(name, typeName, p.second, s) }?.filter { isVisible(visibilityOf(it), access) && _excluding?.invoke(it) != true } ?: emptyList()
+    /**
+     * items named 'name' owned by scope 's', that are visible with 'access';
+     * for the last part of a name looked up by 'refers-to T by e': the items (of any name) whose element gives 'name' as the value of 'e'
+     */
+    private fun ownedItems(s: Scope, name: String, access: Access): List<Found> {
+        val by = _matchBy?.takeIf { _isLastPart }
+        val items = when (by) {
+            null -> s.items[name]?.map { (typeName, p) -> Found(name, typeName, p.second, s) } ?: emptyList()
+            else -> s.items.flatMap { (n, byType) -> byType.map { (typeName, p) -> Found(n, typeName, p.second, s) } }
+                .distinctBy { f -> IdentityKey(elementOf(f.item) ?: f) }
+                .filter { f -> byValueOf(by, f) == name }
+        }
+        return items.filter { isVisible(visibilityOf(it), access) && _excluding?.invoke(it) != true }
+    }
+
+    /** true if the found item is found by 'name': its own name, or for the last part of a lookup 'by e' the value of 'e' on its element */
+    private fun isFoundBy(f: Found, name: String): Boolean = when (val by = _matchBy?.takeIf { _isLastPart }) {
+        null -> f.name == name
+        else -> byValueOf(by, f) == name
+    }
+
+    /** the value of 'e' of 'refers-to T by e' on the element of the found item, as a name; cached per expression and element */
+    private fun byValueOf(by: Expression, f: Found): String? {
+        val el = elementOf(f.item) ?: return null
+        val cache = _byValueCache.getOrPut(by) { IdentityMap() }
+        return when {
+            cache.containsKey(el) -> cache[el]
+            else -> {
+                val v = try { nameValue(evaluate(by, el)) } catch (e: Throwable) { null }
+                cache[el] = v
+                v
+            }
+        }
+    }
+
+    private val _byValueCache = mutableMapOf<Expression, IdentityMap<Any, String?>>()
+
+    // while a reference 'refers-to T by e' is looked up: 'e'; and whether the part of the name being looked up is its last part
+    private var _matchBy: Expression? = null
+    private var _isLastPart: Boolean = false
+
+    private inline fun <R> lastPart(isLast: Boolean, f: () -> R): R {
+        val outer = _isLastPart
+        _isLastPart = isLast
+        try {
+            return f()
+        } finally {
+            _isLastPart = outer
+        }
+    }
 
     // while a reference is looked up: the items that are not targets of it (see handleCreateReference)
     private var _excluding: ((Found) -> Boolean)? = null
@@ -1179,9 +1235,9 @@ class ReferenceResolverSimple(
                     targetsOf(si, impEl, s).flatMap { t ->
                         val direct = when (si.kind) {
                             // the element is imported under the name it is imported by (e.g. an alias for it), or its own name
-                            ScopeImportKind.IMPORT_ELEMENT -> foundForElement(t).filter { it.name == name || importedNameOf(si, impEl) == name }.map { Found(name, it.typeName, it.item, it.owner) }
+                            ScopeImportKind.IMPORT_ELEMENT -> foundForElement(t).filter { isFoundBy(it, name) || importedNameOf(si, impEl) == name }.map { Found(name, it.typeName, it.item, it.owner) }
                             // the items whose entry is the referred object, by their own names or the name they are imported by
-                            ScopeImportKind.IMPORT_ENTRY -> itemsWithEntry(t).filter { it.name == name || importedNameOf(si, impEl) == name }.map { Found(name, it.typeName, it.item, it.owner) }
+                            ScopeImportKind.IMPORT_ENTRY -> itemsWithEntry(t).filter { isFoundBy(it, name) || importedNameOf(si, impEl) == name }.map { Found(name, it.typeName, it.item, it.owner) }
                             else -> scopeOfAnyElement(t)?.let { localResolve(it, name, Access.OUTSIDE, visited) } ?: emptyList()
                         }
                         // for an entry import, the nested scopes are those of the elements its items stand for
@@ -1306,7 +1362,7 @@ class ReferenceResolverSimple(
     private fun resolveMembersOf(s: Scope, qName: List<String>): List<Found> {
         if (qName.isEmpty()) return emptyList()
         val first = qName.first()
-        val found = localResolve(s, first, Access.OUTSIDE, mutableListOf()).ifEmpty {
+        val found = lastPart(qName.size == 1) { localResolve(s, first, Access.OUTSIDE, mutableListOf()) }.ifEmpty {
             childScopeInSame(s, first)?.let { (o, ch) -> listOf(Found(first, ch.forTypeName, null, o)) } ?: emptyList()
         }
         return resolveRest(found, qName.drop(1)).filter { null != it.item }
@@ -1315,7 +1371,7 @@ class ReferenceResolverSimple(
     /** items for 'qName' among the members of the inherited scope 's', as seen from a subtype (then the rest as seen from outside) */
     private fun resolveInheritedMembersOf(s: Scope, qName: List<String>): List<Found> {
         if (qName.isEmpty()) return emptyList()
-        val found = localResolve(s, qName.first(), Access.SUBTYPE, mutableListOf())
+        val found = lastPart(qName.size == 1) { localResolve(s, qName.first(), Access.SUBTYPE, mutableListOf()) }
         return resolveRest(found, qName.drop(1)).filter { null != it.item }
     }
 

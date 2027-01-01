@@ -54,7 +54,7 @@ class test_ReferenceResolverSimple_namedByReference {
             """
             namespace test.Test
                 identify Def by id
-                identify Perform by id
+                refer-to Perform by id
                 identify Use by id
                 scope Def { }
                 references {

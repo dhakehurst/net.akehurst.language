@@ -78,7 +78,7 @@ object ReferencesIssues {
     /** The of-type of a 'forall' is not a subtype of the type of the loop variable. */
     val REF_017_OF_TYPE_NOT_SUBTYPE = LanguageIssueDefinition("REF-017", "Use a subtype of the elements of the collection.")
 
-    /** 'refers-to entry' is used with 'by global-identifier'. */
+    /** 'refers-to entry' is used for a type that is looked up through the identity index ('globally-identify'). */
     val REF_018_ENTRY_WITH_GLOBAL_IDENTIFIER = LanguageIssueDefinition("REF-018", "Use one of them.")
 
     /** 'else' is used where there is no 'from $previous...'; it is ignored. */
@@ -90,10 +90,10 @@ object ReferencesIssues {
     /** The referring property is not declared 'ref' in the types. */
     val REF_021_REFERRING_PROPERTY_NOT_REF = LanguageIssueDefinition("REF-021", "Declare the property 'ref' in the types definition.")
 
-    /** 'by global-identifier' is used with 'from'. */
+    /** 'from' is used for a type that is looked up through the identity index ('globally-identify'). */
     val REF_022_GLOBAL_IDENTIFIER_WITH_FROM = LanguageIssueDefinition("REF-022", "Remove the 'from': a global identity is not looked up in scopes.")
 
-    /** 'by global-identifier' is used for a type that has no 'globally-identify'. */
+    /** No longer reported (identity design v5.1 rule 9): was 'by global-identifier' for a type without 'globally-identify'; see REF-072, REF-073. */
     val REF_023_NO_GLOBAL_IDENTITY = LanguageIssueDefinition("REF-023", "Add a 'globally-identify' for the type or one of its supertypes.")
 
     /** A global identity used to look up references reads a reference. */
@@ -236,4 +236,16 @@ object ReferencesIssues {
 
     /** rule 2 (WARNING): a part of an identity can be '$nothing'; the object then has no identity. */
     val REF_071_IDENTITY_NULLABLE_PART = LanguageIssueDefinition("REF-071", "Give the property a default, or read a non-null one (see 'Identity' in the references documentation).")
+
+    /** rule 9: 'refers-to T' where neither T nor a subtype has an identity or a 'refer-to' line. */
+    val REF_072_REFERS_TO_WITHOUT_NAME = LanguageIssueDefinition("REF-072", "Write 'identify T by ..' or 'refer-to T by ..' (see 'Lookup' in the references documentation).")
+
+    /** rule 9: 'refers-to T' (no 'by') finds T by its identity, but that identity is not exactly one String, or reads a reference. */
+    val REF_073_REFERS_TO_IDENTITY_NOT_A_NAME = LanguageIssueDefinition("REF-073", "Write 'refer-to T by name' (see 'Lookup' in the references documentation).")
+
+    /** rule 9 (WARNING): a subtype's own identity, searched by 'refers-to T', is not exactly one String; its objects are not found by it. */
+    val REF_074_REFERS_TO_SUBTYPE_IDENTITY_NOT_A_NAME = LanguageIssueDefinition("REF-074", "Write a 'refer-to' line for the subtype (see 'Lookup' in the references documentation).")
+
+    /** rule 9: 'refers-to T by e' where 'e' does not give a String. */
+    val REF_075_REFERS_TO_BY_NOT_STRING = LanguageIssueDefinition("REF-075", "Let 'e' give the name the reference is written with, a String (see 'Lookup' in the references documentation).")
 }

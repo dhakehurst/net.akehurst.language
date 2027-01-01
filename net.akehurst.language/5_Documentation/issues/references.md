@@ -136,8 +136,10 @@ Hint: Use a subtype of the elements of the collection.
 
 ### REF-018
 
-**`refers-to entry` is used with `by global-identifier` (error).**
+**`refers-to entry` is used for a type that is looked up through the identity index (error).**
 Hint: Use one of them.
+
+A type with a `globally-identify` (and no `refer-to` line) is looked up through the identity index, which has no scope items and so no entries.
 
 ### REF-019
 
@@ -165,21 +167,21 @@ taken as they are, so a referring property must be declared `ref` there.
 
 ### REF-022
 
-**`by global-identifier` is used with `from` (error).**
+**`from` is used for a type that is looked up through the identity index (error).**
 Hint: Remove the `from`: a global identity is not looked up in scopes.
 
 ### REF-023
 
-**`by global-identifier` is used for a type that has no `globally-identify` (error).**
-Hint: Add a `globally-identify` for the type or one of its supertypes.
+**No longer reported.** It was raised for `by global-identifier`, which is gone: `refers-to T` finds a `globally-identify`
+type through the identity index by itself (see [Lookup](../dsl/references.md#lookup)). See REF-072 and REF-073.
 
 ### REF-024
 
 **A global identity used to look up references reads a reference (error).**
 Hint: Read the written name of the reference with `&p.reference` instead.
 
-An identity used by `by global-identifier` is evaluated before the references are resolved, so it cannot read a
-resolved reference.
+A `globally-identify` identity used by `refers-to T` is known only after the references it reads are resolved, so it cannot be
+used to find them.
 
 ### REF-025
 
@@ -319,7 +321,7 @@ The value of the referring property is not a `String` or a `List<String>`.
 Hint: Check the name, that the element is defined, and that it is visible from here (scopes, imports).
 
 `circle c connect c to x` gives `Reference 'x' not resolved, to type(s) [Circle, Square] in scope '/'`.
-Also raised for `by global-identifier` when no element has that global identity.
+Also raised when no object of a `globally-identify` type has that global identity.
 
 ### REF-038
 
@@ -530,3 +532,34 @@ The object is compared by its qualified identity, so the identity is known only 
 Hint: Give the property a default, or read a non-null one (see 'Identity' in the references documentation).
 
 An object whose part is `$nothing` has no identity: it equals only itself and is never a duplicate.
+
+## Lookup
+
+These are found when the references definition is checked (identity design rule 9). See [Lookup](../dsl/references.md#lookup).
+
+### REF-072
+
+**`refers-to T` where neither `T` nor a subtype has an identity or a `refer-to` line (error).**
+Hint: Write 'identify T by ..' or 'refer-to T by ..' (see 'Lookup' in the references documentation).
+
+Nothing could be found by such a reference: objects are found by names that an `identify` or `refer-to` line gives them.
+
+### REF-073
+
+**`refers-to T` finds `T` by its identity, but that identity is not exactly one String, or reads a reference (error).**
+Hint: Write 'refer-to T by name' (see 'Lookup' in the references documentation).
+
+With `identify Table by List(schema, name)`, `property table refers-to Table` cannot match the written text against the identity; write
+`refer-to Table by name`, or `property table refers-to Table by name`. An identity that reads a reference is known only after resolution.
+
+### REF-074
+
+**A subtype's own identity, searched by `refers-to T`, is not exactly one String (warning).**
+Hint: Write a 'refer-to' line for the subtype (see 'Lookup' in the references documentation).
+
+Objects of that subtype are not found by their identity.
+
+### REF-075
+
+**`refers-to T by e` where `e` does not give a String (error).**
+Hint: Let 'e' give the name the reference is written with, a String (see 'Lookup' in the references documentation).

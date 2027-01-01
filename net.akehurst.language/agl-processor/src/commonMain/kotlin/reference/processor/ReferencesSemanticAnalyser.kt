@@ -90,10 +90,13 @@ class ReferencesSemanticAnalyser(
     private var _previousType: TypeDefinition? = null
     private var _typeResolver: ExpressionTypeResolver? = null
     private var _typesDomain: TypesDomain? = null
+    /** the lookup of the definition being checked over its types domain (identity definitions, rule 9) */
+    private var _lookup: CrossReferenceLookup? = null
 
     override fun clear() {
         _grammarNamespace = null
         _typesDomain = null
+        _lookup = null
         _containerTypes.clear()
         _containerTypesNamespace = null
         _locationMap = null
@@ -228,6 +231,7 @@ class ReferencesSemanticAnalyser(
 
                     else -> {
                         _typeResolver = ExpressionTypeResolver(typesDomain, ns, _issues, refReadsBeforeResolution = true)
+                        if (null == _lookup) _lookup = CrossReferenceLookup(asm, typesDomain)
                         _grammarNamespace = ns
                         _declarations = it
                         resolveTypeReferences(it, importedNamespaces)
@@ -1019,9 +1023,7 @@ class ReferencesSemanticAnalyser(
         // 'from' and 'else' are evaluated on the element of the 'in' block
         val inType = _inType ?: contextType
         checkNavigations(refExpr.fromNavigation, inType, "$what, from", refExpr)
-        if (refExpr.byGlobalIdentifier) checkByGlobalIdentifier(crossReferenceDomain, refExpr, what, importedNamespaces)
-        // 'refers-to entry T': the entry of a scope item; a lookup by global identity finds no scope item
-        if (refExpr.byGlobalIdentifier && refExpr.refersToEntry) raiseError(refExpr, ReferencesIssues.REF_018_ENTRY_WITH_GLOBAL_IDENTIFIER, "$what: 'refers-to entry' cannot be used with 'by global-identifier'")
+        checkLookup(refExpr, what)
         refExpr.fromElseNavigation?.let { elseNav ->
             val fromStart = refExpr.fromNavigation?.start
             when {
@@ -1076,28 +1078,98 @@ class ReferencesSemanticAnalyser(
     }
 
     /**
-     * 'refers-to T by global-identifier' (I5, I10): the reference is looked up by global identity, not in scopes, so 'from' does not apply;
-     * each referred-to type must have a declared global identity ('globally-identify' for it or a supertype)
+     * identity design v5.1 rule 9 (Part C): how the reference is looked up.
+     * - 'refers-to T' where neither T nor a subtype has an identity or a 'refer-to' line: nothing can be found by it (ERROR REF-072)
+     * - 'refers-to T by e': 'e', evaluated on a T, must give a String (ERROR REF-075)
+     * - 'refers-to T' (no 'by', no 'refer-to' line for T): T is looked up by its identity, which must be exactly one String (a 'globally-identify':
+     *   also a List of Strings) and read no reference (ERROR REF-073; a 'globally-identify' reading a reference REF-024);
+     *   a subtype's own identity that is not exactly one String is a WARNING (REF-074)
+     * - looked up through the identity index: 'from' and 'refers-to entry' do not apply (REF-022, REF-018)
      */
-    private fun checkByGlobalIdentifier(crossReferenceDomain: CrossReferenceDomain, refExpr: ReferenceExpressionPropertyDefault, what: String, importedNamespaces: List<TypesNamespace>) {
-        if (null != refExpr.fromNavigation) raiseError(refExpr, ReferencesIssues.REF_022_GLOBAL_IDENTIFIER_WITH_FROM, "$what: 'by global-identifier' is looked up by global identity, not in scopes, 'from' can't be used with it")
-        val declared = crossReferenceDomain.declarationsForNamespace.flatMap { it.globalIdentifiable }
-            .mapNotNull { gid -> findReferredToType(gid.typeDefinition.key.asPossiblyQualifiedName, importedNamespaces)?.let { Pair(gid, it) } }
-        val checked = mutableSetOf<GlobalIdentifiable>()
-        writtenTypes(refExpr.refersTo).forEach { (tn, type) ->
-            val t = type ?: return@forEach
-            if (declared.none { (_, d) -> t.conformsTo(d) }) {
-                raiseError(refExpr, ReferencesIssues.REF_023_NO_GLOBAL_IDENTITY, "$what: 'by global-identifier' needs a global identity for '${tn.value}', but there is no 'globally-identify' for it or a supertype")
+    private fun checkLookup(refExpr: ReferenceExpressionPropertyDefault, what: String) {
+        val lookup = _lookup ?: return
+        val typesDomain = _typesDomain ?: return
+        val defs = lookup.identityDefinitions
+        val written = writtenTypes(refExpr.refersTo).mapNotNull { (tn, t) -> t?.let { Pair(tn, it) } }.filter { it.second.isReferableType }
+        val exprLoc = refExpr.identifiedBy?.let { e -> _locationMap?.get(e)?.let { e } } ?: refExpr
+        written.forEach { (tn, t) ->
+            val family = lookup.typesConformingTo(t).ifEmpty { listOf(t) }
+            val hasName = family.any { null != defs.definitionFor(it) || lookup.hasReferToLine(it) }
+            if (hasName.not() && refExpr.refersToEntry.not()) {
+                raiseError(
+                    refExpr, ReferencesIssues.REF_072_REFERS_TO_WITHOUT_NAME,
+                    "$what: nothing can be found by 'refers-to ${tn.value}', neither '${t.name.value}' nor a subtype of it has an identity or a 'refer-to' line"
+                )
+                return@forEach
             }
-            // I10 (David 15 Dec 2026): a global identity used to look up a reference is evaluated before the references are resolved,
-            // so it may not read a reference; this applies to the identity of the referred type and of each of its subtypes
-            declared.filter { (gid, d) -> (t.conformsTo(d) || d.conformsTo(t)) && checked.add(gid) }.forEach { (gid, d) ->
-                referencesReadBy(gid.identifiedBy, d).forEach { p ->
-                    raiseError(
-                        refExpr, ReferencesIssues.REF_024_GLOBAL_IDENTITY_READS_REFERENCE,
-                        "$what: 'by global-identifier' looks up the global identity 'globally-identify ${gid.typeDefinition.key.asString(".")} by ${gid.identifiedBy.asString()}', which reads the reference '$p'; an identity used to look up references is evaluated before they are resolved, so it may not read one"
+            val by = refExpr.identifiedBy
+            when {
+                null != by -> {
+                    val ti = ExpressionTypeResolver(typesDomain, _grammarNamespace!!, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), refReadsBeforeResolution = true).typeFor(by, t.type())
+                    if (ti.resolvedDefinitionOrNull?.let { it == StdLibDefault.String.resolvedDefinition } != true) raiseError(
+                        exprLoc, ReferencesIssues.REF_075_REFERS_TO_BY_NOT_STRING,
+                        "$what: 'by ${by.asString()}' gives a '${ti.signature(null, 0)}' for a '${t.name.value}', a reference text is matched against a String"
                     )
                 }
+
+                lookup.hasReferToLine(t) -> Unit // found by the names of the 'refer-to' line
+
+                else -> {
+                    val own = defs.definitionFor(t)
+                    if (null != own) checkLookupIdentity(own, refExpr, tn, what, isError = true)
+                    family.filter { it !== t && lookup.hasReferToLine(it).not() }
+                        .mapNotNull { defs.definitionFor(it) }
+                        .filter { d -> d !== own }
+                        .fold(mutableListOf<IdentityDefinition>()) { acc, d -> if (acc.none { it === d }) acc.add(d); acc }
+                        .forEach { d -> checkLookupIdentity(d, refExpr, tn, what, isError = false) }
+                }
+            }
+        }
+        val byIndex = null == refExpr.identifiedBy && written.isNotEmpty() && written.all { (_, t) -> lookup.isLookedUpByIdentityIndex(t.qualifiedName) }
+        if (byIndex && null != refExpr.fromNavigation) raiseError(
+            refExpr, ReferencesIssues.REF_022_GLOBAL_IDENTIFIER_WITH_FROM,
+            "$what: the referred type(s) are looked up through the identity index ('globally-identify'), not in scopes, 'from' can't be used"
+        )
+        if (byIndex && refExpr.refersToEntry) raiseError(
+            refExpr, ReferencesIssues.REF_018_ENTRY_WITH_GLOBAL_IDENTIFIER,
+            "$what: 'refers-to entry' finds the entry of a scope item, but the referred type(s) are looked up through the identity index ('globally-identify')"
+        )
+    }
+
+    /** rule 9: the identity [d], used by 'refers-to T' (no 'by') to find a T, must be exactly one String (a 'globally-identify': or a List of Strings) that reads no reference */
+    private fun checkLookupIdentity(d: IdentityDefinition, refExpr: ReferenceExpressionPropertyDefault, tn: PossiblyQualifiedName, what: String, isError: Boolean) {
+        val typesDomain = _typesDomain ?: return
+        val ns = d.declaringType.namespace as? TypesNamespace ?: _grammarNamespace ?: return
+        val resolver = ExpressionTypeResolver(typesDomain, ns, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), refReadsBeforeResolution = true)
+        val (valueType, text) = when (val e = d.expression) {
+            null -> when (d.idnProperties.size) {
+                1 -> Pair(d.idnProperties[0].typeInstance, "idn ${d.idnProperties[0].name.value}")
+                else -> Pair(null, "idn ${d.idnProperties.joinToString { it.name.value }}")
+            }
+            else -> Pair(resolver.typeFor(e, d.declaringType.type()), e.asString())
+        }
+        val isString = { ti: TypeInstance? -> ti?.resolvedDefinitionOrNull == StdLibDefault.String.resolvedDefinition }
+        val isListOfString = { ti: TypeInstance? ->
+            ti?.resolvedDefinitionOrNull?.conformsTo(StdLibDefault.List) == true && isString(ti.typeArguments.firstOrNull()?.type)
+        }
+        val ok = isString(valueType) || (d.kind == IdentityDefinitionKind.GLOBAL && isListOfString(valueType))
+        val identityText = "'${d.declaringType.name.value}' is identified by '$text'"
+        if (ok.not()) {
+            val msg = "$what: 'refers-to ${tn.value}' finds a '${d.declaringType.name.value}' by its identity, but $identityText, which is not exactly one String"
+            if (isError) raiseError(refExpr, ReferencesIssues.REF_073_REFERS_TO_IDENTITY_NOT_A_NAME, msg)
+            else raiseWarning(refExpr, ReferencesIssues.REF_074_REFERS_TO_SUBTYPE_IDENTITY_NOT_A_NAME, msg)
+        }
+        val reads = d.expression?.let { referencesReadBy(it, d.declaringType) } ?: emptyList()
+        if (isError) reads.forEach { p ->
+            when (d.kind) {
+                IdentityDefinitionKind.GLOBAL -> raiseError(
+                    refExpr, ReferencesIssues.REF_024_GLOBAL_IDENTITY_READS_REFERENCE,
+                    "$what: 'refers-to ${tn.value}' looks up the global identity 'globally-identify ${d.declaringType.name.value} by $text', which reads the reference '$p'; an identity used to look up references is known only after they are resolved, so it may not read one"
+                )
+                IdentityDefinitionKind.SCOPED -> raiseError(
+                    refExpr, ReferencesIssues.REF_073_REFERS_TO_IDENTITY_NOT_A_NAME,
+                    "$what: 'refers-to ${tn.value}' finds a '${d.declaringType.name.value}' by its identity, but $identityText, which reads the reference '$p'; an identity used to look up references is known only after they are resolved"
+                )
             }
         }
     }

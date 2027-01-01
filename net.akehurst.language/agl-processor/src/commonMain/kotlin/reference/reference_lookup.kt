@@ -327,6 +327,36 @@ class CrossReferenceLookup(
         }
     }
 
+    private val _byIndexCache = mutableMapOf<QualifiedName, Boolean>()
+
+    /** the data and interface types of the domain that conform to [type], [type] included */
+    fun typesConformingTo(type: TypeDefinition): List<TypeDefinition> =
+        typesDomain.namespace.flatMap { it.ownedTypes }.filter { (it is DataType || it is InterfaceType) && null != distance(it, type) }
+
+    /** true if a 'refer-to' line (top-level or in a 'scope' block) names [type] or a supertype of it */
+    fun hasReferToLine(type: TypeDefinition): Boolean =
+        (_scopes.flatMap { it.identifiables } + _everywhere).any { it.identifiable.referTo && null != distance(type, it.type) }
+
+    /**
+     * identity design v5.1 rule 9: a reference to the type, written without 'by', is looked up through the identity index when no 'refer-to' line
+     * names the type or a subtype, and the identity of the type is a 'globally-identify' (or, when the type has none, the identities of
+     * its subtypes that have one all are)
+     */
+    fun isLookedUpByIdentityIndex(typeQualifiedName: QualifiedName): Boolean = _byIndexCache.getOrPut(typeQualifiedName) {
+        val type = typesDomain.findTypeByQualifiedNameOrNull(typeQualifiedName) ?: return@getOrPut false
+        val family = typesConformingTo(type).ifEmpty { listOf(type) }
+        when {
+            family.any { hasReferToLine(it) } -> false
+            else -> when (val d = identityDefinitions.definitionFor(type)) {
+                null -> {
+                    val subDefs = family.mapNotNull { identityDefinitions.definitionFor(it) }
+                    subDefs.isNotEmpty() && subDefs.all { it.kind == IdentityDefinitionKind.GLOBAL }
+                }
+                else -> d.kind == IdentityDefinitionKind.GLOBAL
+            }
+        }
+    }
+
     private val _allIdentifiablesCache = mutableMapOf<QualifiedName, List<Identifiable>>()
 
     /** every 'identify' (of any 'scope' block, and top-level) whose declared type the type conforms to */

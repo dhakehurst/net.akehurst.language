@@ -146,6 +146,9 @@ class CrossReferenceDomainDefault(
     override fun globalIdentifyingExpressionFor(typesDomain: TypesDomain, typeQualifiedName: QualifiedName): CrossReferenceMatch<GlobalIdentifiable> =
         lookupFor(typesDomain).globalIdentifyingExpressionFor(typeQualifiedName)
 
+    override fun isLookedUpByIdentityIndex(typesDomain: TypesDomain, typeQualifiedName: QualifiedName): Boolean =
+        lookupFor(typesDomain).isLookedUpByIdentityIndex(typeQualifiedName)
+
     private var _lookup: CrossReferenceLookup? = null
 
     /**
@@ -446,8 +449,8 @@ data class ReferenceExpressionPropertyDefault(
     override val fromElseNavigation: NavigationExpression? = null,
     override val fromInherited: Boolean = false,
     override val whenOptionIndex: Int = -1,
-    override val byGlobalIdentifier: Boolean = false,
-    override val refersToEntry: Boolean = false
+    override val refersToEntry: Boolean = false,
+    override val identifiedBy: Expression? = null
 ) : ReferenceExpressionAbstract(), ReferenceExpressionProperty {
 
     override val refersToTypeDefinition: List<TypeDefinition> get() = refersTo.resolvedTypesWithTypeUnionsOpened()
@@ -478,7 +481,7 @@ data class ReferenceExpressionPropertyDefault(
             null -> ""
             else -> " from " + (if (fromInherited) "inherited " else "") + fromNavigation.asString(indent, emptyList()) + (fromElseNavigation?.let { " else " + it.asString(indent, emptyList()) } ?: "")
         }
-        val bg = if (byGlobalIdentifier) " by global-identifier" else ""
+        val bg = identifiedBy?.let { " by " + it.asString(indent, emptyList()) } ?: ""
         val en = if (refersToEntry) "entry " else ""
         return "refers-to $en$rt$bg$fr"
     }
