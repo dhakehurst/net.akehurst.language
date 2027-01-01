@@ -180,6 +180,6 @@ object AglGrammarIssues {
     /** The orders of the preference blocks, taken together, form a cycle: one line binds tighter than another in one block and looser in another. */
     val GRM_045_PREFERENCE_ORDER_CYCLE = LanguageIssueDefinition("GRM-045", "Order these lines the same way in every preference block that names them.")
 
-    /** A preference line is never part of a pair of nodes that the block can compare, so it has no effect. */
+    /** A preference line is never part of a pair of nodes that the block can compare, nor makes an alternative win by "later line wins", so it has no effect. */
     val GRM_046_PREFERENCE_LINE_NO_EFFECT = LanguageIssueDefinition("GRM-046", "Remove the line, or put it in the block of a rule that the alternative can be an operand of.")
 }

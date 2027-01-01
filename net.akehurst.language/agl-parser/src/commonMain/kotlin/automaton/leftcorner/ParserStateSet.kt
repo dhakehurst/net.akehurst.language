@@ -139,8 +139,6 @@ class ParserStateSet(
     override fun createLookaheadSet(includeRT: Boolean, includeEOT: Boolean, matchAny: Boolean, content: Set<RuntimeRule>): LookaheadSet =
         core.createLookaheadSet(includeRT, includeEOT, matchAny, content)
 
-    fun precedenceRulesFor(sourceState: ParserState): RuntimePreferenceRule? = core.precedenceRulesFor(sourceState)
-
     fun build(): ParserStateSet = AutomatonBuildLock.withLock {
         if (this.preBuilt.not()) {
             this.buildCache.switchCacheOn()

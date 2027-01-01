@@ -37,7 +37,7 @@ data class PreferenceRuleIssue(val kind: Kind, val at: PreferenceLineRef, val re
         /** ERROR: the orders of the blocks, for the pairs of lines that fit, form a cycle */
         ORDER_CYCLE,
 
-        /** WARNING: the line is never part of a pair, so it has no effect */
+        /** WARNING: the line is never part of a pair, nor makes an alternative win by "later line wins", so it has no effect */
         NO_EFFECT
     }
 }
