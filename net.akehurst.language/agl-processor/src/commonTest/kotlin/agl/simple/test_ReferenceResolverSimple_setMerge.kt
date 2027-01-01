@@ -79,7 +79,7 @@ class test_ReferenceResolverSimple_setMerge {
             referenceStr = CrossReferenceString(
                 """
                 namespace test.model
-                  identify Decl by name | value
+                  refer-to Decl by name | value
                   references {
                     in Rule { property used refers-to Decl }
                   }

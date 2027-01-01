@@ -237,6 +237,7 @@ namespace net.akehurst.language.reference.api
     cmp var typeGroups: Map<SimpleName, TypeGroup>
     var globalPrefix: String?
     cmp var globalIdentifiable: List<GlobalIdentifiable>
+    cmp var sharedDeclaration: List<SharedDeclaration>
   }
   data ReferenceDefinition : Formatable {
     var inTypeName: PossiblyQualifiedName
@@ -259,6 +260,11 @@ namespace net.akehurst.language.reference.api
     cmp var aliasFor: NavigationExpression?
     cmp var inScope: Expression?
     cmp var entry: Expression?
+    var referTo: Boolean
+    var shared: Boolean
+  }
+  data SharedDeclaration : Formatable {
+    var typeName: PossiblyQualifiedName
   }
   enum ScopeImportKind { IMPORT_MEMBERS, IMPORT_ELEMENT, IMPORT_ENTRY, INHERIT }
   data ScopeImport : Formatable {
@@ -302,6 +308,7 @@ namespace net.akehurst.language.reference.asm
   data ScopeDefinitionDefault : ScopeDefinition { }
   data GlobalIdentifiableDefault : GlobalIdentifiable { }
   data IdentifiableDefault : Identifiable { }
+  data SharedDeclarationDefault : SharedDeclaration { }
   data ScopeImportDefault : ScopeImport { }
   data ReferenceExpressionPropertyDefault : ReferenceExpressionProperty { }
   data ReferenceExpressionCollectionDefault : ReferenceExpressionCollection { }

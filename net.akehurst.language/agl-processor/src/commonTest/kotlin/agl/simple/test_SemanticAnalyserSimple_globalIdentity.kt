@@ -57,7 +57,7 @@ class test_SemanticAnalyserSimple_globalIdentity {
             namespace test.Test
                 $globalLine
                 identify Package by id
-                identify Def by id
+                refer-to Def by id
                 identify Use by id
                 scope Package { }
                 references {

@@ -72,6 +72,10 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         super.register(this::globalIdentifiable)
         super.register(this::scope)
         super.register(this::identifiable)
+        super.register(this::referTo)
+        super.register(this::shared)
+        super.register(this::sharedDeclaration)
+        super.register(this::scopeItem)
         super.register(this::identifyingExpressions)
         super.register(this::inScope)
         super.register(this::visibility)
@@ -158,6 +162,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         val typeGroups = rootDeclarations.filterIsInstance<TypeGroupDefault>()
         val globalPrefixes = rootDeclarations.filterIsInstance<GlobalPrefix>()
         val globalIdentifiables = rootDeclarations.filterIsInstance<GlobalIdentifiableDefault>()
+        val sharedDeclarations = rootDeclarations.filterIsInstance<SharedDeclarationDefault>()
         val scopes = children[1] as List<ScopeDefinitionDefault>
         val referencesOpt = children[2] as List<ReferenceDefinitionDefault>?
         return { ns ->
@@ -206,6 +211,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
                     decl.globalIdentifiable.add(gid)
                 }
             }
+            decl.sharedDeclaration.addAll(sharedDeclarations)
             decl.also { setLocationFor(it,nodeInfo,sentence) }
         }
     }
@@ -257,8 +263,36 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
     private fun identifyingExpressions(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<Expression> =
         (children as List<Any?>).toSeparatedList<Any?, Expression, String>().items
 
-    // identifiable = 'identify' possiblyQualifiedTypeReference 'by' identifyingExpressions inScope? visibility? aliasFor? entry? ;
+    // scopeItem = identifiable | referTo ;
+    private fun scopeItem(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Any =
+        children[0] as Any
+
+    // shared = 'shared' ;
+    private fun shared(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Boolean = true
+
+    // sharedDeclaration = 'shared' possiblyQualifiedTypeReference ;
+    private fun sharedDeclaration(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): SharedDeclarationDefault {
+        val typeName = children[1] as PossiblyQualifiedName
+        val sd = SharedDeclarationDefault(typeName)
+        setLocationFor(sd, nodeInfo, sentence)
+        locationMap[typeName]?.let { locationMap.add(ParsePath(), PropertyValue(sd, "simpleTypeName"), it) }
+        return sd
+    }
+
+    // identifiable = 'identify' shared? possiblyQualifiedTypeReference 'by' expression ;
     private fun identifiable(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): IdentifiableDefault {
+        val shared = true == children[1]
+        val simpleTypeName = children[2] as PossiblyQualifiedName
+        val expression = children[4] as Expression
+        val identifiable = IdentifiableDefault(simpleTypeName, expression, shared = shared)
+        setLocationFor(identifiable, nodeInfo, sentence)
+        locationMap.add(ParsePath(), PropertyValue(identifiable, "simpleTypeName"), locationMap[simpleTypeName]!!)
+        locationMap[expression]?.let { locationMap.add(ParsePath(), PropertyValue(identifiable, "expression"), it) }
+        return identifiable
+    }
+
+    // referTo = 'refer-to' possiblyQualifiedTypeReference 'by' identifyingExpressions inScope? visibility? aliasFor? entry? ;
+    private fun referTo(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): IdentifiableDefault {
         val simpleTypeName = children[1] as PossiblyQualifiedName
         val alternatives = unionAfterTypeOperator(children[3] as List<Expression>)
         val expression = alternatives.first()
@@ -266,7 +300,8 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         val visibility = children[5] as Expression?
         val aliasFor = children[6] as NavigationExpression?
         val entry = children[7] as Expression?
-        val identifiable = IdentifiableDefault(simpleTypeName, expression, visibility, aliasFor, alternatives, inScope, entry)
+        val identifiable = IdentifiableDefault(simpleTypeName, expression, visibility, aliasFor, alternatives, inScope, entry, referTo = true)
+        setLocationFor(identifiable, nodeInfo, sentence)
         inScope?.let { locationMap[it]?.let { loc -> locationMap.add(ParsePath(), PropertyValue(identifiable, "inScope"), loc) } }
         locationMap.add(ParsePath(), PropertyValue(identifiable, "simpleTypeName"), locationMap[simpleTypeName]!!)
         locationMap.add(ParsePath(), PropertyValue(identifiable, "expression"), locationMap[expression]!!)

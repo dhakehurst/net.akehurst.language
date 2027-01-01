@@ -60,9 +60,9 @@ class test_ReferenceResolverSimple_byGlobalIdentifier {
             """
             namespace test.Test
                 globally-identify Def by List(key)
-                identify Def by id
-                identify Use by id
-                identify Link by id
+                refer-to Def by id
+                refer-to Use by id
+                refer-to Link by id
                 $body
             """.trimIndent()
         )
@@ -168,8 +168,8 @@ class test_ReferenceResolverSimple_byGlobalIdentifier {
     }
 
     @Test
-    fun global_identity_used_for_lookup_reads_the_written_name__no_error() {
-        // I10: the written name of a reference ('&target.reference') is known before the references are resolved
+    fun global_identity_reads_the_written_name__static_error() {
+        // identity design rule 3: an identity never reads '&p', not even the written name of a reference
         val e = definitionErrors(
             """
             globally-identify Use by &target.reference
@@ -179,7 +179,7 @@ class test_ReferenceResolverSimple_byGlobalIdentifier {
             }
             """.trimIndent()
         )
-        assertEquals(emptyList(), e)
+        assertTrue(e.any { it.contains("reads the reference '&target' itself") }, e.toString())
     }
 
     @Test

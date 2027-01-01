@@ -232,6 +232,7 @@ namespace net.akehurst.language.repository
         typeGroups := (root.filter({ d -> d is TypeGroup }) as List<TypeGroup>).map({ g -> Pair(g.name, g) }).asMap as Map<SimpleName, TypeGroup>
         globalPrefix := (when { root.filter({ d -> d is String }).isEmpty -> $nothing else -> root.filter({ d -> d is String }).first }) as String?
         globalIdentifiable := root.filter({ d -> d is GlobalIdentifiable }) as List<GlobalIdentifiable>
+        sharedDeclaration := root.filter({ d -> d is SharedDeclaration }) as List<SharedDeclaration>
       }
     }) as DeclarationsForNamespace
     rootDeclaration: child[0] as Any
@@ -249,7 +250,23 @@ namespace net.akehurst.language.repository
       identifiables := with(child[3]) children as List<Identifiable>
       scopeImports := with(child[4]) children as List<ScopeImport>
     }
+    scopeItem: child[0] as Identifiable
     identifiable: Identifiable() {
+      typeName := child[2] as PossiblyQualifiedName
+      identifiedBy := child[4] as Expression
+      identifiedByAlternatives := List(child[4]) as List<Expression>
+      inScope := $nothing
+      visibility := $nothing
+      aliasFor := $nothing
+      entry := $nothing
+      referTo := false
+      shared := child[1] != $nothing
+    }
+    shared: true
+    sharedDeclaration: SharedDeclaration() {
+      typeName := child[1] as PossiblyQualifiedName
+    }
+    referTo: Identifiable() {
       typeName := child[1] as PossiblyQualifiedName
       identifiedBy := (child[3] as List<Expression>).first as Expression
       identifiedByAlternatives := child[3] as List<Expression>
@@ -257,6 +274,8 @@ namespace net.akehurst.language.repository
       visibility := (with(child[5]) child[0]) as Expression?
       aliasFor := (with(child[6]) child[0]) as NavigationExpression?
       entry := (with(child[7]) child[0]) as Expression?
+      referTo := true
+      shared := false
     }
     identifyingExpressions: ((children as ListSeparated<Any, Expression, String>).items) as List<Expression>
     inScope: child[1] as Expression

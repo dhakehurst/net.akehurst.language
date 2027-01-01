@@ -59,10 +59,10 @@ class test_ReferenceResolverSimple_imports {
         val referenceStr = CrossReferenceString(
             """
             namespace test.Test
-                identify Package by id visibility visibility
-                identify Def by id visibility visibility
-                identify Use by id visibility visibility
-                identify Alias by id alias-for qname
+                refer-to Package by id visibility visibility
+                refer-to Def by id visibility visibility
+                refer-to Use by id visibility visibility
+                refer-to Alias by id alias-for qname
 
                 scope Package {
                     import forall element of-type AllImport members-of qname visibility visibility

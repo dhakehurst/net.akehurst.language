@@ -72,8 +72,8 @@ class test_SemanticAnalyserSimple_identifySpecialValues {
     @Test
     fun owner() {
         // named by its owner (the block): 'def x' in block 'b' is named 'b'
-        assertEquals(emptyList(), errorsFor(refs("identify Def by (${'$'}owner as Block).id"), "u block b { wrap w { def x use b } }"))
-        val errors = errorsFor(refs("identify Def by (${'$'}owner as Block).id"), "u block b { wrap w { def x use x } }")
+        assertEquals(emptyList(), errorsFor(refs("refer-to Def by (${'$'}owner as Block).id"), "u block b { wrap w { def x use b } }"))
+        val errors = errorsFor(refs("refer-to Def by (${'$'}owner as Block).id"), "u block b { wrap w { def x use x } }")
         assertEquals(1, errors.size, errors.toString())
         assertTrue(errors[0].contains("'x'"), errors.toString())
     }
@@ -81,12 +81,12 @@ class test_SemanticAnalyserSimple_identifySpecialValues {
     @Test
     fun container() {
         // named by its container (the wrap, which has no scope): 'def x' in wrap 'w' is named 'w'
-        assertEquals(emptyList(), errorsFor(refs("identify Def by (${'$'}container as Wrap).id"), "u block b { wrap w { def x use w } }"))
+        assertEquals(emptyList(), errorsFor(refs("refer-to Def by (${'$'}container as Wrap).id"), "u block b { wrap w { def x use w } }"))
     }
 
     @Test
     fun root() {
         // named by the root element: 'def x' in sentence 'u ...' is named 'u'
-        assertEquals(emptyList(), errorsFor(refs("identify Def by (${'$'}root as Unit).id"), "u block b { wrap w { def x use u } }"))
+        assertEquals(emptyList(), errorsFor(refs("refer-to Def by (${'$'}root as Unit).id"), "u block b { wrap w { def x use u } }"))
     }
 }

@@ -152,6 +152,9 @@ interface DeclarationsForNamespace : Definition<DeclarationsForNamespace> {
      */
     val globalIdentifiable: List<GlobalIdentifiable> get() = emptyList()
 
+    /** 'shared T' lines of this namespace block (identity design rule 8) */
+    val sharedDeclaration: List<SharedDeclaration> get() = emptyList()
+
     val isEmpty: Boolean
 
     fun isScopeDefinedFor(typeName: SimpleName): Boolean
@@ -205,6 +208,11 @@ interface ScopeDefinition : Formatable {
  * It is the element's identity only: where the element is found by name (its scopes) does not change.
  * It is evaluated after the references are resolved, so 'e' may use them.
  */
+/** 'shared T' (identity design rule 8): T and its subtypes are shared, without a new identity definition */
+interface SharedDeclaration : Formatable {
+    val typeDefinition: ResolvableReference<ReferenceKey, TypeDefinition>
+}
+
 interface GlobalIdentifiable : Formatable {
     val typeDefinition: ResolvableReference<ReferenceKey, TypeDefinition>
     val identifiedBy: Expression
@@ -213,6 +221,17 @@ interface GlobalIdentifiable : Formatable {
 interface Identifiable  : Formatable {
     val typeDefinition: ResolvableReference<ReferenceKey, TypeDefinition>
     val identifiedBy: Expression
+
+    /**
+     * identity design v5.1 (decided 31 December 2026; Q1, David 1 January 2027): true for a 'refer-to T by e1 | e2 ...' line, which gives
+     * names to find an object by (lookup only, rule 9) and no identity; false for an 'identify T by e' line, which declares the identity (rule 1)
+     * and, where the identity is exactly one String, is also a name to find the object by. Only 'refer-to' lines have alternatives, 'in-scope',
+     * 'visibility', 'alias-for' and 'entry'.
+     */
+    val referTo: Boolean get() = false
+
+    /** 'identify shared T by e' (rule 8): objects of the same runtime type with equal qualified identities are parts of one */
+    val shared: Boolean get() = false
 
     /**
      * 'identify T by a | b': the identifying expressions, in order (identifiedBy is the first).

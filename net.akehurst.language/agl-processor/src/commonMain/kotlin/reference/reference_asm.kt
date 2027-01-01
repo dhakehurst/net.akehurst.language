@@ -197,13 +197,14 @@ data class DeclarationsForNamespaceDefault(
     override val typeGroup: List<TypeGroup> = mutableListOf()
     override var globalPrefix: String? = null
     override val globalIdentifiable = mutableListOf<GlobalIdentifiable>()
+    override val sharedDeclaration = mutableListOf<SharedDeclaration>()
 
     init {
         namespace.addDefinition(this)
         (scopeDefinition as MutableList).add(ScopeDefinitionDefault(CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last))
     }
 
-    override val isEmpty: Boolean get() = scopeDefinition.isEmpty() && references.isEmpty() && globalIdentifiable.isEmpty()
+    override val isEmpty: Boolean get() = scopeDefinition.isEmpty() && references.isEmpty() && globalIdentifiable.isEmpty() && sharedDeclaration.isEmpty()
 
     /** adds [value], or replaces the scope definition for the same type */
     fun setScopeDefinition(value: ScopeDefinition) {
@@ -255,6 +256,7 @@ data class DeclarationsForNamespaceDefault(
         globalPrefix?.let { lines.add("${indent}global-prefix '${it.replace("\\", "\\\\").replace("'", "\\'")}'") }
         typeGroup.forEach { lines.add((it as TypeGroupDefault).asString(indent)) }
         globalIdentifiable.forEach { lines.add(it.asString(indent)) }
+        sharedDeclaration.forEach { lines.add(it.asString(indent)) }
         // identifiables of the root scope are written at the top level
         findOwnedScopeDefinitionForTypeOrNull(CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last)?.let { root ->
             root.identifiables.forEach { lines.add(it.asString(indent)) }
@@ -302,6 +304,14 @@ data class ScopeDefinitionDefault(
     }
 }
 
+class SharedDeclarationDefault(
+    override val typeDefinition: ResolvableReference<ReferenceKey, TypeDefinition>
+) : SharedDeclaration {
+    constructor(typeName: PossiblyQualifiedName) : this(ResolvableReferenceDefault(typeName.asReferenceKey))
+
+    override fun asString(indent: Indent, imports: List<Import>): String = "${indent}shared ${typeDefinition.key.asString(".")}"
+}
+
 data class GlobalIdentifiableDefault(
     override val typeDefinition: ResolvableReference<ReferenceKey, TypeDefinition>,
     override val identifiedBy: Expression
@@ -319,7 +329,9 @@ data class IdentifiableDefault(
     override val aliasFor: NavigationExpression? = null,
     override val identifiedByAlternatives: List<Expression> = listOf(identifiedBy),
     override val inScope: Expression? = null,
-    override val entry: Expression? = null
+    override val entry: Expression? = null,
+    override val referTo: Boolean = false,
+    override val shared: Boolean = false
 ) : Identifiable {
     constructor(
         typeName: PossiblyQualifiedName,
@@ -328,8 +340,10 @@ data class IdentifiableDefault(
         aliasFor: NavigationExpression? = null,
         identifiedByAlternatives: List<Expression> = listOf(identifiedBy),
         inScope: Expression? = null,
-        entry: Expression? = null
-    ) : this(ResolvableReferenceDefault(typeName.asReferenceKey), identifiedBy, visibility, aliasFor, identifiedByAlternatives, inScope, entry)
+        entry: Expression? = null,
+        referTo: Boolean = false,
+        shared: Boolean = false
+    ) : this(ResolvableReferenceDefault(typeName.asReferenceKey), identifiedBy, visibility, aliasFor, identifiedByAlternatives, inScope, entry, referTo, shared)
 
     override fun asString(indent: Indent, imports: List<Import>): String {
         val inSc = inScope?.let { " in-scope ${it.asString(indent, emptyList())}" } ?: ""
@@ -337,7 +351,11 @@ data class IdentifiableDefault(
         val alias = aliasFor?.let { " alias-for ${it.asString(indent, emptyList())}" } ?: ""
         val ent = entry?.let { " entry ${it.asString(indent, emptyList())}" } ?: ""
         val by = identifiedByAlternatives.joinToString(separator = " | ") { it.asString(indent, emptyList()) }
-        return "${indent}identify ${typeDefinition.key.asString(".")} by $by$inSc$vis$alias$ent"
+        return when {
+            referTo -> "${indent}refer-to ${typeDefinition.key.asString(".")} by $by$inSc$vis$alias$ent"
+            shared -> "${indent}identify shared ${typeDefinition.key.asString(".")} by $by$inSc$vis$alias$ent"
+            else -> "${indent}identify ${typeDefinition.key.asString(".")} by $by$inSc$vis$alias$ent"
+        }
     }
 }
 

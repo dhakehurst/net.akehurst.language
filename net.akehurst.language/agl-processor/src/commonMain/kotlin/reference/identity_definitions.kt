@@ -99,7 +99,9 @@ class IdentityLine(
  * declared on the type or inherited. Without a references file only 'idn' properties give one ([lines] empty).
  */
 class IdentityDefinitions(
-    lines: List<IdentityLine>
+    lines: List<IdentityLine>,
+    /** the types of 'shared T' lines (rule 8): T and its subtypes are shared, no new definition */
+    private val sharedTypes: List<TypeDefinition> = emptyList()
 ) {
 
     private val _linesByType: Map<TypeDefinition, List<IdentityLine>> = lines.groupBy { it.type }
@@ -115,6 +117,18 @@ class IdentityDefinitions(
                 ls.forEach { problem(type, IdentityDefinitionProblem.Kind.ON_VALUE_OR_SINGLETON, it.declaration, "'${type.name.value}' is a ${if (type is ValueType) "'value' type" else "singleton"}, it cannot have an identity") }
             }
         }
+    }
+
+    /**
+     * rule 8: objects of [type] are shared (parts of one when their qualified identities are equal): its definition is declared 'identify shared',
+     * or [type] or a supertype is named by a 'shared T' line
+     */
+    fun isShared(type: TypeDefinition): Boolean = true == definitionFor(type)?.shared || conformsToShared(type, mutableSetOf())
+
+    private fun conformsToShared(type: TypeDefinition, seen: MutableSet<TypeDefinition>): Boolean = when {
+        !seen.add(type) -> false
+        sharedTypes.any { it === type } -> true
+        else -> type.supertypes.mapNotNull { it.resolvedDefinitionOrNull }.any { conformsToShared(it, seen) }
     }
 
     /** the problems found so far; call [definitionFor] for every type of interest (or [checkAll]) first */

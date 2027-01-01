@@ -338,7 +338,7 @@ class ReferencesSemanticAnalyser(
                 else -> identifiable.identifiedByAlternatives.forEach { identifiedBy ->
                     checkTypeNames(identifiedBy, ReferencesSyntaxAnalyser.PropertyValue(identifiable, "expression"), msgStart, importedNamespaces)
                     checkOwnIdentityNotUsed(identifiedBy, ReferencesSyntaxAnalyser.PropertyValue(identifiable, "expression"), "$msgStart, identify '${identifiable.typeDefinition.key.asString(".")}'")
-                    if (identifiedBy === identifiable.identifiedBy) {
+                    if (identifiedBy === identifiable.identifiedBy && !identifiable.referTo) {
                         checkIdentityReads(identifiedType, identifiedBy, ReferencesSyntaxAnalyser.PropertyValue(identifiable, "expression"), "$msgStart, identify '${identifiable.typeDefinition.key.asString(".")}'")
                     }
                     recordIdentityReads(identifiedType, identifiedBy)

@@ -104,7 +104,7 @@ class test_Doc_ReferencesIssues {
     @Test
     fun REF_046() = assertHas(ReferencesIssues.REF_046_UNION_ALTERNATIVE_NOT_A_TYPE, definitionIssues("""
         namespace example.Shapes
-            identify Circle by name as String | name
+            refer-to Circle by name as String | name
     """))
 
     @Test

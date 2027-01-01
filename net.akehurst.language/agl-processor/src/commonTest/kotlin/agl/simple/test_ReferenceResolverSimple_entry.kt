@@ -54,8 +54,8 @@ class test_ReferenceResolverSimple_entry {
         val referenceStr = CrossReferenceString(
             """
             namespace test.Test
-                identify Def by id entry ${'$'}container
-                identify Alias by id alias-for qname
+                refer-to Def by id entry ${'$'}container
+                refer-to Alias by id alias-for qname
                 identify Use by id
 
                 scope Def {
@@ -88,7 +88,7 @@ class test_ReferenceResolverSimple_entry {
     @Test
     fun reference_dsl_asString_parses_again() {
         val asString = processor.crossReferenceDomain.asString()
-        assertTrue(asString.contains("identify Def by id entry \$container"), asString)
+        assertTrue(asString.contains("refer-to Def by id entry \$container"), asString)
         assertTrue(asString.contains("refers-to entry Member | Alias"), asString)
         assertTrue(asString.contains("import forall item of-type EntryImport entry qname"), asString)
         val again = Agl.processorFromStringSimple(grammarDefinitionStr = grammarStr, referenceStr = CrossReferenceString(asString))
@@ -155,7 +155,7 @@ class test_ReferenceResolverSimple_entry {
             """
             namespace test.Test
                 globally-identify Def by List(id)
-                identify Def by id entry ${'$'}container
+                refer-to Def by id entry ${'$'}container
                 references {
                     in Pick { property qname refers-to entry Member by global-identifier }
                 }
@@ -170,7 +170,7 @@ class test_ReferenceResolverSimple_entry {
         val refs = CrossReferenceString(
             """
             namespace test.Test
-                identify Def by id entry notAProperty
+                refer-to Def by id entry notAProperty
             """.trimIndent()
         )
         val errors = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(processor.typesDomain), refs).allIssues.errors.map { it.message }

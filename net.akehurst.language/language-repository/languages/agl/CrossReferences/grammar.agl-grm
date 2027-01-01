@@ -154,12 +154,16 @@ namespace net.akehurst.language.repository
     
         override namespace = 'namespace' possiblyQualifiedName import* declarations ;
         declarations = rootDeclaration* scope* references? ;
-        rootDeclaration = globalPrefix | typeGroup | globalIdentifiable | identifiable | importIntoScope ;
+        rootDeclaration = globalPrefix | typeGroup | globalIdentifiable | identifiable | referTo | sharedDeclaration | importIntoScope ;
         globalPrefix = 'global-prefix' STRING ;
         globalIdentifiable = 'globally-identify' possiblyQualifiedTypeReference 'by' expression ;
         typeGroup = 'type-union' IDENTIFIER '=' typeReferences ;
-        scope = 'scope' possiblyQualifiedTypeReference '{' identifiable* scopeImport* '}' ;
-        identifiable = 'identify' possiblyQualifiedTypeReference 'by' identifyingExpressions inScope? visibility? aliasFor? entry? ;
+        scope = 'scope' possiblyQualifiedTypeReference '{' scopeItem* scopeImport* '}' ;
+        scopeItem = identifiable | referTo ;
+        identifiable = 'identify' shared? possiblyQualifiedTypeReference 'by' expression ;
+        shared = 'shared' ;
+        sharedDeclaration = 'shared' possiblyQualifiedTypeReference ;
+        referTo = 'refer-to' possiblyQualifiedTypeReference 'by' identifyingExpressions inScope? visibility? aliasFor? entry? ;
         identifyingExpressions = [expression / '|']+ ;
         inScope = 'in-scope' expression ;
         visibility = 'visibility' expression ;

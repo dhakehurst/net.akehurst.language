@@ -213,6 +213,7 @@ class CrossReferenceLookup(
     private val _scopes = mutableListOf<ResolvedScope>()
     private val _everywhere = mutableListOf<ResolvedIdentifiable>()
     private val _global = mutableListOf<Pair<TypeDefinition, GlobalIdentifiable>>()
+    private val _shared = mutableListOf<TypeDefinition>()
     private val _globalCache = mutableMapOf<QualifiedName, CrossReferenceMatch<GlobalIdentifiable>>()
     private val _references = mutableListOf<ResolvedReferenceDefinition>()
 
@@ -251,6 +252,9 @@ class CrossReferenceLookup(
                     resolveTypeOrNull(typesNamespace, imported, scopeTypeName)?.let { _scopes.add(ResolvedScope(it, ids, scopeDef)) }
                 }
             }
+            for (sd in decl.sharedDeclaration) {
+                resolveTypeOrNull(typesNamespace, imported, sd.typeDefinition.key.asPossiblyQualifiedName)?.let { _shared.add(it) }
+            }
             for (gid in decl.globalIdentifiable) {
                 resolveTypeOrNull(typesNamespace, imported, gid.typeDefinition.key.asPossiblyQualifiedName)?.let { _global.add(Pair(it, gid)) }
             }
@@ -265,10 +269,11 @@ class CrossReferenceLookup(
      * the 'globally-identify' lines and the 'idn' properties
      */
     val identityDefinitions: IdentityDefinitions by lazy {
-        val lines = _everywhere.map { IdentityLine(it.type, IdentityDefinitionKind.SCOPED, it.identifiable.identifiedBy, null, false, it.identifiable) } +
-                _scopes.flatMap { sc -> sc.identifiables.map { IdentityLine(it.type, IdentityDefinitionKind.SCOPED, it.identifiable.identifiedBy, sc.type, false, it.identifiable) } } +
+        // 'refer-to' lines give names only, no identity
+        val lines = _everywhere.filterNot { it.identifiable.referTo }.map { IdentityLine(it.type, IdentityDefinitionKind.SCOPED, it.identifiable.identifiedBy, null, it.identifiable.shared, it.identifiable) } +
+                _scopes.flatMap { sc -> sc.identifiables.filterNot { it.identifiable.referTo }.map { IdentityLine(it.type, IdentityDefinitionKind.SCOPED, it.identifiable.identifiedBy, sc.type, it.identifiable.shared, it.identifiable) } } +
                 _global.map { (t, gid) -> IdentityLine(t, IdentityDefinitionKind.GLOBAL, gid.identifiedBy, null, false, gid) }
-        IdentityDefinitions(lines)
+        IdentityDefinitions(lines, _shared)
     }
 
     fun isScopeDefinedFor(typeQualifiedName: QualifiedName): Boolean = _isScopeCache.getOrPut(typeQualifiedName) {
@@ -295,14 +300,15 @@ class CrossReferenceLookup(
                             val scopeDistance = distance(scopeType, scope.type) ?: continue
                             for (id in scope.identifiables) {
                                 val typeDistance = distance(type, id.type) ?: continue
-                                candidates.add(Candidate(listOf(0, scopeDistance, typeDistance), id.identifiable))
+                                // rule 9: 'refer-to' lines come before the identity ('identify' lines)
+                                candidates.add(Candidate(listOf(0, if (id.identifiable.referTo) 0 else 1, scopeDistance, typeDistance), id.identifiable))
                             }
                         }
                     }
                     // top-level identify applies in every scope, after any scope block
                     for (id in _everywhere) {
                         val typeDistance = distance(type, id.type) ?: continue
-                        candidates.add(Candidate(listOf(1, 0, typeDistance), id.identifiable))
+                        candidates.add(Candidate(listOf(1, if (id.identifiable.referTo) 0 else 1, 0, typeDistance), id.identifiable))
                     }
                     CrossReferenceMatch(nearest(candidates).distinctBy { it.identifiedBy.asString() })
                 }

@@ -89,6 +89,14 @@ class DeclarationsForNamespaceBuilder(
         _rootIdentifiables.add(i)
     }
 
+    /** 'refer-to T by e' (identity design rule 9): a name to find objects of T by, no identity */
+    fun referTo(typeName: String, expressionStr: String) {
+        val exprResult = Agl.registry.agl.expressions.processor!!.process(expressionStr)
+        check(exprResult.allIssues.errors.isEmpty()) { exprResult.allIssues.toString() }
+        val expression = exprResult.asm ?: error("No expression created from given expressionStr")
+        _rootIdentifiables.add(IdentifiableDefault(typeName.asPossiblyQualifiedName, expression, referTo = true))
+    }
+
     /** 'globally-identify T by e' */
     fun globallyIdentify(typeName: String, expressionStr: String) {
         val exprResult = Agl.registry.agl.expressions.processor!!.process(expressionStr)
@@ -134,6 +142,14 @@ class ScopeDefinitionBuilder(
         val expression = exprResult.asm ?: error("No expression created from given expressionStr")
         val i = IdentifiableDefault(typeName.asPossiblyQualifiedName, expression)
         _identifiables.add(i)
+    }
+
+    /** 'refer-to T by e' (identity design rule 9): a name to find objects of T by, no identity */
+    fun referTo(typeName: String, expressionStr: String) {
+        val exprResult = Agl.registry.agl.expressions.processor!!.process(expressionStr)
+        check(exprResult.allIssues.errors.isEmpty()) { exprResult.allIssues.toString() }
+        val expression = exprResult.asm ?: error("No expression created from given expressionStr")
+        _identifiables.add(IdentifiableDefault(typeName.asPossiblyQualifiedName, expression, referTo = true))
     }
 
     fun build(): ScopeDefinition {
