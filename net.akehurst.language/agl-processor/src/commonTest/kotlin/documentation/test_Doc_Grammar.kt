@@ -20,6 +20,8 @@ package net.akehurst.language.documentation
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.grammar.processor.AglGrammarIssues
 import net.akehurst.language.api.processor.GrammarString
+import net.akehurst.language.base.api.QualifiedName
+import net.akehurst.language.types.api.UnionType
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -370,10 +372,10 @@ class test_Doc_Grammar {
         val result = processor(grammar).process("nums 1, 2 ;")
         assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
         val expected = """
-            example.Doc.Doc() { list := example.Numbers.List() { num := List(
+            example.Doc.Doc() { list := List(
               '1',
               '2'
-            ) } }
+            ) }
         """.trimIndent()
         assertEquals(expected, result.asm!!.asString().trim())
     }
@@ -411,6 +413,105 @@ class test_Doc_Grammar {
         val p2 = processor(grammar2)
         assertTrue(p2.parse("b b").issues.errors.isEmpty())
         assertTrue(p2.parse("a").issues.errors.isNotEmpty())
+    }
+
+    @Test
+    fun rule_used_only_inside_leaves() {
+        // grammar.md: "References inside a leaf rule" - a rule used only inside leaves is only text (DP30a)
+        val p1 = processor("namespace example\ngrammar G { S = L ; leaf L = D '.' D ; D = \"[0-9]+\" ; }")
+        assertEquals(setOf("D"), p1.targetGrammar!!.allResolvedTextOnlyRuleName.map { it.value }.toSet())
+        assertTrue(p1.parse("1", Agl.parseOptions { goalRuleName("D") }).issues.errors.isNotEmpty())
+        val p2 = processor("namespace example\ngrammar G { S = L D ; leaf L = D '.' D ; D = \"[0-9]+\" ; }")
+        assertEquals(emptySet(), p2.targetGrammar!!.allResolvedTextOnlyRuleName)
+    }
+
+    @Test
+    fun append_to_a_rule_that_is_not_a_choice() {
+        // grammar.md: "Extending a grammar" - the inherited rule is one alternative, R$base, with the inherited type (DP27);
+        // C has no 'id', so R is the union A.R | B.C (DP29a)
+        val grammar = """
+            namespace example
+            grammar A { skip leaf WS = "\s+" ; S = R ; R = 'a' ID ; leaf ID = "[a-z]+" ; }
+            grammar B : A { #defaultGoalRule: S override R +=| C ; C = 'c' ; }
+        """
+        val p = processor(grammar)
+        assertEquals("R\$base | C", p.targetGrammar!!.allResolvedGrammarRule.first { it.name.value == "R" }.rhs.toString())
+        assertEquals("S { R { R\$base { 'a' WS : ' ' ID : 'x' } } }", p.parse("a x").sppt!!.toStringAll.replace(Regex("\\s+"), " ").trim())
+        val type = p.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("example.B.R")) as UnionType
+        assertEquals(listOf("example.A.R", "example.B.C"), type.alternatives.map { it.resolvedDefinition.qualifiedName.value })
+    }
+
+    @Test
+    fun default_goal_with_only_overrides() {
+        // grammar.md: "Extending a grammar" - an override is not the default goal (DP25a), the goal of the base binds to the overriding rules
+        val grammar = """
+            namespace example
+            grammar Base { S = item ; item = 'a' ; }
+            grammar Ext : Base {
+                override item +=| 'b' ;      // the default goal is still S (Ext's S uses Ext's item)
+            }
+        """
+        val p = processor(grammar)
+        assertEquals("S", p.targetGrammar!!.defaultGoalRule!!.name.value)
+        assertTrue(p.parse("b").issues.errors.isEmpty(), p.parse("b").issues.toString())
+        assertTrue(p.parse("a").issues.errors.isEmpty(), p.parse("a").issues.toString())
+    }
+
+    private fun defaultGoalOf(grammars: String): String? =
+        processor("namespace example\n" + grammars.trimIndent()).targetGrammar!!.defaultGoalRule?.name?.value
+
+    @Test
+    fun default_goal_from_bases__a_base_with_no_goal_does_not_count() {
+        // grammar.md: "Extending a grammar" (DP32.16)
+        assertEquals("S", defaultGoalOf("""
+            grammar A { S = 'a' ; }
+            grammar N { skip WS = "[ ]+" ; }
+            grammar C : A, N { }
+        """))
+    }
+
+    @Test
+    fun default_goal_from_bases__the_option_of_a_base_is_inherited() {
+        assertEquals("T", defaultGoalOf("""
+            grammar A { #defaultGoalRule: T S = 'a' ; T = 'b' ; }
+            grammar C : A { }
+        """))
+    }
+
+    @Test
+    fun default_goal_from_bases__same_name_agrees() {
+        assertEquals("S", defaultGoalOf("""
+            grammar A { S = 'a' ; }
+            grammar B { S = 'b' ; }
+            grammar C : A, B { override S == A.S ; }
+        """))
+    }
+
+    @Test
+    fun default_goal_from_bases__a_base_that_disagrees_inside_is_a_disagreement() {
+        assertEquals(null, defaultGoalOf("""
+            grammar A { S = 'a' ; }
+            grammar B { T = 'b' ; }
+            grammar AB : A, B { }
+            grammar D : A { }
+            grammar C : AB, D { }
+        """))
+    }
+
+    @Test
+    fun default_goal_is_not_an_override() {
+        // grammar.md: "Extending a grammar" - the first own rule that is not an override is the default goal (DP25a)
+        val grammar = """
+            namespace example
+            grammar Base { S = item ; item = 'a' ; }
+            grammar Ext : Base {
+                override item = 'b' | other ;
+                other = 'c' ;
+            }
+        """
+        val p = processor(grammar)
+        assertEquals("other", p.targetGrammar!!.defaultGoalRule!!.name.value)
+        assertTrue(p.parse("c").issues.errors.isEmpty(), p.parse("c").issues.toString())
     }
 
     @Test

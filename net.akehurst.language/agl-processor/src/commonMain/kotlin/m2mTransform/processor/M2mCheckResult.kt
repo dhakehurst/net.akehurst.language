@@ -56,10 +56,15 @@ data class M2mRuleCheck(
  */
 data class M2mCheckResult(
     val issues: IssueHolder,
-    val ruleCheck: List<M2mRuleCheck>
+    val ruleCheck: List<M2mRuleCheck>,
+    /**
+     * the deletion switch on (#93 Q10, J2, David 30 Dec 2026): objects of a checked domain that enforce would delete, or entries of related 'ref'
+     * collections it would remove (each with the direction as its only domain and a reason); always empty with the switch off
+     */
+    val unmatched: List<M2mCheckBinding> = emptyList()
 ) {
-    /** true if every top rule holds in every direction checked, and there are no errors */
-    val holds: Boolean get() = issues.errors.isEmpty() && ruleCheck.all { it.holds }
+    /** true if every top rule holds in every direction checked, nothing is unmatched (deletion switch on), and there are no errors */
+    val holds: Boolean get() = issues.errors.isEmpty() && ruleCheck.all { it.holds } && unmatched.isEmpty()
 
     fun ruleCheckFor(rule: SimpleName, direction: DomainReference? = null): List<M2mRuleCheck> =
         ruleCheck.filter { it.rule.name == rule && (null == direction || it.direction == direction) }
@@ -70,6 +75,7 @@ data class M2mCheckResult(
             sb.appendLine("${indent}rule ${rc.rule.name.value} direction ${rc.direction.value}: checked ${rc.checked}, held ${rc.held.size}, not held ${rc.notHeld.size}, not applicable ${rc.notApplicable.size}")
             rc.notHeld.forEach { b -> sb.appendLine("${indent.inc}not held: ${b.reason}") }
         }
+        unmatched.forEach { b -> sb.appendLine("${indent}unmatched: ${b.reason}") }
         return sb.toString()
     }
 }

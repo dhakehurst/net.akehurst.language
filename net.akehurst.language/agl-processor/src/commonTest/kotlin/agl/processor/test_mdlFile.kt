@@ -77,67 +77,30 @@ grammar Mdl {
     @Test
     fun mdlTypeModel() {
         val actual = processor.typesDomain
-        val expected = typesDomain("FromGrammarParsedGrammarUnit",true) {
-            grammarTypeNamespace("test.Mdl") {
-                //file = section+ ;
-                dataFor("file", "File") {
-                    propertyListTypeOf("section", "Section", false)
-                }
-                //section = IDENTIFIER '{' content* '}' ;
-                dataFor("section", "Section") {
-                    supertypes("Content")
-                    propertyPrimitiveType("identifier", "String", false)
-                    propertyListTypeOf("content", "Content", false)
-                }
-                //content = section | parameter ;
-                dataFor("content", "Content") {
-                    subtypes("Section", "Parameter")
-                    // EP22: the property all alternatives have
-                    propertyPrimitiveType("identifier", "String", false)
-                }
-                //parameter = IDENTIFIER value ;
-                dataFor("parameter", "Parameter") {
-                    supertypes("Content")
-                    propertyPrimitiveType("identifier", "String", false)
-                    propertyUnionTypeOf("value", "Value",false)
-                }
-                //value = stringList | matrix | identifier | literal ;
-                unionFor("value","Value") {
-                    typeRef("StringList")
-                    typeRef("Matrix")
-                    typeRef("Identifier")
-                    typeRef("String")
-                }
-                //identifier = IDENTIFIER ;
-                dataFor("identifier", "Identifier") {
-                    propertyPrimitiveType("identifier", "String", false)
-                }
-                //matrix = '['  [row / ';']*  ']' ; //strictly speaking ',' and ';' are operators in mscript for array concatination!
-                dataFor("matrix", "Matrix") {
-                    propertyListType("row", false) {
-                        ref("List") { ref("String") }
-                    }
-                }
-                //row = [literal / ',']+ | literal+ ;
-                // a choice of a separated list and a list: a List of the join of the element types
-                listTypeFor("row", net.akehurst.language.types.asm.StdLibDefault.String.resolvedDefinition)
-
-                //stringList = DOUBLE_QUOTE_STRING+ ;
-                dataFor("stringList", "StringList") {
-                    propertyListType("double_quote_string", false) { ref("String") }
-                }
-
-                // literal = BOOLEAN < INTEGER < REAL < DOUBLE_QUOTE_STRING  ;
-                stringTypeFor("literal")
-
-                stringTypeFor("IDENTIFIER")
-                stringTypeFor("BOOLEAN")
-                stringTypeFor("INTEGER")
-                stringTypeFor("REAL")
-                stringTypeFor("DOUBLE_QUOTE_STRING")
-            }
-        }
-        GrammarTypeModelTest.tmAssertEquals(expected, actual)
+        // A33: list rules are Lists (no data type of their own), inline choices of literals give a String, choices that mix data types and lists are unions
+        val expected = """
+            namespace test.Mdl
+              import std
+              data Content {
+                var str identifier: String
+              }
+              data Identifier {
+                var str identifier: String
+              }
+              data Matrix {
+                var str row: List<List<String>>
+              }
+              data Parameter : Content {
+                var str identifier: String
+                cmp var str value: Value
+              }
+              data Section : Content {
+                var str identifier: String
+                cmp var str content: List<Content>
+              }
+              union Value = List<String> | Matrix | Identifier | String
+        """.trimIndent()
+        assertEquals(expected, actual.asString())
     }
 
     @Test

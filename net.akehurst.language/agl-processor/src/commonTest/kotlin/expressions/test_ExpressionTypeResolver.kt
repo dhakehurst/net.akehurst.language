@@ -194,7 +194,8 @@ class test_ExpressionTypeResolver {
             "Set(count)" to StdLibDefault.Set.type(listOf(i)),
             "Pair(name, count)" to StdLibDefault.Pair.type(listOf(s, i)),
             "Map(Pair(name, count), Pair('x', 1))" to StdLibDefault.Map.type(listOf(s, i)),
-            "Map()" to StdLibDefault.Map.type(listOf(StdLibDefault.AnyType.asTypeArgument, StdLibDefault.AnyType.asTypeArgument)),
+            // C7e: an empty collection literal has Bottom arguments
+            "Map()" to StdLibDefault.Map.type(listOf(StdLibDefault.BottomType.asTypeArgument, StdLibDefault.BottomType.asTypeArgument)),
         )
         for ((expression, expected) in cases) {
             val issues = IssueHolder(LanguageProcessorPhase.ALL)
@@ -208,7 +209,7 @@ class test_ExpressionTypeResolver {
 
     @Test
     fun typeOfExpressionStr__map_index() {
-        // EP63: m[k] is the value for key k, V? ($nothing when absent); the key must conform to the key type; Map has no method 'get'
+        // EP63, C11 (David 28 Dec 2026): m[k] is the value for key k, V (a missing key fails the evaluation); the key must conform to the key type; Map has no method 'get'
         val tm = typesDomain("Test", true) {
             namespace("test") {
                 data("Test") {
@@ -220,10 +221,12 @@ class test_ExpressionTypeResolver {
         val dt = tm.findFirstDefinitionOrNull(SimpleName("Test"))!!
         for (strict in listOf(true, false)) {
             val okCases = listOf(
-                "Map(Pair(name, count))[name]" to StdLibDefault.Integer.nullable(),
-                "Map(Pair(name, count))['x']" to StdLibDefault.Integer.nullable(),
+                // C11 (David 28 Dec 2026): 'm[k] : V' (a missing key fails), 'getOrNothing' gives 'V?' / 'E?'
+                "Map(Pair(name, count))[name]" to StdLibDefault.Integer,
+                "Map(Pair(name, count))['x']" to StdLibDefault.Integer,
+                "Map(Pair(name, count)).getOrNothing(name)" to StdLibDefault.Integer.nullable(),
                 "List(name, name)[0]" to StdLibDefault.String,
-                "List(name, name).get(0)" to StdLibDefault.String.nullable(),
+                "List(name, name).getOrNothing(0)" to StdLibDefault.String.nullable(),
             )
             for ((expression, expected) in okCases) {
                 val issues = IssueHolder(LanguageProcessorPhase.ALL)

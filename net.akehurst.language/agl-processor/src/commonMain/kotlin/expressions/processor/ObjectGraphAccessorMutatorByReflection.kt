@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.types.asm.parameterHasDefault
 import net.akehurst.kotlinx.utils.ReferenceKey
 import kotlin.reflect.KProperty
 import net.akehurst.kotlinx.utils.Reference
@@ -93,9 +94,10 @@ class ExternalGetterByReflection(
         valueOf(mappingPolicy.first { it.typeOf(obj, ifNotFound) }) { ifNotFound }
 
     /** by reflection, else (a DataType with no class) an AsmStructure */
-    override fun createStructure(qualifiedName: QualifiedName, constructorArgs: Map<String, Any>): Any? {
+    override fun createStructure(qualifiedName: QualifiedName, constructorArgs: Map<String, Any?>): Any? {
         val typeDef = typesDomain.findTypeByQualifiedNameOrNull(qualifiedName) ?: error("Type Definition for '${qualifiedName.value}' not found.")
-        return valueOf(reflectionMapping.create(typeDef, constructorArgs)) { (asmSimpleMapping.create(typeDef, constructorArgs) as Mapped.Handled).value }
+        val args = nullAsNothing(constructorArgs)
+        return valueOf(reflectionMapping.create(typeDef, args)) { (asmSimpleMapping.create(typeDef, args) as Mapped.Handled).value }
     }
 
     override fun getProperty(obj: Any, propertyName: String): Any? =
@@ -106,7 +108,7 @@ class ExternalGetterByReflection(
     }
 
     /** may be overridden to create object from suspending source */
-    override suspend fun createStructureSuspend(qualifiedName: QualifiedName, constructorArgs: Map<String, Any>): Any? =
+    override suspend fun createStructureSuspend(qualifiedName: QualifiedName, constructorArgs: Map<String, Any?>): Any? =
         createStructure(qualifiedName, constructorArgs)
 
     /** may be overridden to get property from suspending source */
@@ -236,6 +238,85 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
 
     private val _identityInterpreter by lazy { ExpressionsInterpreterOverTypedObjectCombined(this) }
 
+    // --- issue #84: defining expressions on objects created by agl (AsmStructures); a Kotlin object uses its Kotlin implementation (TE7) ---
+    private val _definingInterpreter by lazy { ExpressionsInterpreterOverTypedObjectCombined(this) }
+
+    /** TE6, TE10a, E-PropD/E-Call's set R: the (object, member) pairs being read, a derived property by name, a parameterless method as 'name()' */
+    private val _membersBeingRead = mutableListOf<Pair<Any, String>>()
+
+    private fun withMemberRead(obj: AsmStructure, member: String, body: () -> TypedObject): TypedObject {
+        if (_membersBeingRead.any { it.first === obj && it.second == member }) return issueErrorReturnNothing(
+            null, ExpressionsIssues.EXP_153_MEMBER_REENTERED,
+            "Reading '$member' of '${obj.typeName.value}'  leads back to reading it again on the same object"
+        )
+        _membersBeingRead.add(Pair(obj, member))
+        try {
+            return body()
+        } finally {
+            _membersBeingRead.removeAt(_membersBeingRead.lastIndex)
+        }
+    }
+
+    /**
+     * TE6, TE8: a derived property read on an AsmStructure: its derivation (of the object's run-time declaration) evaluated on the object, each time.
+     * Without a derivation: a run-time ERROR, unless the structure holds a value of that name (set by whoever built it), which is read as before.
+     */
+    private fun derivedOnAglObject(tobj: TypedObject, obj: AsmStructure, property: PropertyDeclarationResolved, propertyName: String): TypedObject? {
+        val derivation = net.akehurst.language.types.processor.TypesDefiningExpressions.derivationOf(property)
+        return when {
+            null != derivation -> {
+                val e = net.akehurst.language.types.processor.TypesDefiningExpressions.parse(derivation)
+                    ?: return issueErrorReturnNothing(null, ExpressionsIssues.EXP_152_DERIVED_WITHOUT_DERIVATION, "The derivation of '$propertyName' does not parse: '$derivation'")
+                withMemberRead(obj, propertyName) { _definingInterpreter.evaluateExpression(EvaluationContext.ofSelf(tobj), e) }
+            }
+            obj.property.containsKey(PropertyValueName(propertyName)) -> null
+            else -> issueErrorReturnNothing(
+                null, ExpressionsIssues.EXP_152_DERIVED_WITHOUT_DERIVATION,
+                "Derived property '$propertyName' of '${obj.typeName.value}' has no derivation, and the object is not a Kotlin object that implements it"
+            )
+        }
+    }
+
+    /** TE9, TE10a: the body of a method called on an AsmStructure, evaluated with '\$self' and the arguments (left-out ones take their defaults, DP32.10a) */
+    private fun bodyOnAglObject(tobj: TypedObject, obj: AsmStructure, method: MethodDefinitionResolved, body: String, args: List<TypedObject>): TypedObject {
+        val e = net.akehurst.language.types.processor.TypesDefiningExpressions.parse(body)
+            ?: return issueErrorReturnNothing(null, ExpressionsIssues.EXP_151_METHOD_WITHOUT_BODY, "The body of method '${method.name.value}' does not parse: '$body'")
+        val params = method.original.parameters
+        val values = params.mapIndexedNotNull { i, p ->
+            val v = args.getOrNull(i) ?: method.original.firstDeclarationsOfDefault(i).firstOrNull()?.parameters?.get(i)?.defaultValue?.let { d ->
+                _definingInterpreter.evaluateStr(EvaluationContext.of(emptyMap()), d)
+            }
+            v?.let { Pair(p.name.value, it) }
+        }.toMap()
+        val ctx = EvaluationContext.ofSelf(tobj, values)
+        return when {
+            params.isEmpty() -> withMemberRead(obj, "${method.name.value}()") { _definingInterpreter.evaluateExpression(ctx, e) }
+            else -> _definingInterpreter.evaluateExpression(ctx, e)
+        }
+    }
+
+    /**
+     * W15 (ii), TE2-TE4, K2: the initialisers of a created AsmStructure, supertypes first, each evaluated with the constructor arguments and the
+     * properties initialised before it (no '\$self'), then set on the object
+     */
+    /**
+     * set by the interpreter's E-New just before it asks for an object to be created: it runs the initialisers itself (in its own evaluation,
+     * so a failure reaches the creation's catch point, under the creation's type arguments, A4); read and cleared by the next creation
+     */
+    internal var initialisersRunByCaller: Boolean = false
+
+    private fun runInitialisers(typeDef: TypeDefinition, created: TypedObject, args: Map<String, TypedObject>) {
+        val order = net.akehurst.language.types.processor.TypesDefiningExpressions.initialiserOrder(typeDef)
+        if (order.isEmpty()) return
+        val env = args.toMutableMap()
+        order.forEach { (name, decl) ->
+            val e = net.akehurst.language.types.processor.TypesDefiningExpressions.parse(decl.initialiser!!) ?: return@forEach
+            val v = _definingInterpreter.evaluateExpression(EvaluationContext.of(env), e)
+            env[name] = v
+            setProperty(created, name, v)
+        }
+    }
+
     /** ID2 (David 15 Dec 2026): an object other than an AsmStructure stores no identity, its declared global identity is evaluated whenever needed */
     override fun globalIdentityOf(obj: TypedObject): List<String>? {
         val self = obj.self.let { if (it is AsmReference) it.value ?: it else it }
@@ -251,6 +332,49 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         }
     }
 
+    override fun existingGraph(roots: List<TypedObject>) {
+        val untypedRoots = roots.map { untyped(it) }
+        chain.mappings.forEach { reported(null, it.existingGraph(untypedRoots), Unit) }
+    }
+
+    override fun containedIn(obj: TypedObject, container: TypedObject) {
+        val o = untyped(obj)
+        val c = untyped(container)
+        chain.mappings.forEach { reported(null, it.containedIn(o, c), Unit) }
+    }
+
+    /**
+     * #93: asks the chain; an object no mapping knows the identity of has the declared global identity, if its type has one with a value,
+     * else none if its type has no 'identify' at all, else its identity is not known (its owner cannot be found)
+     */
+    override fun identityOf(obj: TypedObject): TargetIdentity {
+        val self = untyped(obj).let { if (it is AsmReference) it.value ?: it else it }
+        return when (val r = chain.first { it.identityOf(self) }) {
+            is Mapped.Handled -> r.value
+            else -> identityByDeclarationOnly(obj.type.qualifiedTypeName) { globalIdentityOf(obj) }
+        }
+    }
+
+    override fun identityAsIfAt(type: TypeInstance, constructorArgs: Map<String, TypedObject>, container: TypedObject?): TargetIdentity {
+        val td = type.resolvedDefinitionOrNull ?: return TargetIdentity.NotKnown("type '${type.typeName.value}' is not resolved")
+        val args = constructorArgs.mapValues { (_, v) -> untyped(v) }
+        return when (val r = chain.first { it.identityAsIfAt(td, args, container?.let { c -> untyped(c) }) }) {
+            is Mapped.Handled -> r.value
+            else -> identityByDeclarationOnly(td.qualifiedName) { null }
+        }
+    }
+
+    private inline fun identityByDeclarationOnly(qn: QualifiedName, declared: () -> List<String>?): TargetIdentity {
+        val crd = crossReferenceDomain ?: return TargetIdentity.None
+        return when {
+            crd.globalIdentifyingExpressionFor(typesDomain, qn).singleOrNull != null -> declared()?.let { TargetIdentity.Known(true, null, it) }
+                ?: TargetIdentity.NotKnown("the global identity of '${qn.value}' has no value here")
+
+            crd.allIdentifiablesFor(typesDomain, qn).isEmpty() -> TargetIdentity.None
+            else -> TargetIdentity.NotKnown("the owner of a '${qn.value}' cannot be found, so its scoped identity is not known")
+        }
+    }
+
     /** the ExternalGetter this accessor-mutator was made with, else one that asks this accessor-mutator's chain (S7) */
     override val externalGetter: ExternalGetter by lazy { core.externalGetter ?: ExternalGetterOverChain() }
 
@@ -258,14 +382,14 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
     private inner class ExternalGetterOverChain : ExternalGetter {
         override fun typeFor(obj: Any, ifNotFound: TypeInstance): TypeInstance = this@ObjectGraphAccessorMutatorByReflection.typeFor(obj, ifNotFound)
 
-        override fun createStructure(qualifiedName: QualifiedName, constructorArgs: Map<String, Any>): Any? {
+        override fun createStructure(qualifiedName: QualifiedName, constructorArgs: Map<String, Any?>): Any? {
             val td = typesDomain.findTypeByQualifiedNameOrNull(qualifiedName) ?: error("Type Definition for '${qualifiedName.value}' not found.")
-            return (ask(null) { it.create(td, constructorArgs) } as? Mapped.Handled)?.value
+            return (ask(null) { it.create(td, nullAsNothing(constructorArgs)) } as? Mapped.Handled)?.value
         }
 
-        override suspend fun createStructureSuspend(qualifiedName: QualifiedName, constructorArgs: Map<String, Any>): Any? {
+        override suspend fun createStructureSuspend(qualifiedName: QualifiedName, constructorArgs: Map<String, Any?>): Any? {
             val td = typesDomain.findTypeByQualifiedNameOrNull(qualifiedName) ?: error("Type Definition for '${qualifiedName.value}' not found.")
-            return (askSuspend(null) { it.createSuspend(td, constructorArgs) } as? Mapped.Handled)?.value
+            return (askSuspend(null) { it.createSuspend(td, nullAsNothing(constructorArgs)) } as? Mapped.Handled)?.value
         }
 
         override fun getProperty(obj: Any, propertyName: String): Any? = (ask(obj) { it.getProperty(obj, null, null, propertyName) } as? Mapped.Handled)?.value
@@ -297,7 +421,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         ObjectMappingPolicy(
             listOf(
                 StdMapping { o, nf -> typeFor(o, nf) },
-                AsmStructureTypeMapping { qn -> typeOfQualifiedNameOrNull(qn) },
+                AsmStructureTypeMapping({ qn -> typeOfQualifiedNameOrNull(qn) }, { v -> typeFor(v, StdLibDefault.AnyType) }),
                 core.builderBindingMapping
             ) + mappingPolicy.mappings
         )
@@ -353,8 +477,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             }
         }
 
-    override fun createStructureValue(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>): TypedObject =
-        createStructureValueInternal(possiblyQualifiedTypeName, constructorArgs) { td, args ->
+    override fun createStructureValue(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>, typeArguments: List<TypeInstance>): TypedObject =
+        createStructureValueInternal(possiblyQualifiedTypeName, constructorArgs, typeArguments) { td, args ->
             ask(null) { it.create(td, args) }
         }
 
@@ -372,6 +496,22 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
 
     override fun getPropertyAsReference(tobj: TypedObject, propertyName: String): TypedObject {
         val obj = untyped(tobj)
+        // E-RefT (DP33a): 't.&a' is the reference held by the marked field 'a' of a tuple (a List of them for a collection field)
+        if (obj is AsmStructureSimple && StdLibDefault.TupleType == resolvedDefinitionOf(tobj.type)) {
+            val pv = obj.getPropertyOrNull(PropertyValueName(propertyName))
+            val field = tobj.type.typeArguments.firstOrNull { ta -> ta is TypeArgumentNamed && ta.name.value == propertyName }?.type ?: StdLibDefault.AnyType
+            return when {
+                PropertyValueName(propertyName) !in obj.markedFields || null == pv || Unit == pv -> nothing() // the type resolver reports '&' on a field that is not marked
+                pv is AsmList || pv is List<*> -> {
+                    val el = field.typeArguments.lastOrNull()?.type ?: StdLibDefault.AnyType
+                    val elRefType = referenceTypeFor(el)
+                    val els = if (pv is AsmList) pv.elements else (pv as List<*>).filterNotNull()
+                    createCollection(StdLibDefault.List.type(listOf(elRefType.asTypeArgument)), els.map { toTypedObject(it, elRefType) })
+                }
+
+                else -> toTypedObject(pv, referenceTypeFor(field))
+            }
+        }
         val declared = findAllResolvedPropertyOrNull(tobj.type, PropertyName(propertyName))
         // a Kotlin object whose property holds a kotlinx reference: the reference itself
         if (obj !is AsmStructure && obj !is AsmReference && obj !is Reference<*, *> && true == declared?.isReference) {
@@ -448,6 +588,17 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         }
     }
 
+    /** DP33a: the value of a tuple field marked 'ref' as read: a reference is its referred object (\$nothing, Unit, while unresolved), a collection element by element */
+    private fun followMarked(v: Any?): Any = when (v) {
+        is AsmReference -> v.value ?: Unit
+        is Reference<*, *> -> v.resolved ?: Unit
+        is AsmList -> v.elements.map { followMarked(it) }
+        is Set<*> -> v.mapTo(LinkedHashSet()) { followMarked(it) }
+        is List<*> -> v.map { followMarked(it) }
+        null -> Unit
+        else -> v
+    }
+
     /** a String or List<String> value (raw or as Asm values), that is a name not (yet) converted to a reference, otherwise null */
     private fun unconvertedName(v: Any?): Any? = when {
         v is String -> v
@@ -466,10 +617,230 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         return StdLibDefault.Reference.type(listOf(t.asTypeArgument))
     }
 
-    override fun setProperty(tobj: TypedObject, propertyName: String, value: TypedObject) =
-        setPropertyInternal(tobj, propertyName, value, ::setLinkEnd) { obj, td, p, n, r, v ->
-            askUnit(obj) { it.setProperty(obj, td, p, n, r, v) }
+    override fun setProperty(tobj: TypedObject, propertyName: String, value: TypedObject) {
+        val end = associationEndOrNull(tobj, propertyName)
+        when (end) {
+            null -> setPropertyInternal(tobj, propertyName, value, ::setLinkEnd) { obj, td, p, n, r, v ->
+                askUnit(obj) { it.setProperty(obj, td, p, n, r, v) }
+            }
+
+            else -> setAssociationEnd(tobj, end, value)
         }
+    }
+
+    // --- association ends: the two-way write (DP69a, DP70) ---
+
+    private var _associationEndCache = mapOf<Pair<QualifiedName, String>, EndOfAssociation?>()
+
+    /** the association end that [propertyName] of [tobj] is for, or null */
+    private fun associationEndOrNull(tobj: TypedObject, propertyName: String): EndOfAssociation? {
+        val td = resolvedDefinitionOrNullOf(tobj.type) ?: tobj.type.resolvedDefinitionOrNull ?: return null
+        if (td !is StructuredType || td is TupleType) return null
+        val key = Pair(td.qualifiedName, propertyName)
+        return if (_associationEndCache.containsKey(key)) _associationEndCache[key] else {
+            val e = EndOfAssociation.findOrNull(typesDomain, td, propertyName)
+            _associationEndCache = _associationEndCache + (key to e)
+            e
+        }
+    }
+
+    /** the ends without 'owned' whose property a [td] object has (set by its constructor, initialisers or a creation block) */
+    private fun classOwnedEndsOf(td: StructuredType): List<EndOfAssociation> {
+        _classOwnedEndsCache[td.qualifiedName]?.let { return it }
+        val hasAssociations = typesDomain.namespace.any { it.association.isNotEmpty() }
+        val ends = when {
+            hasAssociations.not() -> emptyList()
+            else -> td.allProperty.mapNotNull { p -> EndOfAssociation.findOrNull(typesDomain, td, p.name.value)?.takeIf { it.isOwnedByAssociation.not() } }
+        }
+        _classOwnedEndsCache = _classOwnedEndsCache + (td.qualifiedName to ends)
+        return ends
+    }
+
+    private var _classOwnedEndsCache = mapOf<QualifiedName, List<EndOfAssociation>>()
+
+    /** reads and writes an end's stored value: association-owned ends in the link store, others as properties (names are kept) */
+    private val associationEndStore = object : AssociationEndStore {
+        override fun read(holder: Any, end: EndOfAssociation): Any? = when {
+            end.isOwnedByAssociation -> linkEnd(end.association, end.end, holder)
+            holder is AsmStructure -> holder.getPropertyOrNull(PropertyValueName(end.name))
+            else -> {
+                val type = typeFor(holder, StdLibDefault.AnyType)
+                val p = findAllResolvedPropertyOrNull(type, PropertyName(end.name))
+                (ask(holder) { it.getProperty(holder, type.resolvedDefinitionOrNull, p, end.name) } as? Mapped.Handled)?.value
+            }
+        }
+
+        override fun write(holder: Any, end: EndOfAssociation, value: Any?) {
+            when {
+                end.isOwnedByAssociation -> setLinkEnd(end.association, end.end, holder, value)
+                else -> {
+                    val type = typeFor(holder, StdLibDefault.AnyType)
+                    val p = findAllResolvedPropertyOrNull(type, PropertyName(end.name))
+                    val isRef = p?.isReference ?: false
+                    when {
+                        // an agl object holds a 'ref' collection as parsing makes it: references, each resolved to its object (DP32.2a)
+                        isRef && holder is AsmStructure && value is Collection<*> -> holder.setProperty(
+                            PropertyValueName(end.name),
+                            net.akehurst.language.asm.simple.AsmListSimple(value.filterNotNull().map { el -> if (el is AsmStructure) AsmReferenceSimple.toStructure(el) else el })
+                        )
+
+                        // and a single 'ref' value as a reference resolved to its object
+                        isRef && holder is AsmStructure && value is AsmStructure -> holder.setProperty(PropertyValueName(end.name), AsmReferenceSimple.toStructure(value))
+
+                        else -> askUnit(holder) { it.setProperty(holder, type.resolvedDefinitionOrNull, p, end.name, isRef, value ?: Unit) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun setAssociationEnd(tobj: TypedObject, end: EndOfAssociation, value: TypedObject) {
+        val holder = untyped(tobj)
+        val v = if (resolvedDefinitionOf(value.type) == StdLibDefault.NothingType.resolvedDefinition) null else untyped(value)
+        val writes = AssociationTwoWay.plan(associationEndStore, holder, end, v)
+        // W16 (c): an end that a key reads is set only by the constructor; one write is all or nothing
+        val refused = writes.firstOrNull { w ->
+            w.end.isOwnedByAssociation.not() && w.end.name in keyReadPropertiesOf(w.holder)
+                    && AssociationTwoWay.sameObjects(associationEndStore.read(w.holder, w.end), w.value).not()
+        }
+        if (null != refused) {
+            val how = if (refused === writes.first()) "" else ", as the opposite of '${end.name}'"
+            issues.error(
+                null, ExpressionsIssues.EXP_155_END_READ_BY_KEY,
+                "Setting '${end.name}' of '${typeNameForIssue(tobj)}' would change the association end '${refused.end.name}' of '${typeFor(refused.holder, StdLibDefault.AnyType).typeName.value}'$how, which its key reads: nothing is set"
+            )
+            return
+        }
+        // G1: no object may come to own itself
+        writes.filter { it.end.isComposite }.forEach { w ->
+            val added = AssociationTwoWay.objectsIn(w.value)
+            ownedByItselfOrNull(w.holder, added)?.let { child ->
+                issueOwnsItself(w.holder, w.end.name, child)
+                return
+            }
+        }
+        AssociationTwoWay.apply(associationEndStore, writes, _endWriteJournal)
+    }
+
+    /** W16 (c): true if the key of [holder] reads its property [endName] */
+    internal fun isReadByKey(holder: Any, endName: String): Boolean = endName in keyReadPropertiesOf(holder)
+
+    /** the objects [holder] holds at [end], and true if it also holds a name that is not resolved (or failed) there */
+    internal fun objectsAtEnd(holder: Any, end: EndOfAssociation): Pair<List<Any>, Boolean> {
+        val stored = associationEndStore.read(holder, end)
+        val elements = AssociationTwoWay.elementsOf(stored)
+        val objects = elements.mapNotNull { AssociationTwoWay.targetOf(it) }
+        return Pair(objects, objects.size < elements.count { null != it && Unit != it && it !is net.akehurst.language.asm.api.AsmNothing })
+    }
+
+    /**
+     * Resolution with ends (DP75a): [holder]'s own reference at [end] now refers to [target]; adds [holder] to the opposite end of [target]
+     * (at the end of a List or OrderedSet, DP77a), where it is not already
+     */
+    internal fun linkOppositeByResolution(holder: Any, end: EndOfAssociation, target: Any) {
+        val opp = end.oppositeEnd
+        val stored = associationEndStore.read(target, opp)
+        if (AssociationTwoWay.objectsIn(stored).none { it === holder }) associationEndStore.write(target, opp, AssociationTwoWay.with(stored, holder, opp))
+    }
+
+    /** DP81a: this front's record of end writes (a front serves one call, A2) */
+    private val _endWriteJournal = EndWriteJournal()
+
+    override fun beginEndWriteJournal(): Int = _endWriteJournal.begin()
+
+    override fun endEndWriteJournal(mark: Int, undo: Boolean) = _endWriteJournal.end(mark, undo, associationEndStore)
+
+    /**
+     * G1 (nothing owns itself): one of [children] that is [owner] itself or owns [owner], directly or through other objects,
+     * by 'cmp' properties or 'cmp' ends; null if there is none
+     */
+    private fun ownedByItselfOrNull(owner: Any, children: List<Any>): Any? = children.firstOrNull { c ->
+        val visited = net.akehurst.language.agl.simple.IdentityMap<Any, Unit>()
+        val todo = ArrayDeque<Any>().also { it.add(c) }
+        var found = false
+        while (todo.isNotEmpty() && found.not()) {
+            val x = todo.removeFirst()
+            when {
+                x === owner -> found = true
+                null != visited[x] -> Unit
+                else -> {
+                    visited[x] = Unit
+                    todo.addAll(ownedChildrenOf(x))
+                }
+            }
+        }
+        found
+    }
+
+    /** the objects that [obj] owns directly: those held by its 'cmp' properties and 'cmp' ends */
+    private fun ownedChildrenOf(obj: Any): List<Any> {
+        if (obj is AsmPrimitive || obj is String || obj is Number || obj is Boolean) return emptyList()
+        val td = typeFor(obj, StdLibDefault.AnyType).resolvedDefinitionOrNull as? StructuredType ?: return emptyList()
+        if (td is TupleType) return emptyList()
+        return compositePropertiesOf(td).flatMap { name ->
+            val end = EndOfAssociation.findOrNull(typesDomain, td, name)
+            val stored = when {
+                null != end -> associationEndStore.read(obj, end)
+                obj is AsmStructure -> obj.getPropertyOrNull(PropertyValueName(name))
+                else -> {
+                    val type = typeFor(obj, StdLibDefault.AnyType)
+                    val p = findAllResolvedPropertyOrNull(type, PropertyName(name))
+                    (ask(obj) { it.getProperty(obj, type.resolvedDefinitionOrNull, p, name) } as? Mapped.Handled)?.value
+                }
+            }
+            AssociationTwoWay.objectsIn(stored)
+        }
+    }
+
+    private var _compositePropertiesCache = mapOf<QualifiedName, List<String>>()
+
+    /** the stored 'cmp' properties of [td], with its 'cmp' association-owned ends */
+    private fun compositePropertiesOf(td: StructuredType): List<String> {
+        _compositePropertiesCache[td.qualifiedName]?.let { return it }
+        val props = td.allProperty.filter { it.isStored && it.isComposite }.map { it.name.value }
+        val ownedEnds = typesDomain.namespace.flatMap { it.association }.flatMap { a -> a.ownedProperty.map { it.name.value } }.distinct().mapNotNull { n ->
+            EndOfAssociation.findOrNull(typesDomain, td, n)?.takeIf { it.isOwnedByAssociation && it.isComposite }?.name
+        }
+        val result = (props + ownedEnds).distinct()
+        _compositePropertiesCache = _compositePropertiesCache + (td.qualifiedName to result)
+        return result
+    }
+
+    private fun issueOwnsItself(owner: Any, propertyName: String, child: Any) {
+        val ownerType = typeFor(owner, StdLibDefault.AnyType).typeName.value
+        val how = if (child === owner) "itself" else "an object that owns it"
+        issues.error(
+            null, ExpressionsIssues.EXP_156_OWNS_ITSELF,
+            "Setting '$propertyName' of '$ownerType' would make it own $how: nothing is set"
+        )
+    }
+
+    private var _keyReadPropertiesCache = mapOf<QualifiedName, Set<String>>()
+
+    /** the properties of [holder]'s type that its key reads: its 'idn' properties and what their derivations read on the same object */
+    private fun keyReadPropertiesOf(holder: Any): Set<String> {
+        val td = typeFor(holder, StdLibDefault.AnyType).resolvedDefinitionOrNull as? StructuredType ?: return emptySet()
+        _keyReadPropertiesCache[td.qualifiedName]?.let { return it }
+        val e = net.akehurst.language.types.processor.TypesDefiningExpressions
+        val result = td.allProperty.filter { it.isIdentity }.flatMap { p ->
+            listOf(p.name.value) + (e.derivationOf(p)?.let { e.parse(it) }?.let { e.sameObjectReads(it) } ?: emptySet())
+        }.toSet()
+        _keyReadPropertiesCache = _keyReadPropertiesCache + (td.qualifiedName to result)
+        return result
+    }
+
+    /** E-New: a new object's ends were set without their opposites; writes the opposites (Part II, E-New) */
+    internal fun writeOppositesOfNew(td: StructuredType, obj: Any) {
+        classOwnedEndsOf(td).forEach { end ->
+            val stored = associationEndStore.read(obj, end)
+            if (AssociationTwoWay.objectsIn(stored).isNotEmpty()) {
+                val writes = AssociationTwoWay.plan(associationEndStore, obj, end, stored, old = emptyList())
+                // DP81a: undoing leaves the new object holding no link to an object that existed before
+                _endWriteJournal.record(obj, end, AssociationTwoWay.emptyOf(end))
+                AssociationTwoWay.apply(associationEndStore, writes.drop(1), _endWriteJournal)
+            }
+        }
+    }
 
     // --- Suspend ---
     override suspend fun createLambdaValueSuspend(lambda: suspend (it: TypedObject) -> TypedObject): TypedObject {
@@ -478,8 +849,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         return TypedLambdaAny(this, lambdaType, lmb, null, lambda)
     }
 
-    override suspend fun createStructureValueSuspend(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>): TypedObject =
-        createStructureValueInternal(possiblyQualifiedTypeName, constructorArgs) { td, args ->
+    override suspend fun createStructureValueSuspend(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>, typeArguments: List<TypeInstance>): TypedObject =
+        createStructureValueInternal(possiblyQualifiedTypeName, constructorArgs, typeArguments) { td, args ->
             askSuspend(null) { it.createSuspend(td, args) }
         }
 
@@ -489,7 +860,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         }
 
     override suspend fun setPropertySuspend(tobj: TypedObject, propertyName: String, value: TypedObject) =
-        setPropertyInternal(tobj, propertyName, value, { a, e, o, v -> setLinkEndSuspend(a, e, o, v) }) { obj, td, p, n, r, v ->
+        // an association end is written by the non-suspending two-way write (its opposites are other objects' properties)
+        if (null != associationEndOrNull(tobj, propertyName)) setProperty(tobj, propertyName, value) else setPropertyInternal(tobj, propertyName, value, { a, e, o, v -> setLinkEndSuspend(a, e, o, v) }) { obj, td, p, n, r, v ->
             askUnitSuspend(obj) { it.setPropertySuspend(obj, td, p, n, r, v) }
         }
 
@@ -540,8 +912,11 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
     private inline fun createStructureValueInternal(
         possiblyQualifiedTypeName: PossiblyQualifiedName,
         constructorArgs: Map<String, TypedObject>,
+        typeArguments: List<TypeInstance>,
         create: (typeDef: TypeDefinition, args: Map<String, Any>) -> Mapped<Any?>
     ): TypedObject {
+        val byCaller = initialisersRunByCaller
+        initialisersRunByCaller = false
         val typeDef = typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(possiblyQualifiedTypeName)
             ?: error("Cannot createStructureValue, no type found for '$possiblyQualifiedTypeName'")
 
@@ -550,10 +925,11 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             return createTupleValue(constructorArgs)
         }
 
+        var allArgs: Map<String, TypedObject> = constructorArgs
         val obj = when (typeDef) {
             is SingletonType -> typeDef.objectInstance()
             is StructuredType -> {
-                val allArgs = constructorArgs + defaultConstructorArgs(typeDef, constructorArgs.keys)
+                allArgs = constructorArgs + defaultConstructorArgs(typeDef, constructorArgs.keys)
                 val v = (create(
                     typeDef,
                     // plain values (deep unwrap, as for method and function arguments), e.g. a List argument is not a List<TypedObject>
@@ -576,12 +952,21 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             is UnionType -> error("Should not create an instance of a UnionType")
             else -> error("Unsupported subtype of TypeDefinition: '${typeDef::class.simpleName}'")
         }
-        val type = typeDef.type()
+        // David 30 Dec 2026: an AsmStructure keeps the type arguments of its creation, its run-time type has them; a Kotlin object's are not known
+        val keepsTypeArguments = obj is AsmStructureSimple && typeArguments.isNotEmpty() && typeArguments.size == typeDef.typeParameters.size
+        if (keepsTypeArguments) (obj as AsmStructureSimple).typeArguments = typeArguments
+        val type = if (keepsTypeArguments) typeDef.type(typeArguments.map { it.asTypeArgument }) else typeDef.type()
         addCreatedStructure(type, obj)
-        return when {
+        val created = when {
             obj is TypedObject -> obj
             else -> typedAs(obj, type)
         }
+        // issue #84 (TE2, TE7): an object created by agl runs the initialisers; a Kotlin constructor does its own
+        // (a creation that does not come through the interpreter's E-New, e.g. an m2m template or an API call)
+        if (byCaller.not() && typeDef is StructuredType && untyped(created) is AsmStructure) runInitialisers(typeDef, created, allArgs)
+        // E-New: the opposites of the new object's ends, after its initialisers (the interpreter's E-New calls [writeOppositesOfNew] itself)
+        if (byCaller.not() && typeDef is StructuredType) writeOppositesOfNew(typeDef, untyped(created))
+        return created
     }
 
     /**
@@ -609,6 +994,12 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             StdLibDefault.TupleType == resolvedDefinitionOf(tobj.type) -> {
                 val obj = untyped(tobj)
                 when (obj) {
+                    // D9a (David 29 Dec 2026): a Kotlin Map has no marks, so it can't be a tuple whose type has fields marked 'ref'
+                    is Map<*, *> if tobj.type.typeArguments.any { ta -> ta is TypeArgumentNamed && ta.characteristics.contains(PropertyCharacteristic.REFERENCE) } -> issueErrorReturnNothing(
+                        null, ExpressionsIssues.EXP_148_TUPLE_WITHOUT_MARKS,
+                        "The tuple type '${tobj.type.signature(null, 0)}' has fields marked 'ref', but the tuple value is a Kotlin Map, which has no marks"
+                    )
+
                     is Map<*, *> -> {
                         val value = (obj as Map<String, Any>)[propertyName]
                         value?.let { toTypedObject(it, StdLibDefault.AnyType) } ?: issueWarningReturnNothing(
@@ -618,10 +1009,21 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                     }
 
                     is AsmStructure -> {
-                        val propType = tobj.type.typeArguments.firstOrNull { ta -> ta is TypeArgumentNamed && ta.name.value == propertyName }?.type ?: StdLibDefault.AnyType
+                        val field = tobj.type.typeArguments.firstOrNull { ta -> ta is TypeArgumentNamed && ta.name.value == propertyName } as TypeArgumentNamed?
+                        val propType = field?.type ?: StdLibDefault.AnyType
                         val pv = obj.getPropertyOrNull(PropertyValueName(propertyName))
-                        pv?.let { toTypedObject(it.resolvedOrSelf(), propType) }
-                            ?: issueErrorReturnNothing(null, ExpressionsIssues.EXP_133_PROPERTY_NOT_FOUND, "Property '$propertyName' on Tuple not found.")
+                        val valueMarked = PropertyValueName(propertyName) in ((obj as? AsmStructureSimple)?.markedFields ?: emptySet())
+                        when {
+                            null == pv -> issueErrorReturnNothing(null, ExpressionsIssues.EXP_133_PROPERTY_NOT_FOUND, "Property '$propertyName' on Tuple not found.")
+                            // D9a (David 29 Dec 2026): a tuple whose type marks the field but whose value does not (e.g. built by Kotlin code without the marks)
+                            true == field?.characteristics?.contains(PropertyCharacteristic.REFERENCE) && valueMarked.not() && Unit != pv -> issueErrorReturnNothing(
+                                null, ExpressionsIssues.EXP_148_TUPLE_WITHOUT_MARKS,
+                                "Field '$propertyName' of the tuple is marked 'ref' in its type '${tobj.type.signature(null, 0)}', but the tuple value does not hold it as a marked field"
+                            )
+                            // E-PropTM (DP33a): a field marked 'ref' in the value is followed: the referred object, \$nothing while unresolved (also per element)
+                            valueMarked -> toTypedObject(followMarked(pv), propType)
+                            else -> toTypedObject(pv, propType)
+                        }
                     }
 
                     else -> issueErrorReturnNothing(null, ExpressionsIssues.EXP_134_TUPLE_NOT_A_MAP, "Executing property '$propertyName' on Tuple, expected a Map, got '${obj::class.simpleName}'.")
@@ -658,6 +1060,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                                 else -> issueErrorReturnNothing(null, ExpressionsIssues.EXP_133_PROPERTY_NOT_FOUND, "Property '$propertyName' not found on a Reference.")
                             }
                         }
+                        // issue #84: a derived property of an object created by agl
+                        if (obj is AsmStructure && null != typeProp && typeProp.isDerived) derivedOnAglObject(tobj, obj, typeProp, propertyName)?.let { return it }
                         val typeDef = propRes?.let { resolvedDefinitionOrNullOf(tobj.type) ?: tobj.type.resolvedDefinitionOrNull }
                         // BT2: an exception from a bound accessor is an ERROR, the read gives \$nothing
                         val read = try {
@@ -691,6 +1095,13 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                                 else -> v
                             }
                         }
+                        // R1 (B25-E, David 28 Dec 2026): a Kotlin Set or Map read from a Kotlin object must not hold two elements (keys) equal by agl's '=='
+                        if (obj !is AsmStructure) kotlinCollectionMergedByAgl(value)?.let { (a, b) ->
+                            return issueErrorReturnNothing(
+                                null, ExpressionsIssues.EXP_127_KOTLIN_COLLECTION_MERGED_ON_READ,
+                                "The value of property '$propertyName' read from '${obj::class.simpleName}' holds '$a' and '$b', which are equal by agl '==' but not by Kotlin equals"
+                            )
+                        }
                         when (propRes) {
                             null -> value?.let { toTypedObject(value, StdLibDefault.AnyType) }
                                 ?: when {
@@ -709,6 +1120,40 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         }
     }
 
+    /** R1: two elements (or keys) of a Kotlin Set or Map that agl's '==' finds equal, null if there are none (or [value] is not a Set or Map) */
+    private fun kotlinCollectionMergedByAgl(value: Any?): Pair<Any?, Any?>? {
+        val elements: Collection<*> = when (value) {
+            is Set<*> -> value
+            is Map<*, *> -> value.keys
+            else -> return null
+        }
+        if (elements.size < 2) return null
+        val seen = HashMap<AglValueKey, Any?>()
+        for (e in elements) {
+            val k = AglValueKey(e, this)
+            if (seen.containsKey(k)) return Pair(seen[k], e)
+            seen[k] = e
+        }
+        return null
+    }
+
+    /** R1: an element (or key) of the agl Set or Map [value] that its Kotlin form [kotlinValue] merged with another, null if none was merged */
+    private fun mergedByKotlinOnStore(value: TypedObject, kotlinValue: Any?): Any? {
+        val aglElements: Collection<*> = when (val v = value.self) {
+            is Set<*> -> v
+            is Map<*, *> -> v.keys
+            else -> return null
+        }
+        val kotlinSize = when (kotlinValue) {
+            is Set<*> -> kotlinValue.size
+            is Map<*, *> -> kotlinValue.size
+            else -> return null
+        }
+        if (kotlinSize >= aglElements.size) return null
+        val seen = HashSet<Any?>()
+        return aglElements.firstOrNull { e -> seen.add(untypedAny(e)).not() }
+    }
+
     private fun hasPropertyNamed(obj: Any, propertyName: String): Boolean = when (obj) {
         is AsmStructure -> obj.property.containsKey(PropertyValueName(propertyName))
         is Map<*, *> -> obj.containsKey(propertyName)
@@ -718,8 +1163,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
     /**
      * The value of a property that is not set: \$nothing if the property is nullable, an empty collection if its type is a collection
      * (a collection property, e.g. of multiplicity 0..* in a metamodel, that is not set has no elements), otherwise an error.
-     * The empty collection is made as a value set by an asm-transform is (a list, also for a Set or OrderedSet property), so that it
-     * is used in the same way.
+     * DP10a (David 28 Dec 2026): the empty value is of the declared kind (a Set for Set, an OrderedSet for OrderedSet, a Bag for Bag and for
+     * the abstract Collection, a Map for Map, a ListSeparated for ListSeparated, otherwise a List).
      */
     private fun unsetPropertyValue(obj: Any, propertyName: String, propRes: PropertyDeclaration, propResOriginal: PropertyDeclaration): TypedObject {
         val type = propRes.typeInstance
@@ -728,6 +1173,9 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             type.resolvedDefinitionOrNull is CollectionType -> when (type.qualifiedTypeName) {
                 StdLibDefault.Map.qualifiedName -> toTypedObject(emptyMap<Any, Any>(), type)
                 StdLibDefault.ListSeparated.qualifiedName -> toTypedObject(emptyList<Any>().toSeparatedList<Any, Any, Any>(), type)
+                StdLibDefault.OrderedSet.qualifiedName -> toTypedObject(net.akehurst.kotlinx.collections.orderedSetOf<Any>(), type)
+                StdLibDefault.Set.qualifiedName -> toTypedObject(LinkedHashSet<Any>(), type)
+                StdLibDefault.Bag.qualifiedName, StdLibDefault.Collection.qualifiedName -> toTypedObject(net.akehurst.kotlinx.collections.emptyBag<Any>(), type)
                 else -> toTypedObject(emptyList<Any>(), type)
             }
 
@@ -748,9 +1196,10 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                 else -> e
             }
         }
+        // DP9.5, DP15 C4 (David 28 Dec 2026): reading a ref Set merges targets that are equal by agl '==', the first is kept
         return when (refs) {
-            is OrderedSet<*> -> targets.toOrderedSet()
-            is Set<*> -> targets.toCollection(LinkedHashSet())
+            is OrderedSet<*> -> targets.aglDistinct().toOrderedSet()
+            is Set<*> -> targets.aglDistinct().toCollection(LinkedHashSet())
             else -> targets
         }
     }
@@ -838,7 +1287,23 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                     else -> {
                         val obj = untyped(tobj)
                         val typeDef = propRes?.let { resolvedDefinitionOrNullOf(tobj.type) ?: tobj.type.resolvedDefinitionOrNull }
-                        set(obj, typeDef, propRes, propertyName, r, untyped(value))
+                        val uv = untyped(value)
+                        // R1 (B25-E, David 28 Dec 2026): storing an agl collection into a Kotlin Set or Map must not merge elements (keys) that agl keeps apart
+                        if (obj !is AsmStructure) mergedByKotlinOnStore(value, uv)?.let { merged ->
+                            issues.error(
+                                null, ExpressionsIssues.EXP_128_KOTLIN_COLLECTION_MERGED_ON_STORE,
+                                "Setting property '$propertyName' of '${obj::class.simpleName}': the Kotlin collection merges '$merged' with an element that is not equal to it by agl '=='"
+                            )
+                            return
+                        }
+                        // G1: no object may come to own itself
+                        if (true == propRes?.let { it.isStored && it.isComposite }) {
+                            ownedByItselfOrNull(obj, AssociationTwoWay.objectsIn(uv))?.let { child ->
+                                issueOwnsItself(obj, propertyName, child)
+                                return
+                            }
+                        }
+                        set(obj, typeDef, propRes, propertyName, r, uv)
                     }
                 }
             }
@@ -858,6 +1323,9 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         return try {
             when {
                 null != argIssue -> issueErrorReturnNothing(null, ExpressionsIssues.EXP_139_METHOD_ARGUMENTS, argIssue)
+                // issue #84 (TE9): a method with a body on an object created by agl
+                null != methRes && untyped(tobj) is AsmStructure && null != net.akehurst.language.types.processor.TypesDefiningExpressions.bodyOf(methRes) ->
+                    bodyOnAglObject(tobj, untyped(tobj) as AsmStructure, methRes, net.akehurst.language.types.processor.TypesDefiningExpressions.bodyOf(methRes)!!, args)
                 // typed values are passed as they are, and the result is not re-typed
                 null != methRes && hasTypedExecution(methRes.original) -> typedExecution(methRes.original, tobj, args)
                 else -> executeMethodUntypedInternal(tobj, methRes, methodName, args, call)
@@ -879,7 +1347,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
      * otherwise the message of the error.
      */
     private fun checkMethodArguments(meth: MethodDefinitionResolved, args: List<TypedObject>): String? {
-        val required = meth.parameters.count { null == it.defaultValue }
+        // DP32.10a: a redefinition inherits the default of the first declaration
+        val required = meth.parameters.indices.count { meth.parameterHasDefault(it).not() }
         return when {
             args.size < required || args.size > meth.parameters.size ->
                 "Method '${meth.name.value}' takes ${meth.parameters.size} argument(s), got ${args.size}."
@@ -903,6 +1372,16 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
      * Method call order (S4): a typed execution (in [executeMethodInternal]), then the mappings: an untyped execution,
      * then reflection by name for a Kotlin object.
      */
+    /**
+     * an argument of a method of [receiver] as given to the method: a method of a type that is not std is Kotlin code,
+     * \$nothing is given to it as null (NK1, David 27 Dec 2026); std methods work on agl values, where \$nothing is Unit (e.g. 'contains')
+     */
+    private fun argumentForMethodOf(receiver: TypedObject, argument: Any): Any? {
+        val def = resolvedDefinitionOrNullOf(receiver.type) ?: receiver.type.resolvedDefinitionOrNull
+        val isStd = null != def && def.namespace.qualifiedName == StdLibDefault.qualifiedName && def != StdLibDefault.AnyType.resolvedDefinition
+        return if (isStd) argument else nothingAsNullForKotlin(argument)
+    }
+
     private inline fun executeMethodUntypedInternal(
         tobj: TypedObject,
         methRes: MethodDefinitionResolved?,
@@ -911,7 +1390,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         call: (obj: Any, typeDef: TypeDefinition?, method: MethodDefinitionResolved?, methodName: String, args: List<Any?>) -> Mapped<Any?>
     ): TypedObject {
         val obj = untyped(tobj)
-        val arguments = args.map { untyped(it) }
+        val arguments = args.map { argumentForMethodOf(tobj, untyped(it)) }
         val typeDef = methRes?.let { resolvedDefinitionOf(tobj.type) }
         val r = call(obj, typeDef, methRes, methodName, arguments)
         return when (methRes) {
@@ -934,10 +1413,14 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                             else -> issueErrorReturnNothing(null, ExpressionsIssues.EXP_142_METHOD_NULL, "Calling method '$methodName' on '${obj::class.simpleName}' results in null.")
                         }
 
-                    Mapped.NotMine -> when (methResOriginal) {
-                        is MethodDefinitionDerived -> TODO()
-                        // should have found execution if there is one
-                        is MethodDefinitionPrimitive -> when {
+                    Mapped.NotMine -> when {
+                        // issue #84 (TE9, round-4 B6): an object created by agl has no other implementation of a method without a body
+                        obj is AsmStructure && null == net.akehurst.language.types.processor.TypesDefiningExpressions.bodyOf(methResOriginal) -> issueErrorReturnNothing(
+                            null, ExpressionsIssues.EXP_151_METHOD_WITHOUT_BODY,
+                            "Method '$methodName' of '${obj.typeName.value}' has no body, and the object is not a Kotlin object that implements it"
+                        )
+                        // TE7: a Kotlin object uses its Kotlin implementation, the body is not used
+                        methResOriginal is MethodDefinitionDerived || methResOriginal is MethodDefinitionPrimitive -> when {
                             methResOriginal.returnType.isNullable -> nothing()
                             else -> issueErrorReturnNothing(null, ExpressionsIssues.EXP_143_NO_METHOD_EXECUTION, "No execution found for method '${methResOriginal}'.")
                         }
@@ -980,7 +1463,10 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         functionExecution: (decl: FunctionDefinitionFloating, args: List<*>) -> Any?
     ): TypedObject {
         stdCollectionConstructionOrNull(function, args)?.let { return it }
-        val arguments = args.map { untyped(it) }
+        // a function that is not std is Kotlin code: \$nothing is given to it as null (NK1, David 27 Dec 2026);
+        // std functions work on agl values, where \$nothing is Unit (e.g. List(a, \$nothing))
+        val isStd = StdFunctionLib.findOwnedDeclarationOrNull(function.name.value) === function
+        val arguments = args.map { untyped(it).let { a -> if (isStd) a else nothingAsNullForKotlin(a) } }
         val returnType = function.returnTypeReference?.let { typeReferenceResolver.invoke(it) } ?: StdLibDefault.AnyType
         check(null != function.execution || null != function.executionSuspend) { "Function '${function.name.value}' has no execution." }
         return try {

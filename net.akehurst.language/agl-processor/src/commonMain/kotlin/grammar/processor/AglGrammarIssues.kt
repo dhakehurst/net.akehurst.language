@@ -117,6 +117,51 @@ object AglGrammarIssues {
      */
     val GRM_027_EMBEDDING_CYCLE = LanguageIssueDefinition("GRM-027", "Make the embedded rule read some text before it leads back, or refer to the rule without embedding it.")
 
+    /** '+=|' appends to a rule that two extended grammars define differently, so it is not known which to append to (C14). */
+    val GRM_028_APPEND_TO_CONFLICT = LanguageIssueDefinition("GRM-028", "Choose one version with 'override R == B.R ;', or write the whole rule with 'override R = ... ;'.")
+
+    /** A replacing override has different 'skip' or 'leaf' markers than the rule it replaces (C15a). */
+    val GRM_029_OVERRIDE_CHANGES_MARKERS = LanguageIssueDefinition("GRM-029", "Write the markers of the replaced rule (e.g. 'override skip WS = ... ;') unless the change is meant.")
+
+    /** '+=|' or '==' is written with a 'skip' or 'leaf' marker that the rule it takes does not have (C15a). */
+    val GRM_030_OVERRIDE_MARKER_DIFFERS = LanguageIssueDefinition("GRM-030", "Leave the marker out: '+=|' and '==' keep the markers of the inherited rule; to change them replace the rule with 'override R = ... ;'.")
+
+    /** A grammar has no rules and extends no grammar (B32a). */
+    val GRM_031_EMPTY_GRAMMAR = LanguageIssueDefinition("GRM-031", "Add rules, or extend a grammar.")
+
+    /** A parse names no goal rule and the grammar has none by default, e.g. a grammar with no rules of its own whose bases have different default goals (B32a). */
+    val GRM_032_NO_GOAL_RULE = LanguageIssueDefinition("GRM-032", "Give the grammar a default goal with '#defaultGoalRule: R', or give a goal rule in the parse options.")
+
+    /** A leaf rule contains, directly or through the rules it inlines, an embedded rule 'G::r', which cannot be part of one regular expression (DP20). */
+    val GRM_033_EMBEDDED_IN_LEAF = LanguageIssueDefinition("GRM-033", "Make the rule a normal (non-leaf) rule, or write the embedded grammar's text as a pattern.")
+
+    /** A grammar has two preference blocks for the same rule (DP24a). */
+    val GRM_034_DUPLICATE_PREFERENCE = LanguageIssueDefinition("GRM-034", "Write the options in one preference block for the rule.")
+
+    /** A grammar inherits two different preference blocks for one rule, from different bases, and has no own block for it (DP24a). */
+    val GRM_035_INHERITED_PREFERENCE_CONFLICT = LanguageIssueDefinition("GRM-035", "Write a preference block for the rule in this grammar (an empty one, preference E { }, for none): it replaces the inherited ones.")
+
+    /** The option '#defaultGoalRule' names a rule that the grammar does not have (DP28, V5). */
+    val GRM_036_DEFAULT_GOAL_NOT_FOUND = LanguageIssueDefinition("GRM-036", "Name a rule of the grammar (its own or inherited) in '#defaultGoalRule', or leave the option out.")
+
+    /** The default goal rule is a skip rule (DP28, V5), e.g. '#defaultGoalRule: WS', or an override that made the inherited goal a skip rule. */
+    val GRM_037_DEFAULT_GOAL_IS_SKIP = LanguageIssueDefinition("GRM-037", "Name a rule that is not a skip rule in '#defaultGoalRule'.")
+
+    /**
+     * An inherited preference option with a spine of two rules ends in a rule that this grammar appends to and that is not a choice (DP37a),
+     * e.g. 'X <- add' after 'override add +=| ...': the option would have to reach the hidden rule 'add$base' inside 'add', which a spine cannot.
+     */
+    val GRM_038_INHERITED_SPINE_TO_APPENDED_RULE = LanguageIssueDefinition("GRM-038", "Write a preference block of this grammar for that rule, with the options you want after the append.")
+
+    /** The appended alternatives are a choice of the other kind at the top level, e.g. 'override R +=| c || d' when the inherited choice is '|' (DP32.18). */
+    val GRM_039_APPEND_OTHER_CHOICE_KIND = LanguageIssueDefinition("GRM-039", "Use the inherited choice kind, or put the other kind in a group: '+=| (c || d)'.")
+
+    /** A pattern uses a construct of Kotlin regular expressions that agl patterns do not have: back references, lookbehind, atomic groups, possessive quantifiers, the flags d u U c, unknown \p{..} (DP32.15). */
+    val GRM_040_REGEX_NOT_IN_AGL_LANGUAGE = LanguageIssueDefinition("GRM-040", "Write the pattern without back references, lookbehind, atomic groups, possessive quantifiers or the flags d, u, U, c; for \\p{..} use a general category (e.g. \\p{L}) or a code-point range.")
+
+    /** A list, simple or separated, has a minimum greater than its maximum, e.g. 'X{3..2}'. */
+    val GRM_041_LIST_MIN_ABOVE_MAX = LanguageIssueDefinition("GRM-041", "The minimum must not exceed the maximum: write e.g. 'X{2..3}'.")
+
     /**
      * A rule (with option) is named with other lines (other operator sets) in another preference block.
      * The formal definition (consistent blocks) needs the same lines in every block, or a sentence could lose all its trees.

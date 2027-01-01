@@ -97,7 +97,7 @@ value class EscapedPattern @JvmExposeBoxed constructor(override val value: Strin
 value class UnescapedPattern @JvmExposeBoxed constructor(override val value: String) : UnescapedValue {
     override val escapedFoAgl: EscapedPattern get() = CommonRegexPatterns.escape_PATTERN(value)
     override val escapedForRegex: String get() = value
-    fun toRegex() = escapedForRegex.toRegex()
+    fun toRegex() = net.akehurst.language.regex.agl.platformRegex(escapedForRegex)
 }
 
 // JvmExposeBoxed on the constructor only, so Java can create it (on the class it breaks interface dispatch in Kotlin 2.4.10)

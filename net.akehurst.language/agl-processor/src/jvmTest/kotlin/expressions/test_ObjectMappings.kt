@@ -185,8 +185,8 @@ class test_ObjectMappings {
         assertIs<AsmStructure>(p.self)
         // before S3 the accessor was called with the AsmStructure, a ClassCastException
         assertTrue(asm.isNothing(asm.getProperty(p, "shout")))
-        // the AsmStructure has no stored value for it, reported as for any property with no value
-        assertEquals(listOf("Executing property 'shout' on 'Person' results in null."), issues.errors.map { it.message })
+        // a derived property without a derivation read on an AsmStructure: nothing implements it (issue #84, TE8, EXP-152)
+        assertEquals(listOf("Derived property 'shout' of 'Person' has no derivation, and the object is not a Kotlin object that implements it"), issues.errors.map { it.message })
     }
 
     @Test
@@ -287,7 +287,7 @@ class test_ObjectMappings {
         (p.self as Person).nick = "default"
         set(og, p)
         assertEquals("default", (p.self as Person).nick)
-        assertEquals(listOf("Property 'nick' of 'test.a.Person' is not nullable, it cannot be set to \$nothing."), issues.errors.map { it.message })
+        assertEquals(listOf("Property 'nick' of 'test.a.Person' is not nullable, it cannot be set to \$nothing. Declare it nullable if it may be absent (see '\$nothing and Kotlin null' in the expressions documentation)."), issues.errors.map { it.message })
     }
 
     @Test
@@ -427,8 +427,8 @@ class test_ObjectMappings {
         assertEquals(2L, og.getProperty(list, "size").self)
         assertEquals("a", og.getProperty(list, "first").self)
         assertEquals("ab", og.getProperty(list, "join").self)
-        assertEquals("b", og.executeMethod(list, "get", listOf(int(og, 1))).self)
-        assertEquals("b", og.executeMethodSuspend(list, "get", listOf(int(og, 1))).self)
+        assertEquals("b", og.executeMethod(list, "getOrNothing", listOf(int(og, 1))).self)
+        assertEquals("b", og.executeMethodSuspend(list, "getOrNothing", listOf(int(og, 1))).self)
         assertEquals(true, og.executeMethod(list, "contains", listOf(str(og, "a"))).self)
         assertEquals(42L, og.executeMethod(str(og, "42"), "toInteger", emptyList()).self)
         assertTrue(issues.all.isEmpty(), issues.toString())

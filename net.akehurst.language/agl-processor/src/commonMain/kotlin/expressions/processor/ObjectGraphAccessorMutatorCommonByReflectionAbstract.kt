@@ -66,10 +66,12 @@ private class TypedObjectAny(
 
     override fun asString(indent: Indent): String = "$indent$self"
 
-    override fun hashCode(): Int = self.hashCode()
+    // K3 (David 28 Dec 2026): Kotlin equals/hashCode of the wrapper are agl's '==' (AglValueEquality), using the runtime type of the wrapped value,
+    // so that Kotlin Sets and Maps of TypedObjects merge elements as agl does (1 and 1.0 are the same; objects by idn or the same object)
+    override fun hashCode(): Int = AglValueEquality.hash(this)
     override fun equals(other: Any?): Boolean = when {
         other !is TypedObject -> false
-        else -> self == other.self
+        else -> AglValueEquality.equal(this, other)
     }
 
     override fun toString(): String = "$self : ${type.qualifiedTypeName}"
@@ -314,7 +316,9 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
         null == obj -> nothing()
         Unit == obj -> nothing()
         obj is TypedObject -> obj as TypedObject
-        obj is AsmStructure -> typedAs(obj, typeOfQualifiedNameOrNull(obj.qualifiedTypeName) ?: ifNotFound)
+        // D9a: a tuple value has the tuple type it was stored at (it keeps its marks), not the bare 'TupleType'
+        obj is AsmStructure && obj.qualifiedTypeName == StdLibDefault.TupleType.qualifiedName -> typedAs(obj, tupleTypeAt(obj, ifNotFound))
+        obj is AsmStructure -> typedAs(obj, typeOfQualifiedNameOrNull(obj.qualifiedTypeName)?.let { runtimeTypeOfStructure(it, obj) } ?: ifNotFound)
         else -> when (obj) {
             is Boolean -> typedAs(obj, StdLibDefault.Boolean)
             is Byte -> typedAs(obj.toLong(), StdLibDefault.Integer)
@@ -402,9 +406,14 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
             is AsmReference -> (rhs.self as AsmReference).value ?: rhs.self
             else -> rhs.self
         }
-        return lhsResolved == rhsResolved
+        // one equality (B25-E 6b-f): agl's '=='; a resolved AsmReference stands for the object it refers to, as reading the property gives it
+        return when {
+            lhsResolved === lhs.self && rhsResolved === rhs.self -> AglValueEquality.equal(lhs, rhs)
+            else -> AglValueEquality.equalIn(this, if (lhsResolved === lhs.self) lhs else lhsResolved, if (rhsResolved === rhs.self) rhs else rhsResolved)
+        }
     }
 
+    // TODO #95 a private marker for \$nothing instead of Unit
     override fun nothing(): TypedObject = typedAs(Unit, StdLibDefault.NothingType)
     override fun any(value: Any): TypedObject = typedAs(value, StdLibDefault.AnyType)
 
@@ -441,8 +450,24 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
         else -> untypedAny(possiblyTypedObject)
     }
 
-    override fun createTupleValueWithTypes(typeArgs: Map<String, TypeInstance>, args: Map<String, Any>, keepTypedValues: Boolean): TypedObject {
-        val tArgs = typeArgs.map { (k, v) -> TypeArgumentNamedSimple(PropertyName(k), v) }
+    /**
+     * the type of tuple value [obj] read at type [declared]: the tuple type (or tuple alternative of a union) with the value's field names,
+     * else, as for other structures, the type named by the value
+     */
+    private fun tupleTypeAt(obj: AsmStructure, declared: TypeInstance): TypeInstance {
+        val names = obj.property.keys.map { it.value }.toSet()
+        val alts = when (declared.resolvedDefinitionOrNull) {
+            is UnionType -> net.akehurst.language.types.asm.UnionTypes.normalise(listOf(declared)).first
+            else -> listOf(declared)
+        }
+        alts.firstOrNull { a -> a.resolvedDefinitionOrNull == StdLibDefault.TupleType && a.typeArguments.mapNotNull { (it as? TypeArgumentNamed)?.name?.value }.toSet() == names }
+            ?.let { return it.notNullable() }
+        return typeFor(obj, declared) // V-Tuple: the tuple type of its fields (AsmStructureTypeMapping)
+    }
+
+    override fun createTupleValueWithTypes(typeArgs: Map<String, TypeInstance>, args: Map<String, Any>, keepTypedValues: Boolean, markedFields: Set<String>): TypedObject {
+        // DP33a, D9a: a tuple value keeps its marks, in its type and in the value
+        val tArgs = typeArgs.map { (k, v) -> TypeArgumentNamedSimple(PropertyName(k), v, if (k in markedFields) setOf(PropertyCharacteristic.REFERENCE) else emptySet()) }
         val type = StdLibDefault.TupleType.type(tArgs)
         val obj = AsmStructureSimple(type.qualifiedTypeName)
         // store plain values (as setProperty does), so that walkers over the ASM (scopes, references) see the tuple's content;
@@ -450,6 +475,7 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
         // (e.g. an enum literal over AsmSimple, which is a String)
         val asmPv = args.entries.map { (k, v) -> AsmStructurePropertySimple(PropertyValueName(k), if (keepTypedValues) untypedUnlessTypeLost(v) else untypedAny(v)) }
         obj.addAllProperty(asmPv)
+        obj.markedFields = markedFields.map { PropertyValueName(it) }.toSet()
         return typedAs(obj, type)
     }
 
@@ -551,11 +577,11 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
     }
 
     override fun getFromMapWithKey(tobj: TypedObject, key: TypedObject): TypedObject {
-        val self = untyped(tobj)
-        val k = untyped(key)
+        val self = tobj.self // keys that are TypedObjects are kept
         return when (self) {
             is Map<*, *> -> {
-                val el = self.get(k)
+                // C10a: the key found by agl value equality (1 and 1.0 are the same key)
+                val el = aglMapEntryOrNull(self, key)?.value
                 when (el) {
                     null -> nothing()
                     else -> toTypedObject(el, StdLibDefault.AnyType)

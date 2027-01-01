@@ -166,4 +166,37 @@ object ReferencesIssues {
 
     /** In 'identify T by e as A | b', 'b' is read as a second alternative of the union type 'A | b', but is not a type. */
     val REF_046_UNION_ALTERNATIVE_NOT_A_TYPE = LanguageIssueDefinition("REF-046", "To separate identifying expressions, write (e as A) | b.")
+
+    /** R7b: an 'identify' or 'globally-identify' expression reads the object's own '$identity', which it defines. */
+    val REF_047_OWN_IDENTITY_USED = LanguageIssueDefinition("REF-047", "Use the object's properties, or the '\$identity' of another object such as its owner (see 'Identity' in the references documentation).")
+
+    /** R7b: identity expressions read each other's '$identity' in a cycle. */
+    val REF_048_IDENTITY_CYCLE = LanguageIssueDefinition("REF-048", "Break the cycle: let one of the identities use only properties (see 'Identity' in the references documentation).")
+
+    /** DP15 C5: the element found for a reference is not of the type the reference was made for, e.g. '&{ 'a' : Item }' finds an 'Other'. */
+    val REF_049_TARGET_NOT_OF_RECORDED_TYPE = LanguageIssueDefinition("REF-049", "Give the reference the type of the element it should find, or rename the elements so that the name finds one of that type (see 'References' in the expressions documentation).")
+
+    /** DP44a: a 'property' navigation ends at a field of a tuple that is not marked 'ref', e.g. 'property link.n refers-to Item' with 'link: TupleType<ref dest: Item, n: Integer>'. */
+    val REF_050_TUPLE_FIELD_NOT_REF = LanguageIssueDefinition("REF-050", "Mark the field 'ref' in the tuple type, e.g. 'TupleType<ref dest: Item>' (see 'Tuple fields' in the references documentation).")
+
+    /** DP44a: an asm-transform gives a name to a field marked 'ref' of a tuple ('link := tuple { &dest := n }') but no references rule covers the field (warning). */
+    val REF_051_TUPLE_FIELD_NO_RULE = LanguageIssueDefinition("REF-051", "Add a 'property' line whose navigation ends at the field, e.g. 'in Rule { property link.dest refers-to Item }' (see 'Tuple fields' in the references documentation).")
+
+    /** DP44a: a reference in a field marked 'ref' of a tuple is not resolved, because no references rule covers the field. */
+    val REF_052_TUPLE_FIELD_REFERENCE_NO_RULE = LanguageIssueDefinition("REF-052", "Add a 'property' line whose navigation ends at the field, e.g. 'in Rule { property link.dest refers-to Item }' (see 'Tuple fields' in the references documentation).")
+
+    /** DP45b, D7d: the key of an object, set at resolution, cannot be set: a reference it holds is not resolved, or reading it fails. */
+    val REF_053_KEY_NOT_SET = LanguageIssueDefinition("REF-053", "Resolve the object's references, or make its derived 'idn' readable once they are resolved (see 'Keys' in the types documentation).")
+
+    /** DP75a: names resolved at association ends would give a single-valued end two different objects; nothing is linked for them */
+    val REF_054_END_CONFLICT = LanguageIssueDefinition("REF-054", "Give the single-valued end one object: remove one of the names, or make the end a collection (see 'Associations' in the types documentation).")
+
+    /** DP75a, W16 (c): a name resolved at an association end would change an end that the key of the other object reads */
+    val REF_055_END_READ_BY_KEY = LanguageIssueDefinition("REF-055", "Set that end when the object is created, or let its key read something else (see 'Associations' in the types documentation).")
+
+    /** DP75a, G1: a name resolved at an association end would give an object a second owner, or make an object own itself */
+    /** DP85a, DP87a: at the end of a step, an object of the domain holds (by a reference made from an object, or a link) an object with no owner in the domain */
+    val REF_057_HELD_OUTSIDE_DOMAIN = LanguageIssueDefinition("REF-057", "Give the object an owner in the sentence (a 'cmp' property), or refer to it by name (see 'Domains' in the references documentation).")
+
+    val REF_056_END_OWNERSHIP = LanguageIssueDefinition("REF-056", "An object has at most one owner and never owns itself: take it out of its other owner, or hold it by 'ref' at both ends (see 'Ownership' in the types documentation).")
 }

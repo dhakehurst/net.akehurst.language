@@ -50,7 +50,7 @@ class test_embeddedWithoutAsmTransformRuleSet {
             """
             namespace test
             asm-transform Outer {
-                S: child[1] as Any
+                S: child[1] as Any?
             }
             """.trimIndent()
         )

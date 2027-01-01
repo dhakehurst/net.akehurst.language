@@ -118,6 +118,50 @@ class EvaluationContext private constructor(
         return this
     }
 
+    /**
+     * Kept values (Part II, round-4 recheck K4, M5, N6; DP49.3): the values that conditions narrowing a navigation ('X is T', 'X != \$nothing')
+     * tested, by the navigation as written ('o.s', 'child[2].name'), for the scope they narrow, see [childKept] and [keptOrNull]
+     */
+    private var _kept: Map<String, TypedObject> = emptyMap()
+
+    /** true if this context or one of its parents holds kept values (so a navigation need look for them only then) */
+    internal var mayHaveKept: Boolean = parent?.mayHaveKept ?: false
+        private set
+
+    /** a child of this context that holds the kept values [entries] (this context itself if there are none) */
+    internal fun childKept(entries: Map<String, TypedObject>): EvaluationContext = when {
+        entries.isEmpty() -> this
+        else -> EvaluationContext(this, emptyMap(), false).also {
+            it._kept = entries
+            it.mayHaveKept = true
+        }
+    }
+
+    /**
+     * the value kept for the navigation [key] whose root name is [rootName], or null: an entry ends where its root name is bound again
+     * (a block variable or lambda parameter, in a context between this one and the one that holds the entry) and where '\$self' changes
+     * (a context that binds '\$self': 'with', a function body)
+     */
+    internal fun keptOrNull(key: String, rootName: String): TypedObject? {
+        if (mayHaveKept.not()) return null
+        var c: EvaluationContext? = this
+        while (null != c) {
+            c._kept[key]?.let { return it }
+            if (c._namedValues.containsKey(RootExpressionDefault.SELF.name) || c._namedValues.containsKey(rootName)) return null
+            c = c.parent
+        }
+        return null
+    }
+
+    /** this context with the kept values of [other] (a copy of it, e.g. with its values typed by another front of the object graph) */
+    internal fun withKeptOf(other: EvaluationContext): EvaluationContext {
+        if (other._kept.isNotEmpty()) {
+            _kept = other._kept
+            mayHaveKept = true
+        }
+        return this
+    }
+
     override fun toString(): String {
         val sb = StringBuilder()
         this.parent?.let {
@@ -198,7 +242,8 @@ interface ObjectGraphAccessorMutatorCommon {
     fun createEnumValue(type: EnumType, literal: String): TypedObject = typedAs(literal, type.type())
 
     /** [keepTypedValues]: store the given TypedObjects as they are (for values that are not part of the ASM, e.g. parse-node tuples), so that each keeps its type */
-    fun createTupleValueWithTypes(typeArgs: Map<String, TypeInstance>, args: Map<String, Any>, keepTypedValues: Boolean = false): TypedObject
+    /** [markedFields]: the fields marked 'ref' (DP33a), whose values are references and whose type arguments are the referred types */
+    fun createTupleValueWithTypes(typeArgs: Map<String, TypeInstance>, args: Map<String, Any>, keepTypedValues: Boolean = false, markedFields: Set<String> = emptySet()): TypedObject
     fun createTupleValue(args: Map<String, TypedObject>): TypedObject
     fun createCollection(collectionType: TypeInstance, collection: Iterable<TypedObject>): TypedObject
     fun createCollectionFromQualifiedName(qualifiedTypeName: QualifiedName, collection: Iterable<TypedObject>): TypedObject
@@ -208,13 +253,17 @@ interface ObjectGraphAccessorMutatorCommon {
     fun getCompositeGraphFrom(resultGraphIdentity: String, roots: List<TypedObject>): ObjectGraph
 }
 
+/**
+ * Access to objects that an application implements itself. Values given to it and taken from it are Kotlin values:
+ * \$nothing is null, also inside collections, maps and pairs (NK1, NK3, David 27 Dec 2026).
+ */
 interface ExternalGetter {
     fun typeFor(obj: Any, ifNotFound: TypeInstance): TypeInstance
-    fun createStructure(qualifiedName: QualifiedName, constructorArgs: Map<String, Any>): Any?
+    fun createStructure(qualifiedName: QualifiedName, constructorArgs: Map<String, Any?>): Any?
     fun getProperty(obj: Any, propertyName: String): Any?
     fun setProperty(obj: Any, propertyName: String, isReference: Boolean, value: Any?)
 
-    suspend fun createStructureSuspend(qualifiedName: QualifiedName, constructorArgs: Map<String, Any>): Any?
+    suspend fun createStructureSuspend(qualifiedName: QualifiedName, constructorArgs: Map<String, Any?>): Any?
     suspend fun getPropertySuspend(obj: Any, propertyName: String): Any?
     suspend fun setPropertySuspend(obj: Any, propertyName: String, isReference: Boolean, value: Any?)
 
@@ -270,6 +319,16 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
     /** end of a run started by [beginTypeCache] */
     fun endTypeCache() {}
 
+    /**
+     * DP81a (an ERROR undoes end writes): starts a part of an evaluation (up to a catch point, or the whole evaluation) whose
+     * two-way writes of association ends are recorded, and returns a mark for [endEndWriteJournal]. Parts may be nested;
+     * the record is dropped when the outermost part ends. By default nothing is recorded.
+     */
+    fun beginEndWriteJournal(): Int = 0
+
+    /** end of a part started by [beginEndWriteJournal] with [mark]; if [undo], the end writes made since [mark] are undone */
+    fun endEndWriteJournal(mark: Int, undo: Boolean) {}
+
     /** type.allResolvedProperty, cached while in a run (see [beginTypeCache]) */
     fun allResolvedPropertyOf(type: TypeInstance): List<PropertyDeclarationResolved> = type.allResolvedProperty
 
@@ -278,7 +337,11 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
 
     fun createLambdaValue(lambda: (it: TypedObject) -> TypedObject): TypedObject
 
-    fun createStructureValue(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>): TypedObject
+    /**
+     * creates an object of the named type; [typeArguments] are those written in the creation ('Box<Integer>() { }'), kept by an object created
+     * as an AsmStructure, whose run-time type then has them (David 30 Dec 2026); a Kotlin object's type arguments are not known
+     */
+    fun createStructureValue(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>, typeArguments: List<TypeInstance> = emptyList()): TypedObject
 
     /**
      * value of the given PropertyDeclaration or Nothing if no such property exists
@@ -309,8 +372,23 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
      */
     fun globalIdentityOf(obj: TypedObject): List<String>? = null
 
+    /** #93: the objects reached from [roots] are an existing graph given to a transform (see [ObjectMapping.existingGraph]). By default nothing is done. */
+    fun existingGraph(roots: List<TypedObject>) {}
+
+    /** #93: [obj] is held by [container] through a composite association end (see [ObjectMapping.containedIn]). By default nothing is done. */
+    fun containedIn(obj: TypedObject, container: TypedObject) {}
+
+    /** #93: the identity of the existing object [obj] from the references definition. By default none (no references definition is known). */
+    fun identityOf(obj: TypedObject): TargetIdentity = TargetIdentity.None
+
+    /**
+     * #93: the identity an object of type [type], made with [constructorArgs], would have if contained in [container] (null: the root scope),
+     * computed without making it. By default none.
+     */
+    fun identityAsIfAt(type: TypeInstance, constructorArgs: Map<String, TypedObject>, container: TypedObject?): TargetIdentity = TargetIdentity.None
+
     suspend fun createLambdaValueSuspend(lambda: suspend (it: TypedObject) -> TypedObject): TypedObject
-    suspend fun createStructureValueSuspend(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>): TypedObject
+    suspend fun createStructureValueSuspend(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>, typeArguments: List<TypeInstance> = emptyList()): TypedObject
     suspend fun getPropertySuspend(tobj: TypedObject, propertyName: String): TypedObject
     suspend fun getPropertyAsReferenceSuspend(tobj: TypedObject, propertyName: String): TypedObject = getPropertyAsReference(tobj, propertyName)
     suspend fun setPropertySuspend(tobj: TypedObject, propertyName: String, value: TypedObject)

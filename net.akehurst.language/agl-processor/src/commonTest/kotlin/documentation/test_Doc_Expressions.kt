@@ -42,21 +42,21 @@ class test_Doc_Expressions {
 
         fun eval(expression: String) = Agl.executeExpression(objectGraph, unit, expression).untyped
 
-        assertEquals(3L, eval("item.size"))
-        assertEquals("c", eval("item[0].name"))
-        assertEquals("5", eval("item[0].radius.number"))
-        assertEquals("1", eval("item[1].point[0].number"))
-        assertEquals(true, eval("item[0] is Circle"))
-        assertEquals("c->s", eval("item[2].source + '->' + item[2].target"))
+        assertEquals(3L, eval("itemList.size"))
+        assertEquals("c", eval("itemList[0].name"))
+        assertEquals("5", eval("itemList[0].radius.number"))
+        assertEquals("1", eval("itemList[1].point[0].number"))
+        assertEquals(true, eval("itemList[0] is Circle"))
+        assertEquals("c->s", eval("itemList[2].source + '->' + itemList[2].target"))
         assertEquals(7L, eval("1 + 2 * 3"))
-        assertEquals("three", eval("when { item.size == 3 -> 'three' else -> 'other' }"))
-        assertEquals("s", eval("with(item[1]) name"))
+        assertEquals("three", eval("when { itemList.size == 3 -> 'three' else -> 'other' }"))
+        assertEquals("s", eval("with(itemList[1]) name"))
         assertEquals(6L, eval("{ x := 2 in x * 3 }"))
         assertEquals(unit, eval("\$self"))
-        assertEquals("c", eval("item.first.name"))
-        assertEquals("s", eval("item.last.target"))
-        assertEquals(false, eval("item.isEmpty"))
-        assertEquals("s", eval("item.get(1).name"))
+        assertEquals("c", eval("itemList.first.name"))
+        assertEquals("s", eval("itemList.last.target"))
+        assertEquals(false, eval("itemList.isEmpty"))
+        assertEquals("s", eval("itemList.getOrNothing(1).name"))
         assertEquals(emptyList(), issues.all.toList())
     }
 
@@ -70,10 +70,10 @@ class test_Doc_Expressions {
 
         fun eval(expression: String) = Agl.executeExpression(objectGraph, unit, expression).untyped
 
-        assertEquals(listOf("1", "3"), eval("item[1].point.map({ p -> p.number })"))
-        assertEquals(2L, eval("item.filter({ i -> i is Shape }).size"))
-        assertEquals("many", eval("item.size > 2 ? 'many' : 'few'"))
-        assertEquals(true, eval("item.size > 2 and true"))
+        assertEquals(listOf("1", "3"), eval("itemList[1].point.map({ p -> p.number })"))
+        assertEquals(2L, eval("itemList.filter({ i -> i is Shape }).size"))
+        assertEquals("many", eval("itemList.size > 2 ? 'many' : 'few'"))
+        assertEquals(true, eval("itemList.size > 2 and true"))
         assertEquals(3L, eval("'abc'.size"))
         assertEquals(emptyList(), issues.all.toList())
     }

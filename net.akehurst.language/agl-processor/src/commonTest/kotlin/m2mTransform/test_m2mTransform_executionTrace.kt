@@ -77,7 +77,7 @@ class test_m2mTransform_executionTrace {
 
         fun items(sentence: String, ogS: net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator) =
             @Suppress("UNCHECKED_CAST")
-            ((shapesProcessor.process(sentence).asm!!.root.first() as AsmStructure).getProperty(PropertyValueName("item")) as List<Any>)
+            ((shapesProcessor.process(sentence).asm!!.root.first() as AsmStructure).getProperty(PropertyValueName("itemList")) as List<Any>)
                 .map { ogS.toTypedObject(it, StdLibDefault.AnyType) }
 
         fun transform(sentence: String, text: String, listener: ExecutionTraceListener?) = objectGraphs().let { (ogS, ogD) ->

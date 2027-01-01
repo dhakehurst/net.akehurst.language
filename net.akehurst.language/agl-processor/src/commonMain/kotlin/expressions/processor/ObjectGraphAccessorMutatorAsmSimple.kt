@@ -88,7 +88,7 @@ class ExternalGetterAsmSimple(
 
     override fun typeFor(obj: Any, ifNotFound: TypeInstance): TypeInstance = valueOf(typeForMapped(obj, ifNotFound))
 
-    override fun createStructure(qualifiedName: QualifiedName, constructorArgs: Map<String, Any>): Any? = valueOf(createStructureMapped(qualifiedName, constructorArgs))
+    override fun createStructure(qualifiedName: QualifiedName, constructorArgs: Map<String, Any?>): Any? = valueOf(createStructureMapped(qualifiedName, nullAsNothing(constructorArgs)))
 
     // not an ASM object (e.g. Unit): null, the caller gives a warning and uses $nothing
     override fun getProperty(obj: Any, propertyName: String): Any? =
@@ -111,7 +111,7 @@ class ExternalGetterAsmSimple(
         Mapped.NotMine -> error("not handled")
     }
 
-    override suspend fun createStructureSuspend(qualifiedName: QualifiedName, constructorArgs: Map<String, Any>): Any? = createStructure(qualifiedName, constructorArgs)
+    override suspend fun createStructureSuspend(qualifiedName: QualifiedName, constructorArgs: Map<String, Any?>): Any? = createStructure(qualifiedName, constructorArgs)
 
     override suspend fun getPropertySuspend(obj: Any, propertyName: String): Any? = getProperty(obj, propertyName) //TODO:
 
@@ -137,11 +137,11 @@ internal fun Any.resolvedOrSelf(): Any = when (this) {
 }
 
 /**
- * reading a list that holds references gives the referred elements, an unresolved reference is left out
+ * reading a list that holds references gives the referred elements, an unresolved reference reads as \$nothing (DP7a, DP16a)
  * (the list of references itself is read with '&')
  */
 internal fun AsmList.referredOrRaw(): Any = when {
     this is AsmListSeparated -> this.raw
-    this.elements.any { it is AsmReference } -> this.elements.mapNotNull { el -> if (el is AsmReference) el.value else el.raw }
+    this.elements.any { it is AsmReference } -> this.elements.map { el -> if (el is AsmReference) (el.value ?: Unit) else el.raw }
     else -> this.raw
 }

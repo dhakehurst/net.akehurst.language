@@ -24,9 +24,12 @@ import net.akehurst.language.api.processor.TypesString
 import net.akehurst.language.asmTransform.processor.AsmTransformIssues
 import net.akehurst.language.documentation.test_Doc_GettingStarted.Companion.SHAPES_GRAMMAR
 import net.akehurst.language.issues.api.LanguageIssue
+import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.api.LanguageIssueDefinition
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
@@ -231,7 +234,7 @@ class test_Doc_AsmTransformIssues {
         #override-default-transform
         namespace example
         asm-transform Shapes {
-            unit: Unit() { item := children } modify (${'$'}result.item) { c: Circl -> name := 'x' }
+            unit: Unit() { itemList := child[0] } modify (${'$'}result.itemList) { c: Circl -> name := 'x' }
         }
         """
     )
@@ -242,7 +245,7 @@ class test_Doc_AsmTransformIssues {
         #override-default-transform
         namespace example
         asm-transform Shapes {
-            unit: Unit() { item := children } modify (${'$'}result.item) { c: Circle -> label := 'x' }
+            unit: Unit() { itemList := child[0] } modify (${'$'}result.itemList) { c: Circle -> label := 'x' }
         }
         """
     )
@@ -339,13 +342,9 @@ class test_Doc_AsmTransformIssues {
         #create-missing-types
         namespace example
         asm-transform Shapes {
-            radius: Radius() { number := child[1] as String }
+            radius: Size() { value := child[1] as String }
+            point: Size() { value := child[0].toInteger() }
         }
-        """,
-        types = """
-        namespace example.Shapes
-          import std
-          data Radius { number: Integer }
         """
     )
 
@@ -360,10 +359,197 @@ class test_Doc_AsmTransformIssues {
     )
 
     @Test
+    fun ATR_027() = assertRaises(
+        AsmTransformIssues.ATR_027_NOTHING_TO_NON_NULLABLE, """
+        #override-default-transform
+        namespace example
+        asm-transform Shapes {
+            circle: Circle() { name := ${'$'}nothing }
+        }
+        """
+    )
+
+    private val AMBIGUOUS_GRAMMAR = """namespace example
+grammar Calls {
+  skip leaf WS = "\\s+" ;
+  unit = expr ;
+  expr = call || access ;
+  call = NAME args ;
+  access = NAME args ;
+  args = '(' ')' ;
+  leaf NAME = "[a-z]+" ;
+}"""
+
+    private fun ambiguousIssues(transform: String): List<LanguageIssue> {
+        val pr = Agl.processorFromStringSimple(GrammarString(AMBIGUOUS_GRAMMAR), transformStr = AsmTransformString(transform.trimIndent()))
+        val proc = pr.processor
+        return pr.issues.all.toList() + (proc?.let { p -> p.transformDomain; p.allIssues.all.toList() } ?: emptyList())
+    }
+
+    @Test
+    fun ATR_029() {
+        val issues = ambiguousIssues(
+            """
+            #override-default-transform
+            namespace example
+            asm-transform Calls {
+                expr: child[0] as Call
+            }
+            """
+        ).filter { it.code == AsmTransformIssues.ATR_029_NO_SINGLE_ALTERNATIVE.code }
+        assertEquals(1, issues.size, issues.toString())
+        assertEquals(AsmTransformIssues.ATR_029_NO_SINGLE_ALTERNATIVE.hint, issues[0].hint)
+        assertEquals(LanguageIssueKind.ERROR, issues[0].kind)
+    }
+
+    @Test
+    fun ATR_030() {
+        for (rule in listOf("expr: ${'$'}ambiguity[2] as Call", "expr: ${'$'}ambiguity.size as Integer", "unit: ${'$'}ambiguity[0] as Expr")) {
+            val issues = ambiguousIssues(
+                """
+                #override-default-transform
+                namespace example
+                asm-transform Calls {
+                    $rule
+                }
+                """
+            ).filter { it.code == AsmTransformIssues.ATR_030_AMBIGUITY_PLACE.code }
+            assertEquals(1, issues.size, "for '$rule': $issues")
+            assertEquals(AsmTransformIssues.ATR_030_AMBIGUITY_PLACE.hint, issues[0].hint)
+        }
+        val ok = ambiguousIssues(
+            """
+            #override-default-transform
+            namespace example
+            asm-transform Calls {
+                expr: tuple { isCall := ${'$'}ambiguity[0] != ${'$'}nothing  name := ${'$'}ambiguity[1][0] }
+            }
+            """
+        )
+        assertTrue(ok.none { it.code == AsmTransformIssues.ATR_029_NO_SINGLE_ALTERNATIVE.code || it.code == AsmTransformIssues.ATR_030_AMBIGUITY_PLACE.code }, ok.toString())
+    }
+
+    @Test
+    fun ATR_031() = assertRaises(
+        AsmTransformIssues.ATR_031_CONSTRUCTOR_ONLY_PROPERTY, """
+        #override-default-transform
+        namespace example
+        asm-transform Shapes {
+            import-types example.model
+            circle: Disc(name := child[1]) { }
+                modify (${'$'}result) { d: Disc -> name := 'other' }
+        }
+        """,
+        types = """
+        namespace example.model
+          import std
+          data Disc {
+            constructor(val idn name: String)
+          }
+        """
+    )
+
+    @Test
     fun ATR_101() = assertRaises(
         AsmTransformIssues.ATR_101_NO_RULE_SET_FOR_GRAMMAR, """
         namespace drawing
         asm-transform Shapes { }
         """
     )
+
+    private val ATR_024_GRAMMAR = """namespace test
+grammar Test {
+  skip leaf WS = "\\s+" ;
+  S = 'a' NAME ;
+  leaf NAME = "[a-z]+" ;
+}"""
+
+    private fun allIssuesOf(types: String, transform: String? = null): List<LanguageIssue> {
+        val pr = Agl.processorFromStringSimple(GrammarString(ATR_024_GRAMMAR), typeStr = TypesString(types.trimIndent()), transformStr = transform?.let { AsmTransformString(it.trimIndent()) })
+        val proc = pr.processor
+        return pr.issues.all.toList() + (proc?.let { p -> p.typesDomain; p.transformDomain; p.allIssues.all.toList() } ?: emptyList())
+    }
+
+    @Test
+    fun ATR_024_generated_rule() {
+        // Part IV section F: a supplied type with the name of a rule's generated type that is not a data type is not an error of the type
+        // nor of the grammar rule; the generated rule 'S: S() { .. }' creates an object of a type that is not a data type
+        for (decl in listOf("interface S { }", "union S = String | Integer", "value S(val v: String)", "singleton S")) {
+            val issues = allIssuesOf("namespace test.Test\nimport std\n$decl").filter { it.code == AsmTransformIssues.ATR_024_CANNOT_CREATE.code }
+            assertEquals(1, issues.size, "for '$decl': $issues")
+            assertEquals("Write a transform rule for 'S', or make 'S' a data type.", issues[0].hint)
+            // located at grammar rule S (line 4 of the grammar)
+            assertEquals(4, issues[0].location?.line, issues.toString())
+        }
+        val ok = allIssuesOf("namespace test.Test\nimport std\ndata S { }")
+        assertTrue(ok.none { it.code == AsmTransformIssues.ATR_024_CANNOT_CREATE.code }, ok.toString())
+    }
+
+    @Test
+    fun ATR_024_generated_rule_written_transform() {
+        // a written transform with '#override-default-transform' and no rule for S: located at that transform
+        val issues = allIssuesOf(
+            "namespace test.Test\nimport std\ninterface S { }",
+            "#override-default-transform\nnamespace test\nasm-transform Test { }"
+        ).filter { it.code == AsmTransformIssues.ATR_024_CANNOT_CREATE.code }
+        assertEquals(1, issues.size, issues.toString())
+        assertEquals("Write a transform rule for 'S', or make 'S' a data type.", issues[0].hint)
+        assertNotNull(issues[0].location, issues.toString())
+
+        // a transform rule of its own: the rule's type is the one the transform rule gives, no error
+        val own = allIssuesOf(
+            "namespace test.Test\nimport std\ninterface S { }\ndata SImpl : S { }",
+            "namespace test\nasm-transform Test { S: SImpl() { } }"
+        )
+        assertTrue(own.none { it.code == AsmTransformIssues.ATR_024_CANNOT_CREATE.code }, own.toString())
+    }
+
+    private fun issuesWithCode(code: String, types: String, transform: String? = null) =
+        allIssuesOf(types, transform).filter { it.code?.value == code && it.kind.name == "ERROR" }
+
+    @Test
+    fun supplied_data_type_is_not_altered_by_the_generated_rule() {
+        // M6: a supplied data type with a generated rule's name is used as written; what the generated rule needs and it lacks is an error of that rule
+        val hint = "Add the property to the type, or write a transform rule for 'S'."
+        val missing = issuesWithCode("ATR-013", "namespace test.Test\nimport std\ndata S { }")
+        assertEquals(1, missing.size, missing.toString())
+        assertEquals(hint, missing[0].hint)
+        assertEquals(4, missing[0].location?.line, missing.toString())
+
+        val wrongType = issuesWithCode("ATR-014", "namespace test.Test\nimport std\ndata S { var name: Integer }")
+        assertEquals(1, wrongType.size, wrongType.toString())
+        assertEquals(hint, wrongType[0].hint)
+
+        val ctor = issuesWithCode("ATR-024", "namespace test.Test\nimport std\ndata S { constructor(val other: Integer) var name: String }")
+        assertEquals(1, ctor.size, ctor.toString())
+        assertEquals(hint, ctor[0].hint)
+
+        // as written: no error, and the type is not changed
+        val pr = Agl.processorFromStringSimple(GrammarString(ATR_024_GRAMMAR), typeStr = TypesString("namespace test.Test\nimport std\ndata S { var name: String }"))
+        val proc = pr.processor!!
+        assertTrue(proc.allIssues.errors.isEmpty() && pr.issues.errors.isEmpty(), proc.allIssues.toString() + pr.issues.toString())
+        val s = proc.typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(net.akehurst.language.base.api.QualifiedName("test.Test.S")) as net.akehurst.language.types.api.DataType
+        assertEquals(listOf("name"), s.allProperty.map { it.name.value })
+    }
+
+    @Test
+    fun supplied_data_type_is_not_altered_by_a_copied_default_rule() {
+        // M6 with a written transform: the default rule copied by '#override-default-transform' is checked the same way, located at the transform
+        val issues = issuesWithCode("ATR-013", "namespace test.Test\nimport std\ndata S { }", "#override-default-transform\nnamespace test\nasm-transform Test { }")
+        assertEquals(1, issues.size, issues.toString())
+        assertEquals("Add the property to the type, or write a transform rule for 'S'.", issues[0].hint)
+        assertNotNull(issues[0].location, issues.toString())
+    }
+
+    @Test
+    fun create_missing_types_does_not_add_properties_to_a_supplied_type() {
+        // M6: '#create-missing-types' only creates new types
+        val issues = issuesWithCode(
+            "ATR-013", "namespace test.Test\nimport std\ndata S { var name: String }",
+            "#create-missing-types\nnamespace test\nasm-transform Test { S: S() { name := child[1]  extra := child[1] } }"
+        )
+        assertEquals(1, issues.size, issues.toString())
+        assertTrue(issues[0].message.contains("'extra'"), issues.toString())
+    }
 }
+

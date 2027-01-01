@@ -38,7 +38,8 @@ class test_Doc_GettingStarted {
                 skip leaf WS = "\s+" ;
                 skip leaf COMMENT = "//[^\n]*" ;
 
-                unit = item* ;
+                unit = itemList ;
+                itemList = item* ;
                 item = shape | connection ;
                 shape = circle | square ;
                 circle = 'circle' NAME radius? ;
@@ -83,7 +84,7 @@ class test_Doc_GettingStarted {
         val processResult = processor.process(SHAPES_SENTENCE)
         assertTrue(processResult.allIssues.errors.isEmpty(), processResult.allIssues.toString())
         val expected = """
-            example.Shapes.Unit() { item := List(
+            example.Shapes.Unit() { itemList := List(
               example.Shapes.Circle() {
                 name := 'c'
                 radius := example.Shapes.Radius() { number := '5' }
@@ -152,7 +153,7 @@ class test_Doc_GettingStarted {
                 cmp var str point: List<Point>
               }
               data Unit {
-                cmp var str item: List<Item>
+                cmp var str itemList: List<Item>
               }
         """.trimIndent()
         assertEquals(expected, shapesProcessor.typesDomain.asString().trim())

@@ -193,7 +193,7 @@ class GenerateLanguageObject {
             else -> gd.findDefinitionByQualifiedNameOrNull(defaultGrammarQualifiedName.asQualifiedName)
                 ?: error("Grammar '$defaultGrammarQualifiedName' not found")
         }
-        val goal = defaultGoalRuleName ?: defGrammar.defaultGoalRule.name.value
+        val goal = defaultGoalRuleName ?: defGrammar.defaultGoalRule?.name?.value ?: error("Grammar '${defGrammar.qualifiedName.value}' has no default goal rule, give one")
         val def = LanguageObjectDefinition(
             packageName = packageName,
             objectName = objectName,

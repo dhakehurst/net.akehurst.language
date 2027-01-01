@@ -1058,6 +1058,9 @@ class TypeInstanceArgNamedBuilder(
 ) {
     private val _args = mutableListOf<TypeArgumentNamed>()
 
+    val CMP = PropertyCharacteristic.COMPOSITE
+    val REF = PropertyCharacteristic.REFERENCE
+
     /** a tuple field [name] of type [typeName], [characteristics] 'cmp' or 'ref' if it holds objects with identity (TP5 b) */
     fun typeRef(name: String, typeName: String, isNullable: Boolean, characteristics: Set<PropertyCharacteristic> = emptySet()) {
         val t = _namespace.findVisibleTypeByPossiblyQualifiedNameOrNull(typeName.asPossiblyQualifiedName)?.type(emptyList(), isNullable)

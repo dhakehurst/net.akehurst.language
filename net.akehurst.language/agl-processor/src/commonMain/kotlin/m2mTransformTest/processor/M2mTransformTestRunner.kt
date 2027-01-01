@@ -256,6 +256,9 @@ object M2mTransformTestRunner {
             e is AsmValue && a is AsmValue -> if (e.equalToDeep(a).not()) out.add("$at: expected ${show(e)} but was ${show(a)}")
             null == e && a is AsmNothing -> Unit
             null == a && e is AsmNothing -> Unit
+            // a property set to \$nothing holds Unit (asm simple), one never set holds nothing: both are \$nothing
+            null == e && Unit == a -> Unit
+            null == a && Unit == e -> Unit
             e == a -> Unit
             e is Collection<*> && a is Collection<*> -> when {
                 e.size != a.size -> out.add("$at: expected ${e.size} elements but was ${a.size}")

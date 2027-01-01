@@ -37,14 +37,18 @@ import kotlin.reflect.KProperty1
 /**
  * Find the type named 'name', as written in namespace 'context', by looking in this domain.
  * A qualified name is found without needing an import (its namespace must be in this domain).
- * A simple name is looked for in 'context' and then in the namespaces 'context' imports.
+ * A simple name is looked for in 'context', then in the namespaces 'context' imports, then in the other namespaces of this domain ('std' last).
  * Unlike TypesNamespace.findVisibleTypeByPossiblyQualifiedNameOrNull this does not need resolveImports to be called,
  * and namespaces do not need to know the domain, so they can be moved to, or shared between, domains.
  */
 fun TypesDomain.findTypeDefinitionOrNull(context: TypesNamespace, name: PossiblyQualifiedName): TypeDefinition? = when (name) {
     is QualifiedName -> findNamespaceOrNull(name.front)?.findOwnedTypeOrNull(name.last)
+    // the same order as TypesNamespace.findVisibleTypeByPossiblyQualifiedNameOrNull: own types, the imports ('std' last of them),
+    // then the other namespaces of this domain ('std' last)
     is SimpleName -> context.findOwnedTypeOrNull(name)
-        ?: context.import.firstNotNullOfOrNull { findNamespaceOrNull(it.asQualifiedName)?.findOwnedTypeOrNull(name) }
+        ?: context.import.partition { it.asQualifiedName == StdLibDefault.qualifiedName }.let { (std, other) -> other + std }
+            .firstNotNullOfOrNull { findNamespaceOrNull(it.asQualifiedName)?.findOwnedTypeOrNull(name) }
+        ?: findFirstDefinitionOrNull(name)
 }
 
 /**
@@ -80,8 +84,15 @@ internal fun String.asTypesName(): String = this
 
 /** the methods of this type as written in the AglTypes language, e.g. 'fun startsWith(prefix: String): Boolean' (TD-Q1) */
 internal fun TypeDefinition.methodsAsTypesString(context: TypesNamespace): List<String> = this.method.map { m ->
-    val params = m.parameters.joinToString(separator = ", ") { "${it.name.value.asTypesName()}: ${it.typeInstance.signature(context, 0)}" }
-    "fun ${m.name.value.asTypesName()}($params): ${m.returnType.signature(context, 0)}"
+    val params = m.parameters.joinToString(separator = ", ") { "${it.name.value.asTypesName()}: ${it.typeInstance.signature(context, 0)}" + (it.defaultValue?.let { d -> " = $d" } ?: "") }
+    "fun ${m.name.value.asTypesName()}($params): ${m.returnType.signature(context, 0)}" + ((m as? MethodDefinitionDerivedSimple)?.body?.let { " = $it" } ?: "")
+}
+
+/** issue #84: ' = e' for a derived property with a derivation or a stored property with an initialiser, as written in the AglTypes language, else '' */
+internal fun PropertyDeclaration.definingExpressionAsTypesString(): String = when (this) {
+    is PropertyDeclarationDerived -> this.expression.takeIf { it.isNotBlank() }?.let { " = $it" } ?: ""
+    is PropertyDeclarationStored -> this.initialiser?.let { " = $it" } ?: ""
+    else -> ""
 }
 
 /** each part as asTypesName */
@@ -342,6 +353,26 @@ fun compositeIfCanHoldObject(typeInstance: TypeInstance): Set<PropertyCharacteri
 fun compositeReferenceOf(characteristics: Set<PropertyCharacteristic>): Set<PropertyCharacteristic> =
     characteristics.filter { it == PropertyCharacteristic.COMPOSITE || it == PropertyCharacteristic.REFERENCE }.toSet()
 
+/** whether a type is Bottom (below every type, no values), Nothing (= Bottom?, the type of \$nothing) or neither (C7e, David 28 Dec 2026) */
+internal enum class BottomKind { NONE, BOTTOM, NULLABLE }
+
+internal val TypeInstance.bottomKind: BottomKind
+    get() {
+        // performance: only a type named 'Nothing' or 'Bottom' is looked up
+        val simpleName = when (this) {
+            is TypeInstanceSimple -> this.qualifiedOrImportedTypeName.simpleName.value
+            is TypeParameterReference, is TupleTypeInstance, is UnionTypeInstance -> return BottomKind.NONE
+            else -> this.typeName.value
+        }
+        if (simpleName != "Nothing" && simpleName != "Bottom") return BottomKind.NONE
+        return when (this.resolvedDefinitionOrNull) {
+            null -> BottomKind.NONE
+            StdLibDefault.NothingType.resolvedDefinition -> BottomKind.NULLABLE
+            StdLibDefault.BottomType.resolvedDefinition -> if (this.isNullable) BottomKind.NULLABLE else BottomKind.BOTTOM
+            else -> BottomKind.NONE
+        }
+    }
+
 abstract class TypeInstanceAbstract() : TypeInstance {
 
     override val canHoldObject: Boolean get() = canHoldObject(mutableSetOf())
@@ -351,8 +382,10 @@ abstract class TypeInstanceAbstract() : TypeInstance {
         val def = resolvedDefinitionOrNull ?: return true // a type parameter, or unresolved (reported elsewhere)
         return when (def) {
             is PrimitiveType, is EnumType, is ValueType, is SingletonType, is TupleType -> false
-            is SpecialType -> isNothing.not()
+            is SpecialType -> isNothing.not() && this.bottomKind == BottomKind.NONE
             is CollectionType -> typeArguments.any { ta -> (ta.type as? TypeInstanceAbstract)?.canHoldObject(visited) ?: ta.type.canHoldObject }
+            // a Pair (a data type in std) holds its parts: it can hold an object only if a part can (DP40a)
+            StdLibDefault.Pair -> typeArguments.any { ta -> (ta.type as? TypeInstanceAbstract)?.canHoldObject(visited) ?: ta.type.canHoldObject }
             is UnionType -> when {
                 visited.add(def).not() -> false
                 // alternatives not added yet (e.g. while types are generated from a grammar): not known, so it may
@@ -387,30 +420,79 @@ abstract class TypeInstanceAbstract() : TypeInstance {
 
     override fun findAllResolvedMethodOrNull(name: MethodName): MethodDefinitionResolved? = allResolvedMethodByName()[name]
 
-    internal fun allResolvedPropertyByName(): Map<PropertyName, PropertyDeclarationResolved> {
+    /**
+     * The properties of this instance: own properties hide inherited ones of the same name (W6); a name inherited from several supertypes
+     * and not redefined gives the inherited property whose type conforms to all the others (W8, review decision C6a, David 27 Dec 2026),
+     * whatever the order of the supertypes; if there is none (a static error W8, reported by the types semantic analyser) the first is kept.
+     * [visiting]: a supertype cycle (a static error W1) is not followed round.
+     */
+    internal fun allResolvedPropertyByName(visiting: MutableSet<TypeDefinition> = mutableSetOf()): Map<PropertyName, PropertyDeclarationResolved> {
         // a type that does not resolve (e.g. a missing import) has no propertys, the user of them reports the issue
-        if (null == resolvedDefinitionOrNull) return emptyMap()
+        val def = resolvedDefinitionOrNull ?: return emptyMap()
+        if (visiting.add(def).not()) return emptyMap()
         val typeArgMap = createTypeArgMap()
-        val superProps = resolvedDefinition.supertypes.map {
+        val superProps = def.supertypes.map {
             val resIt = it.resolved(typeArgMap)
-            (resIt as? TypeInstanceAbstract)?.allResolvedPropertyByName() ?: resIt.allResolvedProperty.associateBy { p -> p.name }
-        }.fold(mapOf<PropertyName, PropertyDeclarationResolved>()) { acc, it -> acc + it }
-        val ownResolveProps = resolvedDefinition.property.associate {
+            (resIt as? TypeInstanceAbstract)?.allResolvedPropertyByName(visiting) ?: resIt.allResolvedProperty.associateBy { p -> p.name }
+        }.fold(mapOf<PropertyName, PropertyDeclarationResolved>()) { acc, it ->
+            val merged = acc.toMutableMap()
+            it.forEach { (n, p) ->
+                val existing = merged[n]
+                merged[n] = when {
+                    null == existing -> p
+                    // performance: the same property reached through several paths (a diamond of supertypes)
+                    existing === p -> existing
+                    // W8: the lowest of the inherited types; equal types never clash; DP4a: 'var' if any of the inherited declarations is
+                    existing.typeInstance == p.typeInstance -> varIfEither(existing, p)
+                    existing.typeInstance.conformsTo(p.typeInstance) -> if (p.typeInstance.conformsTo(existing.typeInstance)) varIfEither(existing, p) else varIfEither(existing, p, existing)
+                    p.typeInstance.conformsTo(existing.typeInstance) -> varIfEither(p, existing, p)
+                    else -> existing
+                }
+            }
+            merged
+        }
+        val ownResolveProps = def.property.associate {
             val rp = it.resolved(typeArgMap)
             Pair(it.name, rp)
         }
+        visiting.remove(def)
         return superProps + ownResolveProps
     }
 
-    internal fun allResolvedMethodByName(): Map<MethodName, MethodDefinitionResolved> {
-        // a type that does not resolve (e.g. a missing import) has no methods, the user of them reports the issue
-        if (null == resolvedDefinitionOrNull) return emptyMap()
+    /**
+     * DP4a (David 28 Dec 2026): [chosen] (the inherited property W8 gives the type), made 'var' if [other] is 'var' and it is not;
+     * with [keepType] the type of [chosen] is kept whatever [other] says (other has a wider type, a W8 error if it is 'var', reported elsewhere)
+     */
+    private fun varIfEither(chosen: PropertyDeclarationResolved, other: PropertyDeclarationResolved, keepType: PropertyDeclarationResolved? = null): PropertyDeclarationResolved = when {
+        chosen.isReadWrite || other.isReadWrite.not() -> chosen
+        null != keepType -> chosen
+        else -> PropertyDeclarationResolvedSimple(
+            chosen.original, chosen.owner, chosen.name, chosen.typeInstance,
+            chosen.characteristics - PropertyCharacteristic.READ_ONLY + PropertyCharacteristic.READ_WRITE, chosen.description
+        )
+    }
+
+    /** the properties of each supertype of this instance (after substitution), in the order of the supertypes, for the W8 check */
+    internal fun resolvedPropertiesBySupertype(): List<Pair<TypeInstance, Map<PropertyName, PropertyDeclarationResolved>>> {
+        val def = resolvedDefinitionOrNull ?: return emptyList()
         val typeArgMap = createTypeArgMap()
-        val superProps = resolvedDefinition.supertypes.map {
+        return def.supertypes.map {
             val resIt = it.resolved(typeArgMap)
-            (resIt as? TypeInstanceAbstract)?.allResolvedMethodByName() ?: resIt.allResolvedMethod.associateBy { m -> m.name }
+            Pair(resIt, (resIt as? TypeInstanceAbstract)?.allResolvedPropertyByName(mutableSetOf(def)) ?: resIt.allResolvedProperty.associateBy { p -> p.name })
+        }
+    }
+
+    internal fun allResolvedMethodByName(visiting: MutableSet<TypeDefinition> = mutableSetOf()): Map<MethodName, MethodDefinitionResolved> {
+        // a type that does not resolve (e.g. a missing import) has no methods, the user of them reports the issue
+        val def = resolvedDefinitionOrNull ?: return emptyMap()
+        if (visiting.add(def).not()) return emptyMap()
+        val typeArgMap = createTypeArgMap()
+        val superProps = def.supertypes.map {
+            val resIt = it.resolved(typeArgMap)
+            (resIt as? TypeInstanceAbstract)?.allResolvedMethodByName(visiting) ?: resIt.allResolvedMethod.associateBy { m -> m.name }
         }.fold(mapOf<MethodName, MethodDefinitionResolved>()) { acc, it -> acc + it }
-        val ownResolveProps = resolvedDefinition.method.associate {
+        visiting.remove(def)
+        val ownResolveProps = def.method.associate {
             val rp = it.resolved(typeArgMap)
             Pair(it.name, rp)
         }
@@ -438,7 +520,14 @@ abstract class TypeInstanceAbstract() : TypeInstance {
                 val nameAsGiven = (this as? TypeInstanceSimple)?.qualifiedOrImportedTypeName?.asTypesName() ?: this.typeName.value.asTypesName()
                 val name = when {
                     typeArguments.isEmpty() -> resolvedDefinitionOrNull?.signature(context, currentDepth + 1) ?: nameAsGiven
-                    else -> resolvedDefinitionOrNull?.name?.value?.asTypesName() ?: nameAsGiven
+                    // a type with type arguments follows the same rule as one without (TypeDefinition.isFoundBySimpleNameIn):
+                    // e.g. 'std.List<std.String>' in a namespace that does not import std (David 31 Dec 2026)
+                    else -> resolvedDefinitionOrNull?.let { d ->
+                        when {
+                            null == context || context == d.namespace || d.isFoundBySimpleNameIn(context) -> d.name.value.asTypesName()
+                            else -> d.qualifiedName.asTypesName()
+                        }
+                    } ?: nameAsGiven
                 }
                 return "${name}$args$n"
             }
@@ -446,12 +535,13 @@ abstract class TypeInstanceAbstract() : TypeInstance {
     }
 
     /**
-     * Subtyping (the formal types core, rules S-*): with strict nullability (Q4, David 25 Dec 2026) a nullable type conforms only to a nullable type,
-     * Nothing (the type of \$nothing) only to nullable types; every type conforms to Any (Any? if nullable);
+     * Subtyping (the formal types core, rules S-*): with strict nullability (Q4, David 25 Dec 2026) a nullable type conforms only to a nullable type;
+     * Bottom conforms to every type and Nothing (the type of \$nothing, = Bottom?) to every nullable type (S-Bottom, C7e);
+     * every type conforms to Any (Any? if nullable);
      * a type conforms to a union if it conforms to one alternative, a union to a type if all its alternatives do;
-     * tuples compare field by field by name (order free, no extra fields); type arguments are compared covariantly.
+     * tuples compare field by field by name (order free, no extra fields); type arguments are compared covariantly, or both ways for an invariant parameter.
      */
-    override fun conformsTo(other: TypeInstance): Boolean = conformsToNonGenericOrNull(other) ?: conformsTo(other, mutableSetOf())
+    override fun conformsTo(other: TypeInstance): Boolean = conformsToNonGenericOrNull(other) ?: conformsTo(other, LinkedHashSet())
 
     /**
      * fast path (performance): two non-generic, non-union, non-tuple types compare by their definitions alone (S-Sup without type arguments),
@@ -464,7 +554,7 @@ abstract class TypeInstanceAbstract() : TypeInstance {
         val thisDef = this.resolvedDefinitionOrNull ?: return null
         val otherDef = other.resolvedDefinitionOrNull ?: return null
         if (thisDef is UnionType || otherDef is UnionType || otherDef.typeParameters.isNotEmpty()) return null
-        if (this.isNothingType || other.isNothingType) return null
+        if (this.bottomKind != BottomKind.NONE || other.bottomKind != BottomKind.NONE) return null
         return when {
             this.isNullable && other.isNullable.not() -> false
             else -> thisDef.conformsTo(otherDef)
@@ -473,32 +563,78 @@ abstract class TypeInstanceAbstract() : TypeInstance {
 
     /**
      * [assumed]: the pairs being compared further up; a recursive type (e.g. a union with a tuple alternative holding the union)
-     * meets a pair again, which is then assumed to conform (subtyping of recursive types is the greatest fixed point)
+     * meets a pair again, which is then assumed to conform (subtyping of recursive types is the greatest fixed point, C5a).
+     * The pairs assumed inside a comparison that fails are removed again (review item A2): otherwise a failed alternative of a union,
+     * or a failed supertype path, would leave its pairs assumed for the next one, and a later comparison could wrongly answer true.
      */
-    private fun conformsTo(other: TypeInstance, assumed: MutableSet<Pair<TypeInstance, TypeInstance>>): Boolean = when {
-        other === this -> true // fast option
-        this.isNothingType -> other.isNullable || other.isNothingType
-        other.isNothingType -> false
-        this.isNullable && other.isNullable.not() -> false
-        assumed.add(Pair(this, other)).not() -> true
-        else -> conformsToIgnoringNullability(other, assumed)
+    private fun conformsTo(other: TypeInstance, assumed: LinkedHashSet<Pair<TypeInstance, TypeInstance>>): Boolean {
+        val thisBottom = this.bottomKind
+        val otherBottom = other.bottomKind
+        return when {
+            other === this -> true // fast option
+            // S-Bottom: Bottom below every type, Nothing (= Bottom?) below every nullable type
+            thisBottom == BottomKind.BOTTOM -> true
+            thisBottom == BottomKind.NULLABLE -> other.isNullable || otherBottom == BottomKind.NULLABLE
+            // only Bottom (and Nothing, if nullable) conforms to Bottom / Nothing
+            otherBottom != BottomKind.NONE -> false
+            this.isNullable && other.isNullable.not() -> false
+            else -> {
+                val before = assumed.size
+                when {
+                    assumed.add(Pair(this, other)).not() -> true
+                    conformsToIgnoringNullability(other, assumed) -> true
+                    else -> {
+                        // A2: drop every pair assumed since this comparison started (they are the last ones added)
+                        if (assumed.size > before) {
+                            val added = assumed.drop(before)
+                            assumed.removeAll(added.toSet())
+                        }
+                        false
+                    }
+                }
+            }
+        }
     }
 
-    private fun TypeInstance.conformsTo(other: TypeInstance, assumed: MutableSet<Pair<TypeInstance, TypeInstance>>): Boolean =
+    private fun TypeInstance.conformsTo(other: TypeInstance, assumed: LinkedHashSet<Pair<TypeInstance, TypeInstance>>): Boolean =
         (this as? TypeInstanceAbstract)?.conformsTo(other, assumed) ?: this.conformsTo(other)
 
-    private val TypeInstance.isNothingType: Boolean get() = this == StdLibDefault.NothingType || this == StdLibDefault.NothingType.nullable()
-
     /** S-* rules once the nullability markers are known to agree */
-    private fun conformsToIgnoringNullability(other: TypeInstance, assumed: MutableSet<Pair<TypeInstance, TypeInstance>>): Boolean {
+    private fun conformsToIgnoringNullability(other: TypeInstance, assumed: LinkedHashSet<Pair<TypeInstance, TypeInstance>>): Boolean {
         val otherDef = other.resolvedDefinitionOrNull
         val anyDef = StdLibDefault.AnyType.resolvedDefinitionOrNull
+        // an alternative of a union that can be compared: it resolves, or is a type parameter
+        fun comparable(alt: TypeInstance) = alt is TypeParameterReference || null != alt.resolvedDefinitionOrNull
         return when {
-            // every type conforms to Any and Any?
-            null != otherDef && otherDef == anyDef -> true
+            // S-Any: every type conforms to Any and Any?, except that a type parameter conforms only to Any? (DP2a: it may be instantiated with a
+            // nullable type, as in Kotlin, whose default bound is Any?), and a union goes through S-UnionL, alternative by alternative (DP9)
+            null != otherDef && otherDef == anyDef -> when {
+                this is TypeParameterReference -> other.isNullable
+                else -> when (val thisDef = this.resolvedDefinitionOrNull) {
+                    is UnionType -> thisDef.alternatives.all { alt ->
+                        val a = if (this.isNullable) alt.nullable() else alt
+                        comparable(alt).not() || a.conformsTo(other, assumed)
+                    }
+
+                    else -> true
+                }
+            }
+            // S-UnionR for a type parameter (A32): a type parameter conforms to a union that contains it
+            this is TypeParameterReference && otherDef is UnionType -> otherDef.alternatives.any { alt ->
+                val a = if (other.isNullable) alt.nullable() else alt
+                comparable(alt) && this.conformsTo(a, assumed)
+            }
             // a type parameter conforms only to itself (and Any, above)
             this is TypeParameterReference -> other is TypeParameterReference && this.context == other.context && this.typeParameterName == other.typeParameterName
-            other is TypeParameterReference -> false
+            other is TypeParameterReference -> {
+                // a union conforms to a type parameter if all its alternatives do (S-UnionL)
+                val thisDef = this.resolvedDefinitionOrNull
+                thisDef is UnionType && thisDef.alternatives.isNotEmpty() && thisDef.alternatives.all { alt ->
+                    val a = if (this.isNullable) alt.nullable() else alt
+                    comparable(alt) && a.conformsTo(other, assumed)
+                }
+            }
+
             else -> {
                 val thisDef = this.resolvedDefinitionOrNull
                 when {
@@ -509,36 +645,39 @@ abstract class TypeInstanceAbstract() : TypeInstance {
                     // S-UnionL: each alternative, with this nullability, conforms
                     thisDef is UnionType -> thisDef.alternatives.isNotEmpty() && thisDef.alternatives.all { alt ->
                         val a = if (this.isNullable) alt.nullable() else alt
-                        null != alt.resolvedDefinitionOrNull && a.conformsTo(other, assumed)
+                        comparable(alt) && a.conformsTo(other, assumed)
                     }
                     // S-UnionR: conforms to one alternative, with the union's nullability
                     otherDef is UnionType -> otherDef.alternatives.any { alt ->
                         val a = if (other.isNullable) alt.nullable() else alt
-                        null != alt.resolvedDefinitionOrNull && this.conformsTo(a, assumed)
+                        comparable(alt) && this.conformsTo(a, assumed)
                     }
-                    // S-Tuple: the same field names, each field type conforms
+                    // S-Tuple: the same field names and 'ref' marks (DP22a), each field type conforms; a 'cmp' mark is ownership only, not part of the type (DP40a)
                     this is TupleTypeInstance || other is TupleTypeInstance -> {
                         if (this !is TupleTypeInstance || other !is TupleTypeInstance) return false
                         val otherFields = other.typeArguments.associateBy { it.name }
+                        fun marks(a: TypeArgumentNamed) = a.characteristics.filter { it == PropertyCharacteristic.REFERENCE }.toSet()
                         this.typeArguments.size == otherFields.size && this.typeArguments.all { f ->
-                            otherFields[f.name]?.let { o -> f.type.conformsTo(o.type, assumed) } ?: false
+                            otherFields[f.name]?.let { o -> marks(f) == marks(o) && f.type.conformsTo(o.type, assumed) } ?: false
                         }
                     }
                     // S-App/S-Sup: this seen as the definition of other, then the type arguments compared
                     else -> {
                         // performance: the definitions must conform before the supertype with its type arguments is computed
                         if (thisDef !== otherDef && thisDef.conformsTo(otherDef).not()) return false
-                        val view = this.asSupertypeOrNull(otherDef) ?: return false
-                        when {
-                            view.typeArguments.size != other.typeArguments.size -> false
-                            else -> {
-                                // Q5 (David 26 Dec 2026): a type parameter is covariant, unless a 'var' property uses it (then invariant);
-                                // method parameters do not count, a method does not change the state of its object or its arguments
-                                val invariant by lazy { otherDef.invariantTypeParameterNames() }
-                                view.typeArguments.indices.all { i ->
-                                    val v = view.typeArguments[i].type
-                                    val o = other.typeArguments[i].type
-                                    v.conformsTo(o, assumed) && (otherDef.typeParameters.getOrNull(i)?.name !in invariant || o.conformsTo(v, assumed))
+                        // A32: every path to the supertype is tried, the type arguments may differ on each path
+                        val views = this.asSupertypes(otherDef)
+                        val invariant by lazy { otherDef.invariantTypeParameterNames() }
+                        views.any { view ->
+                            when {
+                                view.typeArguments.size != other.typeArguments.size -> false
+                                else -> {
+                                    // variance (Def. Variance, A4): covariant, or both ways for an invariant type parameter
+                                    view.typeArguments.indices.all { i ->
+                                        val v = view.typeArguments[i].type
+                                        val o = other.typeArguments[i].type
+                                        v.conformsTo(o, assumed) && (otherDef.typeParameters.getOrNull(i)?.name !in invariant || o.conformsTo(v, assumed))
+                                    }
                                 }
                             }
                         }
@@ -548,16 +687,31 @@ abstract class TypeInstanceAbstract() : TypeInstance {
         }
     }
 
-    /** this type seen as its (direct or indirect) supertype 'target', with the type arguments of this type applied, or null */
-    private fun asSupertypeOrNull(target: TypeDefinition): TypeInstance? {
-        val def = resolvedDefinitionOrNull ?: return null
-        if (def == target) return this
-        val typeArgMap = createTypeArgMap()
-        for (st in def.supertypes) {
-            val resolved = st.resolved(typeArgMap) as? TypeInstanceAbstract ?: continue
-            resolved.asSupertypeOrNull(target)?.let { return it }
+    /**
+     * this type seen as its (direct or indirect) supertype 'target', with the type arguments of this type applied, once for each distinct path (A32);
+     * a supertype cycle (an error W1, reported by the types semantic analyser) is not followed round
+     */
+    internal fun asSupertypes(target: TypeDefinition): Set<TypeInstance> {
+        val result = LinkedHashSet<TypeInstance>()
+        // performance: each distinct (supertype) instance is searched once, so diamonds of supertypes are not followed once per path;
+        // for a target without type parameters one view is enough
+        val seen = mutableSetOf<TypeInstance>()
+        fun search(ti: TypeInstanceAbstract): Boolean {
+            val def = ti.resolvedDefinitionOrNull ?: return false
+            if (def == target) {
+                result.add(ti)
+                return target.typeParameters.isEmpty()
+            }
+            if (seen.add(ti).not()) return false
+            val typeArgMap = ti.createTypeArgMap()
+            for (st in def.supertypes) {
+                val resolved = st.resolved(typeArgMap) as? TypeInstanceAbstract ?: continue
+                if (search(resolved)) return true
+            }
+            return false
         }
-        return null
+        search(this)
+        return result
     }
 
     /** the join used by all agl DSLs: the normalised union, see [UnionTypes.join] */
@@ -608,9 +762,10 @@ class TypeParameterReference(
 
     override val typeArguments: List<TypeArgument> = mutableListOf() //mutableListOf for serialisation
 
-    override val isNothing: Boolean get() = StdLibDefault.NothingType.resolvedDefinition == resolvedDefinition
-    override val isPrimitive: Boolean get() = resolvedDefinition is PrimitiveType
-    override val isCollection: Boolean get() = resolvedDefinition is CollectionType
+    // a type parameter has no definition: it is none of these
+    override val isNothing: Boolean get() = false
+    override val isPrimitive: Boolean get() = false
+    override val isCollection: Boolean get() = false
 
     override val resolvedDefinitionOrNull: TypeDefinition? = null
 
@@ -855,13 +1010,76 @@ class TupleTypeInstanceSimple(
  *  6. the order does not matter for equality; asString prints the alternatives in a fixed order (by their signature)
  * There is no choice-supertype rule (UN2): A | B | C does not become X because A, B and C are exactly the subtypes of X.
  */
+/**
+ * The marks of tuple fields (DP15 C2, DP22a, David 28 Dec 2026): a field may be marked 'ref' ('(ref a: Item, n: Integer)', a field that holds references).
+ * A mark belongs to a declared property type and is used up when the property is read: [erase] removes the marks exactly where a read dereferences
+ * (tuple fields, under collections, in union alternatives); marks inside the arguments of other named types stay.
+ */
+object TupleMarks {
+
+    private val MARKS = setOf(PropertyCharacteristic.REFERENCE, PropertyCharacteristic.COMPOSITE)
+
+    /** true if the field is marked 'ref' */
+    fun isReferenceField(f: TypeArgumentNamed): Boolean = f.characteristics.contains(PropertyCharacteristic.REFERENCE)
+
+    /** [t] with the marks of tuple fields erased where a read dereferences, after [atReferredField] is applied to the type of each field marked 'ref' */
+    fun erase(t: TypeInstance, atReferredField: (TypeInstance) -> TypeInstance = { it }): TypeInstance =
+        if (hasMarks(t)) erase(t, atReferredField, mutableSetOf()) else t
+
+    // a named union is entered once (it may be recursive through a tuple field or a type argument), a second time it is left as it is
+    private fun erase(t: TypeInstance, atReferredField: (TypeInstance) -> TypeInstance, visited: MutableSet<TypeDefinition>): TypeInstance {
+        val def = t.resolvedDefinitionOrNull ?: return t
+        if (def is UnionType && def !is UnionTypeAnonymous && visited.add(def).not()) return t
+        return when {
+            t is TupleTypeInstance -> TupleTypeInstanceSimple(
+                t.namespace,
+                t.typeArguments.map { f ->
+                    val ft = if (isReferenceField(f)) atReferredField(f.type) else f.type
+                    TypeArgumentNamedSimple(f.name, erase(ft, atReferredField, visited), f.characteristics - MARKS)
+                },
+                t.isNullable
+            )
+
+            def is UnionType -> {
+                val (alts, nullable) = UnionTypes.normalise(listOf(t))
+                val erased = alts.map { erase(it, atReferredField, visited) }
+                if (erased == alts) t else UnionTypes.unionOf(t.namespace, erased).let { UnionTypes.withNullability(it, nullable || it.isNullable) }
+            }
+
+            def is CollectionType && t.typeArguments.isNotEmpty() -> {
+                val args = t.typeArguments.map { erase(it.type, atReferredField, visited) }
+                if (args == t.typeArguments.map { it.type }) t else def.type(args.map { it.asTypeArgument }, t.isNullable)
+            }
+
+            else -> t
+        }
+    }
+
+    /** true if [t] has a marked tuple field where a read dereferences */
+    fun hasMarks(t: TypeInstance): Boolean = hasMarks(t, mutableSetOf())
+
+    private fun hasMarks(t: TypeInstance, visited: MutableSet<TypeDefinition>): Boolean {
+        val def = t.resolvedDefinitionOrNull ?: return false
+        return when {
+            t is TupleTypeInstance -> t.typeArguments.any { f -> f.characteristics.any { it in MARKS } || hasMarks(f.type, visited) }
+            def is UnionType -> when {
+                def !is UnionTypeAnonymous && visited.add(def).not() -> false
+                t is UnionTypeInstance -> t.writtenAlternatives.any { hasMarks(it, visited) }
+                else -> def.alternatives.any { hasMarks(it, visited) }
+            }
+            def is CollectionType -> t.typeArguments.any { hasMarks(it.type, visited) }
+            else -> false
+        }
+    }
+}
+
 object UnionTypes {
 
-    /** the union of [types] (normalised): one type if one alternative remains, Nothing (nullable if any type is) if none */
+    /** the union of [types] (normalised): one type if one alternative remains; if none, Bottom, or Nothing (= Bottom?) if any type is nullable (C7e) */
     fun unionOf(namespace: TypesNamespace, types: List<TypeInstance>): TypeInstance {
         val (alts, nullable) = normalise(types)
         return when (alts.size) {
-            0 -> if (nullable) StdLibDefault.NothingType.nullable() else StdLibDefault.NothingType
+            0 -> if (nullable) StdLibDefault.NothingType.nullable() else StdLibDefault.BottomType
             1 -> withNullability(alts[0], nullable)
             else -> UnionTypeInstance(namespace, alts, nullable)
         }
@@ -876,7 +1094,8 @@ object UnionTypes {
             if (t.isNullable) nullable = true
             when {
                 t is UnionTypeInstance -> t.writtenAlternatives.forEach { flatten(it) }
-                isNothingType(t) -> nullable = true
+                // Bottom is removed (the identity of the join), Nothing (= Bottom?) leaves only its '?'
+                t.bottomKind != BottomKind.NONE -> if (t.bottomKind == BottomKind.NULLABLE) nullable = true
                 else -> {
                     val def = t.resolvedDefinitionOrNull
                     when {
@@ -888,10 +1107,12 @@ object UnionTypes {
             }
         }
         types.forEach { flatten(it) }
-        // drop an alternative that conforms to another; of two that conform to each other the first is kept
-        val kept = flat.filterIndexed { i, a ->
+        // drop an alternative that conforms to another; of two that conform to each other the first is kept;
+        // the alternatives are compared at the nullability of the whole union (DP9, A10): (T | Any)? is Any?, while T | Any stays as it is (DP2a)
+        val cmp = flat.map { withNullability(it, nullable) }
+        val kept = flat.filterIndexed { i, _ ->
             flat.indices.none { j ->
-                j != i && conforms(a, flat[j]) && (conforms(flat[j], a).not() || j < i)
+                j != i && conforms(cmp[i], cmp[j]) && (conforms(cmp[j], cmp[i]).not() || j < i)
             }
         }
         return Pair(kept.sortedBy { sortKey(it) }, nullable)
@@ -907,8 +1128,6 @@ object UnionTypes {
         // an alternative that does not resolve (e.g. while types are still being built) is kept
         (a is TypeParameterReference || null != a.resolvedDefinitionOrNull) && (b is TypeParameterReference || null != b.resolvedDefinitionOrNull) && a.conformsTo(b)
 
-    private fun isNothingType(t: TypeInstance) = t == StdLibDefault.NothingType || t == StdLibDefault.NothingType.nullable()
-
     /** [t] with the given nullability, also when its definition does not resolve (yet) */
     fun withNullability(t: TypeInstance, nullable: Boolean): TypeInstance = when {
         t.isNullable == nullable -> t
@@ -918,29 +1137,20 @@ object UnionTypes {
         else -> t.notNullable()
     }
 
+    /** the join of two types, the n-ary join [joinOf] of the set {a, b} */
+    fun join(namespace: TypesNamespace, a: TypeInstance, b: TypeInstance): TypeInstance = joinOf(namespace, listOf(a, b))
+
     /**
-     * the join (least upper bound used by all agl DSLs, replaces EP71): the normalised union of [a] and [b];
-     * for two collections of the same kind, neither conforming to the other, the collection of the joins of their type arguments
-     * (List<A>, List<B> gives List<A | B>), an upper bound of the two that keeps the collection kind
+     * The join used by all agl DSLs (Def. Join, n-ary and order free; UN3/UN4, C4a as changed by DP1a, David 28 Dec 2026):
+     * the normalised union ([unionOf]) of the set [types]. Collections are NOT merged (DP1a): List<A> and List<B> give List<A> | List<B>;
+     * merging did not terminate for recursive unions (union P = List<P> | Integer, union Q = List<Q> | String) and was not associative.
+     * Index, operators and method calls on a union receiver are typed alternative by alternative instead (see the expression type resolver).
+     * The join of no types is Bottom, its identity (C7e).
      */
-    fun join(namespace: TypesNamespace, a: TypeInstance, b: TypeInstance): TypeInstance {
-        val ad = a.resolvedDefinitionOrNull
-        val bd = b.resolvedDefinitionOrNull
-        return when {
-            a is UnionTypeInstance || b is UnionTypeInstance -> unionOf(namespace, listOf(a, b))
-            ad is CollectionType && ad == bd && a.typeArguments.size == b.typeArguments.size && a.conformsTo(b).not() && b.conformsTo(a).not() -> {
-                val args = a.typeArguments.indices.map { join(namespace, a.typeArguments[it].type, b.typeArguments[it].type).asTypeArgument }
-                ad.type(args, a.isNullable || b.isNullable)
-            }
-
-            else -> unionOf(namespace, listOf(a, b))
-        }
-    }
-
-    /** the join of all [types] (Nothing if there are none) */
-    fun joinOf(namespace: TypesNamespace, types: List<TypeInstance>): TypeInstance = when {
-        types.isEmpty() -> StdLibDefault.NothingType
-        else -> types.reduce { acc, t -> if (acc == t) acc else join(namespace, acc, t) }
+    fun joinOf(namespace: TypesNamespace, types: List<TypeInstance>): TypeInstance {
+        if (types.size == 1) return types[0]
+        if (types.size == 2 && types[0] == types[1]) return types[0] // performance
+        return unionOf(namespace, types)
     }
 }
 
@@ -1147,6 +1357,18 @@ abstract class TypesNamespaceAbstract(
 
     override fun isImported(qualifiedNamespaceName: QualifiedName): Boolean = import.contains(Import(qualifiedNamespaceName.value))
 
+    /**
+     * the domain this namespace was last resolved in (by resolveImports), used to find a type by its simple name
+     * in the other namespaces of the domain (see findVisibleTypeByPossiblyQualifiedNameOrNull).
+     * Not kept for 'std', which is shared by all domains and names only its own types.
+     */
+    private var _resolvedInDomain: Domain<Namespace<TypeDefinition>, TypeDefinition>? = null
+
+    override fun resolveImports(domain: Domain<Namespace<TypeDefinition>, TypeDefinition>) {
+        super.resolveImports(domain)
+        if (this.qualifiedName != StdLibDefault.qualifiedName) _resolvedInDomain = domain
+    }
+
     /*
         override fun addDefinition(decl: TypeDefinition) {
             if (ownedTypesByName.containsKey(decl.name)) {
@@ -1203,6 +1425,9 @@ abstract class TypesNamespaceAbstract(
                 // own types, then the imported namespaces in order, except that 'std' is searched last
                 // (as in TypesDomain.findFirstDefinitionOrNull), so an imported language type (e.g. KerML 'Type')
                 // is found before a 'std' type with the same name
+                // then, as the types DSL defines it (5_Documentation/dsl/types.md), the other namespaces of the domain
+                // this namespace was resolved in, with 'std' last (TypesDomain.findFirstDefinitionOrNull),
+                // so that e.g. 'List' is found without 'import std', as the types semantic analyser finds it
                 val tn = qualifiedOrImportedTypeName
                 val (stdImports, otherImports) = import.partition { it.asQualifiedName == StdLibDefault.qualifiedName }
                 findOwnedTypeOrNull(tn)
@@ -1211,6 +1436,7 @@ abstract class TypesNamespaceAbstract(
                         //    ?: error("namespace '$it' not resolved in namespace '$qualifiedName', have you called resolveImports() on the TypeModel and does it contain the required namespace?")
                         (tns as TypesNamespace?)?.findOwnedTypeOrNull(tn)
                     }
+                    ?: _resolvedInDomain?.findFirstDefinitionOrNull(tn)
             }
         }
     }
@@ -1455,13 +1681,24 @@ abstract class TypeDefinitionSimpleAbstract(
 
     override val allMethod: List<MethodDefinition> get() = allMethodByName().values.toList()
 
-    internal fun allPropertyByName(): Map<PropertyName, PropertyDeclaration> = supertypes.fold(mapOf<PropertyName, PropertyDeclaration>()) { acc, it ->
-        acc + ((it.resolvedDefinition as? TypeDefinitionSimpleAbstract)?.allPropertyByName() ?: it.resolvedDefinition.allProperty.associateBy { p -> p.name })
-    } + this.property.associateBy { it.name }
+    // [visiting]: a supertype cycle (a static error W1, reported by the types semantic analyser) is not followed round
+    internal fun allPropertyByName(visiting: MutableSet<TypeDefinition> = mutableSetOf()): Map<PropertyName, PropertyDeclaration> {
+        if (visiting.add(this).not()) return emptyMap()
+        val r = supertypes.fold(mapOf<PropertyName, PropertyDeclaration>()) { acc, it ->
+            acc + ((it.resolvedDefinition as? TypeDefinitionSimpleAbstract)?.allPropertyByName(visiting) ?: it.resolvedDefinition.allProperty.associateBy { p -> p.name })
+        } + this.property.associateBy { it.name }
+        visiting.remove(this)
+        return r
+    }
 
-    internal fun allMethodByName(): Map<MethodName, MethodDefinition> = supertypes.fold(mapOf<MethodName, MethodDefinition>()) { acc, it ->
-        acc + ((it.resolvedDefinition as? TypeDefinitionSimpleAbstract)?.allMethodByName() ?: it.resolvedDefinition.allMethod.associateBy { m -> m.name })
-    } + this.method.associateBy { it.name }
+    internal fun allMethodByName(visiting: MutableSet<TypeDefinition> = mutableSetOf()): Map<MethodName, MethodDefinition> {
+        if (visiting.add(this).not()) return emptyMap()
+        val r = supertypes.fold(mapOf<MethodName, MethodDefinition>()) { acc, it ->
+            acc + ((it.resolvedDefinition as? TypeDefinitionSimpleAbstract)?.allMethodByName(visiting) ?: it.resolvedDefinition.allMethod.associateBy { m -> m.name })
+        } + this.method.associateBy { it.name }
+        visiting.remove(this)
+        return r
+    }
 
     /**
      * information about this type
@@ -1473,15 +1710,33 @@ abstract class TypeDefinitionSimpleAbstract(
     override fun type(typeArguments: List<TypeArgument>, isNullable: Boolean): TypeInstance =
         namespace.createTypeInstance(this.qualifiedName, this.name, typeArguments, isNullable)
 
-    override fun conformsTo(other: TypeDefinition): Boolean = when {
+    override fun conformsTo(other: TypeDefinition): Boolean = conformsTo(other, mutableSetOf(), mutableSetOf())
+
+    // [visiting]: the definitions searched for [other]; a supertype cycle (a static error W1) is not followed round
+    // [unionsSeen]: the unions whose alternatives are being tried; an unguarded union cycle (a static error W3) is not followed round
+    private fun conformsTo(other: TypeDefinition, visiting: MutableSet<TypeDefinition>, unionsSeen: MutableSet<TypeDefinition>): Boolean = when {
         other === this -> true // fast option
+        // Bottom is below every type (S-Bottom, C7e); nullability is compared on the type instances
+        this == StdLibDefault.BottomType.resolvedDefinition -> true
         this == StdLibDefault.NothingType.resolvedDefinition -> false
         other == StdLibDefault.NothingType.resolvedDefinition -> false
         other == StdLibDefault.AnyType.resolvedDefinition -> true
         other == this -> true
         // unresolvable alternatives/supertypes (e.g. from an incomplete types definition) are ignored
-        other is UnionType -> other.alternatives.any { alt -> alt.resolvedDefinitionOrNull?.let { this.conformsTo(it) } ?: false }
-        else -> this.supertypes.any { st -> st.resolvedDefinitionOrNull?.conformsTo(other) ?: false }
+        other is UnionType -> when {
+            unionsSeen.add(other).not() -> false
+            else -> other.alternatives.any { alt -> alt.resolvedDefinitionOrNull?.let { this.conformsTo(it, mutableSetOf(), unionsSeen) } ?: false }
+                .also { unionsSeen.remove(other) }
+        }
+        // a definition already searched (without success) is not searched again
+        visiting.add(this).not() -> false
+        else -> this.supertypes.any { st ->
+            when (val sd = st.resolvedDefinitionOrNull) {
+                null -> false
+                is TypeDefinitionSimpleAbstract -> sd.conformsTo(other, visiting, unionsSeen)
+                else -> sd.conformsTo(other)
+            }
+        }
     }
 
     override fun findOwnedPropertyOrNull(name: PropertyName): PropertyDeclaration? =
@@ -1522,8 +1777,8 @@ abstract class TypeDefinitionSimpleAbstract(
     /**
      * append a derived property, with the expression that derived it
      */
-    override fun appendPropertyDerived(name: PropertyName, typeInstance: TypeInstance, description: String, expression: String): PropertyDeclarationDerived {
-        val prop = PropertyDeclarationDerived(this, name, typeInstance, description, expression)
+    override fun appendPropertyDerived(name: PropertyName, typeInstance: TypeInstance, description: String, expression: String, isIdentity: Boolean): PropertyDeclarationDerived {
+        val prop = PropertyDeclarationDerived(this, name, typeInstance, description, expression, isIdentity)
         this.addProperty(prop)
         return prop
     }
@@ -1807,7 +2062,20 @@ class UnionTypeSimple(
         other is UnionType && UnionTypes.normalise(this.alternatives) == UnionTypes.normalise(other.alternatives) -> true
         // a union conforms to a type when each of its alternatives does
         this.alternatives.isEmpty() -> false
-        else -> this.alternatives.all { alt -> alt.resolvedDefinitionOrNull?.conformsTo(other) ?: false } // an unresolvable alternative conforms to nothing
+        else -> alternativesConformTo(other, mutableSetOf())
+    }
+
+    // [seen]: an unguarded cycle of unions (a static error W3) is not followed round; an unresolvable alternative conforms to nothing
+    private fun alternativesConformTo(other: TypeDefinition, seen: MutableSet<TypeDefinition>): Boolean = when {
+        seen.add(this).not() -> true // greatest fixed point: the cycle adds no alternative
+        else -> this.alternatives.all { alt ->
+            when (val ad = alt.resolvedDefinitionOrNull) {
+                null -> false
+                other -> true
+                is UnionTypeSimple -> ad.alternativesConformTo(other, seen)
+                else -> ad.conformsTo(other)
+            }
+        }
     }
 
     override fun findInOrCloneTo(other: TypesDomain): UnionType =
@@ -1871,9 +2139,13 @@ class TypeArgumentNamedSimple(
     override val characteristics: Set<PropertyCharacteristic> = emptySet()
 ) : TypeArgumentNamed {
     override fun conformsTo(other: TypeArgument): Boolean = when {
-        other is TypeArgumentNamed -> this.name == other.name && this.type.conformsTo(other.type)
+        // S-Tuple needs equal 'ref' marks (DP22a, David 28 Dec 2026); a 'cmp' mark is ownership only, not part of the type (DP40a, David 29 Dec 2026)
+        other is TypeArgumentNamed -> this.name == other.name && this.marks == other.marks() && this.type.conformsTo(other.type)
         else -> this.type.conformsTo(other.type)
     }
+
+    private val marks get() = this.marks()
+    private fun TypeArgumentNamed.marks() = characteristics.filter { it == PropertyCharacteristic.REFERENCE }.toSet()
 
     override fun resolved(resolvingTypeArguments: Map<TypeParameter, TypeInstance>): TypeInstance {
         return type.resolved(resolvingTypeArguments)
@@ -2071,7 +2343,7 @@ class InterfaceTypeSimple(
         // properties for association ends are written in the association
         val props = this.property
             .filter { it.opposite.isEmpty() }
-            .map { asTypesString(it.characteristics, "${it.name.value.asTypesName()}:${it.typeInstance.signature(context, 0)}") }
+            .map { asTypesString(it.characteristics, "${it.name.value.asTypesName()}:${it.typeInstance.signature(context, 0)}") + it.definingExpressionAsTypesString() }
         val body = (props + methodsAsTypesString(context)).joinToString(separator = "\n    ")
         return "interface ${name.value.asTypesName()}${targs}${sups} {\n    $body\n  }"
     }
@@ -2156,7 +2428,7 @@ class DataTypeSimple(
         val setByConstructor = this.constructors.flatMap { it.parameters }.mapNotNull { it.property }.toSet()
         val props = this.property
             .filter { setByConstructor.contains(it).not() && it.opposite.isEmpty() }
-            .map { asTypesString(it.characteristics, "${it.name.value.asTypesName()}: ${it.typeInstance.signature(context, 0)}") }
+            .map { asTypesString(it.characteristics, "${it.name.value.asTypesName()}: ${it.typeInstance.signature(context, 0)}") + it.definingExpressionAsTypesString() }
         val body = (cons + props + methodsAsTypesString(context)).joinToString(separator = "\n    ")
         return "data ${name.value.asTypesName()}${targs}${sups} {\n    $body\n  }"
     }
@@ -2206,7 +2478,7 @@ class CollectionTypeSimple(
             "<" + this.typeParameters.joinToString(",") { it.name.value } + ">"
         }
         val sups = if (this.supertypes.isEmpty()) "" else " : " + this.supertypes.sortedBy { it.signature(context, 0) }.joinToString { it.signature(context, 0) }
-        val members = this.property.filter { it.opposite.isEmpty() }.map { asTypesString(it.characteristics, "${it.name.value.asTypesName()}: ${it.typeInstance.signature(context, 0)}") } +
+        val members = this.property.filter { it.opposite.isEmpty() }.map { asTypesString(it.characteristics, "${it.name.value.asTypesName()}: ${it.typeInstance.signature(context, 0)}") + it.definingExpressionAsTypesString() } +
                 methodsAsTypesString(context)
         val body = if (members.isEmpty()) "" else members.joinToString(prefix = " {\n    ", separator = "\n    ", postfix = "\n  }")
         return "collection ${signature(context)}$targs$sups$body"
@@ -2304,6 +2576,12 @@ class PropertyDeclarationStored(
     /** part of the Kotlin binding (see [PropertyDeclaration.kotlinHoldsReference]), set by the types builder */
     override var kotlinHoldsReference: Boolean = false
 
+    /**
+     * issue #84 (TE2-TE5, David 29 Dec 2026): an agl expression (as text) evaluated once when an object of an agl-implemented type is created;
+     * it sees the constructor parameters and the properties initialised before it, no '$self' (W15)
+     */
+    var initialiser: String? = null
+
     override var typeInstance: TypeInstance = typeInstance
         private set
     override var characteristics: Set<PropertyCharacteristic> = characteristics
@@ -2322,6 +2600,12 @@ class PropertyDeclarationStored(
     /** replaces the type with an equivalent one, e.g. a tuple type whose fields say 'cmp' (see finaliseBuilderComposite) */
     fun replaceTypeInstance(value: TypeInstance) {
         this.typeInstance = value
+    }
+
+    /** DP40a: 'ref' on a property of tuple type is a shorthand: the property gets [markedType] (its type with 'ref' on the fields) and is not itself 'ref' */
+    fun expandReferenceShorthand(markedType: TypeInstance) {
+        this.typeInstance = markedType
+        this.characteristics = this.characteristics - PropertyCharacteristic.REFERENCE
     }
 
     /** for a property changed into a 'ref' property by [changeToReference], its type before (the type of the name as written, String or List<String>), else null */
@@ -2345,7 +2629,10 @@ class PropertyDeclarationStored(
                     this.name,
                     this.typeInstance.findInOrCloneTo(other),
                     this.characteristics
-                ).also { (it as? PropertyDeclarationAbstract)?.metaInfo?.putAll(this.metaInfo) }
+                ).also {
+                    (it as? PropertyDeclarationAbstract)?.metaInfo?.putAll(this.metaInfo)
+                    (it as? PropertyDeclarationStored)?.initialiser = this.initialiser
+                }
             }
 }
 
@@ -2379,10 +2666,17 @@ class PropertyDeclarationDerived(
     override val name: PropertyName,
     override val typeInstance: TypeInstance,
     override val description: String,
-    val expression: String
+    val expression: String,
+    /** an 'idn' derived property ('drv idn id: String'), allowed where Kotlin implements it (W9 c) */
+    val isIdentityProperty: Boolean = false
 ) : PropertyDeclarationAbstract() {
 
-    override val characteristics: Set<PropertyCharacteristic> get() = setOf(PropertyCharacteristic.READ_ONLY, PropertyCharacteristic.DERIVED)
+    /** D7d (#84): whether the derivation reads through a reference (so a key it gives is set at resolution); worked out once, see TypesSemanticAnalyser.keyIsSetAtResolution */
+    internal var derivationReadsReference: Boolean? = null
+
+    override val characteristics: Set<PropertyCharacteristic>
+        get() = if (isIdentityProperty) setOf(PropertyCharacteristic.READ_ONLY, PropertyCharacteristic.DERIVED, PropertyCharacteristic.IDENTITY)
+        else setOf(PropertyCharacteristic.READ_ONLY, PropertyCharacteristic.DERIVED)
 
     override fun findInOrCloneTo(other: TypesDomain): PropertyDeclaration =
         owner.findInOrCloneTo(other).findOwnedPropertyOrNull(this.name)
@@ -2392,6 +2686,7 @@ class PropertyDeclarationDerived(
                     this.typeInstance.findInOrCloneTo(other),
                     this.description,
                     this.expression, //no need to clone this !
+                    this.isIdentityProperty
                 )
             }
 }
@@ -2543,29 +2838,102 @@ class ParameterDefinitionSimple(
 }
 
 /**
- * Q5 (David 26 Dec 2026): the type parameters of this definition that are invariant: those used by the type of a 'var' property
- * (owned, or inherited through a supertype whose corresponding type parameter is invariant); the others are covariant.
- * Method parameters do not count: a method does not change the state of its object or its arguments.
+ * The type parameters of this definition that are invariant, the others are covariant (Def. Variance; Q5 as corrected by review item A4, David 27 Dec 2026).
+ * A type parameter α is invariant if
+ *  - occ(α, τ) = inv for the type τ of any own property ('val' and derived included), or occ(α, τ) ≠ none for a 'var' property, or
+ *  - occ(α, S) = inv for a declared supertype S (this covers the inherited properties, after substitution);
+ * where occ(α, τ) ∈ {none < co < inv} is: co for α itself; for D<τ1..τn> the maximum over i of inv if parameter i of D is invariant
+ * and α occurs in τi, else occ(α, τi); the maximum over the fields of a tuple and the alternatives of a union.
+ * Because types may be recursive, the variances are the least solution: every parameter starts covariant and is marked invariant until nothing changes.
+ * A method result type counts like a 'val' property type (DP15 C1, David 28 Dec 2026); hidden (redefined) declarations of a supertype count through
+ * that supertype. A type parameter that occurs in a parameter type of any method is invariant (DP42d, David 29 Dec 2026, replacing the
+ * rule of 26 Dec 2026 that method parameters do not count): with run-time dispatch, an argument of a wider view would otherwise reach the run-time
+ * type's method; a supertype's methods count through that supertype.
+ * Collections, tuples and Pair are values, all their type parameters are covariant.
  */
-internal fun TypeDefinition.invariantTypeParameterNames(visiting: MutableSet<TypeDefinition> = mutableSetOf()): Set<SimpleName> {
-    if (this.typeParameters.isEmpty() || visiting.add(this).not()) return emptySet()
-    val result = mutableSetOf<SimpleName>()
-    this.property.filter { it.isReadWrite }.forEach { p -> result.addAll(typeParameterNamesUsedBy(p.typeInstance, this)) }
-    this.supertypes.forEach { st ->
-        val sd = st.resolvedDefinitionOrNull
-        if (null != sd) {
-            val inv = sd.invariantTypeParameterNames(visiting)
-            sd.typeParameters.forEachIndexed { j, tp ->
-                if (tp.name in inv) st.typeArguments.getOrNull(j)?.let { result.addAll(typeParameterNamesUsedBy(it.type, this)) }
+internal fun TypeDefinition.invariantTypeParameterNames(): Set<SimpleName> {
+    if (this.typeParameters.isEmpty() || this.hasOnlyCovariantTypeParameters) return emptySet()
+    // the generic definitions whose variance this one depends on
+    val defs = LinkedHashSet<TypeDefinition>()
+    fun collect(def: TypeDefinition) {
+        if (def.typeParameters.isEmpty() || def.hasOnlyCovariantTypeParameters || defs.add(def).not()) return
+        fun collectIn(t: TypeInstance) {
+            when (t) {
+                is TypeParameterReference -> Unit
+                is UnionTypeInstance -> t.writtenAlternatives.forEach { collectIn(it) }
+                is TupleTypeInstance -> t.typeArguments.forEach { collectIn(it.type) }
+                else -> {
+                    t.resolvedDefinitionOrNull?.let { d -> if (d.typeParameters.isNotEmpty()) collect(d) }
+                    t.typeArguments.forEach { collectIn(it.type) }
+                }
+            }
+        }
+        def.property.forEach { collectIn(it.typeInstance) }
+        def.method.forEach { m -> collectIn(m.returnType); m.parameters.forEach { collectIn(it.typeInstance) } }
+        def.supertypes.forEach { collectIn(it) }
+    }
+    collect(this)
+    val inv = defs.associateWith { mutableSetOf<SimpleName>() }
+    var changed = true
+    while (changed) {
+        changed = false
+        defs.forEach { def ->
+            val result = inv[def]!!
+            def.typeParameters.forEach { tp ->
+                if (tp.name !in result) {
+                    val isInvariant = def.property.any { p ->
+                        val o = occurrence(tp.name, def, p.typeInstance, inv)
+                        o == Occurrence.INV || (p.isReadWrite && o != Occurrence.NONE)
+                    } || def.supertypes.any { st -> occurrence(tp.name, def, st, inv) == Occurrence.INV }
+                            // DP15 C1 (David 28 Dec 2026): a method result counts like a 'val' property type
+                            || def.method.any { m -> occurrence(tp.name, def, m.returnType, inv) == Occurrence.INV }
+                            // DP42d (David 29 Dec 2026): a method parameter type makes it invariant wherever the type parameter occurs in it
+                            || def.method.any { m -> m.parameters.any { mp -> occurrence(tp.name, def, mp.typeInstance, inv) != Occurrence.NONE } }
+                    if (isInvariant) {
+                        result.add(tp.name)
+                        changed = true
+                    }
+                }
             }
         }
     }
-    visiting.remove(this)
-    return result
+    return inv[this] ?: emptySet()
 }
 
-/** the names of the type parameters of [context] that [type] uses, anywhere in it (e.g. 'T' in 'List<T>') */
-private fun typeParameterNamesUsedBy(type: TypeInstance, context: TypeDefinition): Set<SimpleName> = when {
-    type is TypeParameterReference -> if (type.context == context) setOf(type.typeParameterName) else emptySet()
-    else -> type.typeArguments.flatMap { typeParameterNamesUsedBy(it.type, context) }.toSet()
+/** collections, Pair (and tuples) are values: all their type parameters are covariant */
+private val TypeDefinition.hasOnlyCovariantTypeParameters: Boolean
+    get() = this is CollectionType || this is TupleType || this == StdLibDefault.Pair
+
+private enum class Occurrence { NONE, CO, INV }
+
+/** occ(α, τ) of Def. Variance, for the type parameter [name] of [context], with the invariant parameters found so far in [inv] */
+private fun occurrence(name: SimpleName, context: TypeDefinition, type: TypeInstance, inv: Map<TypeDefinition, Set<SimpleName>>): Occurrence {
+    fun max(os: List<Occurrence>) = os.maxByOrNull { it.ordinal } ?: Occurrence.NONE
+    return when (type) {
+        is TypeParameterReference -> if (type.context == context && type.typeParameterName == name) Occurrence.CO else Occurrence.NONE
+        is UnionTypeInstance -> max(type.writtenAlternatives.map { occurrence(name, context, it, inv) })
+        is TupleTypeInstance -> max(type.typeArguments.map { occurrence(name, context, it.type, inv) })
+        else -> {
+            val def = type.resolvedDefinitionOrNull
+            when {
+                // a type parameter written by name (not made a TypeParameterReference)
+                null == def -> when {
+                    type is TypeInstanceSimple && type.typeArguments.isEmpty() && type.qualifiedOrImportedTypeName == name && type.namesTypeParameterOfContext -> Occurrence.CO
+                    else -> max(type.typeArguments.map { occurrence(name, context, it.type, inv) })
+                }
+
+                else -> {
+                    val invariantOfDef = when {
+                        def.hasOnlyCovariantTypeParameters -> emptySet()
+                        else -> inv[def] ?: emptySet()
+                    }
+                    max(type.typeArguments.mapIndexed { i, ta ->
+                        val o = occurrence(name, context, ta.type, inv)
+                        val tpName = def.typeParameters.getOrNull(i)?.name
+                        if (o != Occurrence.NONE && null != tpName && tpName in invariantOfDef) Occurrence.INV else o
+                    })
+                }
+            }
+        }
+    }
 }

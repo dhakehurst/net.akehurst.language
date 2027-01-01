@@ -134,7 +134,29 @@ data class CreateTupleExpressionDefault(
     override val propertyAssignments: List<VariableAssignmentStatement>
 ) : ExpressionAbstract(), CreateTupleExpression {
 
+    /**
+     * DP33a: the tuple type this literal is built against, as the type resolver chose it (of a union, the one alternative that accepts it),
+     * so that the interpreter gives the tuple the same 'ref' marks; null if not known or if typed against different types (not data, so not in equals)
+     */
+    private var _expectedTupleType: Any? = null
+
+    internal fun recordExpectedTupleType(type: net.akehurst.language.types.api.TupleTypeInstance?) {
+        _expectedTupleType = when (_expectedTupleType) {
+            null -> type ?: ExpectedTupleTypeNone
+            type ?: ExpectedTupleTypeNone -> _expectedTupleType
+            else -> ExpectedTupleTypeConflict
+        }
+    }
+
+    internal val expectedTupleTypeOrNull: net.akehurst.language.types.api.TupleTypeInstance?
+        get() = _expectedTupleType as? net.akehurst.language.types.api.TupleTypeInstance
+
+    internal object ExpectedTupleTypeNone
+    internal object ExpectedTupleTypeConflict
+
     override fun asString(indent: Indent, imports: List<Import>): String {
+        // the empty tuple (DP48d) as an object with no assignments: 'tuple { }'
+        if (propertyAssignments.isEmpty()) return "tuple { }"
         val sb = StringBuilder()
         sb.append("tuple {\n")
         val ni = indent.inc
@@ -333,6 +355,16 @@ data class NavigationExpressionDefault(
     override val parts: List<NavigationPart>
 ) : ExpressionAbstract(), NavigationExpression {
 
+    /**
+     * the text ([asString]) of each prefix of this navigation with at least one part, shortest first, the last being the whole navigation:
+     * the keys of kept values (Part II K4, DP49.3), computed once
+     */
+    internal val prefixKeys: List<String> by lazy {
+        val indent = Indent("", "  ")
+        val sb = StringBuilder(start.asString(indent, emptyList()))
+        parts.map { sb.append(it.asString(indent, emptyList())); sb.toString() }
+    }
+
     override fun asString(indent: Indent, imports: List<Import>): String {
         val sb = StringBuilder()
         sb.append(start.asString(indent, imports))
@@ -354,6 +386,8 @@ data class PropertyCallDefault(
         const val TYPE = "\$type"
         /** RQ4 (David 23 Dec 2026): 'T.\$self' is the type T itself (a TypeLiteralExpression); after anything else it is an ERROR (RQ7) */
         const val SELF = "\$self"
+        /** R7 (B25-E, David 28 Dec 2026): '.\$identity', the semantic identity of an object (List<String>?), \$nothing when it has none (yet) */
+        const val IDENTITY = "\$identity"
     }
 
     override fun asString(indent: Indent, imports: List<Import>): String {
@@ -540,6 +574,29 @@ class InfixExpressionDefault(
      * This chain grouped by operator precedence, computed once on first use.
      * Is 'this' when there is only one operator.
      */
+    /**
+     * A30 (David 28 Dec 2026): the static types of the left and right operand of each operator, as the type resolver found them
+     * (index = operator index); null where this chain was not typed. The interpreter reads them where the result for an absent operand
+     * depends on the values that operand could have had ('\$nothing % 1' is 0 only for an Integer? operand).
+     * Typed in two contexts with different operand types, the entry becomes [OperandTypesConflict] and is not used.
+     */
+    internal val staticOperandTypes: Array<Any?> by lazy { arrayOfNulls<Any?>(operators.size) }
+
+    internal fun recordStaticOperandTypes(index: Int, lhs: TypeInstance, rhs: TypeInstance) {
+        val types = Pair(lhs, rhs)
+        staticOperandTypes[index] = when (staticOperandTypes[index]) {
+            null, types -> types
+            else -> OperandTypesConflict
+        }
+    }
+
+    internal fun staticOperandTypesOrNull(index: Int): Pair<TypeInstance, TypeInstance>? {
+        @Suppress("UNCHECKED_CAST") // only recordStaticOperandTypes writes the array, with a Pair<TypeInstance, TypeInstance> or OperandTypesConflict
+        return staticOperandTypes.getOrNull(index) as? Pair<TypeInstance, TypeInstance>
+    }
+
+    internal object OperandTypesConflict
+
     val groupedByPrecedence: Expression by lazy {
         when {
             operators.size <= 1 && operators.none { it in TYPE_OPERATORS } -> this
@@ -761,6 +818,59 @@ data class NamedTypeReferenceDefault(
     }
 
     override fun toString(): String = "${typeName.value}: $typeArguments ${if (isNullable) "?" else ""}"
+}
+
+data class TupleTypeFieldReferenceDefault(
+    override val name: String,
+    override val characteristics: Set<net.akehurst.language.types.api.PropertyCharacteristic>,
+    override val typeRef: TypeReference
+) : TupleTypeFieldReference {
+    fun asString(indent: Indent, imports: List<Import>): String {
+        val mark = characteristics.joinToString(separator = "") { "${it.asString()} " }
+        return "$mark$name: ${typeRef.asString(indent, imports)}"
+    }
+
+    override fun toString(): String = asString(Indent(), emptyList())
+}
+
+/** DP43a (David 29 Dec 2026): a tuple type written with its fields, 'TupleType<ref dest: Item, n: Integer>' */
+data class TupleTypeReferenceDefault(
+    override val typeName: PossiblyQualifiedName,
+    override val field: List<TupleTypeFieldReference>,
+    override val isNullable: Boolean
+) : TupleTypeReference {
+
+    private var _resolvedType: TypeInstance? = null
+    override val type: TypeInstance? get() = _resolvedType
+
+    override fun resolveTypes(tm: TypesDomain): List<LanguageIssue> = resolveTypesIn(tm, null)
+
+    override fun resolveTypesIn(tm: TypesDomain, namespace: TypesNamespace?): List<LanguageIssue> =
+        resolveFields { it.resolveTypesIn(tm, namespace) }
+
+    override fun resolveTypesBy(tm: TypesDomain, candidates: (PossiblyQualifiedName) -> List<TypeDefinition>): List<LanguageIssue> =
+        resolveFields { it.resolveTypesBy(tm, candidates) }
+
+    private fun resolveFields(resolve: (TypeReference) -> List<LanguageIssue>): List<LanguageIssue> {
+        val issues = field.flatMap { resolve(it.typeRef) }
+        val targs = field.map { f ->
+            val t = f.typeRef.type ?: return issues
+            net.akehurst.language.types.asm.TypeArgumentNamedSimple(net.akehurst.language.types.api.PropertyName(f.name), t, f.characteristics)
+        }
+        _resolvedType = StdLibDefault.TupleType.typeTuple(targs, isNullable)
+        return issues
+    }
+
+    override fun asString(indent: Indent, imports: List<Import>): String {
+        val tn = when {
+            imports.any { it.asQualifiedName.value == typeName.value } -> typeName.simpleName.value
+            else -> typeName.value
+        }
+        val nullable = if (isNullable) "?" else ""
+        return "$tn<${field.joinToString { (it as? TupleTypeFieldReferenceDefault)?.asString(indent, imports) ?: it.toString() }}>$nullable"
+    }
+
+    override fun toString(): String = asString(Indent(), emptyList())
 }
 
 /** the type reference as written, for messages */

@@ -194,7 +194,7 @@ Each type must already exist (generated from the grammar, or given in [types](..
 ### ATR-013
 
 **A transformation rule sets a property that its type does not have (error).**
-Hint: Check the spelling, or use '#create-missing-types' to add the property.
+Hint: Check the spelling, or add the property to the type ('#create-missing-types' adds it only to a type the transform creates).
 
 ```agl
 #override-default-transform
@@ -205,6 +205,12 @@ asm-transform Shapes {
 ```
 
 The generated type `Connection` has no property `from`. With `#create-missing-types` the property is added.
+
+A supplied type (declared in a types definition) is never changed, also with `#create-missing-types`: the property must be declared there.
+The same holds for the rule generated for a grammar rule whose type is a supplied data type (e.g. `data S { }` for rule `S = 'a' NAME`):
+each property the generated rule sets and the type lacks is this error, about that rule, located at the written asm-transform if there is
+one, otherwise at the grammar rule; a property whose type the generated value does not conform to is ATR-014, a constructor parameter the
+generated rule does not give is ATR-024. For a generated rule the hint is: Add the property to the type, or write a transform rule for 'S'.
 
 ### ATR-014
 
@@ -254,7 +260,7 @@ Hint: Check the spelling or the imports of the type.
 #override-default-transform
 namespace example
 asm-transform Shapes {
-    unit: Unit() { item := children } modify ($result.item) { c: Circl -> name := 'x' }
+    unit: Unit() { itemList := child[0] } modify ($result.itemList) { c: Circl -> name := 'x' }
 }
 ```
 
@@ -269,7 +275,7 @@ Hint: Check the spelling of the property.
 #override-default-transform
 namespace example
 asm-transform Shapes {
-    unit: Unit() { item := children } modify ($result.item) { c: Circle -> label := 'x' }
+    unit: Unit() { itemList := child[0] } modify ($result.itemList) { c: Circle -> label := 'x' }
 }
 ```
 
@@ -398,29 +404,43 @@ asm-transform Shapes {
 
 `Shape` is an interface; an object is made of a data type.
 
+The same error is given for a rule that has no transform rule of its own, when its default (generated) rule would create an object of
+a type that is not a data type. The default rule for grammar rule `S` creates an `S`; a types definition may declare `S` itself in the
+namespace of the grammar, as a `data` type, but an `interface`, `union`, `value` or `singleton` type `S` cannot be created.
+Neither the type nor the grammar rule is wrong on its own, so the error is about the missing transform rule. It is located at the
+written asm-transform if there is one, otherwise at grammar rule `S`.
+Hint: Write a transform rule for 'S', or make 'S' a data type.
+
+```agl
+// grammar: namespace test  grammar Test { skip leaf WS = "\s+" ; S = 'a' NAME ; leaf NAME = "[a-z]+" ; }
+namespace test.Test
+import std
+interface S { }      // ATR-024 at grammar rule S: no transform rule for S
+data SImpl : S { }
+```
+
+With the transform rule `S: SImpl() { }` there is no error.
+
 ### ATR-025
 
 **'#create-missing-types' would add a property that the type already has with an incompatible type (error).**
 Hint: Give the property a value of its existing type, or use another property name.
 
-With the types
-
-```
-namespace example.Shapes
-  import std
-  data Radius { number: Integer }
-```
+`#create-missing-types` creates the types that the rules name and that do not exist yet, with the properties the rules set.
+Two rules can set the same property of such a type with values of incompatible types:
 
 ```agl
 #override-default-transform
 #create-missing-types
 namespace example
 asm-transform Shapes {
-    radius: Radius() { number := child[1] as String }
+    radius: Size() { value := child[1] as String }
+    point: Size() { value := child[0].toInteger() }
 }
 ```
 
-`Radius.number` is an `Integer`, so a `String` property `number` cannot be added.
+The first rule creates `Size` with a `String` property `value`, so an `Integer` property `value` cannot be added.
+A supplied type (from a types definition) is never changed: a property it lacks is ATR-013, a value that does not conform is ATR-014.
 
 ### ATR-026
 
@@ -435,6 +455,83 @@ asm-transform Shapes { circle: Circle() { name := child[1] } }
 ```
 
 The first asm-transform is kept, the second is ignored.
+
+### ATR-027
+
+**`$nothing` is assigned to a property that is not nullable (error).**
+Hint: Make the property nullable ('T?'), or give it a value in every case.
+
+```agl
+#override-default-transform
+namespace example
+asm-transform Shapes {
+    circle: Circle() { name := $nothing }
+}
+```
+
+`name` is a `String`, which has no `$nothing`. An expression whose type is not known (e.g. a property the type does not have)
+is reported by its own issue, not by this one. See [Static types of the values](../dsl/asm-transform.md#static-types-of-the-values-ep45).
+
+### ATR-029
+
+**A rule for an `||` rule uses `child`, `children` or `$alternative` (error).**
+Hint: Use '$ambiguity[k]' for the items of alternative k; a place is $nothing if that alternative has no reading.
+
+```agl
+// grammar: expr = call || access ;
+#override-default-transform
+namespace example
+asm-transform Calls {
+    expr: child[0] as Call
+}
+```
+
+A node of an `||` rule holds all its readings, so it has no single alternative: each alternative has its own place, `$ambiguity[k]`.
+`child[i].$alternative` for an item `i` that is an inline `||` choice is reported too. See [Ambiguous choices](../dsl/asm-transform.md#ambiguous-choices-).
+
+### ATR-030
+
+**`$ambiguity` outside a rule for an `||` rule, or not followed by the number of an alternative (error).**
+Hint: Write '$ambiguity[k]', k a number from 0 for the first alternative, only in a rule for a grammar rule whose right-hand side is an '||' choice.
+
+```agl
+// grammar: expr = call || access ;
+#override-default-transform
+namespace example
+asm-transform Calls {
+    expr: $ambiguity[2] as Call
+}
+```
+
+`expr` has two alternatives, `$ambiguity[0]` and `$ambiguity[1]`. The index must be written as a number, e.g. not `$ambiguity[i]` or `$ambiguity.size`.
+
+### ATR-031
+
+**A creation block, modify rule or modify clause sets an `idn` property or a property of a `value` type (error).**
+Hint: Give it as a constructor argument when the object is created, 'T(p := e)'; a modify rule or clause cannot set it (see 'Setting properties' in the expressions documentation).
+
+With the types
+
+```
+namespace example.model
+  import std
+  data Disc {
+    constructor(val idn name: String)
+  }
+```
+
+```agl
+#override-default-transform
+namespace example
+asm-transform Shapes {
+    import-types example.model
+    circle: Disc(name := child[1]) { }
+        modify ($result) { d: Disc -> name := 'other' }
+}
+```
+
+Only the constructor sets an `idn` property, and every property of a `value` type, so the key of the object is fixed when the
+constructor ends (see [Setting properties](../dsl/expressions.md#setting-properties)).
 
 ## Issues found when the asm-transform runs
 

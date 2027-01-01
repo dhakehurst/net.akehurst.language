@@ -520,3 +520,22 @@ fun Concatenation.reduced(): RuleItem {
         else -> this
     }
 }
+
+/**
+ * a copy of this item and all its sub-items, not yet owned by a rule (see [RuleItem.setOwningRule]);
+ * used where a rule is made from the items of another rule (an appending override), so the items of that rule keep their owner
+ */
+internal fun RuleItem.deepCopy(): RuleItem = when (this) {
+    is ConcatenationDefault -> ConcatenationDefault(items.map { it.deepCopy() })
+    is ChoiceLongestDefault -> ChoiceLongestDefault(alternative.map { it.deepCopy() })
+    is ChoiceAmbiguousDefault -> ChoiceAmbiguousDefault(alternative.map { it.deepCopy() })
+    is OptionalItemDefault -> OptionalItemDefault(item.deepCopy())
+    is GroupDefault -> GroupDefault(groupedContent.deepCopy())
+    is EmptyRuleDefault -> EmptyRuleDefault()
+    is TerminalDefault -> TerminalDefault(escapedValue, isPattern)
+    is NonTerminalDefault -> NonTerminalDefault(targetGrammar, ruleReference)
+    is EmbeddedDefault -> EmbeddedDefault(embeddedGoalName, embeddedGrammarReference)
+    is SimpleListDefault -> SimpleListDefault(min, max, item.deepCopy())
+    is SeparatedListDefault -> SeparatedListDefault(min, max, item.deepCopy(), separator.deepCopy())
+    else -> error("Internal Error: subtype of RuleItem not handled - ${this::class.simpleName}")
+}

@@ -24,6 +24,7 @@ import net.akehurst.language.agl.processor.contextFromLanguageObject
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.api.processor.CompletionProvider
 import net.akehurst.language.api.processor.LanguageIdentity
+import net.akehurst.language.api.processor.LanguageObject
 import net.akehurst.language.api.processor.LanguageObjectAbstract
 import net.akehurst.language.api.semanticAnalyser.SemanticAnalyser
 import net.akehurst.language.api.syntaxAnalyser.SyntaxAnalyser
@@ -62,11 +63,14 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
 
     override val identity = LanguageIdentity("${NAMESPACE_NAME}.${NAME}")
 
-    override val extends by lazy { listOf(AglBase) }
+    // DP43a (David 29 Dec 2026): Types extends Expressions, so that types are written with one syntax in all DSLs
+    // LanguageObject's type parameter is invariant; 'extends' only reads the definition strings of the extended language
+    @Suppress("UNCHECKED_CAST")
+    override val extends by lazy { listOf(AglExpressions as LanguageObject<Any, SentenceContext>) }
 
     override val grammarString = """
         namespace $NAMESPACE_NAME
-          grammar $NAME : Base {
+          grammar $NAME : ${AglExpressions.NAME} {
             override namespace = 'namespace' possiblyQualifiedName option* import* definition* association* ;
             override possiblyQualifiedName = [name / '.']+ ;
             override definition
@@ -103,22 +107,15 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             // a default value is used when an object is created (e.g. by an expression or an m2m template) without that argument
             constructorParameter = characteristics name ':' typeReference defaultValue? ;
             defaultValue = '=' expression ;
-            expression = Expressions::expression ;
-            property = characteristics name ':' typeReference ;
-            // a method declaration, its implementation is given by the (Kotlin) mapping of the type
-            method = 'fun' name '(' [methodParameter / ',']* ')' ':' typeReference ;
-            methodParameter = name ':' typeReference ;
-            // a union of types when more than one, 'A | B?' is the same as '(A | B)?' (with a warning)
-            typeReference = [typeReferenceItem / '|']+ ;
-            typeReferenceItem = namedTypeReference | groupedTypeReference ;
-            namedTypeReference = possiblyQualifiedName typeArgumentList? '?'? ;
-            groupedTypeReference = '(' typeReference ')' '?'? ;
-            typeArgumentList = '<' [ typeArgument / ',']* '>' ;
-            typeArgument = typeArgumentName? typeReference ;
-            // a named type argument is a tuple field, which says whether it owns or refers to the objects it holds
-            typeArgumentName = cmp_ref? name ':' ;
+            // issue #84: a derived property's expression (evaluated on each read), or a stored property's initialiser (evaluated once, when the object is created)
+            property = characteristics name ':' typeReference definingExpression? ;
+            // a method declaration; its body is an agl expression, or its implementation is given by the (Kotlin) mapping of the type (#84, TE9)
+            method = 'fun' name '(' [methodParameter / ',']* ')' ':' typeReference definingExpression? ;
+            definingExpression = '=' expression ;
+            methodParameter = name ':' typeReference defaultValue? ;
+            // types are written as in Expressions (typeReference, DP43a); a tuple field may be named with a generated name
+            override typeArgumentFieldName = name ;
             characteristics = cmp_ref? val_var? str_drv? 'idn'? ;
-            cmp_ref = 'cmp' | 'ref' ;
             val_var = 'val' | 'var' ;
             str_drv = 'str' | 'drv' ;
             // only binary associations, n-ary associations are not yet possible
@@ -302,9 +299,10 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
           import std
           import net.akehurst.language.base.asm
           data PropertyDeclarationDerived : PropertyDeclaration {
-            constructor(owner: TypeDefinition, name: PropertyName, typeInstance: TypeInstance, description: String, expression: String)
+            constructor(owner: TypeDefinition, name: PropertyName, typeInstance: TypeInstance, description: String, expression: String, isIdentityProperty: Boolean)
             val str description: String
             val str expression: String
+            val str isIdentityProperty: Boolean
             val str name: PropertyName
             ref val str owner: TypeDefinition
             cmp val str typeInstance: TypeInstance
@@ -320,6 +318,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             constructor(owner: StructuredType, name: PropertyName, typeInstance: TypeInstance, characteristics: Set<PropertyCharacteristic>)
             var str characteristics: Set<PropertyCharacteristic>
             drv description: String
+            var str initialiser: String?
             val str name: PropertyName
             ref val str owner: StructuredType
             cmp val str typeInstance: TypeInstance
@@ -452,7 +451,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
         grammarDomain(NAME) {
             namespace(NAMESPACE_NAME) {
                 grammar(NAME) {
-                    extendsGrammar(AglBase.defaultTargetGrammar.selfReference)
+                    extendsGrammar(AglExpressions.defaultTargetGrammar.selfReference)
                     concatenation("namespace", overrideKind = OverrideKind.REPLACE) {
                         lit("namespace"); ref("possiblyQualifiedName"); lst(0, -1) { ref("option") }; lst(0, -1) { ref("import") }; lst(0, -1) { ref("definition") }; lst(0, -1) { ref("association") }
                     }
@@ -488,25 +487,12 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                     concatenation("constructor") { lit("constructor"); lit("("); spLst(0, -1) { ref("constructorParameter"); lit(",") }; lit(")") }
                     concatenation("constructorParameter") { ref("characteristics"); ref("name"); lit(":"); ref("typeReference"); opt { ref("defaultValue") } }
                     concatenation("defaultValue") { lit("="); ref("expression") }
-                    concatenation("expression") { ebd(AglExpressions.defaultTargetGrammar.selfReference, "expression") }
-                    concatenation("property") { ref("characteristics"); ref("name"); lit(":"); ref("typeReference") }
-                    concatenation("method") { lit("fun"); ref("name"); lit("("); spLst(0, -1) { ref("methodParameter"); lit(",") }; lit(")"); lit(":"); ref("typeReference") }
-                    concatenation("methodParameter") { ref("name"); lit(":"); ref("typeReference") }
-                    separatedList("typeReference", 1, -1) { ref("typeReferenceItem"); lit("|") }
-                    choice("typeReferenceItem") {
-                        ref("namedTypeReference")
-                        ref("groupedTypeReference")
-                    }
-                    concatenation("namedTypeReference") { ref("possiblyQualifiedName"); opt { ref("typeArgumentList") }; opt { lit("?") } }
-                    concatenation("groupedTypeReference") { lit("("); ref("typeReference"); lit(")"); opt { lit("?") } }
-                    concatenation("typeArgumentList") { lit("<"); spLst(0, -1) { ref("typeArgument"); lit(",") }; lit(">") }
-                    concatenation("typeArgument") { opt { ref("typeArgumentName") }; ref("typeReference") }
-                    concatenation("typeArgumentName") { opt { ref("cmp_ref") }; ref("name"); lit(":") }
+                    concatenation("property") { ref("characteristics"); ref("name"); lit(":"); ref("typeReference"); opt { ref("definingExpression") } }
+                    concatenation("method") { lit("fun"); ref("name"); lit("("); spLst(0, -1) { ref("methodParameter"); lit(",") }; lit(")"); lit(":"); ref("typeReference"); opt { ref("definingExpression") } }
+                    concatenation("definingExpression") { lit("="); ref("expression") }
+                    concatenation("methodParameter") { ref("name"); lit(":"); ref("typeReference"); opt { ref("defaultValue") } }
+                    concatenation("typeArgumentFieldName", overrideKind = OverrideKind.REPLACE) { ref("name") }
                     concatenation("characteristics") { opt { ref("cmp_ref") }; opt { ref("val_var") }; opt { ref("str_drv") }; opt { lit("idn") } }
-                    choice("cmp_ref") {
-                        lit("cmp")
-                        lit("ref")
-                    }
                     choice("val_var") {
                         lit("val")
                         lit("var")
@@ -931,6 +917,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         typeArgument("PropertyCharacteristic")
                     }
                     propertyOf(setOf(VAL, DER), "description", "String", false)
+                    propertyOf(setOf(VAR, STR), "initialiser", "String", true)
                     propertyOf(setOf(VAL, STR), "name", "PropertyName", false)
                     propertyOf(setOf(VAL, REF, STR), "owner", "StructuredType", false)
                     propertyOf(setOf(VAL, CMP, STR), "typeInstance", "TypeInstance", false)
@@ -956,9 +943,11 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         parameter(setOf(), "typeInstance", "TypeInstance")
                         parameter(setOf(), "description", "String")
                         parameter(setOf(), "expression", "String")
+                        parameter(setOf(), "isIdentityProperty", "Boolean")
                     }
                     propertyOf(setOf(VAL, STR), "description", "String", false)
                     propertyOf(setOf(VAL, STR), "expression", "String", false)
+                    propertyOf(setOf(VAL, STR), "isIdentityProperty", "Boolean", false)
                     propertyOf(setOf(VAL, STR), "name", "PropertyName", false)
                     propertyOf(setOf(VAL, REF, STR), "owner", "TypeDefinition", false)
                     propertyOf(setOf(VAL, CMP, STR), "typeInstance", "TypeInstance", false)

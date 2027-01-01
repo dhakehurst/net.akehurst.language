@@ -33,6 +33,7 @@ import net.akehurst.language.agl.processor.ProcessResultDefault
 import net.akehurst.language.agl.simple.Grammar2TransformRuleSet
 import net.akehurst.language.agl.simple.Grammar2TypesDomainMapping
 import net.akehurst.language.agl.simple.GrammarDomain2TransformDomain
+import net.akehurst.language.api.syntaxAnalyser.LocationMap
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.api.processor.*
 import net.akehurst.language.asmTransform.api.*
@@ -62,6 +63,26 @@ class AsmTransformDomainDefault(
     namespace: List<AsmTransformNamespace> = emptyList()
 ) : AsmTransformDomain, DomainAbstract<AsmTransformNamespace, AsmTransformRuleSet>(namespace,options) {
 
+    /**
+     * DP44a: where a rule gives a name to a field marked 'ref' of a tuple built directly in a property assignment ('link := tuple { &dest := n }'),
+     * recorded by the semantic analysis of a written transform; the processor warns where no references rule covers one
+     */
+    internal val namedMarkedTupleFields = mutableListOf<net.akehurst.language.agl.simple.TupleFieldCoverage.NamedField>()
+
+    /**
+     * DP32.7 (David 30 Dec 2026): where a written rule gives a name ('p := e', e a String, List<String> or reference) to a property derived
+     * from the grammar or created, which the references definition may change into a 'ref' property later; recorded by the semantic analysis
+     * of a written transform; the processor gives an ERROR (use '&p := e') for each whose property became 'ref'
+     */
+    internal val namesGivenToInferredProperties = mutableListOf<NameGivenToInferredProperty>()
+
+    internal class NameGivenToInferredProperty(
+        val ownerType: net.akehurst.language.types.api.TypeDefinition,
+        val propertyName: String,
+        val location: net.akehurst.language.sentence.api.InputLocation?,
+        val where: String
+    )
+
     companion object Companion {
         fun fromString(context: SentenceContext, transformStr: AsmTransformString): ProcessResult<AsmTransformDomain> {
             val proc = Agl.registry.agl.asmTransform.processor ?: error("Asm-Transform language not found!")
@@ -78,10 +99,12 @@ class AsmTransformDomainDefault(
         fun fromGrammarDomain(
             grammarDomain: GrammarDomain,
             typesDomain: TypesDomain = TypesDomainSimple(grammarDomain.allDefinitions.last().name),
-            configuration: Grammar2TypesDomainMapping? = Grammar2TransformRuleSet.defaultConfiguration
+            configuration: Grammar2TypesDomainMapping? = Grammar2TransformRuleSet.defaultConfiguration,
+            /** where the grammar rules were written, if known: issues about the transformation rule generated for a rule are located there */
+            grammarLocationMap: LocationMap? = null
         ): ProcessResult<AsmTransformDomain> {
-            val atfg = GrammarDomain2TransformDomain(typesDomain, grammarDomain, configuration)
-            val trDomain = atfg.build()
+            val atfg = GrammarDomain2TransformDomain.build(typesDomain, grammarDomain, configuration, grammarLocationMap)
+            val trDomain = atfg.transDomain
             return ProcessResultDefault<AsmTransformDomain>(trDomain, processIssues=atfg.issues)
         }
 

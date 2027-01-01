@@ -11,21 +11,21 @@ On the ASM of the [Shapes sentence](../GETTING_STARTED.md#the-example-language),
 
 | Expression | Result |
 |---|---|
-| `item.size` | `3` |
-| `item[0].name` | `'c'` |
-| `item[0].radius.number` | `'5'` |
-| `item[0] is Circle` | `true` |
-| `item[2].source + '->' + item[2].target` | `'c->s'` |
+| `itemList.size` | `3` |
+| `itemList[0].name` | `'c'` |
+| `itemList[0].radius.number` | `'5'` |
+| `itemList[0] is Circle` | `true` |
+| `itemList[2].source + '->' + itemList[2].target` | `'c->s'` |
 | `1 + 2 * 3` | `7` |
-| `when { item.size == 3 -> 'three' else -> 'other' }` | `'three'` |
-| `with(item[1]) name` | `'s'` |
+| `when { itemList.size == 3 -> 'three' else -> 'other' }` | `'three'` |
+| `with(itemList[1]) name` | `'s'` |
 | `{ x := 2 in x * 3 }` | `6` |
-| `item.first.name`, `item.last.target` | `'c'`, `'s'` |
-| `item.get(1).name` | `'s'` |
-| `item[1].point.map({ p -> p.number })` | `['1', '3']` |
-| `item.filter({ i -> i is Shape }).size` | `2` |
-| `item.size > 2 ? 'many' : 'few'` | `'many'` |
-| `item.size > 2 and true` | `true` |
+| `itemList.first.name`, `itemList.last.target` | `'c'`, `'s'` |
+| `itemList.getOrNothing(1).name` | `'s'` |
+| `itemList[1].point.map({ p -> p.number })` | `['1', '3']` |
+| `itemList.filter({ i -> i is Shape }).size` | `2` |
+| `itemList.size > 2 ? 'many' : 'few'` | `'many'` |
+| `itemList.size > 2 and true` | `true` |
 | `'abc'.size` | `3` |
 
 An expression can be evaluated directly from Kotlin:
@@ -53,6 +53,19 @@ A type is found for a Kotlin object by its declared `implementation` class, then
 Write your own `ObjectMapping` (implement only the operations it handles, the others default to `NotMine`) and put it before the defaults, e.g. `ObjectMappingPolicy(listOf(MyMapping) + ObjectMappingPolicy.reflection(types, issues).mappings)`.
 The analysers, formatters and `Agl.formatByReflection` take an optional `mappingPolicy`; a datastore gives its own mappings with `mappingPolicy()`.
 An `ExternalGetter` can still be given instead of a policy; it is used as a mapping.
+Code that builds a policy for its own types calls `policy.checkImplementations(types)` once, and reports the issues it gives with its definition
+issues: a method whose Kotlin class has no function with exactly the declared parameters ([TYP-035](../issues/types.md#typ-035)), and a plain
+constructor parameter of a type that has no Kotlin class ([TYP-034](../issues/types.md#typ-034)). A language processor does this for its written
+types definition with its default policy.
+
+#### `$nothing` and Kotlin null
+
+`$nothing` is Kotlin `null` wherever a value goes to or comes from Kotlin code: a property set by a mutator or by reflection,
+a constructor argument, an argument of a method of a type that is not std or of a function that is not std, an `ExternalGetter`,
+and the elements of collections, maps and pairs given to any of these (at any depth). A Kotlin `null` read is `$nothing`, and so is the
+result of a Kotlin function that returns `Unit`. A Kotlin target whose declared type is not nullable (or whose declared element type is not nullable)
+is never given `$nothing`: that is an ERROR and Kotlin is not called; declare the property, parameter or element type nullable if it may be absent.
+std methods and functions work on agl values, so `List('a', $nothing).contains($nothing)` is `true`.
 
 Bindings of Kotlin objects (accessors and mutators given with the types builder):
 - a property given `$nothing` is set: its mutator is given null, and the binding decides what null means (e.g. a link is cleared,
@@ -81,17 +94,19 @@ Bindings of Kotlin objects (accessors and mutators given with the types builder)
 |---|---|
 | `'text'`, `12`, `1.5`, `true` | literals; number literals are unsigned, `-3` is the prefix operator `-` applied to `3` (EP47). A String literal takes the escapes of all agl text (EP65, as Format template text): `\t \b \n \r \' \" \\ \$` and `\uXXXX`; a backslash before any other character gives that character. The same holds for every `'...'` STRING in the agl DSLs (references, format separators, completion items, options) |
 | `name`, `$self` | a property of the current object, the current object |
-| `a.b`, `a.m(x)`, `a[i]` | property, method call, index; a `List` is indexed by position (`list[0]`), a `Map` by key (EP63): `m[k]` is the value for the key `k`, typed `V?`, `$nothing` when the key is absent, and `k` must conform to the key type `K` (static ERROR otherwise). A `Map` has no method `get`; calling a method the type of the value does not have is a static ERROR, and so is a wrong number of arguments (a parameter with a default value may be left out, EP66) |
+| `a.b`, `a.m(x)`, `a[i]` | property, method call, index; a `List` is indexed by an `Integer` position (`list[0]`), a `Map` by key (EP63): `m[k]` is the value for the key `k`, typed `V`, and an error when the key is absent (use `m.getOrNothing(k)` where it may be); `k` must conform to the key type `K` (static ERROR otherwise); see [Indexes](#indexes). A `Map` has no method `get`; calling a method the type of the value does not have is a static ERROR, and so is a wrong number of arguments (a parameter with a default value may be left out, EP66) |
 | `a.&b`, `&b` | property `b` read as a reference, see [References](#references) |
-| `list.size`, `.isEmpty`, `.first`, `.last`, `.get(i)`, `.map(f)`, `.filter(f)` | list properties and methods |
+| `list.size`, `.isEmpty`, `.first`, `.last`, `.getOrNothing(i)`, `.map(f)`, `.filter(f)` | list properties and methods; `l.getOrNothing(i)` is an `E?`, the element at position `i`, `$nothing` when `i` is out of range (`l[i]` is an `E` and an error then) |
 | `set.size`, `.isEmpty`, `.map(f)`, `.filter(f)` | properties and methods of any collection (`List`, `Set`, `OrderedSet`, `Bag`, `Map`); an `OrderedSet` also has `.first` and `.last`. A `Bag` is unordered and keeps duplicates; it is also the value made for a property typed with the abstract `Collection` |
 | `c.toList()`, `.toSet()`, `.toOrderedSet()`, `.toBag()` | the elements of any collection as a `List`, a `Set`, an `OrderedSet` or a `Bag` (in order, `Set`/`OrderedSet` without duplicates, `Bag` with duplicates), with the same element type; e.g. to give a `List` to an `OrderedSet` property |
+| `c.filter({ x -> b })` | the elements for which `b` is `true`, always a `List` (also for a `Set`, `Bag` or `Map`, whose elements are `Pair`s). The result is a `List<E>` for elements of type `E`, unless `b` being `true` narrows `x` itself to a type `N`, by `x is T`, `x != $nothing`, `$nothing != x`, or an `and` of these: then it is a `List<N>`, e.g. `List(1, $nothing).filter({ x -> x != $nothing })` is a `List<Integer>`. Only a narrowing of `x` counts, not of `x.p` or of an `x` of an inner lambda; on a union of collections the result is the union of the results for each |
 | `c.groupBy({ e -> key })` | a `Map<K, List<E>>` from each key to the elements with that key; keys in the order first seen, elements in order; `K` is the type of the lambda |
 | `c.count()`, `c.count({ e -> Boolean })` | the number of elements (as `size`), or of those for which the lambda is `true`; an `Integer` |
-| `c.sum({ e -> n })`, `c.average({ e -> n })` | the sum / average of the `Integer` or `Real` values of the lambda; `sum` is an `Integer` if the lambda is `Integer` (a mix of values gives a `Real`), `0` for no values; `average` is a `Real?`, `$nothing` for no values. As with the operators, if the lambda gives `$nothing` for any element the result is `$nothing` (`sum` is then typed nullable); filter first to leave such elements out: `c.filter({ e -> e.n != $nothing }).sum({ e -> e.n })` |
+| `c.sum({ e -> n })`, `c.average({ e -> n })` | the sum / average of the `Integer` or `Real` values of the lambda; `sum` is an `Integer` if the lambda is `Integer` (a mix of values gives a `Real`), `0` for no values, and an error if an `Integer` sum is outside the range of an `Integer` (see [Partial operations](#partial-operations)); `average` is a `Real?`, `$nothing` for no values. As with the operators, if the lambda gives `$nothing` for any element the result is `$nothing` (`sum` is typed nullable exactly when the lambda's result is); filter first to leave such elements out: `c.filter({ e -> e.n != $nothing }).sum({ e -> e.n })` |
 | `c.min({ e -> v })`, `c.max({ e -> v })` | the smallest / largest `Integer`, `Real`, `String` or `Timestamp` value of the lambda (`Integer` and `Real` compared as numbers); typed as the lambda, nullable; `$nothing` for no values, or if the lambda gives `$nothing` for any element |
 | `c.sortedBy({ e -> v })`, `c.sortedByDescending({ e -> v })` | a `List` of the elements sorted (stable) by the `Integer`, `Real`, `String` or `Timestamp` value of the lambda; elements with value `$nothing` first (`sortedBy`) or last (`sortedByDescending`), as Kotlin |
 | `m.keys`, `m.values` | the keys (`Set<K>`) and values (`Collection<V>`) of a `Map`; iterating a `Map` gives `Pair`s (`first`, `second`) |
+| `m.getOrNothing(k)` | the value of a `Map` for the key `k`, a `V?`, `$nothing` when the key is absent |
 | `s.toInteger()`, `.toReal()`, `.toBoolean()` | the value of String `s` as an `Integer?`, `Real?`, `Boolean?` (`$nothing` if it is not one) |
 | `s.size`, `s.isEmpty`, `s.lowercase`, `s.uppercase` | a String is a sequence of characters (EP64); `size` and `isEmpty` as for a List |
 | `s.hasPrefix(p)`, `s.hasSuffix(p)`, `s.hasInfix(p)` | `true` if `p` occurs at the start, at the end, anywhere in `s`. All String arguments are plain text, not regular expressions |
@@ -108,20 +123,22 @@ Bindings of Kotlin objects (accessors and mutators given with the types builder)
 | `+ - * / %`, `== != < <= > >=`, `and or xor` | infix operators, Kotlin precedence (tightest first): `as as?`, `* / %`, `+ -`, `is`, `< <= > >=`, `== !=`, `and`, `xor`, `or`; all left associative. `as`, `as?` and `is` are in the chain too (EP53), so `a is T or b is U` is `(a is T) or (b is U)`, `a + b as T` is `a + (b as T)` and `a + b is T` is `(a + b) is T`. Precedence is applied when the expression is evaluated or typed; the ASM keeps the chain as written (a chain of only `as`/`is`, e.g. `a as T`, is a cast or type test) |
 | `not e`, `-e` | prefix operators (EP46): `not` on a `Boolean`, `-` on an `Integer` or `Real` (the result has the same type, nullable for a nullable operand); `not $nothing` and `-$nothing` are `$nothing`; any other operand type is an error. They bind tighter than `as`, `is`, the infix operators and `? :`, and looser than navigation: `-a.b` is `-(a.b)`, `-a + b` is `(-a) + b`, `not a and b` is `(not a) and b`, `-a as T` is `(-a) as T` |
 | `a - b` on Strings | the String `x` with `x + b == a`, i.e. `b` removed from the end of `a`: `'hello.txt' - '.txt'` is `'hello'`; `$nothing` if `b` is not a suffix of `a` (`'abc' - 'x'`) |
-| `Integer` with `Real` | the `Integer` is promoted to `Real`: `1 + 2.5` is `3.5`, `7.0 / 2` is `3.5`, `1 == 1.0` is `true`; `Integer` with `Integer` stays `Integer` (`7 / 2` is `3`) |
-| operators with `$nothing` | `$nothing` is an absent value: an operator gives a result only if it is the same for every value the operand could have had, otherwise `$nothing` (no issue). So `true or $nothing` is `true`, `false and $nothing` is `false`, `0 * $nothing` is `0`, `$nothing % 1` is `0`; `1 + $nothing`, `'a' + $nothing`, `1 < $nothing` and any other mix are `$nothing`. `==` and `!=` test for absence: `$nothing == $nothing` is `true`, `x == $nothing` is `false` for any value `x` |
+| `Integer` with `Real` | the `Integer` is promoted to `Real`: `1 + 2.5` is `3.5`, `7.0 / 2` is `3.5`; `Integer` with `Integer` stays `Integer` (`7 / 2` is `3`). An `Integer` has 64 bits, and a result outside that range is an error, not a wrapped value (see [Partial operations](#partial-operations)). `==` compares an `Integer` and a `Real` exactly as numbers: `1 == 1.0` is `true`, `9007199254740993 == 9007199254740992.0` is `false` (see [Equality](#equality)) |
+| operators with `$nothing` | `$nothing` is an absent value: an operator gives a result only if it is the same for every value the operand could have had, otherwise `$nothing` (no issue). So `true or $nothing` is `true`, `false and $nothing` is `false`. For numbers, the values the operand could have had are those of its static type: with `x: Integer?` absent, `x * 0` and `x % 1` are `0`; with `x: Real?` absent, `x * 0` is `0.0` (a `Real` is finite) but `x % 1` is `$nothing` (`2.5 % 1` is `0.5`); a literal `$nothing` could have had any value, so `$nothing * 0` and `$nothing % 1` are `$nothing`, as is an expression that was not typed before it is evaluated; `1 + $nothing`, `'a' + $nothing`, `1 < $nothing` and any other mix are `$nothing`. `==` and `!=` test for absence: `$nothing == $nothing` is `true`, `x == $nothing` is `false` for any value `x` |
 | `c ? a : b` | `a` if `c` is true, else `b`; `c` must be a `Boolean` (see [Conditions](#conditions)) |
-| `when { c1 -> e1 ... else -> e }` | first true condition wins; each condition must be a `Boolean` (see [Conditions](#conditions)). In the option `X is T -> e`, `X` (a name, or a navigation of properties such as `a.b`) has type `T` inside `e`; the same in `X is T and e`, also as a `when` condition (IS1). There is no narrowing after `or` or `not`, in the other options or in `else`; where `X` already has a type that conforms to `T` it keeps that type; a lambda parameter with the same name as `X` is not narrowed |
+| `when { c1 -> e1 ... else -> e }` | first true condition wins; each condition must be a `Boolean` (see [Conditions](#conditions)). In the option `X is T -> e`, `X` (a name, or a navigation of properties such as `a.b`) has type `T` inside `e`; the same in `X is T and e`, also as a `when` condition (IS1). There is no narrowing after `or` or `not`, in the other options or in `else`; where `X` already has a type that conforms to `T` it keeps that type; a lambda parameter with the same name as `X` is not narrowed. `X != $nothing` (or `$nothing != X`) narrows in the same places to the type of `X` without `?`, also for a navigation with literal indexes such as `child[2].name` (DP49.3). A narrowed navigation reads the value its test read: in `when { o.s is String -> o.s.length ... }` `o.s` is read once (kept values) |
 | `when (s) { v1 -> e1 ... else -> e }` | `s` is evaluated once, the first option whose value `== s` wins (EP52); a `$nothing` subject matches no option. A negative literal value can be written `-1` or `(-1)`. In [asm-transform](asm-transform.md#alternatives-of-a-choice-ep52), `when (X.$alternative)` types each option from that alternative of the choice `X` |
 | `{ x -> expr }` | lambda, e.g. for `map` and `filter` |
 | `{ expr }` | lambda with the implicit parameter `it`, when given to a method, e.g. `item.map({ it.name })` (a block with no assignments); written anywhere else it is a block |
 | `{ x, acc -> expr }` | lambda with two parameters, for `foldRight` |
-| `with(e) expr` | evaluate `expr` with `e` as the current object |
-| `e as T`, `e as? T`, `e is T` | cast, safe cast, type test; `e as T` is a `T`, defined only when `e is T`, otherwise it is an error that ends the evaluation up to the nearest nullable place (see [Failed casts](#failed-casts)); `e as? T` is a `T?`, `$nothing` with no issue when `e` is not a `T`, for a cast that is expected to fail for some values (e.g. one alternative of a choice); `$nothing as T` is `$nothing`. At run time a collection, Map or Pair may not say what its type arguments are (e.g. a Map created as `Map<Any, Any>`); `as` and `is` then look into the value (NC6, EP56): the elements of `C<T>`, the entries of `Map<K, V>`, `first`/`second` of `Pair<F, S>`, the items, separators and elements of `ListSeparated<E, I, S>`, recursively. A value whose run-time type already conforms is not looked into |
+| `with(e) expr` | evaluate `expr` with `e` as the current object; if `e` is nullable, `expr` is typed with `e` not nullable and the result is nullable: `$nothing` when `e` is `$nothing` (`expr` is then not evaluated) |
+| `e as T`, `e as? T`, `e is T` | cast, safe cast, type test; `e as T` is a `T`, defined only when `e is T`, otherwise it is an error that ends the evaluation up to the nearest nullable place (see [Failed casts](#failed-casts)); `e as? T` is a `T?`, `$nothing` with no issue when `e` is not a `T`, for a cast that is expected to fail for some values (e.g. one alternative of a choice); `$nothing as T` is a failed cast unless `T` is nullable (write `e as T?`, or `e as? T`, where `e` may be `$nothing`). At run time a collection, Map or Pair may not say what its type arguments are (e.g. a Map created as `Map<Any, Any>`); `as` and `is` then look into the value (NC6, EP56): the elements of `C<T>`, the entries of `Map<K, V>`, `first`/`second` of `Pair<F, S>`, the items, separators and elements of `ListSeparated<E, I, S>`, recursively. A value whose run-time type already conforms is not looked into |
 | navigation on `$nothing` | `$nothing.p`, `$nothing.m(...)` and `$nothing[i]` are `$nothing`, with no issue (the issue, if any, is where `$nothing` was first produced, e.g. a failed `as`) |
 | `T(a := e, &r := name) { ... }` | create an object with constructor arguments, matched by name; `&r := e` gives the reference for a parameter that defines a `ref` property: a written name or a reference, as `&p := e` in the block (RQ3); `&` on a parameter that defines no `ref` property is an error (RQ2) |
-| `T() { p := e ... }` | create an object of type `T` and set its properties; each `p` must be a property of `T`, and the type of `e` must conform to the type of `p` (for a `ref` property also a written name or a `&` reference), otherwise it is an error (EP44). `e` is evaluated where the object is created (on `$self`) |
+| `T() { p := e ... }` | create an object of type `T` and set its properties; each `p` must be a property of `T`, and the type of `e` must conform to the type of `p`, otherwise it is an error (EP44). For a `ref` property `p := o` takes an object of the referred type and makes a reference resolved to it; a name or a reference is given only with `&p := e`, and `p := 'x'` or `&p := o` is an error that says which to write (RQ3) `e` is evaluated where the object is created (on `$self`) |
 | `tuple { a := 1 b := 'x' }` | create a tuple |
+| `tuple { a: Integer? := e }` | create a tuple, a field may declare its type |
+| `TupleType<ref a: Item, n: Integer>` | a tuple type, written as in the types DSL wherever a type is written; a field may be marked `ref` (see [Tuples](#tuples)) |
 | `T<A>() { ... }` | create an object of a type with type parameters (VN9), e.g. `Reference<Part>() { locator := 'scope:a/b' }` |
 | `&{ 'scope:a/b' : T }` | a reference to a `T`, unresolved, with the given locator (see `Reference<T>` below); the same value as `Reference<T>() { locator := 'scope:a/b' }` |
 | `List(a, b)`, `Set(..)`, `OrderedSet(..)`, `Bag(..)` | create a collection with the given elements (VN2, VN7); the element type is the common supertype of the arguments |
@@ -138,7 +155,7 @@ When an expression has no value it is `$nothing`. If the operation is not define
 (e.g. `1 and true`, an unknown type name, a non-Boolean condition) that is an error, found statically (see [Typing](#typing));
 if the operation is defined for the types but not for the given value (a failed `as`, `x / 0`, an index out of range, `first` of an empty `List`)
 that is an error that ends the evaluation up to the nearest nullable place (see [Failed casts](#failed-casts) and [Partial operations](#partial-operations)).
-Some operations are defined to give `$nothing` for some values and have a nullable type, e.g. `'abc' - 'x'`, `s.toInteger()`, `m[k]`.
+Some operations are defined to give `$nothing` for some values and have a nullable type, e.g. `'abc' - 'x'`, `s.toInteger()`, `m.getOrNothing(k)`.
 
 A property that is not set reads as `$nothing` if it is nullable, and as an empty collection if its type is a collection
 (`List`, `Set`, `OrderedSet`, `Map`), e.g. a metamodel property of multiplicity 0..* that the sentence gives no elements for
@@ -147,7 +164,7 @@ A property that is not set reads as `$nothing` if it is nullable, and as an empt
 Special names: `$self` (current object), `$nothing`, `.$type` (of every value), `T.$self` (a type); in [asm-transform](asm-transform.md) also `child`, `children`,
 `$matchedText`, `$alternative`; in [references](references.md) also `$container`, `$owner`, `$root`, `$previous`; in [format](format.md) `$EOL`.
 
-Keywords (`and as else fun in is not or tuple when with xor true false`) can also be used as names of properties and variables, e.g. `a.when.b`, `T() { with := 1 }`, `as as B` (the property `as` cast to `B`); the parser chooses the meaning from the context. `true` and `false` on their own are the literals, use `$self.true` for a property of that name.
+Keywords (`and as cmp else fun in is not or ref tuple when with xor true false`) can also be used as names of properties and variables, e.g. `a.when.b`, `T() { with := 1 }`, `as as B` (the property `as` cast to `B`); the parser chooses the meaning from the context. `true` and `false` on their own are the literals, use `$self.true` for a property of that name.
 
 ## Typing
 
@@ -158,14 +175,48 @@ Every expression has a static type, and the issues below are found before anythi
 A type `T` never holds `$nothing`; `T?` holds a `T` or `$nothing`. A `T` can be given where a `T?` is expected, but not the other way round:
 a `T?` value given to a `T` property, parameter or variable is an ERROR. `$nothing` itself has the type `Nothing`, which conforms only to nullable types.
 Every type conforms to `Any`, and every nullable type to `Any?`.
+`Bottom` is the type with no values, below every type; `Nothing` is `Bottom?`.
+An empty collection has `Bottom` as its element type, so it can be given wherever a collection of that kind is expected:
+`List()` is a `List<Bottom>`, which conforms to every `List<T>` (e.g. `{ x: List<Integer> := List() in x }`), and `Map()` is a `Map<Bottom, Bottom>`.
 
 Navigation on a nullable value gives a nullable result: if `o: C?` then `o.name` is a `String?` (and `$nothing` when `o` is).
 To give such a value to a `T`, first make it a `T`, e.g. with `as` (below), or keep the receiving side nullable.
 A `when` with a `$nothing` option is nullable: `when { c -> x else -> $nothing }` is a `T?` for `x: T`.
 
-Other conformance rules: a tuple type conforms to another with the same field names (in any order) whose field types conform;
+Other conformance rules: a tuple type conforms to another with the same field names (in any order) and the same `ref` marks, whose field types conform (see [Tuples](#tuples));
 a type conforms to a union if it conforms to one of its alternatives (e.g. `List<String>` to `List<String> | Integer`),
 and a union conforms to a type if all its alternatives do; collections are compared by their element types (`List<A>` conforms to `List<C>` when `A` conforms to `C`).
+
+### Tuples
+
+A tuple type is written as in the types DSL, with its fields as named type arguments: `TupleType<dest: Item, n: Integer>`, wherever a type is
+written (variable, parameter and result types, `as`, `is`, type arguments, tuple field types; [EXP-041](../issues/expressions.md#exp-041)
+for a named type argument of another type). A field may be marked `ref`: `TupleType<ref dest: Item, n: Integer>` (a marked field follows the
+rules of a `ref` property, [EXP-042](../issues/expressions.md#exp-042)); a `ref` property of a tuple type marks its fields too (see [types](types.md)). A marked field holds a reference, as a `ref` property does. The mark is part of the tuple's type
+and of its value: it is kept when the tuple is read, stored or passed on.
+- `t.dest` follows the reference: it is the referred `Item` (before and while references are resolved, `$nothing` for an unresolved one, so it is
+  typed `Item?` there; after resolution an unresolved one is an ERROR, [EXP-105](../issues/expressions.md#exp-105), unless the field type is nullable);
+- `t.&dest` is the reference itself, a `Reference<Item>` (a `List<Reference<Item>>` for a field `ref dest: List<Item>`); `&` on a field that is
+  not marked is an error.
+
+A tuple literal takes its marks from the tuple type it is given to (a property, a constructor or call argument, a declared block variable, a
+function result). At a marked field, `dest := o` gives an object (stored as a reference resolved to it), and `&dest := e` gives a name (`String`
+or `List<String>`), a `ReferenceKey` or a reference; `dest := 'x'` and `&dest := o` are errors ([EXP-039](../issues/expressions.md#exp-039)).
+`&` at a field that is not marked is also an error. A name never refers to a singleton: give the singleton itself.
+With no tuple type to take marks from, `&dest := r` with a reference `r: Reference<Item>` gives a marked field.
+
+Against a union, the tuple takes the marks of the one alternative that accepts it (the same field names, each field given in a form its mark
+allows); if several accept it, it is an error ([EXP-040](../issues/expressions.md#exp-040)): give the alternatives different field names, or
+use a named data type.
+
+A tuple without marks is never turned into a marked one: an unmarked tuple given where a marked tuple type is expected is an error
+([EXP-038](../issues/expressions.md#exp-038)). Declare the variable's type, `{ x: TupleType<ref dest: Item, n: Integer> := tuple { dest := o n := 1 } in ... }`,
+or build the tuple where it is used, e.g. `p := tuple { dest := o n := 1 }`. A tuple that Kotlin code gives must hold a kotlinx `Reference` at each marked field and record its
+marks; otherwise reading it is an error ([EXP-148](../issues/expressions.md#exp-148)).
+
+Two tuples are equal when they have the same field names and equal fields; a marked field compares as it reads: a resolved reference as the
+referred object, an unresolved one as the reference itself (equal only to the same reference), a collection element by element
+(see [Equality](#equality)).
 
 ### Union types
 
@@ -174,13 +225,17 @@ A type in an expression may be a union of types, as in the types DSL (see [Union
 `( )` groups types, so `(A | B)?` is the nullable union. `A | B?` means the same, but gives a warning with the hint to write `(A | B)?`.
 Union types are structural and normalised, e.g. `Square | Circle` is the same type as `Circle | Square`.
 
-On a value typed with a union, only a property of every alternative can be read. A value cast to a union keeps its own type at run time,
-e.g. a `Circle` cast to `Circle | Square` is still a `Circle`.
+A value typed with a union is used alternative by alternative: a property read, an index (`u[i]`, `u[k]`), an operator (`u + 1`) or a method call
+(`u.size()`) must be defined for every alternative, and its type is the join of its types for the alternatives.
+E.g. on `List<Integer> | List<String>`, `u[0]` is an `Integer | String` and `u.size()` an `Integer`; on `Integer | Real`, `u + 1` is an `Integer | Real`.
+An argument of a method called on a union must fit the parameter of every alternative, and a lambda's parameter has the join of the alternatives' element types.
+A value cast to a union keeps its own type at run time, e.g. a `Circle` cast to `Circle | Square` is still a `Circle`.
 
 The type of an expression whose value may come from several expressions (a `when` or `?:` with options of different types,
 the elements of `List(a, b)`, `Set(..)`, collection `+`, `foldRight`) is the join of their types, their normalised union:
-`when { c -> circle else -> square }` is a `Circle | Square`. A property read on a union is a property of every alternative,
-and its type is the join of its types in the alternatives.
+`when { c -> circle else -> square }` is a `Circle | Square`. The join is taken of all the types at once, so it does not depend on their order.
+Collections are not merged, e.g. options `List(1)`, `List('a')` and `'x'`, in any order, give
+`List<Integer> | List<String> | String`, which can still be indexed, iterated and called as above.
 
 In the references DSL, `identify T by e1 | e2` separates identifying expressions with `|`. A `|` after `as` or `is` is read as part of a union type,
 as everywhere else, so write `(e as A) | b` for two expressions.
@@ -192,8 +247,13 @@ as everywhere else, so write `(e as A) | b` for two expressions.
 a place whose declared type is nullable, where the value becomes `$nothing`:
 - a block variable declared nullable: `{ x: T? := e as T in ... }`;
 - a property of a nullable type, set in a property block: `C() { p := e as T }` with `p: T?`;
-- a constructor argument for a nullable parameter: `C(p := e as T)`;
-- an argument for a nullable parameter of a function or method.
+- a constructor argument for a nullable parameter: `C(p := e as T)`; the parameter type is taken after the type arguments of the creation are put in, so with `data Box<T>(val x: T)` the argument of `Box<Integer?>(x := e)` is one;
+- an argument for a nullable parameter of a function or method;
+- a tuple field declared nullable, `tuple { x: T? := e as T }`, or whose type is nullable in the tuple type the tuple is given to
+  (e.g. a property of type `TupleType<x: T?>`);
+- the result of a function whose declared result type is nullable, `fun f(x: Any): T? = x as T`: a call of `f` that fails gives `$nothing`.
+
+A tuple field may declare its type, as a block variable does: `tuple { x: T? := e }`. The value must conform to it (no implied cast), and the field has that type.
 
 If there is no such place up to the whole expression, the whole expression fails: its ERROR is reported, its value is `$nothing`, and the processor
 carries on with the next expression. A lambda is no such place, so `l.map({ x -> x as T })` fails as a whole when one element is not a `T`.
@@ -207,11 +267,13 @@ and using one outside its domain fails the evaluation in the same way as a faile
 and `$nothing` at the nearest place whose declared type is nullable, or the whole expression fails:
 - `x / 0` and `x % 0`, for `Integer`s and for `Real`s;
 - an arithmetic operation on `Real`s whose result is not finite (e.g. `'1.0E308'.toReal() * 10`): a `Real` is always finite, there is no infinity and no NaN;
-- an index out of range: `l[i]` or `l.get(i)` with `i < 0` or `i >= l.size`;
+- an arithmetic operation on `Integer`s whose result is outside the 64-bit range of an `Integer`: `+`, `-`, `*`, prefix `-`, `/` (only `-9223372036854775808 / -1`) and `sum`;
+- an index out of range: `l[i]` with `i < 0` or `i >= l.size`;
+- `m[k]` where the `Map` `m` has no key `k`;
 - `first` and `last` of an empty `List` or `OrderedSet`.
 
 Check the value first where it may be outside the domain, e.g. `d == 0 ? $nothing : x / d`, `l.isEmpty ? $nothing : l.first` (both nullable).
-The operations that are defined to give `$nothing` for some values keep their nullable types: `toInteger`, `toReal`, `sub`, `indexOf`, `String -`, `Map[k]`.
+The operations that are defined to give `$nothing` for some values keep their nullable types: `toInteger`, `toReal`, `sub`, `indexOf`, `String -`, `l.getOrNothing(i)`, `m.getOrNothing(k)`.
 `toReal` gives `$nothing` for a text that is not a finite number, e.g. `'NaN'`, `'Infinity'` or `'1.0E400'`.
 
 ### Operand types of infix operators
@@ -221,9 +283,9 @@ Each infix operator is defined only for some operand types; any other operand ty
 | Operator | Operands | Result |
 |---|---|---|
 | `==`, `!=` | any | `Boolean`, never nullable |
-| `and`, `or`, `xor` | `Boolean`, `Boolean` | `Boolean` |
+| `and`, `or`, `xor` | `Boolean`, `Boolean` | `Boolean`; `and` and `or` do not evaluate the right operand when the left decides the result (`false and ...`, `true or ...`), so the right operand's errors are not reached; a `$nothing` left operand does not decide, so the right one is evaluated |
 | `<`, `<=`, `>`, `>=` | two numbers (`Integer`, `Real`), two `String`s (lexicographic) or two `Timestamp`s (earlier is less) | `Boolean` |
-| `+` | two numbers; a `String` and any value (its text is appended); two collections | the number type (`Real` if either is), `String`, the collection kind of the left operand |
+| `+` | two numbers; a `String` and any value (its text is appended); two collections | the number type (`Real` if either is), `String`, the collection kind of the left operand: `List + List` is a `List`, `Set + Set` a `Set`, `OrderedSet + OrderedSet` an `OrderedSet` (left elements first, without duplicates), `Bag + Bag` a `Bag` |
 | `-` | two numbers; two `String`s | the number type; `String?` (`$nothing` if the right is not a suffix of the left) |
 | `*`, `/`, `%` | two numbers | the number type |
 
@@ -237,7 +299,69 @@ e.g. `true or $nothing` is `true`, `true and $nothing` is `$nothing`. `==` and `
 
 A condition must be a `Boolean`: the conditions of `when { c -> ... }`, `c ? a : b`, and the lambdas of `filter` and `count`.
 A `Boolean?` condition is a static ERROR, because it would not say what to do when it is unknown; write `c == true` to treat `$nothing` as false
-(or `c != false` to treat it as true). A condition of any other type is also an ERROR.
+(or `c != false` to treat it as true). A condition typed `Nothing` (e.g. `$nothing`) is an ERROR for the same reason, and a condition of any other type is also an ERROR.
+
+### Indexes
+
+`l[i]` on a `List` needs an `Integer` index; any other index type is a static ERROR. `m[k]` on a `Map` needs a key that conforms to `K`.
+Any other value has no index: `s[0]` on a `Set`, `OrderedSet`, `Bag` or `String` is a static ERROR; convert it first (`s.toList()[0]`) or use a method such as `first`.
+A value typed `Any` is not checked statically. The arguments of a method are checked against its parameter types in the same way,
+e.g. `l.contains('a')` with `l: List<Integer>` is a static ERROR.
+
+### Equality
+
+There is one equality, `==` (and its negation `!=`), used everywhere in agl: in the expressions of every DSL, by `contains`, `indexOf`,
+`intersect`, `union`, `distinct`, `groupBy`, the elements of a `Set` or `OrderedSet` and `toSet`, the keys of a `Map`, and by m2m template matching.
+
+Values are compared by value:
+- an `Integer` and a `Real` are equal when they are the same number, compared exactly (`1 == 1.0`; no rounding of the `Integer`); `0.0 == -0.0`;
+- `String`s, `Boolean`s, `Timestamp`s and enum literals by value; `Binary` values by content;
+- a `Pair` is equal to a `Pair` with equal `first` and `second`, a tuple to a tuple with the same field names and equal fields (a field
+  marked `ref` compares as it reads, see [Tuples](#tuples));
+- a `List` (also a `ListSeparated`) or `OrderedSet` is equal to one of the same kind with equal elements in the same order; a `Set` to a `Set`
+  with equal elements in any order; a `Bag` to a `Bag` with the same elements, each as many times; a `Map` to a `Map` with equal keys and values;
+  collections of different kinds are not equal (a `List` is never equal to a `Set`);
+- the elements are compared with `==` itself, so `List(1) == List(1.0)` is `true`;
+- an object of a `value` type is equal to an object of the same type with equal properties.
+
+Objects of a `data` type:
+- if the type has properties marked `idn` (part of the identity, see [the types DSL](types.md)), two objects are equal when they have the same
+  type and equal `idn` values; an object with an `idn` value `$nothing` is equal only to itself;
+- otherwise an object is equal only to itself (the same object). This holds for every object whose type is not known, too.
+  So `Circle() { } == Circle() { }` is `false` for a `data Circle` without `idn` properties (warning EXP-035).
+
+Other values: a singleton object is equal to an object of the same singleton type; a type to the same type; an exception, or a function, only to itself.
+
+The type that decides is the type of the object itself, not the type an expression gives it: `(c as Shape) == c` is `true`.
+
+A reference (`&x`) that is resolved is equal to what its target is equal to; a reference that is not resolved, or whose resolution failed,
+is equal only to itself. So `==` between two references can change once, from `false` to `true`, when they are resolved.
+
+When equal values meet, the first one is kept: `Set(1, 1.0)` has one element, `1`; a key `1` and a key `1.0` are the same key.
+
+A Kotlin `Set` or `Map` read from a Kotlin object uses Kotlin's equality. If two of its elements (or keys) are equal for agl, reading it is an error
+(EXP-127); if storing an agl collection into a Kotlin `Set` or `Map` property makes Kotlin merge elements that agl keeps apart, that is an error (EXP-128).
+
+`==` does not compare the identity that the references DSL gives an object (its qualified name, for example). To compare by that identity, use
+`a.$identity` (a `List<String>?`, `$nothing` when the object has none) or `a.sameIdentityAs(b)`, which is `false` when either has no identity.
+Use `sameIdentityAs` rather than `a.$identity == b.$identity`, which is `true` for two objects that both have no identity.
+
+### Setting properties
+
+A property is set when an object is made, by a constructor argument `T(p := e)` or in its block `T() { p := e }`, and by the
+transform DSLs while they build their objects (for example an asm-transform modify rule or modify clause). A `val` may be set
+like this only while the run that made its object is still building it; expressions never change an existing object.
+
+* An `idn` property, and every property of a `value` type, is set only by the constructor: setting one in a block, a modify rule
+  or a modify clause is an error (EXP-043, ATR-031). Give it as a constructor argument, `T(p := e)`.
+* Each value is checked against the type of the property in the object's own (run-time) type before it is stored (the store check).
+  It matters when the object's type is a subtype of the one the assignment was checked against: a subtype may redefine a `val`
+  with a narrower type. With `data A { val p: Any }` and `data B : A { val p: String }`, the asm-transform clause
+  `modify ($result.item) { u: A -> p := 1 }` cannot set `p` of a `B`: that is an error (EXP-150), and the property is not set.
+* A modify rule or clause is also checked on the property as the object's own type declares it: if that type makes it derived
+  or `idn`, or is a `value` type, the property cannot be set (EXP-149).
+
+The other assignments of the block or clause are still made.
 
 ## Values
 
@@ -306,7 +430,7 @@ namespace std
 ```
 
 For example `$self.$type.property.map({ p -> p.name })`, `x.$type.findPropertyByName('radius').getValue(x)`,
-`when { p.type.isCollection -> ... }`. `$nothing.$type` is `$nothing`.
+`when { p.type.isCollection -> ... }`. `$nothing.$type` is `$nothing`, typed `Type?`.
 The same works in [m2m transforms](m2m-transform.md), on source and target objects.
 A type name is found in the language's own namespaces before `std`, so a language with its own `Type` (e.g. KerML)
 writes `std.Type` for the reflection type.
@@ -341,6 +465,18 @@ Reading it gives a value of the property's declared type, whether or not the ref
   and check `&target.value != $nothing` first;
 - declared `ref` with a name type (`ref target: String`, or a collection of `String`): the name as written, e.g. `l.target` is `'SYS-6'`.
 
+A collection of references (`ref items: List<Item>`) is read element by element in the same way: before and while references are resolved an
+unresolved element reads as `$nothing` (so the list is typed `List<Item?>` there); after resolution an unresolved element is an ERROR that fails the
+read, unless the element type is nullable (`List<Item?>`), then it reads as `$nothing`. To use only the resolved elements, read the references and
+call `resolved()`: `x.&items.resolved()` is a `List<Item>` of the targets of the resolved references, of the same kind of collection (a Set merges
+targets that are equal); it never fails. On a `Map<K, Reference<T>>` it keeps the entries whose reference is resolved, a `Map<K, T>`.
+A reference records the type it was made for (`&{ 'a' : Item }` records `Item`), and resolution accepts only an element of that type or a
+subtype ([REF-049](../issues/references.md#ref-049)).
+A `ref` property of a union type with collection alternatives (`ref p: Item | List<Item>`) takes names only where exactly one alternative can
+take them: `&p := 'x'` names an `Item`, but `&p := List('x', 'y')` is an ERROR (one qualified name, or a name for each element?), and so is a
+collection of names for `ref p: List<A> | List<B>` (which alternative?); give references (`&{ 'x' : A }`) or objects instead. On reading, an
+unresolved element is `$nothing` if an alternative that the stored value fits has a nullable element type (`ref p: List<A?> | Collection<A>`).
+
 Types derived from a grammar start with plain (`val`, composite) `String` or `List<String>` properties.
 The [references](references.md) definition changes each of them that a `property ... refers-to T` refers to into a `ref` property of type `T`
 (of the union of the referred to types for `refers-to A | B`), before any sentence is transformed; so `l.target` is the referred element and the name
@@ -371,4 +507,15 @@ The [references](references.md) and [format](format.md) processors work on the r
 when it is declared `ref`, and as it is otherwise (a reference is formatted as the text that refers to the element).
 The examples are tested in `agl-processor/src/commonTest/kotlin/expressions/test_ExpressionsInterpreter_asmReference.kt` and `test_ReferenceValueProperties.kt`.
 
+In the asm-transform, references, format and completion DSLs, which evaluate before or while references are resolved, a read of a `ref` property
+is typed nullable at each referred position: `ref target: Item` reads as `Item?`, `ref items: List<Item>` as `List<Item?>`.
+So `if (x.target.flag)` is an error there (write `x.target.flag == true`); `&target` keeps the type of the reference.
+A `globally-identify` expression is the exception: it is evaluated after the references are resolved (an identity used to look up
+references may not read one at all), so its reads keep the declared type.
+
+### Functions
+
 A file can define functions: `fun name(p: Type): Type = expression`.
+A function has no receiver: its body sees only its parameters, so `$self` (or a bare name that would be a property of `$self`) in the body is an error
+([EXP-036](../issues/expressions.md#exp-036)); pass the object as a parameter instead, `fun label(s: Shape): String = s.name`.
+The same holds for a parameter default, which is evaluated before the call with no variables.

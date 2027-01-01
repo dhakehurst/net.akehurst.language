@@ -41,3 +41,22 @@ interface GrammarTypesNamespace : TypesNamespace {
 
     fun setTypeForGrammarRule(grammarRuleName: GrammarRuleName, typeUse: TypeInstance)
 }
+
+/**
+ * rule types (Part IV, rule-types review Q7): a rule that has no type of its own (a list, optional or embedded rule, a choice typed
+ * String, a list or a tuple) gives no type name; where [typeName] is the name such a rule's type would have, the words of the hint
+ * "rule s has no type of its own; its values have type X", else null
+ */
+fun net.akehurst.language.types.api.TypesDomain.ruleWithoutOwnTypeNoteOrNull(typeName: String): String? {
+    val simple = typeName.substringAfterLast('.')
+    for (ns in this.namespace.filterIsInstance<GrammarTypesNamespace>()) {
+        for ((rn, t) in ns.allRuleNameToType) {
+            val capital = rn.value.replaceFirstChar { it.uppercaseChar() }
+            if (capital == simple && t.resolvedDefinitionOrNull?.name?.value != simple) {
+                return "rule '${rn.value}' has no type of its own; its values have type '${t.signature(null, 0)}'"
+            }
+        }
+    }
+    return null
+}
+

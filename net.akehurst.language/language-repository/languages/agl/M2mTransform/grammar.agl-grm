@@ -83,7 +83,8 @@ namespace net.akehurst.language.repository
     functionCall = IDENTIFIER '(' argumentList ')' ;
     object = possiblyQualifiedName constructorArguments propertyAssignmentBlock ;
     constructorArguments = '(' [propertyAssignment / ',']* ')' ;
-    tuple = 'tuple' propertyAssignmentBlock ;
+    tuple = 'tuple' '{' tupleField* '}' ;
+    tupleField = '&'? propertyName (':' typeReference)? ASSIGN_OP expression ;
     propertyAssignmentBlock = '{' propertyAssignment*  '}' ;
     propertyAssignment = '&'? propertyName ASSIGN_OP expression ;
     leaf ASSIGN_OP = ':=' | '+=' ;
@@ -125,7 +126,12 @@ namespace net.akehurst.language.repository
     typeReferenceItem = namedTypeReference | groupedTypeReference ;
     namedTypeReference = possiblyQualifiedName typeArgumentList? '?'? ;
     groupedTypeReference = '(' typeReference ')' '?'? ;
-    typeArgumentList = '<' [ typeReference / ',']+ '>' ;
+    // DP43a (David 29 Dec 2026): the type syntax of the types DSL, a named type argument is a tuple field ('TupleType<ref dest: Item>')
+    typeArgumentList = '<' [ typeArgument / ',']* '>' ;
+    typeArgument = typeArgumentName? typeReference ;
+    typeArgumentName = cmp_ref? typeArgumentFieldName ':' ;
+    typeArgumentFieldName = propertyName ;
+    cmp_ref = 'cmp' | 'ref' ;
     
     // EP47 (David 2026-12-07): number literals are unsigned, '-' is the prefix operator (so '-3' is prefix '-' applied to 3)
     override literal = BOOLEAN | NATURAL | UNSIGNED_REAL | STRING ;
@@ -145,6 +151,22 @@ namespace net.akehurst.language.repository
 
 
 
+// item 11 (David 28 Dec 2026): 'related'/'mapped' calls are expressions, so 'and', 'or', 'not' and parentheses combine them
+// with other Boolean expressions in a 'when' (outside a 'when' a call is a semantic ERROR, M2M-054)
+grammar M2mExpressions : Expressions {
+  override expression +=| whenCall ;
+  whenCall = relationHoldsForAll | relationHolds | mappingHoldsForAll | mappingHolds ;
+  relationHolds = 'related' ruleCall ;
+  relationHoldsForAll = 'related' 'all' ruleCall ;
+  mappingHolds = 'mapped' ruleCall ;
+  mappingHoldsForAll = 'mapped' 'all' ruleCall ;
+  ruleCall = ruleName arguments? '{' argAssignment+ '}' ;
+  arguments = '(' [argAssignment / ',']+ ')' ;
+  argAssignment = variableName ':=' expression ;
+  leaf ruleName = IDENTIFIER ;
+  leaf variableName = IDENTIFIER ;
+}
+
 grammar M2mTransform : Base {
   override namespace = 'namespace' possiblyQualifiedName option* import* transform* ;
   transform = 'transform' IDENTIFIER '(' domainParams ')' extends? '{' option* typeImport* transformRule* '}' ;
@@ -160,8 +182,7 @@ grammar M2mTransform : Base {
   tableRule = 'override'? 'top'? 'table' ruleName ruleParameters? extends? '{' unnamedDomainSignature 2+ values+ when? where? '}' ;
   ruleParameters = '(' [variableDefinition / ',']+ ')' ;
   pivot = 'pivot' variableDefinition ;
-  domainPrimitive = 'primitive' 'domain' variableDefinition ;
-  domainSignature = 'domain' domainReference variableDefinition ;
+  domainSignature = 'unique'? 'domain' domainReference variableDefinition ;
   unnamedDomainSignature = 'domain' domainReference ':' typeReference ;
   domainTemplate = domainSignature domainTemplateRhs ;
   domainTemplateRhs = domainPrimitiveRhs | domainObjectRhs ;
@@ -170,23 +191,21 @@ grammar M2mTransform : Base {
   domainAssignment = domainSignature ':=' expression ;
   variableDefinition = variableName ':' typeReference ;
   values = 'values' [expression / 'to'] 2+ ;
-  typeReference = Expressions::typeReference ;
-  expression = Expressions::expression ;
-  when = 'when' '{' whenExpression '}' ;
-  whenExpression = relationHolds | relationHoldsForAll | mappingHolds | mappingHoldsForAll | expression ;
-  relationHolds = 'related' ruleCall ;
-  relationHoldsForAll = 'related' 'all' ruleCall ;
-  mappingHolds = 'mapped' ruleCall ;
-  mappingHoldsForAll = 'mapped' 'all' ruleCall ;
+  typeReference = M2mExpressions::typeReference ;
+  expression = M2mExpressions::expression ;
+  when = 'when' '{' expression '}' ;
   where = 'where' '{' whereExpression+ '}' ;
   whereExpression = callRelationForAll | callRelation | callMappingForAll | callMapping ;
   callRelation = 'relate' ruleCall ;
-  callRelationForAll = 'relate' 'all' ruleCall ;
+  callRelationForAll = 'relate' callMultiplicity ruleCall ;
   callMapping = 'map' ruleCall ;
-  callMappingForAll = 'map' 'all' ruleCall ;
-  ruleCall = ruleName arguments? '{' argAssignment+ '}' ;
-  arguments = '(' [argAssignment / ',']+ ')' ;
-  argAssignment = variableName ':=' expression ;
+  callMappingForAll = 'map' callMultiplicity ruleCall ;
+  // R3d (David 28 Dec 2026): 'all' (0..*), 'all[min..max]', 'opt' (= all[0..1])
+  callMultiplicity = callAll | 'opt' ;
+  callAll = 'all' callBounds? ;
+  callBounds = '[' INTEGER '..' callUpperBound ']' ;
+  callUpperBound = INTEGER | '*' ;
+  ruleCall = M2mExpressions::ruleCall ;
   propertyTemplateRhs = objectTemplate | collectionTemplate | expression ;
   objectTemplate = ( variableName ':' )? typeReference propertyTemplateBlock ;
   propertyTemplateBlock = '{' propertyTemplate* '}' ;

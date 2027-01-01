@@ -213,6 +213,26 @@ identify Circle by name as String | name
 A `|` after `as`, `as?` or `is` is part of a union type, as everywhere in agl (see [Union types](../dsl/expressions.md#union-types)),
 so this is one expression, `name` cast to `String | name`. Write `(name as String) | name` for two identifying expressions.
 
+### REF-047
+
+**An identifying expression reads the object's own `$identity` (error).**
+Hint: Use the object's properties, or the '$identity' of another object such as its owner (see 'Identity' in the references documentation).
+
+```
+globally-identify Circle by $self.$identity
+```
+
+The expression defines the object's identity, so it cannot read it. It may read the `$identity` of other objects, e.g. `$owner.$identity + List(name)`.
+See [Identity](../dsl/references.md#identity).
+
+### REF-048
+
+**Identifying expressions read each other's `$identity` in a cycle (error).**
+Hint: Break the cycle: let one of the identities use only properties (see 'Identity' in the references documentation).
+
+The identity of a type reads the `$identity` of objects of another type, whose identity reads (perhaps through others) the `$identity` of the first type.
+Checked by the types of the navigations, where they are known. See [Identity](../dsl/references.md#identity).
+
 ## Scoping and resolving the references of a sentence
 
 ### REF-026
@@ -327,3 +347,100 @@ Nothing is inherited from it.
 ### REF-043
 
 **In `from <navigation>`, the result is not an element, or has no scope (error).** No hint.
+
+### REF-049
+
+**The element found for a reference is not of the type the reference was made for (error).**
+Hint: Give the reference the type of the element it should find, or rename the elements so that the name finds one of that type (see 'References' in the expressions documentation).
+
+```
+r := &{ 'a' : Item }      // the element named 'a' is an 'Other'
+```
+
+A reference records the type it was made for (`&{ 'a' : Item }` records `Item`), and resolution accepts only an element of that type
+or a subtype of it. The reference is left unresolved. See [References](../dsl/expressions.md#references).
+
+### REF-050
+
+**A referring navigation ends at a field of a tuple that is not marked `ref` (error).**
+Hint: Mark the field 'ref' in the tuple type, e.g. 'TupleType<ref dest: Item>' (see 'Tuple fields' in the references documentation).
+
+```
+in Rule { property link.n refers-to Item }      // link: TupleType<ref dest: Item, n: Integer>
+```
+
+Only a field marked `ref` holds a reference. See [Tuple fields](../dsl/references.md#tuple-fields).
+
+### REF-051
+
+**The asm-transform gives a name to a field marked `ref` of a tuple, but no references rule covers that field (warning).**
+Hint: Add a 'property' line whose navigation ends at the field, e.g. 'in Rule { property link.dest refers-to Item }' (see 'Tuple fields' in the references documentation).
+
+```
+link := tuple { &dest := child[2]  n := 1 }      // in the transform, no 'property link.dest refers-to ...' for the type
+```
+
+Given where the tuple is built directly in a property assignment. A tuple built elsewhere (in a lambda, through a variable) is checked when the sentence is processed ([REF-052](#ref-052)).
+See [Tuple fields](../dsl/references.md#tuple-fields).
+
+### REF-052
+
+**A reference in a field marked `ref` of a tuple is not resolved, because no references rule covers the field (error).**
+Hint: Add a 'property' line whose navigation ends at the field, e.g. 'in Rule { property link.dest refers-to Item }' (see 'Tuple fields' in the references documentation).
+
+Reported after the references of a sentence are resolved, for each reference that is still unresolved. See [Tuple fields](../dsl/references.md#tuple-fields).
+
+### REF-053
+
+**The key of an object, set when references are resolved, cannot be set (error).**
+Hint: Resolve the object's references, or make its derived 'idn' readable once they are resolved (see 'Keys' in the types documentation).
+
+A derived `idn` implemented in Kotlin, on a type that holds references, is read when the references are resolved. If one of the object's
+references is not resolved, or reading the key fails, the object has no key and is equal only to itself. See [Keys](../dsl/types.md#keys).
+
+### REF-054
+
+**Names resolved at association ends would give a single-valued end two objects (error).**
+Hint: Give the single-valued end one object: remove one of the names, or make the end a collection (see 'Associations' in the types documentation).
+
+```
+association { end ref var car: List<Car>  end ref var owner: Person? }
+```
+
+With `person a c`, `person b c` and `car c`, both persons name `c`, so `owner` of `c` would hold `a` and `b`. Both names fail and nothing is
+linked for them. The same holds where `c` itself names another owner (`car c owner b`, then the name `b` fails too), or holds a name that is not
+resolved. See [Associations](../dsl/types.md#associations).
+
+### REF-055
+
+**A name resolved at an association end would change an end that the other object's key reads (error).**
+Hint: Set that end when the object is created, or let its key read something else (see 'Associations' in the types documentation).
+
+Resolving the name links the other object back, which would change its key. The name fails and nothing is linked for it.
+See [Associations](../dsl/types.md#associations).
+
+### REF-056
+
+**A name resolved at an association end would give an object a second owner, or make an object own itself (error).**
+Hint: An object has at most one owner and never owns itself: take it out of its other owner, or hold it by 'ref' at both ends (see 'Ownership' in the types documentation).
+
+```
+association { end cmp var part: List<Part>  end ref var whole: Whole? }
+```
+
+A part that names its whole (`&whole := 'w'`) is added to `part` of `w`, which owns it; if the part is already owned elsewhere (for example in the
+list of parts of the file), or the whole is inside the part, the name fails and nothing is linked.
+See [Ownership](../dsl/types.md#ownership).
+
+### REF-057
+
+**An object of the sentence refers to an object that has no owner in the sentence (error).**
+Hint: Give the object an owner in the sentence (a 'cmp' property), or refer to it by name (see 'Domains' in the references documentation).
+
+```
+data S { ref var other: T?  cmp var own: T? }
+```
+
+The transform rule `s: S() { other := T() { name := child[0] } }` makes a `T` that only `other` refers to: nothing owns it, so it is not in
+the domain. `s: S() { own := T() { name := child[0] } } modify ($result) { x: S -> other := x.own }` is fine.
+See [Domains](../dsl/references.md#domains).

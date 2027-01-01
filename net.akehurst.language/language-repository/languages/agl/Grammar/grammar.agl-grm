@@ -28,7 +28,7 @@ namespace net.akehurst.language.repository
 
   grammar Grammar : Base {
     override namespace = 'namespace' possiblyQualifiedName option* import* grammar* ;
-    grammar = 'grammar' IDENTIFIER extends? '{' option* rule+ '}' ;
+    grammar = 'grammar' IDENTIFIER extends? '{' option* rule* '}' ;
     extends = ':' [possiblyQualifiedName / ',']+ ;
     rule = grammarRule | overrideRule | preferenceRule ;
     grammarRule = ruleTypeLabels IDENTIFIER '=' rhs ';' ;
@@ -61,7 +61,7 @@ namespace net.akehurst.language.repository
     terminal = LITERAL | PATTERN ;
     leaf LITERAL = "'(\\\\|\\'|[^'\\])+'" ;
     leaf PATTERN = "\"(\\\"|[^\"])+\"" ;
-    preferenceRule = 'preference' simpleItem '{' preferenceOption+ '}' ;
+    preferenceRule = 'preference' simpleItem '{' preferenceOption* '}' ;
     preferenceOption = spine choiceNumber? 'on' terminalList associativity ;
     choiceNumber = NATURAL | CHOICE_INDICATOR ;
     terminalList = [simpleItem / ',']+ ;

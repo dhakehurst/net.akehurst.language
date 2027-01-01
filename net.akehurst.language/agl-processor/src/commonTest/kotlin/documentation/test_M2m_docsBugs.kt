@@ -63,7 +63,7 @@ class test_M2m_docsBugs {
         val unit by lazy { shapesProcessor.process(SENTENCE).asm!!.root.first() as AsmStructure }
         val items by lazy {
             @Suppress("UNCHECKED_CAST")
-            (unit.getProperty(PropertyValueName("item")) as List<Any>).map { ogS.toTypedObject(it, StdLibDefault.AnyType) }
+            (unit.getProperty(PropertyValueName("itemList")) as List<Any>).map { ogS.toTypedObject(it, StdLibDefault.AnyType) }
         }
 
         //TODO: D21 - the doc uses the names 'Shapes' and 'Drawing', remove this once the types domains have those names
@@ -95,7 +95,7 @@ class test_M2m_docsBugs {
         fun input(sentence: String, withUnit: Boolean = false): List<TypedObject> {
             val u = shapesProcessor.process(sentence).asm!!.root.first() as AsmStructure
             @Suppress("UNCHECKED_CAST")
-            val its = (u.getProperty(PropertyValueName("item")) as List<Any>).map { ogS.toTypedObject(it, StdLibDefault.AnyType) }
+            val its = (u.getProperty(PropertyValueName("itemList")) as List<Any>).map { ogS.toTypedObject(it, StdLibDefault.AnyType) }
             return when {
                 withUnit -> its + ogS.toTypedObject(u, StdLibDefault.AnyType)
                 else -> its
@@ -168,7 +168,8 @@ class test_M2m_docsBugs {
     }
 
     @Test
-    fun D23a_when_rule_not_yet_applied_is_applied_first() {
+    fun D23a_when_only_asks_rule_never_applied_does_not_hold() {
+        // B1b (28 Dec 2026): a call in a 'when' only asks; CircleToDisc is neither top nor called from a 'where', so it is never applied
         val actual = transform(
             """
             top mapping CircleToCopy {
@@ -182,21 +183,23 @@ class test_M2m_docsBugs {
             }
             """, input = input("circle c r 5")
         )
-        assertEquals(listOf(disc("copy", "c")), actual)
+        assertEquals(emptyList(), actual)
     }
 
     @Test
-    fun D23_when_missing_target_argument_is_an_error() {
+    fun D23_when_missing_target_argument_is_a_partial_call() {
+        // DP61 (30 Dec 2026, replaces A9): '$something' for the target domain: the call holds if some object of the target model matches, and binds nothing
         val result = transformResult(
             CIRCLE_TO_DISC + """
             top mapping CircleToCopy {
               domain s c:Circle { name == n }
               domain d disc:Disc := Disc() { label := 'copy' }
-              when { mapped CircleToDisc { s := c } }
+              when { mapped CircleToDisc { s := c  d := ${'$'}something } }
             }
             """, input = input("circle c r 5")
         )
-        assertTrue(result.issues.errors.any { it.message.startsWith("Argument for target domain 'd' not found in rule call 'CircleToDisc' in 'when' clause") }, result.issues.toString())
+        assertTrue(result.issues.errors.isEmpty(), result.issues.toString())
+        assertEquals(setOf(disc("c"), disc("copy")), result.targets.map { it.untyped.asString().trim() }.toSet())
     }
 
     @Test
@@ -204,7 +207,7 @@ class test_M2m_docsBugs {
         val actual = transform(
             CIRCLE_TO_DISC + """
             top mapping UnitToDrawing {
-              domain s u:Unit { item == its }
+              domain s u:Unit { itemList == its }
               domain d dr:Drawing := Drawing() { discs := ds }
               when { mapped all CircleToDisc { s := its  d := ds } }
             }
@@ -220,7 +223,7 @@ class test_M2m_docsBugs {
         val actual = transform(
             CIRCLE_TO_DISC + """
             top mapping UnitToDrawing {
-              domain s u:Unit { item == its }
+              domain s u:Unit { itemList == its }
               domain d dr:Drawing := Drawing() { discs := ds }
               when { mapped all CircleToDisc { s := its  d := ds } }
             }
@@ -233,7 +236,7 @@ class test_M2m_docsBugs {
     fun D23_where_map_all_warns_only_if_nothing_matched() {
         val rules = """
             top mapping UnitToDrawing {
-              domain s u:Unit { item == its }
+              domain s u:Unit { itemList == its }
               domain d dr:Drawing := Drawing() { discs := ds }
               where { map all CircleToDisc { s := its  d := ds } }
             }
@@ -250,17 +253,19 @@ class test_M2m_docsBugs {
 
     @Test
     fun D23b_rule_applied_once_per_source() {
-        // CircleToDisc is a top rule and is also called by the 'where' of UnitToDrawing: one Disc per Circle
+        // CircleToDisc is a top rule and is also called by the 'where' of UnitToDrawing, which puts its targets in the 'cmp' property 'discs':
+        // DP56a, DP62a (David 30 Dec 2026) the trace key includes that place, so each Circle has a top entry and an entry in 'discs' (two Discs), with a WARNING
         val result = transformResult(
             CIRCLE_TO_DISC + """
             top mapping UnitToDrawing {
-              domain s u:Unit { item == its }
+              domain s u:Unit { itemList == its }
               domain d dr:Drawing := Drawing() { discs := ds }
               where { map all CircleToDisc { s := its  d := ds } }
             }
             """, input("circle c r 5  circle d r 50", withUnit = true)
         )
         val discs = result.record.entries.first { it.key.name.value == "CircleToDisc" }.value.alternatives
-        assertEquals(2, discs.size, discs.toString())
+        assertEquals(4, discs.size, discs.toString())
+        assertTrue(result.issues.warnings.any { it.code?.value == "M2M-125" }, result.issues.toString())
     }
 }

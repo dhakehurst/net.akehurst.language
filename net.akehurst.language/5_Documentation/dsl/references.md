@@ -54,6 +54,7 @@ In the ASM, a resolved reference prints as `source := &{ 'scope:c' : example.Sha
 | `globally-identify T by e` | (top level, at most one per type in a namespace block, optional) the global identity (`semanticQualifiedPath`) of an object of type `T` (or a subtype: the nearest declared type wins, equally near is an error) is the value of `e`, which must have the type `List<String>` (e.g. `List(qualifiedName)`, `List(schema.name, name)`). It is the identity only: where the object is found by name (its scopes) does not change. Without it the identity is deduced from the scopes: the names of the scope-owning objects it is in, outermost first, then its own name. `e` is evaluated after the references are resolved, so it may use them. No value is not an error by itself (the object keeps the deduced identity, or none); it is an error only where a global identity is needed; a declared identity that is also the identity of another object of the sentence is an error (see `test_SemanticAnalyserSimple_globalIdentity`) |
 | `property p refers-to T by global-identifier` | the value of `p` is not a name looked up in the scopes but the global identity of the target: it is found among the objects whose global identity (declared by `globally-identify`) equals it. Each referred type (or a supertype) must have a `globally-identify` line, and `from` cannot be used with it (static errors). A `globally-identify` expression used for such a lookup may not read references (static error), because it is evaluated before the references are resolved. Not found and found more than once are errors. A reference that is generated (e.g. by an m2m transform) for such a property has the declared global identity of its target as its text (an error if the target has none); one generated for any other reference property has the absolute scope path of its target (where it is found by name), with the `global-prefix` first when one is declared, so each generated reference reads back (see `test_CreatedObjectIdentity`) |
 | `property p.m(...) refers-to A` | the navigation may end with method calls: the value of the whole expression is looked up, and property `p` becomes the reference (e.g. `property name.removeSurrounding('\'') refers-to A`, where `'a'` and `a` are the same name; for a list of names `name.map({ n -> n.removeSurrounding('\'') })`) |
+| `property p.f refers-to A` (`p` holds a tuple) | the name in field `f` of the tuple is a reference to an `A`; `f` must be marked `ref` in the tuple type (`p: TupleType<ref f: A>`, [REF-050](../issues/references.md#ref-050)). For a collection of tuples: `forall p { property f refers-to A }`. See [Tuple fields](#tuple-fields) |
 | `forall list of-type T when c { ... }` | apply the inner lines to each element of `list` (optionally only those of type `T`, and only those for which `c` holds). `of-type A\|B` (or a type-union): those of any of the types |
 | `... from E` | start the lookup in the scope of element `E` (or of the element that reference `E` refers to) instead of the current scope |
 | `... from $previous.p else E` | in a `forall`, the first element has no previous element: it is looked up in the scope of what reference `E` (evaluated on the object of the `in` block) refers to. Without `else`, the first element uses the normal lookup. `else` is only allowed with `from $previous...` (otherwise it is an error) |
@@ -86,6 +87,7 @@ The value of the referring navigation is the name that is looked up.
 A String value is one name: it is never split on '.', so names may contain '.' (issue #63).
 A qualified name is given as a List of Strings, the parts as they are (e.g. a grammar rule `qname = [ID / '::']+ ;`),
 or by ending the navigation with method calls that give a List.
+A `Set` or `OrderedSet` of references whose elements resolve to equal targets is rebuilt after resolution: the equal elements merge into one, the first kept (e.g. two names of the same element, see `test_ReferenceResolverSimple_setMerge`).
 A referring property that is not set (e.g. an optional reference that the sentence does not give) has nothing to resolve and gives no error (see `test_ReferenceResolverSimple_unsetReference`).
 
 Types derived from a grammar have `String` (or `List<String>`) properties for the names in a sentence.
@@ -102,7 +104,7 @@ A reference never resolves to an object whose name is computed from that same re
 e.g. with `identify Perform by target.name` and `in Perform { property target.name refers-to Action }`, in `perform tp` the reference `tp` skips the perform itself
 and the lookup goes on outwards (see `test_ReferenceResolverSimple_namedByReference`).
 The name counts as computed from the reference when evaluating the identifying expression reads the referring property of the referring object,
-so only the list elements it actually reads count (`first`, `last`, `get(i)`, `[i]`, inside a lambda; see `test_ReferenceResolverSimple_namedByReferenceEvaluated`).
+so only the list elements it actually reads count (`first`, `last`, `getOrNothing(i)`, `[i]`, inside a lambda; see `test_ReferenceResolverSimple_namedByReferenceEvaluated`).
 Expressions are written in the [expressions](expressions.md) language. Their special values are all elements:
 
 | Special value | Meaning |
@@ -114,6 +116,27 @@ Expressions are written in the [expressions](expressions.md) language. Their spe
 | `$previous` | in a `forall`, the element before this one (`from $previous.p`: the members of what `p` of the previous element refers to). In the `when` conditions inside a `forall` it is `$nothing` for the first element, so the first element can be treated differently, e.g. `property id when { $previous == $nothing -> refers-to F from $owner.$owner  else -> refers-to F from $previous.id }` (see `test_ReferenceResolverSimple_previousInWhen`). Note: inside a `forall` a `when` condition is evaluated on the element of the `forall`, but `from` (and `else`) on the element of the `in` block, so their `$container` / `$owner` chains can differ by a step |
 
 `.$container` and `.$owner` are also properties of every object, e.g. `$owner.$owner`.
+
+### Tuple fields
+
+A field marked `ref` of a tuple holds a reference, as a `ref` property does (see [Tuples](expressions.md#tuples)).
+A name given to such a field (`link := tuple { &dest := 'b'  n := 1 }`) is resolved by a `property` line whose navigation ends at the field,
+in the scope of the object that owns the property holding the tuple:
+
+```
+in Rule {
+  property link.dest refers-to Decl     // link: TupleType<ref dest: Decl, n: Integer>
+  forall leg {
+    property dest refers-to Decl        // leg: List<TupleType<ref dest: Decl>>
+  }
+}
+```
+
+A navigation that ends at a field that is not marked `ref` is an error ([REF-050](../issues/references.md#ref-050)).
+Where the asm-transform gives a name to a marked field of a tuple built directly in a property assignment and no rule covers that field,
+the language definition has a warning ([REF-051](../issues/references.md#ref-051)); in every case, a reference in a marked field that no rule covers
+and that is not resolved is an error when the sentence is processed ([REF-052](../issues/references.md#ref-052)).
+See `test_ReferenceResolverSimple_tupleField`.
 
 ### Type names
 
@@ -193,7 +216,26 @@ Names inside it are found with `from`, e.g. `property portRef refers-to Port fro
 A name path that is `$nothing` or empty adds the element as without `in-scope`. The expression must have the type String or List<String> (strong typing).
 See `test_ReferenceResolverSimple_inScope.kt`.
 
+### Identity
+
+`identify` and `globally-identify` give an element its identity (in its scope, or in the whole model). An expression can read that identity as
+`e.$identity`, a `List<String>?`: the `globally-identify` value if there is one, else the path of names through the scopes; `$nothing` when the
+element has none (no `identify` for its type, inside an unnamed element, or before semantic analysis). `a.sameIdentityAs(b)` is `true` when both have
+an identity and the identities are equal; `a.$identity == b.$identity` is also `true` when both have none, so prefer `sameIdentityAs`.
+This identity is not used by `==` (see [Equality](expressions.md#equality)).
+
+An identifying expression may read the `$identity` of other objects (its owner, a child, any object it reaches), but not the element's own (REF-047),
+and identities must not read each other in a cycle (REF-048).
+
 A complete worked example (packages, imports, specialization, redefinition, aliases, global names) is the test
 `agl-processor/src/commonTest/kotlin/agl/simple/test_ReferenceResolverSimple_imports.kt`;
 `inherit named`, `when` on imports and inheritance, and `$owner` are in `test_ReferenceResolverSimple_inheritNamed.kt`; `inherit by-position` in `test_ReferenceResolverSimple_inheritByPosition.kt`;
 `import-into-scope` is in `test_ReferenceResolverSimple_importIntoScope.kt`; method calls at the end of a referring navigation are in `test_ReferenceResolverSimple_referringValue.kt`.
+
+## Domains
+
+The objects loaded together in one sentence context form a *domain*: the root objects of its sentences and everything they own (through `cmp`
+properties), transitively. A name is resolved only to an object in the domain. When a sentence has been processed, every object that its objects
+hold by a reference made from the object itself (for example `other := T() { ... }` in a transform, on a `ref` property) must be owned in the
+sentence too; an object that nothing owns but is referred to is an error ([REF-057](../issues/references.md#ref-057)). Give it an owner
+(`own := T() { ... }`, then `other := own`), or refer to it by name.

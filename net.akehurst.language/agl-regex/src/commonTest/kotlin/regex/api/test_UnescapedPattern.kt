@@ -16,10 +16,12 @@
 
 package net.akehurst.language.regex.api
 
+import net.akehurst.language.regex.agl.platformRegex
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 
+// toRegex() gives the pattern as the platform's Regex is to read it (on JS, printed in JavaScript syntax), as platformRegex does
 class test_UnescapedPattern {
 
     @Test
@@ -28,7 +30,7 @@ class test_UnescapedPattern {
             \\
         """.trimIndent())
         val actual = up.toRegex()
-        val expected = Regex("\\\\")
+        val expected = platformRegex("\\\\")
         assertEquals(expected.pattern, actual.pattern)
     }
 
@@ -41,7 +43,7 @@ class test_UnescapedPattern {
         )
 
         val actual = up.toRegex()
-        val expected = Regex(CommonRegexPatterns.LITERAL.escapedForRegex)
+        val expected = platformRegex(CommonRegexPatterns.LITERAL.escapedForRegex)
         assertEquals(expected.pattern, actual.pattern)
     }
 
@@ -54,7 +56,7 @@ class test_UnescapedPattern {
         )
 
         val actual = up.toRegex()
-        val expected = Regex(CommonRegexPatterns.PATTERN.escapedForRegex)
+        val expected = platformRegex(CommonRegexPatterns.PATTERN.escapedForRegex)
         assertEquals(expected.pattern, actual.pattern)
     }
 
@@ -67,7 +69,7 @@ class test_UnescapedPattern {
         )
 
         val actual = up.toRegex()
-        val expected = Regex("\"\\s+\"")
+        val expected = platformRegex("\"\\s+\"")
         assertEquals(expected.pattern, actual.pattern)
     }
 

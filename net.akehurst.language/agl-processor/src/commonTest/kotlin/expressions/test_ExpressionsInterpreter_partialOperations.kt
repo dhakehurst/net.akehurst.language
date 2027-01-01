@@ -34,6 +34,7 @@ import kotlin.test.assertTrue
  * Q6 (David 25 Dec 2026): a partial operation used outside its domain (x / 0 and x % 0, a Real result that is not finite, an index out of range,
  * 'first'/'last' of an empty List or OrderedSet) is an ERROR that fails the evaluation up to the nearest catch point, as a failed 'as' (Q4).
  * The types of these operations stay as written (not nullable).
+ * C9a (David 28 Dec 2026): Integer overflow is one of them; C11: a missing Map key in 'm[k]' too.
  */
 class test_ExpressionsInterpreter_partialOperations {
 
@@ -79,8 +80,34 @@ class test_ExpressionsInterpreter_partialOperations {
             Triple("List(1, 2)[1]", 2L, null),
             Triple("List(1, 2)[2]", Unit, ExpressionsIssues.EXP_103_INDEX_OUT_OF_RANGE.code),
             Triple("List(1, 2)[-1]", Unit, ExpressionsIssues.EXP_103_INDEX_OUT_OF_RANGE.code),
-            Triple("List(1, 2).get(1)", 2L, null),
-            Triple("List(1, 2).get(5)", Unit, ExpressionsIssues.EXP_103_INDEX_OUT_OF_RANGE.code),
+            // C11 (David 28 Dec 2026): 'get' is replaced by 'getOrNothing', which gives \$nothing out of range
+            Triple("List(1, 2).getOrNothing(1)", 2L, null),
+            Triple("List(1, 2).getOrNothing(5)", Unit, null),
+            Triple("List(1, 2).getOrNothing(-1)", Unit, null),
+            // filter narrowing (David 30 Dec 2026): the elements that are not \$nothing
+            Triple("List(1, \$nothing, 2).filter({ x -> x != \$nothing })", listOf(1L, 2L), null),
+            Triple("Set(\$nothing).filter({ x -> x != \$nothing }).size", 0L, null),
+            // C11: 'm[k]' fails for a missing key, 'm.getOrNothing(k)' gives \$nothing; keys are found by agl value equality (C10a)
+            Triple("Map(Pair('a', 1))['a']", 1L, null),
+            Triple("Map(Pair('a', 1))['b']", Unit, ExpressionsIssues.EXP_126_MAP_KEY_MISSING.code),
+            Triple("{ x: Integer? := Map(Pair('a', 1))['b'] in 'caught' }", "caught", ExpressionsIssues.EXP_126_MAP_KEY_MISSING.code),
+            Triple("Map(Pair('a', 1)).getOrNothing('a')", 1L, null),
+            Triple("Map(Pair('a', 1)).getOrNothing('b')", Unit, null),
+            Triple("Map(Pair(1, 'one')).getOrNothing(1.0)", "one", null),
+            Triple("Map(Pair(1, 'one')).getOrNothing(1.5)", Unit, null),
+            // C9a (David 28 Dec 2026): Integer (64-bit) overflow is an error, as Real overflow
+            Triple("9223372036854775807 + 0", 9223372036854775807L, null),
+            Triple("9223372036854775807 + 1", Unit, ExpressionsIssues.EXP_125_INTEGER_OVERFLOW.code),
+            Triple("(0 - 9223372036854775807) - 2", Unit, ExpressionsIssues.EXP_125_INTEGER_OVERFLOW.code),
+            Triple("4611686018427387904 * 2", Unit, ExpressionsIssues.EXP_125_INTEGER_OVERFLOW.code),
+            Triple("4611686018427387904 * -2", Long.MIN_VALUE, null),
+            Triple("-((0 - 9223372036854775807) - 1)", Unit, ExpressionsIssues.EXP_125_INTEGER_OVERFLOW.code),
+            Triple("((0 - 9223372036854775807) - 1) / -1", Unit, ExpressionsIssues.EXP_125_INTEGER_OVERFLOW.code),
+            Triple("((0 - 9223372036854775807) - 1) % -1", 0L, null),
+            Triple("{ x: Integer? := 9223372036854775807 + 1 in 'caught' }", "caught", ExpressionsIssues.EXP_125_INTEGER_OVERFLOW.code),
+            Triple("List(9223372036854775807, 1).sum({ e -> e })", Unit, ExpressionsIssues.EXP_125_INTEGER_OVERFLOW.code),
+            Triple("{ x: Integer? := List(9223372036854775807, 1).sum({ e -> e }) in 'caught' }", "caught", ExpressionsIssues.EXP_125_INTEGER_OVERFLOW.code),
+            Triple("List('1.0E308'.toReal(), '1.0E308'.toReal()).sum({ e -> e })", Unit, ExpressionsIssues.EXP_124_REAL_NOT_FINITE.code),
             Triple("List(1, 2).first", 1L, null),
             Triple("List(1, 2).last", 2L, null),
             Triple("List(1).filter({ x -> x == 2 }).first", Unit, ExpressionsIssues.EXP_104_EMPTY_COLLECTION.code),

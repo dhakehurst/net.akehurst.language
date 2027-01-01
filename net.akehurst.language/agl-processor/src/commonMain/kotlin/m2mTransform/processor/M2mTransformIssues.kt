@@ -169,8 +169,29 @@ object M2mTransformIssues {
     /** A simple type name is the name of types in more than one namespace (those named by 'import-types', else those of the types domain). */
     val M2M_048_AMBIGUOUS_TYPE_NAME = LanguageIssueDefinition("M2M-048", "Write the qualified name of the type, or name only one of its namespaces with 'import-types'.")
 
-    /** A segment is given by a call whose rules all construct that side (':='): no template claims its elements, so checking that direction fails. */
+    /** No longer reported (DP60a, David 30 Dec 2026): a constructing side now accepts its type with its literal values. The number is not reused. */
     val M2M_049_SEGMENT_ONLY_CONSTRUCTED = LanguageIssueDefinition("M2M-049", "Add a rule the other way, with a template for this side, that extends the called rule; or accept that this direction cannot be checked.")
+
+    /** R3d: the bounds of an 'all[min..max]' call are not valid (min below 0, max below min or 0). */
+    val M2M_050_CALL_BOUNDS = LanguageIssueDefinition("M2M-050", "Write the bounds as [min..max] with 0 <= min <= max and max >= 1, or [min..*] (see 'Bounded collection calls' in the m2m documentation).")
+
+    /** C18a: a table row is never used towards a domain, as an earlier row has the same (literal) values for the other domains. */
+    val M2M_051_TABLE_ROW_NEVER_USED = LanguageIssueDefinition("M2M-051", "Remove the row, or change its values; the first row with the source values wins (see 'Tables' in the m2m documentation).")
+
+    /** B23a: a rule that extends another omits a property template of the extended rule's template; that part is not checked or applied where the extending rule is chosen. */
+    val M2M_052_SUBRULE_OMITS_BASE_TEMPLATE = LanguageIssueDefinition("M2M-052", "Repeat the property template in the extending rule, or extend an abstract rule (see 'Extending rules' in the m2m documentation).")
+
+    /** C3a: two member templates of one '&' or '|' group can match the same element; every split is tried, each one that matches is a binding. */
+    val M2M_053_MEMBERS_MAY_OVERLAP = LanguageIssueDefinition("M2M-053", "Make the member templates exclusive (e.g. different literal values of a property) if only one split is meant (see 'Members in & and |' in the m2m documentation).")
+
+    /** A6 (Boolean 'when', David 28 Dec 2026): a 'related'/'mapped' call only as operand of 'and', 'or', 'not' or parentheses in a 'when' */
+    val M2M_054_CALL_POSITION = LanguageIssueDefinition("M2M-054", "Combine the call with other conditions only by 'and', 'or', 'not' and parentheses, in a 'when' (see 'Boolean when' in the m2m documentation).")
+
+    /** A3/B3/B4 (Boolean 'when', David 28 Dec 2026): 'when' clauses that depend on each other through 'not' or the choice of an extending rule */
+    val M2M_055_WHEN_CYCLE_THROUGH_NOT = LanguageIssueDefinition("M2M-055", "Make sure no binding can wait on its own answer through 'not': e.g. the rules only ask about objects of other levels (see 'Boolean when' in the m2m documentation).")
+
+    /** A 'when' reached through 'where' calls a rule that the same 'where' tree also calls, not on the way down to it (nested waits, 28 Dec 2026). */
+    val M2M_056_WHEN_CALL_INSIDE_OWN_UNIT = LanguageIssueDefinition("M2M-056", "Ask only about bindings outside the unit, or about the rules on the way down that called it; move the condition to the 'when' of the calling rule otherwise (see 'Waiting' in the m2m documentation).")
 
     // ---- running a transform ----
 
@@ -197,4 +218,106 @@ object M2mTransformIssues {
 
     /** MT-Q35: in a check, the 'when' of a relation uses a variable that has no value in the direction checked; the relation is skipped there. */
     val M2M_108_NOT_CHECKABLE = LanguageIssueDefinition("M2M-108", "In the 'when', use only values of the other domains, or check only the directions where it can be evaluated.")
+
+    /** C2a: the source values of a call do not match the called rule's source templates; they are skipped (in check and enforce). */
+    val M2M_109_SOURCE_NOT_MATCHED = LanguageIssueDefinition("M2M-109", "If these values should be related, change the called rule's source templates; otherwise filter them out before the call (see 'Calls whose source does not match' in the m2m documentation).")
+
+    /** B2 point 4: under 'not', a call waits for bindings that wait only for each other; the binding is not applied. */
+    val M2M_110_WHEN_WAITS_UNDER_NOT = LanguageIssueDefinition("M2M-110", "Break the circle: make the rules ask only about objects that do not depend on their own answer (see 'Waiting' in the m2m documentation).")
+
+    /** Nested waits (1'): a 'when' asks about a binding that its own unit builds beside it or later. */
+    val M2M_111_WHEN_CALL_INSIDE_OWN_UNIT = LanguageIssueDefinition("M2M-111", "Ask only about bindings outside the unit, or about the rules on the way down that called it; move the condition to the 'when' of the calling rule otherwise (see 'Waiting' in the m2m documentation).")
+
+    /** B24, #93: the template of a relation without pivots does not set every 'idn' property of its target type, so its partner may not be found again. */
+    val M2M_057_UPDATE_IDENTITY_NOT_SET = LanguageIssueDefinition("M2M-057", "Set the 'idn' properties in the template, or give the relation pivots (see 'Updating existing targets' in the m2m documentation).")
+
+    /** DP61 (David 30 Dec 2026): a rule call must name every domain of the called rule. */
+    val M2M_058_CALL_DOMAIN_MISSING = LanguageIssueDefinition("M2M-058", "Give every domain of the called rule; use a new variable to bind the partner, or '\$something' if any partner will do (see 'Calling rules' in the m2m documentation).")
+
+    /** DP61: a variable given as a domain argument of a call is bound by the call and used nowhere else (it may be a typo). */
+    val M2M_059_CALL_VARIABLE_NOT_USED = LanguageIssueDefinition("M2M-059", "Use the variable elsewhere, or write '\$something' if any partner will do (see 'Calling rules' in the m2m documentation).")
+
+    /** DP61: '\$something' stands for 'some partner exists' only as a domain argument of a call. */
+    val M2M_060_SOMETHING_NOT_A_DOMAIN_ARGUMENT = LanguageIssueDefinition("M2M-060", "Use '\$something' only as the value of a domain in a rule call (see 'Calling rules' in the m2m documentation).")
+
+    /** DP61: a call in a mapping would have to find a value for a domain that is a source of the mapping. */
+    val M2M_061_CALL_FINDS_SOURCE = LanguageIssueDefinition("M2M-061", "Give a value for each source domain of the call; only the mapping's target domain may be found by the call (see 'Calling rules' in the m2m documentation).")
+
+    /** B5: at the end of enforce, a 'when' gives another answer, or binds another value, than when it was used. */
+    val M2M_112_WHEN_CHANGED = LanguageIssueDefinition("M2M-112", "A later step changed what the 'when' asked about; make the rules that build those objects independent of this answer (see 'Waiting' in the m2m documentation).")
+
+    /** #93 (Q9, R8a, D1a): more than one existing object corresponds to the object to enforce (by identity, 'idn' key or pivots). */
+    val M2M_113_PARTNER_AMBIGUOUS = LanguageIssueDefinition("M2M-113", "Remove the duplicates from the target model, or make the identity of the type more specific (see 'Updating existing targets' in the m2m documentation).")
+
+    /** #93 (choice (b), David 29 Dec 2026): the object with the identity of the object to enforce exists, but in another place. */
+    val M2M_114_PARTNER_ELSEWHERE = LanguageIssueDefinition("M2M-114", "Move the object in the target model to the place the rule gives it, or change the rule (see 'Updating existing targets' in the m2m documentation).")
+
+    /** #93 (A5): the identity of the object to enforce, or of an existing object it could correspond to, cannot be computed. */
+    val M2M_115_PARTNER_IDENTITY_NOT_KNOWN = LanguageIssueDefinition("M2M-115", "Give the template the values the identity reads, as constructor arguments, and its place (see 'Updating existing targets' in the m2m documentation).")
+
+    /** #93 (A6): an existing object with the identity or 'idn' key of the object to enforce does not fit the template. */
+    val M2M_116_PARTNER_DOES_NOT_FIT = LanguageIssueDefinition("M2M-116", "Change the type of the object in the target model, or the rule (see 'Updating existing targets' in the m2m documentation).")
+
+    /** #93 (Q11): the corresponding object differs in a 'val' property: it is left unchanged. */
+    val M2M_117_VAL_DIFFERS = LanguageIssueDefinition("M2M-117", "Declare the property 'var', or remove the object from the target model so that it is built again (see 'Updating existing targets' in the m2m documentation).")
+
+    /** #93 (F13): two bindings want different values for the same property of the same object. */
+    val M2M_118_CONFLICTING_VALUES = LanguageIssueDefinition("M2M-118", "Make the rules give the same value, or give the objects different identities (see 'Updating existing targets' in the m2m documentation).")
+
+    /** #93 (Q10): an object of the given target model is the partner of no binding; it is kept. */
+    val M2M_119_UNMATCHED_TARGET = LanguageIssueDefinition("M2M-119", "Remove the object from the target model if it is not wanted (see 'Updating existing targets' in the m2m documentation).")
+
+    /** R9: two different data objects equal by 'idn' are built into one Set or OrderedSet. */
+    val M2M_120_EQUAL_DATA_IN_SET = LanguageIssueDefinition("M2M-120", "Build one object for the two, or use a List (see 'Updating existing targets' in the m2m documentation).")
+
+    /** DP63a (David 30 Dec 2026): no input object of a source domain has a top rule's source type, but the inputs contain such objects. */
+    val M2M_122_SOURCES_ONLY_CONTAINED = LanguageIssueDefinition("M2M-122", "Give these objects as inputs, or call the rule from a 'where' (see 'Running a transform' in the m2m documentation).")
+
+    /** DP58e X6 (David 30 Dec 2026): the target of a called binding is contained in no object of the target model; it is added at the top level. */
+    val M2M_123_CALLED_TARGET_NOT_OWNED = LanguageIssueDefinition("M2M-123", "Put the object in a composite property of its partner's owner in the calling rule's template, or ignore this if a top-level object is meant (see 'Calling rules' in the m2m documentation).")
+
+    /** DP59a (David 30 Dec 2026): two members of a ',' or '&' group, or two elements a 'relate all'/'map all' call relates, would become one element of a Set or OrderedSet. */
+    val M2M_124_MEMBERS_MERGE_IN_SET = LanguageIssueDefinition("M2M-124", "Use '|' where two members may be the same element; for a 'relate all'/'map all' call from a 'unique' source domain, use a List, make the related elements different or drop 'unique' (see 'Combining parts of a collection' in the m2m documentation).")
+
+    /** DP62a (David 30 Dec 2026): a source binding applied as 'top' and by a call that gives an owned place: two objects. */
+    val M2M_125_TOP_AND_OWNED_PLACE = LanguageIssueDefinition("M2M-125", "If one object is meant, give the type an identity or an 'idn' key, or do not apply the rule as 'top' (see 'Calling rules' in the m2m documentation).")
+
+    /** DP56a (D7, D8): a rule comes back to the same source values with a target argument or place that comes out of its earlier application, and would build again. */
+    val M2M_126_RULE_INSIDE_ITSELF = LanguageIssueDefinition("M2M-126", "Give the rule a parameter with a source value that changes on each call (e.g. a depth n + 1), so the calls end (see 'Calling rules' in the m2m documentation).")
+
+    /** DP52a (David 30 Dec 2026): at the end of enforce, the target of an applied binding no longer matches its target template */
+    val M2M_121_BINDING_NO_LONGER_MATCHES = LanguageIssueDefinition("M2M-121", "Make the rules agree on the object: use a membership template [ ... x ... ] where other rules add elements, or give the property one value (see 'Updating existing targets' in the m2m documentation).")
+
+    /** DP60a (David 30 Dec 2026), recheck6 F2: one of two guided segments of a ',' or '&' group accepts every element the other accepts, so no split is possible */
+    val M2M_127_SEGMENTS_NOT_SPLITTABLE = LanguageIssueDefinition("M2M-127", "Make the called rules accept different elements (a different type, or a different literal value of a property), or use '|' if an element may be in both parts (see 'Combining parts of a collection' in the m2m documentation).")
+
+    /** J3 (a), deletion switch on (David 30 Dec 2026): an object with no source contains an object that is related, so it is not deleted */
+    val M2M_128_EXTRA_CONTAINS_PARTNER = LanguageIssueDefinition("M2M-128", "Relate the containing object too, or move the related object out of it, if the container is not wanted (see 'Unmatched targets and the deletion switch' in the m2m documentation).")
+
+    /** references (c), deletion switch on (David 30 Dec 2026): an object with no source is referred to by an object that is kept, so it is not deleted */
+    val M2M_129_EXTRA_REFERRED_TO = LanguageIssueDefinition("M2M-129", "Remove the reference from the kept object if the referred object is not wanted (see 'Unmatched targets and the deletion switch' in the m2m documentation).")
+
+    /** recheck4 A6, deletion switch on: an object with no source is held in a 'val' or non-nullable property of a kept object, so it is not deleted */
+    val M2M_130_EXTRA_HELD_BY_VAL = LanguageIssueDefinition("M2M-130", "Make the property 'var' and nullable, or relate the object (see 'Unmatched targets and the deletion switch' in the m2m documentation).")
+
+    /** DP68a, recheck6 H3, deletion switch on: an entry with no source in a related 'ref' collection that cannot be changed ('val', 'idn' or of a value type) stays */
+    val M2M_131_ENTRY_NOT_REMOVABLE = LanguageIssueDefinition("M2M-131", "Make the collection property 'var', or relate the entry (see 'Unmatched targets and the deletion switch' in the m2m documentation).")
+
+    /** 'unique domain' (David 30 Dec 2026, (3), (4)): a binding would relate an object of another domain to a second object of the marked domain */
+    val M2M_132_NOT_UNIQUE = LanguageIssueDefinition("M2M-132", "Make the source objects relate to different objects, or drop 'unique' if sharing is meant (see 'Unique domains' in the m2m documentation).")
+
+    /** DP66a, D1 (4) (David 30 Dec 2026): an expression in a 'when' reads target values that bindings waiting only for each other could still change, and is true now */
+    val M2M_134_WHEN_READ_MAY_CHANGE = LanguageIssueDefinition("M2M-134", "Break the circle: make the rules read only target values that do not depend on their own answer (see 'Waiting' in the m2m documentation).")
+
+    /**
+     * J1 (a) with List order (c) (David 30 Dec 2026): source elements that share a partner, with another partner between them in source order, need the
+     * object twice in the collection, which an owned List or an OrderedSet cannot hold
+     */
+    val M2M_135_SHARED_PARTNER_ORDER = LanguageIssueDefinition("M2M-135", "Order the source elements so that those sharing a partner are next to each other, make the property a 'ref' List, or mark the source domain 'unique' (see 'Unmatched targets and the deletion switch' in the m2m documentation).")
+
+    /** recheck5 D: check tried the most choices of partners it tries for one direction, none held, and others were not tried */
+    val M2M_136_CHECK_CHOICES_LIMIT = LanguageIssueDefinition("M2M-136", "The check result may be wrong: make the partners easier to tell apart (identities, 'idn' keys or more template values), so that fewer choices fit, or give a larger 'maxCheckChoices' (see 'Checking relations' in the m2m documentation).")
+
+    /** DP58e Z2 (2) (David 30 Dec 2026): several input objects would be the partner of a top binding by identity, each at its own place */
+    val M2M_133_TOP_PARTNER_AMBIGUOUS = LanguageIssueDefinition("M2M-133", "Give the owner of the object in the rule's target template, so that only the objects in that owner are candidates (see 'Updating existing targets' in the m2m documentation).")
 }

@@ -118,7 +118,7 @@ name.reverse()
 Hint: none.
 
 ```
-tags.get()
+tags.getOrNothing()
 ```
 
 The message gives the number of arguments the method takes.
@@ -264,7 +264,7 @@ There is no example with these types, which have no `ref` property. `&p := ...` 
 
 ### EXP-026
 
-**A value whose type does not conform to the declared type of an argument, property or variable (error).**
+**A value whose type does not conform to the declared type of an argument, property, variable or tuple field (error).**
 Hint: If the value is always of the declared type, narrow it with 'as'; otherwise change the value or the declared type.
 
 ```
@@ -323,6 +323,139 @@ Hint: Rename one of them, or remove one.
 
 The first one is kept.
 
+### EXP-033
+
+**A List is indexed by a value that is not an `Integer` (error).**
+Hint: Index a List by an Integer position, e.g. 'l[0]'; a Map is indexed by its key (see 'Indexes' in the expressions documentation).
+
+```
+tags['a']
+```
+
+See [Indexes](../dsl/expressions.md#indexes).
+
+### EXP-034
+
+**An index on a value that is neither a `List` nor a `Map` (error).**
+Hint: Convert the value first, e.g. 's.toList()[0]', or use a method such as 'first' (see 'Indexes' in the expressions documentation).
+
+```
+tags.toSet()[0]
+```
+
+A `Set`, `OrderedSet` or `Bag` has no positions to index; `s.toList()[0]` takes the first element in the order of `s`.
+A value typed `Any` is not checked (see [Indexes](../dsl/expressions.md#indexes)).
+
+### EXP-035
+
+**`==` or `!=` with an object that the expression builds, of a `data` type without `idn` properties (warning).**
+Hint: A data object without 'idn' properties equals only itself: compare a property, give the type 'idn' properties, or use '.sameIdentityAs(..)' (see 'Equality' in the expressions documentation).
+
+```
+$self == Circle() { }
+```
+
+An object of a `data` type without `idn` properties is equal only to itself, so it is never equal to an object built here: the result is always
+`false` (`true` for `!=`). See [Equality](../dsl/expressions.md#equality). In an m2m template a built object is read as a template instead, without this warning.
+
+### EXP-036
+
+**`$self` in a function body or a parameter default (error).**
+Hint: Pass the object as a parameter, e.g. 'fun f(o: T) = o.p' (see 'Functions' in the expressions documentation).
+
+```
+fun label(): String = $self.name
+```
+
+A function defined in a file has no receiver, and a default is evaluated before the object or call exists (see [Functions](../dsl/expressions.md#functions)).
+
+### EXP-037
+
+**A call on a union receiver leaves out an argument whose default differs between the alternatives (error).**
+Hint: Give the argument: the alternatives of the receiver take its default from different declarations (see 'Method defaults' in the types documentation).
+
+```
+interface A { fun f(x: Integer = 1): Integer }
+interface B { fun f(x: Integer = 2): Integer }
+```
+
+With `u: A | B`, `u.f()` would use a different default depending on the object; write `u.f(1)`. See [Method defaults](../dsl/types.md#method-defaults).
+
+### EXP-038
+
+**An unmarked tuple given where a tuple type with fields marked `ref` is expected (error).**
+Hint: Declare the variable's type, e.g. 'x: TupleType<ref a: Item> := tuple { a := o }', or build the tuple where it is used, so that it takes the marks of the type it is given to (see 'Tuples' in the expressions documentation).
+
+```
+{ t := tuple { e := $self } in Holder() { p := t } }
+```
+
+With `Holder` having `p: TupleType<ref e: Circle>`, the variable `t` holds a tuple without marks, and there is no conversion: declare its type,
+`{ t: TupleType<ref e: Circle> := tuple { e := $self } in Holder() { p := t } }`, or build it where it is given,
+`Holder() { p := tuple { e := $self } }` (see [Tuples](../dsl/expressions.md#tuples)).
+
+### EXP-039
+
+**A field of a tuple literal given in the wrong form for its mark (error).**
+Hint: At a field marked 'ref', 'a := o' gives the object and '&a := e' a name, ReferenceKey or reference; a field that is not marked takes only 'a := e' (see 'Tuples' in the expressions documentation).
+
+```
+Holder() { p := tuple { e := 'c1' } }
+```
+
+Field `e` is marked `ref`, so a name is given with `&e := 'c1'`. The error is also given for `&e := o` with an object, for `&` at a field that
+is not marked, and for a name at a field that refers only to singletons (give the singleton itself). See [Tuples](../dsl/expressions.md#tuples).
+
+### EXP-040
+
+**A tuple literal given to a union type that more than one tuple alternative accepts (error).**
+Hint: Give the tuple types of the union different field names, or use a named data type for one of them (see 'Tuples' in the expressions documentation).
+
+```
+Holder() { q := tuple { e := $self } }
+```
+
+With `q: TupleType<ref e: Circle> | TupleType<e: Circle>`, both alternatives accept the tuple, so its marks are not known
+(see [Tuples](../dsl/expressions.md#tuples)).
+
+### EXP-041
+
+**A named type argument given to a type other than `TupleType`, or a `TupleType` with unnamed type arguments (error).**
+Hint: Name every type argument of 'TupleType' (its fields, 'TupleType<a: String>'), and no type argument of any other type (see 'Tuples' in the expressions documentation).
+
+```
+tags as List<t: String>
+```
+
+A named type argument is a field of a tuple type; write `List<String>`, or `List<TupleType<t: String>>` for a list of tuples
+(see [Tuples](../dsl/expressions.md#tuples)).
+
+### EXP-042
+
+**A field marked `ref` of a tuple type written in an expression, whose type holds no objects to refer to (error).**
+Hint: Mark 'ref' only a field whose type holds only objects to refer to: data, interface, value or singleton types, or collections or unions of them (see 'Tuples' in the expressions documentation).
+
+```
+$self as TupleType<ref n: String>
+```
+
+The same rules as for a `ref` property apply to every field marked `ref` (see [Tuples](../dsl/expressions.md#tuples) and
+[TYP-002](types.md#typ-002)).
+
+### EXP-043
+
+**An `idn` property, or a property of a `value` type, is set in the block of a created object (error).**
+Hint: Give it as a constructor argument, 'T(p := e)': only the constructor sets an 'idn' property or a property of a value type (see 'Setting properties' in the expressions documentation).
+
+With `data Tagged { constructor(val idn id: String) }`
+
+```
+Tagged(id := 'a') { id := 'b' }
+```
+
+The key of an object (its `idn` values) and every value object are fixed when the constructor ends
+(see [Setting properties](../dsl/expressions.md#setting-properties)).
+
 ### EXP-101
 
 **`as` on a value that is not of the target type (error).**
@@ -333,6 +466,7 @@ Hint: Use 'as?' where the value may be of another type, it gives $nothing, and k
 ```
 
 The evaluation fails up to the nearest place whose type is nullable, which gets `$nothing` (see [Failed casts](../dsl/expressions.md#failed-casts)).
+`$nothing as T` is also a failed cast unless `T` is nullable; the hint then names `as T?` or `as? T`.
 
 ### EXP-102
 
@@ -512,6 +646,44 @@ Hint: A Real is always finite: keep the values in range, or check them first (se
 
 See [Partial operations](../dsl/expressions.md#partial-operations).
 
+### EXP-125
+
+**An arithmetic operation on `Integer`s whose result is outside the range of an `Integer`, 64 bits (error).**
+Hint: An Integer has 64 bits: keep the values in range, or use Reals (see 'Partial operations' in the expressions documentation).
+
+```
+9223372036854775807 + 1
+```
+
+This holds for `+`, `-`, `*`, `/` (only `-9223372036854775808 / -1`), prefix `-` and `sum`. See [Partial operations](../dsl/expressions.md#partial-operations).
+
+### EXP-126
+
+**`m[k]` on a `Map` that has no key `k` (error).**
+Hint: Use 'm.getOrNothing(k)' where the key may be missing, it gives $nothing (see 'Partial operations' in the expressions documentation).
+
+```
+Map(Pair('a', 1))['b']
+```
+
+`m[k]` is typed `V`; `m.getOrNothing(k)` is typed `V?` and gives `$nothing` for a missing key. See [Partial operations](../dsl/expressions.md#partial-operations).
+
+### EXP-127
+
+**A Kotlin `Set` or `Map` read from a Kotlin object has two elements (or keys) that are equal for agl (error).**
+Hint: agl compares objects by their 'idn' properties, or as the same object, not by Kotlin equals: make the Kotlin equals of the element class agree (see 'Equality' in the expressions documentation).
+
+Kotlin keeps the elements of a `Set` apart by Kotlin `equals`; agl compares them with its own `==` (see [Equality](../dsl/expressions.md#equality)).
+When the two disagree, the collection would hold two equal elements, which an agl `Set` or `Map` never does. The message names the elements.
+
+### EXP-128
+
+**Storing an agl collection into a Kotlin `Set` or `Map` property would merge elements (or keys) that agl keeps apart (error).**
+Hint: agl compares objects by their 'idn' properties, or as the same object, not by Kotlin equals: make the Kotlin equals of the element class agree (see 'Equality' in the expressions documentation).
+
+The Kotlin `Set` or `Map` would have fewer elements than the agl one, because Kotlin `equals` finds two of them equal. The property is not set;
+the message names the merged element. See [Equality](../dsl/expressions.md#equality).
+
 ### EXP-130
 
 **A mapping between a Kotlin object and its value failed (error).**
@@ -611,3 +783,117 @@ Hint: none.
 Hint: none.
 
 The value is `$nothing`.
+
+### EXP-148
+
+**A tuple whose type marks a field `ref` but whose value does not hold it as a marked field (error).**
+Hint: Give the tuple its marks: a tuple from Kotlin holds a kotlinx Reference at each field marked 'ref' and records the marks (see 'Tuples' in the expressions documentation).
+
+The read gives `$nothing`. A Kotlin `Map` used as a tuple has no marks, so it can't be a tuple whose type has marked fields
+(see [Tuples](../dsl/expressions.md#tuples)).
+
+### EXP-151
+
+**A method without a body is called on an object created by agl (error).**
+Hint: Give the method a body ('fun m(x: T): R = e'), or create the object from a Kotlin class that implements it (see 'Defining expressions' in the types documentation).
+
+```
+data Item { fun size(): Integer }
+```
+
+`Item() { }.size()` has nothing to run: an object created by agl has no Kotlin code. The call gives `$nothing`.
+See [Defining expressions](../dsl/types.md#defining-expressions).
+
+### EXP-152
+
+**A derived property without a derivation is read on an object created by agl (error).**
+Hint: Give the property a derivation ('drv p: T = e'), or create the object from a Kotlin class that implements it (see 'Defining expressions' in the types documentation).
+
+```
+data Item { drv size: Integer }
+```
+
+The read gives `$nothing`. See [Defining expressions](../dsl/types.md#defining-expressions).
+
+### EXP-153
+
+**Reading a derived property (or calling a method without parameters) of an object leads back to reading it again on the same object (error).**
+Hint: The derivation leads back to itself on the same object, so it would never end: compute it from other properties (see 'Defining expressions' in the types documentation).
+
+```
+data Node {
+  constructor(ref val other: Node)
+  drv x: Integer = other.x
+}
+```
+
+When `other` refers back to the same node, reading `x` reads `x` of the same node again. A cycle within one type is found
+before evaluation ([TYP-045](types.md#typ-045)); one through other objects is found here. The read gives `$nothing`.
+See [Defining expressions](../dsl/types.md#defining-expressions).
+
+### EXP-154
+
+**A `val` that has an initialiser is assigned (error).**
+Hint: Remove the assignment: the initialiser sets the property. To set it from outside, make it a 'var', or a constructor parameter without an initialiser (see 'Defining expressions' in the types documentation).
+
+```
+data A { constructor(n: Integer)  val a: Integer = n }
+```
+
+`A(n := 1) { a := 2 }` is an error: `a` is set only by its initialiser. An initialised `var` may be assigned afterwards.
+See [Defining expressions](../dsl/types.md#defining-expressions).
+
+### EXP-149
+
+**A modify rule or modify clause sets a property that the object's own type declares derived or `idn`, or that belongs to a `value` type (error).**
+Hint: Modify only objects whose type lets the property be set, e.g. name a narrower type in the clause ('u: T -> ...') (see 'Setting properties' in the expressions documentation).
+
+With `data A { val q: String? }` and `data C : A { drv q: String? }`, the asm-transform clause
+
+```agl
+modify ($result.item) { u: A -> q := 'set' }
+```
+
+sets `q` of each `A`, but not of a `C`, where `q` is derived. The property is not set; the other assignments are still made
+(see [Setting properties](../dsl/expressions.md#setting-properties)).
+
+### EXP-150
+
+**A value does not fit the type of the property in the object's own type (error, the store check).**
+Hint: Give a value of the property's type in the object's own type: a subtype may redefine a 'val' with a narrower type (see 'Setting properties' in the expressions documentation).
+
+With `data A { val p: Any }` and `data B : A { val p: String }`, the asm-transform clause
+
+```agl
+modify ($result.item) { u: A -> p := 1 }
+```
+
+sets `p` of each `A` to `1`, but `1` is not a `String`, so `p` of a `B` is not set
+(see [Setting properties](../dsl/expressions.md#setting-properties)).
+
+### EXP-155
+
+**A write would change an association end that a key reads, after the object was created (error).**
+Hint: Set the end when the object is created, or let the key read something else (see 'Associations' in the types documentation).
+
+```
+data Tag { drv idn id: String = item.toString() }
+data Item { }
+association { end ref var item: Item?  end ref var tag: Tag? }
+```
+
+With `t` a `Tag`, `i.tag := t` would also set `t.item`, and so change the key of `t`. Nothing is set.
+See [Associations](../dsl/types.md#associations).
+
+### EXP-156
+
+**A write would make an object own itself (error).**
+Hint: An object cannot own itself: take it out of its owner first, or hold it by a 'ref' property (see 'Ownership' in the types documentation).
+
+```
+data Node { cmp var child: List<Node> }
+```
+
+With `a` owning `b` (`a.child := List(b)`), `b.child := List(a)` would make `a` own itself through `b`. Nothing is set.
+The same holds for a `cmp` association end, also when it is set as the opposite of the end written.
+See [Ownership](../dsl/types.md#ownership).

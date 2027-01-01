@@ -126,6 +126,39 @@ object ExpressionsIssues {
     /** A namespace of an expressions definition defines two functions of the same name. */
     val EXP_032_DUPLICATE_DEFINITION = LanguageIssueDefinition("EXP-032", "Rename one of them, or remove one.")
 
+    /** A20: a List index whose type is not Integer. */
+    val EXP_033_LIST_INDEX_TYPE = LanguageIssueDefinition("EXP-033", "Index a List by an Integer position, e.g. 'l[0]'; a Map is indexed by its key (see 'Indexes' in the expressions documentation).")
+
+    /** A20: an index on a value that is neither a List nor a Map (e.g. a Set). */
+    val EXP_034_NOT_INDEXABLE = LanguageIssueDefinition("EXP-034", "Convert the value first, e.g. 's.toList()[0]', or use a method such as 'first' (see 'Indexes' in the expressions documentation).")
+
+    /** B25-E: '==' or '!=' with a new object of a data type without 'idn' properties, which equals only itself. */
+    val EXP_035_COMPARE_WITH_NEW_OBJECT = LanguageIssueDefinition("EXP-035", "A data object without 'idn' properties equals only itself: compare a property, give the type 'idn' properties, or use '.sameIdentityAs(..)' (see 'Equality' in the expressions documentation).")
+
+    /** '\$self' (or a property of it, by a bare name) in the body of a file-level function or in a parameter default (DP19a). */
+    val EXP_036_NO_SELF = LanguageIssueDefinition("EXP-036", "Pass the object as a parameter, e.g. 'fun f(o: T) = o.p' (see 'Functions' in the expressions documentation).")
+
+    /** DP32.10a: a call on a union receiver leaves out an argument whose default comes from different declarations in the alternatives. */
+    val EXP_037_UNION_CALL_DEFAULT = LanguageIssueDefinition("EXP-037", "Give the argument: the alternatives of the receiver take its default from different declarations (see 'Method defaults' in the types documentation).")
+
+    /** D8a: a tuple whose type has no 'ref' marks is given where a tuple type with 'ref' fields is expected (marks count, there is no conversion). */
+    val EXP_038_TUPLE_UNMARKED = LanguageIssueDefinition("EXP-038", "Declare the variable's type, e.g. 'x: TupleType<ref a: Item> := tuple { a := o }', or build the tuple where it is used, so that it takes the marks of the type it is given to (see 'Tuples' in the expressions documentation).")
+
+    /** DP33a: a field of a tuple literal given in the wrong form for its mark: 'a := name' at a 'ref' field, '&a := o' with an object, '&a := ...' at a field that is not marked. */
+    val EXP_039_TUPLE_FIELD_REFERENCE = LanguageIssueDefinition("EXP-039", "At a field marked 'ref', 'a := o' gives the object and '&a := e' a name, ReferenceKey or reference; a field that is not marked takes only 'a := e' (see 'Tuples' in the expressions documentation).")
+
+    /** DP33a: a tuple literal built against a union type fits more than one alternative, so its marks are not known. */
+    val EXP_040_TUPLE_FITS_SEVERAL = LanguageIssueDefinition("EXP-040", "Give the tuple types of the union different field names, or use a named data type for one of them (see 'Tuples' in the expressions documentation).")
+
+    /** DP43a: a named type argument (a tuple field) on a type other than TupleType, or a TupleType with unnamed type arguments. */
+    val EXP_041_TYPE_ARGUMENT_NAMED = LanguageIssueDefinition("EXP-041", "Name every type argument of 'TupleType' (its fields, 'TupleType<a: String>'), and no type argument of any other type (see 'Tuples' in the expressions documentation).")
+
+    /** DP43a, D5a: a field marked 'ref' of a tuple type written in an expression whose type cannot be referred to. */
+    val EXP_042_TUPLE_FIELD_REF_TYPE = LanguageIssueDefinition("EXP-042", "Mark 'ref' only a field whose type holds only objects to refer to: data, interface, value or singleton types, or collections or unions of them (see 'Tuples' in the expressions documentation).")
+
+    /** B25-E check A1, F6: an 'idn' property, or a property of a value type, set in a creation block 'T() { p := e }': only the constructor sets it. */
+    val EXP_043_CONSTRUCTOR_ONLY_PROPERTY = LanguageIssueDefinition("EXP-043", "Give it as a constructor argument, 'T(p := e)': only the constructor sets an 'idn' property or a property of a value type (see 'Setting properties' in the expressions documentation).")
+
     // ---- evaluation ----
 
     /** 'as' on a value that is not of the target type. */
@@ -200,7 +233,19 @@ object ExpressionsIssues {
     /** An arithmetic operation on Reals whose result is not finite (overflow, or an operand that is not finite). */
     val EXP_124_REAL_NOT_FINITE = LanguageIssueDefinition("EXP-124", "A Real is always finite: keep the values in range, or check them first (see 'Partial operations' in the expressions documentation).")
 
+    /** C9a: an arithmetic operation on Integers whose result is outside the range of an Integer (64 bits). */
+    val EXP_125_INTEGER_OVERFLOW = LanguageIssueDefinition("EXP-125", "An Integer has 64 bits: keep the values in range, or use Reals (see 'Partial operations' in the expressions documentation).")
+
+    /** C11: 'm[k]' where the Map has no key equal to k. */
+    val EXP_126_MAP_KEY_MISSING = LanguageIssueDefinition("EXP-126", "Use 'm.getOrNothing(k)' where the key may be missing, it gives \$nothing (see 'Partial operations' in the expressions documentation).")
+
     // ---- Kotlin objects ----
+
+    /** R1: a Kotlin Set or Map read from a Kotlin object holds two elements (keys) that agl's '==' finds equal. */
+    val EXP_127_KOTLIN_COLLECTION_MERGED_ON_READ = LanguageIssueDefinition("EXP-127", "agl compares objects by their 'idn' properties, or as the same object, not by Kotlin equals: make the Kotlin equals of the element class agree (see 'Equality' in the expressions documentation).")
+
+    /** R1: storing an agl Set or Map into a Kotlin Set or Map property would merge elements (keys) that agl keeps apart. */
+    val EXP_128_KOTLIN_COLLECTION_MERGED_ON_STORE = LanguageIssueDefinition("EXP-128", "agl compares objects by their 'idn' properties, or as the same object, not by Kotlin equals: make the Kotlin equals of the element class agree (see 'Equality' in the expressions documentation).")
 
     /** A mapping between a Kotlin object and its value failed. */
     val EXP_130_MAPPING_FAILED = LanguageIssueDefinition("EXP-130", null)
@@ -255,4 +300,29 @@ object ExpressionsIssues {
 
     /** A List index out of range when a List is read through its Kotlin object; the value is \$nothing. */
     val EXP_147_LIST_INDEX_OUT_OF_DOMAIN = LanguageIssueDefinition("EXP-147", null)
+
+    /** D9a: a tuple value whose type marks a field 'ref' but which does not hold it as a marked field (e.g. a tuple from Kotlin in another form). */
+    val EXP_148_TUPLE_WITHOUT_MARKS = LanguageIssueDefinition("EXP-148", "Give the tuple its marks: a tuple from Kotlin holds a kotlinx Reference at each field marked 'ref' and records the marks (see 'Tuples' in the expressions documentation).")
+
+    /** Issue #84 (TE9, round-4 B6): a method without a body called on an object created by agl (not a Kotlin object). */
+    val EXP_151_METHOD_WITHOUT_BODY = LanguageIssueDefinition("EXP-151", "Give the method a body ('fun m(x: T): R = e'), or create the object from a Kotlin class that implements it (see 'Defining expressions' in the types documentation).")
+
+    /** Issue #84 (TE8): a derived property without a derivation read on an object created by agl (not a Kotlin object). */
+    val EXP_152_DERIVED_WITHOUT_DERIVATION = LanguageIssueDefinition("EXP-152", "Give the property a derivation ('drv p: T = e'), or create the object from a Kotlin class that implements it (see 'Defining expressions' in the types documentation).")
+
+    /** Issue #84 (TE6, TE10a): reading a derived property (or calling a method without parameters) of an object again while it is being read. */
+    val EXP_153_MEMBER_REENTERED = LanguageIssueDefinition("EXP-153", "The derivation leads back to itself on the same object, so it would never end: compute it from other properties (see 'Defining expressions' in the types documentation).")
+
+    /** Issue #84 (TE5, W15 iv): a 'val' that has an initialiser is assigned in a creation block, an asm-transform or an m2m rule. */
+    val EXP_154_INITIALISED_VAL_SET = LanguageIssueDefinition("EXP-154", "Remove the assignment: the initialiser sets the property. To set it from outside, make it a 'var', or a constructor parameter without an initialiser (see 'Defining expressions' in the types documentation).")
+
+    /** L2, F7: a modify clause or rule sets a property that the run-time type of the object declares derived, 'idn', or as a property of a value type. */
+    val EXP_149_PROPERTY_NOT_SETTABLE = LanguageIssueDefinition("EXP-149", "Modify only objects whose type lets the property be set, e.g. name a narrower type in the clause ('u: T -> ...') (see 'Setting properties' in the expressions documentation).")
+
+    /** Q5, F7: the store check, a value that does not fit the property's type in the run-time type of the object (a subtype may narrow a 'val'). */
+    val EXP_150_STORE_CHECK = LanguageIssueDefinition("EXP-150", "Give a value of the property's type in the object's own type: a subtype may redefine a 'val' with a narrower type (see 'Setting properties' in the expressions documentation).")
+
+    /** A write would change an association end that a key reads, after the object's constructor has ended (W16 c). */
+    val EXP_155_END_READ_BY_KEY = LanguageIssueDefinition("EXP-155", "Set the end when the object is created, or let the key read something else (see 'Associations' in the types documentation).")
+    val EXP_156_OWNS_ITSELF = LanguageIssueDefinition("EXP-156", "An object cannot own itself: take it out of its owner first, or hold it by a 'ref' property (see 'Ownership' in the types documentation).")
 }

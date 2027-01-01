@@ -19,6 +19,7 @@ package net.akehurst.language.format.processor
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.api.processor.FormatResult
 import net.akehurst.language.api.processor.FormatString
+import net.akehurst.language.expressions.processor.ExpressionsIssues
 import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.builder.typesDomain
 import kotlin.test.Test
@@ -404,6 +405,63 @@ class test_FormatterOverTypedObject {
             println("--- $idx: ${td.name} ---")
             test(td)
         }
+    }
+
+    @Test
+    fun function_with_nullable_result_catches_failure() {
+        // E1a: a function whose declared result type is nullable is a catch point
+        val types = typesDomain("Test", true) {
+            namespace("test") {
+                data("TestObject") {
+                    propertyOf(setOf(VAL, STR), "intValue", "Integer")
+                    propertyOf(setOf(VAL, STR), "strValue", "String")
+                    propertyOf(setOf(VAL, STR), "listValue", "List") { typeArgument("String") }
+                }
+            }
+        }
+        val template = FormatString(
+            $$"""
+                namespace test
+                fun big(i:Integer): Integer? = i * 9223372036854775807
+                format Test {
+                  TestObject -> "[${List(big(intValue), 1).size}]"
+                }
+            """
+        )
+        val res = Agl.formatByReflection(template, types, TestObject())
+        println(res.issues)
+        println("sentence: '${res.sentence}'")
+        assertTrue(res.issues.errors.any { it.code == ExpressionsIssues.EXP_125_INTEGER_OVERFLOW.code }, res.issues.toString())
+        // the call gives $nothing, so the List is still made
+        assertEquals("[2]", res.sentence)
+    }
+
+    @Test
+    fun function_with_non_nullable_result_does_not_catch_failure() {
+        val types = typesDomain("Test", true) {
+            namespace("test") {
+                data("TestObject") {
+                    propertyOf(setOf(VAL, STR), "intValue", "Integer")
+                    propertyOf(setOf(VAL, STR), "strValue", "String")
+                    propertyOf(setOf(VAL, STR), "listValue", "List") { typeArgument("String") }
+                }
+            }
+        }
+        val template = FormatString(
+            $$"""
+                namespace test
+                fun big(i:Integer): Integer = i * 9223372036854775807
+                format Test {
+                  TestObject -> "[${List(big(intValue), 1).size}]"
+                }
+            """
+        )
+        val res = Agl.formatByReflection(template, types, TestObject())
+        println(res.issues)
+        println("sentence: '${res.sentence}'")
+        assertTrue(res.issues.errors.any { it.code == ExpressionsIssues.EXP_125_INTEGER_OVERFLOW.code }, res.issues.toString())
+        // the failure goes past the call, so the whole template expression fails
+        assertEquals("[]", res.sentence)
     }
 
     @Test

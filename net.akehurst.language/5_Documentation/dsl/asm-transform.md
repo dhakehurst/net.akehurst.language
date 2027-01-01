@@ -31,7 +31,7 @@ processor.process("circle c r 5 connect c to c").asm
 ```
 
 ```
-example.Shapes.Unit() { item := List(
+example.Shapes.Unit() { itemList := List(
   example.Shapes.Circle() {
     name := 'c'
     radius := '5'
@@ -55,6 +55,13 @@ The namespace and name are those of the grammar (`example` and `Shapes`). Each r
 | `r: Type` | keep the default rule, give the type of `r` the new name `Type` (needs `#override-default-transform`), see below |
 | `r: { Type -> p := expr ... }` | modify the object of the first item (`child[0]`) by setting its properties, the result is that object, `Type` is the type of `r` (`{ u: Type -> ... }` names the object `u`) |
 | `r: ... modify (target) { u: T -> p := expr ... }` | after the result of `r` is made, set properties of the objects `target` gives, see [Modify clauses](#modify-clauses) |
+
+### A rule that fails
+
+When the expression of a rule fails with an error (e.g. an index out of range, `child[7]` of a node with two children) and nothing in it catches
+the failure, the error is reported once, at the part of the sentence the rule transforms. A rule that reads that node's value (`child[i]`, or
+`children`) then fails too, without a further error, and so on upwards; a value that failed is never stored as `$nothing` in a property. A rule
+that does not read it is not affected. If the rule of the whole sentence fails, its value is `$nothing`.
 
 ### Change only the type
 
@@ -104,8 +111,11 @@ attr: Attr() { name := child[1]  member := child[3] }
 * The rule's result is unchanged. Nested rules are evaluated first, so an outer rule's clauses run after an inner rule's, and the outer value wins.
 * Expressions still never modify anything (EP42): only the statements of a modify rule or a clause set properties.
 
-Checked statically (ERRORs): `T` must be found; the elements of `target` must be able to be a `T`; each `p` must be a property of `T`, not derived;
-each `e` must conform to the type of `p`.
+Checked statically (ERRORs): `T` must be found; the elements of `target` must be able to be a `T`; each `p` must be a property of `T`, not derived,
+not `idn` and not a property of a `value` type (ATR-031); each `e` must conform to the type of `p`.
+An object may be of a subtype of `T`, so each assignment is checked again on the object's own type when the clause runs: the property must not be
+derived or `idn` there (EXP-149), and the value must fit its type there (EXP-150, a subtype may narrow a `val`); otherwise an error, and the property
+is not set (see [Setting properties](expressions.md#setting-properties)).
 
 A clause can set back references, e.g. `modify ($result.item) { i: Item -> owner := $result }` with `ref var owner: Owner?` (EP58).
 An object assigned to a `ref` property is stored as a reference that refers to it from the start; its text (`&owner.reference`)
@@ -146,6 +156,30 @@ r: R() {
 
 A condition in `when { child[1].$alternative == 0 -> ... }` does not narrow; use the subject form.
 
+#### Ambiguous choices `||`
+
+A rule whose right-hand side is an ambiguous choice, `expr = call || access ;`, keeps every reading of the text: its value is a std
+`Ambiguity<T>`, with `alternative: List<T>` holding one reading per alternative that has one, in the order written (never empty).
+`T` is the type the same choice written with `|` would have. It is an `Ambiguity` also when only one alternative was read, and it is
+not a `List`: read the readings with `.alternative`. An inline `( a || b )` gives an `Ambiguity` as the value of its item.
+
+In a rule for such a grammar rule, `$ambiguity[k]` is the place of alternative `k` (counting from 0): what `child` is for that
+alternative (`$ambiguity[k][i]` is its item `i`), or `$nothing` if that alternative has no reading. `child`, `children` and
+`$alternative` are errors there ([ATR-029](../issues/asm-transform.md#atr-029)), so is `$ambiguity` in any other rule or with an index that is not
+the number of an alternative ([ATR-030](../issues/asm-transform.md#atr-030)). The generated rule is
+
+```
+expr: Ambiguity(alternative := List(
+        when { $ambiguity[0] != $nothing -> tuple { v := $ambiguity[0][0] }  else -> $nothing },
+        when { $ambiguity[1] != $nothing -> tuple { v := $ambiguity[1][0] }  else -> $nothing }
+      ).filter({ x -> x != $nothing }).map({ x -> x.v })) { }
+```
+
+The filter tests the place, not the value, so a reading whose value is `$nothing` (of an alternative `x?`, say) is kept.
+
+A part of the text that two readings share (`e = x a || x b`) is transformed once for each reading, so each reading has its own objects,
+with their own identities.
+
 In `T() { p := e }` and in a modify rule, the type of `e` must conform to the type of property `p`, e.g. use `children.toOrderedSet()` for an `OrderedSet` property, `child[1].toEnum<Kind>()` for an enum property, or `as`.
 A value that does not conform is reported as an ERROR.
 
@@ -168,6 +202,6 @@ Options go before `namespace` (for the whole file) or at the start of an `asm-tr
 | Option | Meaning |
 |---|---|
 | `#override-default-transform` | start from the transform generated from the grammar: your rules replace those rules, all other rules stay as generated. Without it, the transform has only your rules, so every non-leaf, non-skip grammar rule needs one (a missing one is an error). |
-| `#create-missing-types` | create the types (and their properties) that your rules name. Without it, every type must already exist (generated, or from [types](types.md)). |
+| `#create-missing-types` | create the types (and their properties) that your rules name. Without it, every type must already exist (generated, or from [types](types.md)). A type given in a types definition is never changed: a property it lacks is an error ([ATR-013](../issues/asm-transform.md#atr-013)), also with this option. |
 
 `asm-transform B : A { }` extends transform `A`. `import-types ns` makes the types of namespace `ns` available.

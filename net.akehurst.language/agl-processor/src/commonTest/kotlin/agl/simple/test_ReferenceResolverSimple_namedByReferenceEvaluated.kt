@@ -27,7 +27,7 @@ import kotlin.test.assertTrue
 /**
  * A reference does not resolve to an element whose name is computed from that same reference.
  * Whether the name is computed from the reference is decided by the property reads of the evaluation of the identifying expression,
- * so only the list element the expression actually reads ('first', 'last', 'get(i)', '[i]', inside a lambda, ...) counts.
+ * so only the list element the expression actually reads ('first', 'last', 'getOrNothing(i)', '[i]', inside a lambda, ...) counts.
  * ('perform x x': the Perform is named by its first reference only, so the second reference resolves to it.)
  */
 class test_ReferenceResolverSimple_namedByReferenceEvaluated {
@@ -80,7 +80,7 @@ class test_ReferenceResolverSimple_namedByReferenceEvaluated {
     fun named_by_first__second_resolves_to_it() = test("ref.first.&id.reference.part.last", "def p { perform x x }", listOf(NOT_RESOLVED_X))
 
     @Test
-    fun named_by_get_0__second_resolves_to_it() = test("ref.get(0).&id.reference.part.last", "def p { perform x x }", listOf(NOT_RESOLVED_X))
+    fun named_by_getOrNothing_0__second_resolves_to_it() = test("ref.getOrNothing(0).&id.reference.part.last", "def p { perform x x }", listOf(NOT_RESOLVED_X))
 
     @Test
     fun named_by_index_0__second_resolves_to_it() = test("ref[0].&id.reference.part.last", "def p { perform x x }", listOf(NOT_RESOLVED_X))

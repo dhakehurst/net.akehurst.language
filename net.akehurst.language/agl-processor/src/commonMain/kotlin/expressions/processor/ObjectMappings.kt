@@ -23,6 +23,8 @@ import net.akehurst.kotlinx.collections.ListSeparated
 import net.akehurst.kotlinx.collections.Bag
 import net.akehurst.kotlinx.collections.OrderedSet
 import net.akehurst.kotlinx.collections.toOrderedSet
+import net.akehurst.kotlinx.collections.toBag
+import net.akehurst.kotlinx.collections.toSeparatedList
 import net.akehurst.kotlinx.reflect.KotlinxReflect
 import net.akehurst.kotlinx.reflect.ObjectReflection
 import net.akehurst.kotlinx.utils.Reference
@@ -73,6 +75,7 @@ import net.akehurst.language.agl.simple.ScopeCreator
 import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.reference.api.Identifiable
 import net.akehurst.language.objectgraph.api.TypedObject
+import net.akehurst.language.objectgraph.api.TargetIdentity
 import net.akehurst.language.types.api.MethodDefinitionResolved
 import net.akehurst.language.types.api.PropertyDeclaration
 import net.akehurst.language.types.api.PropertyDeclarationResolved
@@ -81,6 +84,11 @@ import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.types.api.TypeInstance
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.asm.TypeArgumentNamedSimple
+import net.akehurst.language.types.asm.UnionTypes
+import net.akehurst.language.types.api.TupleTypeInstance
+import net.akehurst.language.types.api.TypeArgumentNamed
+import net.akehurst.language.types.api.PropertyCharacteristic
+import net.akehurst.language.asm.simple.AsmListSimple
 import kotlin.reflect.KMutableProperty1
 import kotlin.coroutines.cancellation.CancellationException
 import net.akehurst.kotlinx.reflect.isSuspend
@@ -107,63 +115,94 @@ internal fun constructorMatchingByName(typeDef: TypeDefinition, constructorArgs:
 }
 
 /**
- * [constructorArgs] in the order of the parameters of [constructor], or as given if it is null;
- * a nothing value arrives as Unit (see nothing()), a nullable parameter is given null for it
+ * [constructorArgs] in the order of the parameters of [constructor], or as given if it is null,
+ * each as given to Kotlin code (see [nothingAsNullForKotlin]): \$nothing (Unit) is given as null, also inside collections
  */
 internal fun orderedConstructorArgs(constructor: ConstructorDefinition?, constructorArgs: Map<String, Any>): List<Any?> = when (constructor) {
-    null -> constructorArgs.values.toList()
+    null -> constructorArgs.values.map { nothingAsNullForKotlin(it) }
     else -> constructor.parameters.map { p ->
         val arg = constructorArgs[p.name.value]!!
         when {
-            Unit == arg && p.typeInstance.isNullable -> null
             // an argument for a 'ref' property is given as the Kotlin class holds it (kotlinHoldsReference)
-            true == p.property?.isReference -> refBoundValue(p.typeInstance, true, p.property!!.kotlinHoldsReference, arg)
-            else -> nothingElementsAsNull(p.typeInstance, arg)
+            true == p.property?.isReference -> nothingAsNullForKotlin(refBoundValue(p.typeInstance, true, p.property!!.kotlinHoldsReference, arg))
+            else -> nothingAsNullForKotlin(arg)
         }
     }
 }
 
-/** the declared element type of a collection type, null if [declaredType] is not a collection type */
-private fun collectionElementTypeOrNull(declaredType: TypeInstance): TypeInstance? = when (declaredType.resolvedDefinitionOrNull) {
-    is CollectionType -> declaredType.typeArguments.firstOrNull()?.type
-    else -> null
+/** constructor arguments from Kotlin code (an ExternalGetter's caller) as agl values: a null argument is \$nothing (Unit) */
+internal fun nullAsNothing(constructorArgs: Map<String, Any?>): Map<String, Any> = constructorArgs.mapValues { it.value ?: Unit }
+
+/** true if [value] is \$nothing (Unit) or holds it, looking into collections, maps and pairs */
+private fun holdsNothing(value: Any?): Boolean = when (value) {
+    Unit -> true
+    is Map<*, *> -> value.entries.any { holdsNothing(it.key) || holdsNothing(it.value) }
+    is Collection<*> -> value.any { holdsNothing(it) }
+    is Pair<*, *> -> holdsNothing(value.first) || holdsNothing(value.second)
+    else -> false
 }
 
-/** \$nothing (Unit) as an element of [value], given to a collection of [declaredType] */
-private fun hasNothingElement(declaredType: TypeInstance, value: Any?): Boolean =
-    null != collectionElementTypeOrNull(declaredType) && value is Collection<*> && value.any { Unit == it }
+/**
+ * [value] as given to Kotlin code (a constructor, a mutator, a setter by reflection, a method or function that is not std):
+ * \$nothing, which is Unit inside agl, is given as null (NK1, David 27 Dec 2026; for properties 23 Dec, for collection elements CT1 24 Dec),
+ * also inside collections, maps and pairs. The kind of collection is kept; a value that holds no \$nothing is given as it is (the same object).
+ * A declared type that cannot hold \$nothing is checked before, see [nothingNotAllowed].
+ */
+internal fun nothingAsNullForKotlin(value: Any?): Any? = when {
+    !holdsNothing(value) -> value
+    Unit == value -> null
+    value is ListSeparated<*, *, *> -> value.map { nothingAsNullForKotlin(it) }.toSeparatedList<Any?, Any?, Any?>()
+    value is OrderedSet<*> -> value.map { nothingAsNullForKotlin(it) }.toOrderedSet()
+    value is Set<*> -> value.mapTo(LinkedHashSet()) { nothingAsNullForKotlin(it) }
+    value is Bag<*> -> value.map { nothingAsNullForKotlin(it) }.toBag()
+    value is Collection<*> -> value.map { nothingAsNullForKotlin(it) }
+    value is Map<*, *> -> value.entries.associate { Pair(nothingAsNullForKotlin(it.key), nothingAsNullForKotlin(it.value)) }
+    value is Pair<*, *> -> Pair(nothingAsNullForKotlin(value.first), nothingAsNullForKotlin(value.second))
+    else -> value
+}
 
 /**
- * a collection given to a Kotlin collection whose element type is nullable: its \$nothing (Unit) elements are given as null (CT1, David 24 Dec 2026),
- * as for a nullable property (David 23 Dec 2026); the kind of collection is kept. Anything else unchanged.
+ * \$nothing given to Kotlin where [declaredType] cannot hold it: an ERROR, nothing is given to Kotlin.
+ * A non-nullable type itself (the value is \$nothing or null), or a non-nullable element type (also of maps, pairs and nested collections)
+ * that a \$nothing element is given to (David 23 Dec 2026, CT1 24 Dec 2026, NK1 27 Dec 2026). [what] names the place, e.g. "Property 'p' of 'T'".
  */
-internal fun nothingElementsAsNull(declaredType: TypeInstance, value: Any?): Any? {
-    val elementType = collectionElementTypeOrNull(declaredType) ?: return value
-    if (!elementType.isNullable || !hasNothingElement(declaredType, value)) return value
-    val asNull: (Any?) -> Any? = { if (Unit == it) null else it }
-    return when (value) {
-        is OrderedSet<*> -> value.map(asNull).toOrderedSet()
-        is Set<*> -> value.mapTo(LinkedHashSet(), asNull)
-        is Collection<*> -> value.map(asNull)
-        else -> value
+internal fun nothingNotAllowed(declaredType: TypeInstance, value: Any?, what: () -> String): Mapped.Failed? = when {
+    null == value || Unit == value -> when {
+        declaredType.isNullable -> null
+        // DP32.8: a type parameter's type argument is not known here; the interpreter's catch point for the argument has decided it (a nullable type argument)
+        declaredType is net.akehurst.language.types.asm.TypeParameterReference -> null
+        else -> Mapped.Failed("${what()} is not nullable, it cannot be set to \$nothing. Declare it nullable if it may be absent (see '\$nothing and Kotlin null' in the expressions documentation).")
+    }
+
+    else -> nonNullableElementTypeHoldingNothing(declaredType, value)?.let { elementType ->
+        Mapped.Failed("${what()} has elements of type '${elementType.signature(null, 0)}', which is not nullable, it cannot hold \$nothing. Declare the element type nullable if it may be absent (see '\$nothing and Kotlin null' in the expressions documentation).")
     }
 }
 
-/** \$nothing as an element of a collection whose declared element type is not nullable: an ERROR, nothing is given to Kotlin (CT1) */
-internal fun nothingElementForNonNullable(declaredType: TypeInstance, value: Any?, what: () -> String): Mapped.Failed? {
-    val elementType = collectionElementTypeOrNull(declaredType) ?: return null
+/** the first non-nullable element type of [declaredType] (a collection, map or pair type) that is given a \$nothing element in [value], null if none */
+private fun nonNullableElementTypeHoldingNothing(declaredType: TypeInstance, value: Any?): TypeInstance? {
+    val args = declaredType.typeArguments.map { it.type }
+    val element = { t: TypeInstance, v: Any? ->
+        when (v) {
+            // as for the type itself (DP32.8): a type parameter's type argument is not known here, the static check has decided it
+            Unit -> if (t.isNullable || t is net.akehurst.language.types.asm.TypeParameterReference) null else t
+            else -> nonNullableElementTypeHoldingNothing(t, v)
+        }
+    }
     return when {
-        !elementType.isNullable && hasNothingElement(declaredType, value) ->
-            Mapped.Failed("${what()} has elements of type '${elementType.signature(null, 0)}', which is not nullable, it cannot hold \$nothing.")
-
+        value is Map<*, *> && args.size >= 2 -> value.entries.firstNotNullOfOrNull { element(args[0], it.key) ?: element(args[1], it.value) }
+        value is Collection<*> && args.isNotEmpty() -> value.firstNotNullOfOrNull { element(args[0], it) }
+        value is Pair<*, *> && args.size >= 2 -> element(args[0], value.first) ?: element(args[1], value.second)
         else -> null
     }
 }
 
-/** the first argument of [constructor] that holds \$nothing elements its declared element type cannot hold, as a failure (CT1) */
-internal fun nothingElementInConstructorArgs(typeDef: TypeDefinition, constructor: ConstructorDefinition?, constructorArgs: Map<String, Any>): Mapped.Failed? =
+/** the first argument of [constructor] that holds \$nothing its declared type cannot hold, as a failure */
+internal fun nothingInConstructorArgs(typeDef: TypeDefinition, constructor: ConstructorDefinition?, constructorArgs: Map<String, Any>): Mapped.Failed? =
     constructor?.parameters?.firstNotNullOfOrNull { p ->
-        nothingElementForNonNullable(p.typeInstance, constructorArgs[p.name.value]) { "Constructor parameter '${p.name.value}' of '${typeDef.qualifiedName.value}'" }
+        constructorArgs[p.name.value]?.let { arg ->
+            nothingNotAllowed(p.typeInstance, arg) { "Constructor parameter '${p.name.value}' of '${typeDef.qualifiedName.value}'" }
+        }
     }
 
 /**
@@ -315,11 +354,42 @@ class StdMapping(
  * Not handled if the name is not found, the next mapping is asked.
  */
 class AsmStructureTypeMapping(
-    private val typeOfQualifiedNameOrNull: (qualifiedName: QualifiedName) -> TypeInstance?
+    private val typeOfQualifiedNameOrNull: (qualifiedName: QualifiedName) -> TypeInstance?,
+    /** the type of a field value of a tuple */
+    private val typeOfValue: (value: Any?) -> TypeInstance
 ) : ObjectMapping {
     override fun typeOf(obj: Any, ifNotFound: TypeInstance): Mapped<TypeInstance> = when (obj) {
-        is AsmStructure -> typeOfQualifiedNameOrNull(obj.qualifiedTypeName)?.let { Mapped.Handled(it) } ?: Mapped.NotMine
+        // V-Tuple (Part I): a tuple value has the tuple type of its fields, not the bare 'TupleType' its qualified name gives
+        is AsmStructure if obj.qualifiedTypeName == StdLibDefault.TupleType.qualifiedName -> Mapped.Handled(tupleTypeOfValue(obj))
+        is AsmStructure -> typeOfQualifiedNameOrNull(obj.qualifiedTypeName)?.let { Mapped.Handled(runtimeTypeOfStructure(it, obj)) } ?: Mapped.NotMine
         else -> Mapped.NotMine
+    }
+
+    /** the type of tuple value [obj] from its fields: a field marked 'ref' (DP33a) has the type the reference records, the others the type of their value */
+    private fun tupleTypeOfValue(obj: AsmStructure): TypeInstance {
+        val marked = (obj as? AsmStructureSimple)?.markedFields ?: emptySet()
+        val tArgs = obj.property.values.map { p ->
+            val isMarked = p.name in marked
+            val vt = typeOfValue(p.value)
+            val ft = when {
+                isMarked && vt.resolvedDefinitionOrNull == StdLibDefault.Reference -> vt.typeArguments.firstOrNull()?.type ?: StdLibDefault.AnyType
+                else -> vt
+            }
+            TypeArgumentNamedSimple(PropertyName(p.name.value), ft, if (isMarked) setOf(PropertyCharacteristic.REFERENCE) else emptySet())
+        }
+        return StdLibDefault.TupleType.typeTuple(tArgs)
+    }
+}
+
+/**
+ * the run-time type of the structure [obj], whose type without arguments is [type]: with the type arguments of its creation
+ * (Part II E-New, David 30 Dec 2026: agl objects keep their type arguments); [type] if it has none
+ */
+internal fun runtimeTypeOfStructure(type: TypeInstance, obj: AsmStructure): TypeInstance {
+    val td = type.resolvedDefinitionOrNull ?: return type
+    return when {
+        obj.typeArguments.isEmpty() || obj.typeArguments.size != td.typeParameters.size -> type
+        else -> td.type(obj.typeArguments.map { it.asTypeArgument }, type.isNullable)
     }
 }
 
@@ -341,7 +411,7 @@ class BuilderBindingMapping : ObjectMapping {
 
     override fun create(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> {
         val con = constructorMatchingByName(typeDef, constructorArgs) ?: return Mapped.NotMine
-        nothingElementInConstructorArgs(typeDef, con, constructorArgs)?.let { return it }
+        nothingInConstructorArgs(typeDef, con, constructorArgs)?.let { return it }
         return when {
             null != con.execution -> Mapped.Handled(con.execution!!.invoke(orderedConstructorArgs(con, constructorArgs)))
             null != con.executionSuspend -> suspendOnly("Constructor", typeDef.qualifiedName.value)
@@ -351,7 +421,7 @@ class BuilderBindingMapping : ObjectMapping {
 
     override suspend fun createSuspend(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> {
         val con = constructorMatchingByName(typeDef, constructorArgs) ?: return Mapped.NotMine
-        nothingElementInConstructorArgs(typeDef, con, constructorArgs)?.let { return it }
+        nothingInConstructorArgs(typeDef, con, constructorArgs)?.let { return it }
         val execSuspend = con.executionSuspend
         return when {
             null != execSuspend -> Mapped.Handled(execSuspend.invoke(orderedConstructorArgs(con, constructorArgs)))
@@ -403,9 +473,9 @@ class BuilderBindingMapping : ObjectMapping {
         if (isAsm(obj)) return Mapped.NotMine
         val decl = property?.original ?: return Mapped.NotMine
         if (!hasMutator(decl)) return Mapped.NotMine
-        nothingForNonNullable(typeDef, property, propertyName, value)?.let { return it }
-        nothingElementForNonNullable(property.typeInstance, value) { "Property '$propertyName' of '${typeDef?.qualifiedName?.value ?: ""}'" }?.let { return it }
-        val v = refBoundValue(property.typeInstance, isReference || property.isReference, property.kotlinHoldsReference, nothingElementsAsNull(property.typeInstance, nothingAsNull(value)))
+        nothingNotAllowed(property.typeInstance, value) { "Property '$propertyName' of '${typeDef?.qualifiedName?.value ?: ""}'" }?.let { return it }
+        // \$nothing is given to the mutator as null, the binding decides what null means (David 23 Dec 2026)
+        val v = nothingAsNullForKotlin(refBoundValue(property.typeInstance, isReference || property.isReference, property.kotlinHoldsReference, value))
         return when {
             null == decl.mutator && null != decl.mutatorSuspend && !isKMutable(decl) ->
                 Mapped.Failed("Property '$propertyName' of '${typeDef?.qualifiedName?.value ?: ""}' has only a suspend binding, it cannot be set by a non-suspending call.")
@@ -420,9 +490,9 @@ class BuilderBindingMapping : ObjectMapping {
         if (isAsm(obj)) return Mapped.NotMine
         val decl = property?.original ?: return Mapped.NotMine
         if (!hasMutator(decl)) return Mapped.NotMine
-        nothingForNonNullable(typeDef, property, propertyName, value)?.let { return it }
-        nothingElementForNonNullable(property.typeInstance, value) { "Property '$propertyName' of '${typeDef?.qualifiedName?.value ?: ""}'" }?.let { return it }
-        val v = refBoundValue(property.typeInstance, isReference || property.isReference, property.kotlinHoldsReference, nothingElementsAsNull(property.typeInstance, nothingAsNull(value)))
+        nothingNotAllowed(property.typeInstance, value) { "Property '$propertyName' of '${typeDef?.qualifiedName?.value ?: ""}'" }?.let { return it }
+        // \$nothing is given to the mutator as null, the binding decides what null means (David 23 Dec 2026)
+        val v = nothingAsNullForKotlin(refBoundValue(property.typeInstance, isReference || property.isReference, property.kotlinHoldsReference, value))
         return try {
             when {
                 setByKProperty(obj, decl, v) -> Unit
@@ -435,17 +505,6 @@ class BuilderBindingMapping : ObjectMapping {
         } catch (e: Throwable) {
             mutatorFailed(typeDef, propertyName, e)
         }
-    }
-
-    /** \$nothing arrives as Unit (see nothing()); a mutator is given null for it, the binding decides what null means (David 23 Dec 2026) */
-    private fun nothingAsNull(value: Any?): Any? = if (Unit == value) null else value
-
-    /** \$nothing (Unit, or null) for a property whose declared type is not nullable: an ERROR, the mutator is not called (David 23 Dec 2026) */
-    private fun nothingForNonNullable(typeDef: TypeDefinition?, property: PropertyDeclarationResolved, propertyName: String, value: Any?): Mapped<Unit>? = when {
-        (null == value || Unit == value) && !property.typeInstance.isNullable ->
-            Mapped.Failed("Property '$propertyName' of '${typeDef?.qualifiedName?.value ?: ""}' is not nullable, it cannot be set to \$nothing.")
-
-        else -> null
     }
 
     /** an exception from a bound mutator is an ERROR (as BT2 for accessors), the exception is the issue's data */
@@ -525,7 +584,8 @@ class ExternalGetterMapping(
     }
 
     override fun create(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> = when (byReflection) {
-        null -> asmSimple?.createStructureMapped(typeDef.qualifiedName, constructorArgs) ?: Mapped.Handled(externalGetter.createStructure(typeDef.qualifiedName, constructorArgs))
+        // an application's ExternalGetter is Kotlin code: \$nothing is given to it as null (NK3, David 27 Dec 2026)
+        null -> asmSimple?.createStructureMapped(typeDef.qualifiedName, constructorArgs) ?: Mapped.Handled(externalGetter.createStructure(typeDef.qualifiedName, constructorArgs.mapValues { nothingAsNullForKotlin(it.value) }))
         else -> when (val r = byReflection.reflectionMapping.create(typeDef, constructorArgs)) {
             Mapped.NotMine -> byReflection.asmSimpleMapping.create(typeDef, constructorArgs)
             else -> r
@@ -534,7 +594,7 @@ class ExternalGetterMapping(
 
     // an ExternalGetterByReflection creates nothing from a suspending source, it is asked as [create], so that a failure is reported, not thrown (A1)
     override suspend fun createSuspend(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> = when (byReflection) {
-        null -> asmSimple?.createStructureMapped(typeDef.qualifiedName, constructorArgs) ?: Mapped.Handled(externalGetter.createStructureSuspend(typeDef.qualifiedName, constructorArgs))
+        null -> asmSimple?.createStructureMapped(typeDef.qualifiedName, constructorArgs) ?: Mapped.Handled(externalGetter.createStructureSuspend(typeDef.qualifiedName, constructorArgs.mapValues { nothingAsNullForKotlin(it.value) }))
         else -> create(typeDef, constructorArgs)
     }
 
@@ -554,9 +614,10 @@ class ExternalGetterMapping(
 
     override fun setProperty(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String, isReference: Boolean, value: Any?): Mapped<Unit> = when (byReflection) {
         null -> when (asmSimple) {
-            null -> Mapped.Handled(externalGetter.setProperty(obj, propertyName, isReference, value))
+            // an application's ExternalGetter is Kotlin code: \$nothing is given to it as null (NK1, David 27 Dec 2026)
+            null -> Mapped.Handled(externalGetter.setProperty(obj, propertyName, isReference, nothingAsNullForKotlin(value)))
             else -> when (val r = asmSimple.setPropertyMapped(obj, propertyName, isReference, value)) {
-                Mapped.NotMine -> Mapped.Handled(externalGetter.setProperty(obj, propertyName, isReference, value)) // as before: not an ASM object is not settable
+                Mapped.NotMine -> Mapped.Handled(externalGetter.setProperty(obj, propertyName, isReference, nothingAsNullForKotlin(value))) // as before: not an ASM object is not settable
                 else -> r
             }
         }
@@ -568,7 +629,7 @@ class ExternalGetterMapping(
 
     override suspend fun setPropertySuspend(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String, isReference: Boolean, value: Any?): Mapped<Unit> = when (byReflection) {
         null -> when (asmSimple) {
-            null -> Mapped.Handled(externalGetter.setPropertySuspend(obj, propertyName, isReference, value))
+            null -> Mapped.Handled(externalGetter.setPropertySuspend(obj, propertyName, isReference, nothingAsNullForKotlin(value)))
             else -> setProperty(obj, typeDef, property, propertyName, isReference, value)
         }
         else -> setProperty(obj, typeDef, property, propertyName, isReference, value)
@@ -577,9 +638,10 @@ class ExternalGetterMapping(
     // the ExternalGetter holds the links (as before S6)
     override fun getLinkEnd(association: TypesAssociation, end: AssociationEnd, obj: Any): Mapped<Any?> = Mapped.Handled(externalGetter.getLinkEnd(association, end, obj))
     override suspend fun getLinkEndSuspend(association: TypesAssociation, end: AssociationEnd, obj: Any): Mapped<Any?> = Mapped.Handled(externalGetter.getLinkEndSuspend(association, end, obj))
-    override fun setLinkEnd(association: TypesAssociation, end: AssociationEnd, obj: Any, value: Any?): Mapped<Unit> = Mapped.Handled(externalGetter.setLinkEnd(association, end, obj, value))
+    // links are given to the ExternalGetter as Kotlin values: \$nothing is null (NK3, David 27 Dec 2026); a null link end reads as \$nothing
+    override fun setLinkEnd(association: TypesAssociation, end: AssociationEnd, obj: Any, value: Any?): Mapped<Unit> = Mapped.Handled(externalGetter.setLinkEnd(association, end, obj, nothingAsNullForKotlin(value)))
     override suspend fun setLinkEndSuspend(association: TypesAssociation, end: AssociationEnd, obj: Any, value: Any?): Mapped<Unit> =
-        Mapped.Handled(externalGetter.setLinkEndSuspend(association, end, obj, value))
+        Mapped.Handled(externalGetter.setLinkEndSuspend(association, end, obj, nothingAsNullForKotlin(value)))
 
     override fun objectGraphComplete(roots: List<Any>): Mapped<Unit> = asmSimple?.objectGraphCompleteMapped(roots) ?: Mapped.Handled(externalGetter.objectGraphComplete(roots))
 }
@@ -649,7 +711,7 @@ class AsmSimpleMapping(
             }
             else -> return Mapped.NotMine
         }
-        return td?.let { Mapped.Handled(it.type()) } ?: Mapped.NotMine
+        return td?.let { Mapped.Handled(if (obj is AsmStructure) runtimeTypeOfStructure(it.type(), obj) else it.type()) } ?: Mapped.NotMine
     }
 
     /** the identities of the AsmStructures created by this mapping (only if a [crossReferenceDomain] is given) */
@@ -667,6 +729,7 @@ class AsmSimpleMapping(
                 // EP58, ID1: a reference to a structure follows the structure's identity, also one that it is given later
                 isReference && v is AsmStructure -> generatedReferenceTo(typeDef.qualifiedName, k, v)
                 isReference -> referenceValueFor(v, declared?.typeInstance) ?: v
+                // DP33a: a tuple is stored as it is, its marked fields already hold references
                 else -> v.also { contained.add(it) }
             }
             obj.setProperty(PropertyValueName(k), value)
@@ -714,10 +777,60 @@ class AsmSimpleMapping(
         return ref
     }
 
+    /**
+     * DP12 (David 28 Dec 2026): this mapping implements every data and value type (as AsmStructures); a constructor parameter
+     * without characteristics sets no property; unless an initialiser of the type or a supertype reads it (issue #84, W15), it is not used: a WARNING
+     */
+    override fun checkImplementation(typeDef: TypeDefinition): Mapped<Unit> {
+        val constructors = when (typeDef) {
+            is DataType -> typeDef.constructors
+            is ValueType -> typeDef.constructors
+            else -> return Mapped.NotMine
+        }
+        val E = net.akehurst.language.types.processor.TypesDefiningExpressions
+        val order = E.initialiserOrder(typeDef)
+        val readByInitialisers = order.flatMap { (_, d) -> d.initialiser?.let { E.parse(it) }?.let { E.sameObjectReads(it) } ?: emptySet() }.toSet()
+        val issues = constructors.filter { null == it.execution && null == it.executionSuspend }.flatMap { c ->
+            c.parameters.filter { null == it.property && it.name.value !in readByInitialisers }.map { p ->
+                MappedIssue(
+                    LanguageIssueKind.WARNING,
+                    "Constructor parameter '${p.name.value}' of '${typeDef.name.value}' is not marked 'val' or 'var', so it sets no property, no initialiser reads it, and the type has no Kotlin class to use it",
+                    definition = net.akehurst.language.types.processor.TypesIssues.TYP_034_UNUSED_CONSTRUCTOR_PARAMETER
+                )
+            }
+        }
+        return Mapped.Handled(Unit, issues.distinctBy { it.message })
+    }
+
     override fun objectGraphComplete(roots: List<Any>): Mapped<Unit> {
         val issues = mutableListOf<MappedIssue>()
         _identities?.complete(roots, issues)
         return Mapped.Handled(Unit, issues)
+    }
+
+    override fun existingGraph(roots: List<Any>): Mapped<Unit> {
+        _identities?.existingGraph(roots)
+        return Mapped.Handled(Unit)
+    }
+
+    override fun containedIn(obj: Any, container: Any): Mapped<Unit> = when {
+        obj !is AsmStructure || container !is AsmStructure -> Mapped.NotMine
+        else -> {
+            _identities?.containedIn(obj, container)
+            Mapped.Handled(Unit)
+        }
+    }
+
+    override fun identityOf(obj: Any): Mapped<TargetIdentity> = when {
+        obj !is AsmStructure -> Mapped.NotMine
+        else -> Mapped.Handled(_identities?.identityOf(obj) ?: TargetIdentity.None)
+    }
+
+    override fun identityAsIfAt(typeDef: TypeDefinition, constructorArgs: Map<String, Any>, container: Any?): Mapped<TargetIdentity> = when {
+        // the structures this mapping makes: those of a type defined in its types domain
+        typeDef !is StructuredType || (null != container && container !is AsmStructure) -> Mapped.NotMine
+        typesDomain.findTypeByQualifiedNameOrNull(typeDef.qualifiedName) == null -> Mapped.NotMine
+        else -> Mapped.Handled(_identities?.identityAsIfAt(typeDef.qualifiedName, constructorArgs, container as AsmStructure?) ?: TargetIdentity.None)
     }
 
     // TODO #84 a derived property of an AsmStructure is not computed (only stored values are read)
@@ -761,6 +874,13 @@ class AsmSimpleMapping(
      * one declared with the referred type (e.g. 'ref general: Type') gives the referred element, \$nothing until it is resolved.
      * With no declared type (property not found) a reference gives the referred element.
      */
+    /** DP9.5, DP15 C4 (David 28 Dec 2026): the targets read from a ref Set or OrderedSet merge elements equal by agl '==' (the first is kept) */
+    private fun ofDeclaredKind(targets: List<Any?>, declared: TypeInstance?): Any = when (declared?.qualifiedTypeName) {
+        StdLibDefault.OrderedSet.qualifiedName -> targets.aglDistinct().toOrderedSet()
+        StdLibDefault.Set.qualifiedName -> targets.aglDistinct().toCollection(LinkedHashSet())
+        else -> targets
+    }
+
     private fun storedValue(v: Any?, declared: TypeInstance?): Any? {
         val kind = refValueKind(declared)
         return when (v) {
@@ -774,15 +894,23 @@ class AsmSimpleMapping(
                 v is AsmListSeparated -> v.raw
                 v.elements.any { it is AsmReference } -> when (kind) {
                     RefValueKind.NAME -> v.elements.map { el -> if (el is AsmReference) el.written else el.raw }
-                    else -> v.elements.mapNotNull { el -> if (el is AsmReference) el.value else el.raw }
+                    // DP7a, DP16a: an unresolved element reads as \$nothing (the interpreter fails the read after resolution unless the element type is nullable)
+                    else -> ofDeclaredKind(v.elements.map { el -> if (el is AsmReference) (el.value ?: Unit) else el.raw }, declared)
                 }
-                // a reference not yet converted, declared with the referred type: not a value of that type
+                // references not yet converted, declared with the referred type: each is unresolved, \$nothing (DP16a)
                 RefValueKind.TARGET == kind && v.elements.isNotEmpty() && v.elements.all { it is AsmPrimitive && it.isStdString } -> when {
-                    declared?.resolvedDefinition is CollectionType -> emptyList<Any>()
+                    declared?.resolvedDefinition is CollectionType -> ofDeclaredKind(v.elements.map { Unit }, declared)
                     else -> Unit
                 }
 
                 else -> v.raw
+            }
+
+            // DP13a (David 28 Dec 2026): a ref Map holds references as its values; they read as their targets, an unresolved one as \$nothing
+            is Map<*, *> -> when {
+                RefValueKind.TARGET == kind && v.values.any { it is AsmReference } ->
+                    v.entries.associateTo(LinkedHashMap()) { (k, e) -> Pair(k, if (e is AsmReference) (e.value ?: Unit) else e) }
+                else -> v
             }
 
             // a reference not yet converted (the name as written), declared with the referred type: \$nothing until it is resolved
@@ -793,7 +921,7 @@ class AsmSimpleMapping(
 
             is List<*> -> when {
                 RefValueKind.TARGET == kind && v.isNotEmpty() && v.all { it is String } -> when {
-                    declared?.resolvedDefinition is CollectionType -> emptyList<Any>()
+                    declared?.resolvedDefinition is CollectionType -> ofDeclaredKind(v.map { Unit }, declared)
                     else -> Unit
                 }
 
@@ -935,7 +1063,7 @@ class ReflectionMapping(
 
     override suspend fun createSuspend(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> {
         val con = constructorMatchingByName(typeDef, constructorArgs)
-        nothingElementInConstructorArgs(typeDef, con, constructorArgs)?.let { return it }
+        nothingInConstructorArgs(typeDef, con, constructorArgs)?.let { return it }
         val execSuspend = con?.executionSuspend
         return when {
             null != execSuspend -> Mapped.Handled(execSuspend.invoke(orderedConstructorArgs(con, constructorArgs)))
@@ -945,7 +1073,7 @@ class ReflectionMapping(
 
     private inline fun createWith(typeDef: TypeDefinition, constructorArgs: Map<String, Any>, execution: (ConstructorDefinition) -> Mapped<Any?>?): Mapped<Any?> {
         val con = constructorMatchingByName(typeDef, constructorArgs)
-        nothingElementInConstructorArgs(typeDef, con, constructorArgs)?.let { return it }
+        nothingInConstructorArgs(typeDef, con, constructorArgs)?.let { return it }
         con?.let { execution(it) }?.let { return it }
         val args = orderedConstructorArgs(con, constructorArgs)
         return when (typeDef) {
@@ -960,6 +1088,49 @@ class ReflectionMapping(
 
     private fun classOrNull(typeDef: TypeDefinition): KClass<*>? =
         typeDef.implementation ?: runCatching { KotlinxReflect.classForName(className(typeDef.qualifiedName)) }.getOrNull()
+
+    /**
+     * W12 (DP6b, David 28 Dec 2026): a type with a Kotlin class is implemented by it; each method it declares (without an execution
+     * given with the types builder) must have a function of that name in the class whose parameters are exactly the declared ones.
+     * Where the platform cannot tell the functions of a class (a class not registered with kotlinx-reflect outside the JVM), nothing is checked.
+     */
+    override fun checkImplementation(typeDef: TypeDefinition): Mapped<Unit> {
+        if (typeDef !is StructuredType) return Mapped.NotMine
+        val cls = classOrNull(typeDef) ?: return Mapped.NotMine
+        val issues = typeDef.method.filter { null == it.execution && null == it.executionSuspend }.mapNotNull { m ->
+            val candidates = kotlinFunctionParameterClasses(cls, m.name.value) ?: return@mapNotNull null
+            val declared = m.parameters.map { kotlinClassOf(it.typeInstance) }
+            val sig = m.parameters.joinToString { "${it.name.value}: ${it.typeInstance.signature(typeDef.namespace, 0)}" }
+            val fits = candidates.any { c -> c.size == declared.size && c.zip(declared).all { (k, d) -> null == k || null == d || k == d } }
+            when {
+                fits -> null
+                candidates.isEmpty() -> MappedIssue.error(
+                    "Method '${m.name.value}($sig)' of '${typeDef.name.value}' has no function '${m.name.value}' in its Kotlin class '${cls.simpleName}'"
+                ).copy(definition = net.akehurst.language.types.processor.TypesIssues.TYP_035_METHOD_NOT_IMPLEMENTED)
+                else -> MappedIssue.error(
+                    "Method '${m.name.value}($sig)' of '${typeDef.name.value}': no function '${m.name.value}' of its Kotlin class '${cls.simpleName}' has exactly these parameters"
+                ).copy(definition = net.akehurst.language.types.processor.TypesIssues.TYP_035_METHOD_NOT_IMPLEMENTED)
+            }
+        }
+        return Mapped.Handled(Unit, issues)
+    }
+
+    /** the Kotlin class a value of declared type [t] has, null if it is not one known class (then it is not compared) */
+    private fun kotlinClassOf(t: TypeInstance): KClass<*>? {
+        val d = t.resolvedDefinitionOrNull ?: return null
+        return when (d) {
+            StdLibDefault.String.resolvedDefinition -> String::class
+            StdLibDefault.Integer.resolvedDefinition -> Long::class
+            StdLibDefault.Real.resolvedDefinition -> Double::class
+            StdLibDefault.Boolean.resolvedDefinition -> Boolean::class
+            StdLibDefault.List -> List::class
+            StdLibDefault.Set -> Set::class
+            StdLibDefault.Map -> Map::class
+            StdLibDefault.Collection -> Collection::class
+            is StructuredType -> classOrNull(d)
+            else -> null
+        }
+    }
 
     /** a failure to construct (e.g. arguments that do not fit the constructor) is a failed answer, reported by the accessor-mutator (EH, A1) */
     private fun construct(typeDef: TypeDefinition, cls: () -> KClass<*>, vararg constructorArgs: Any?): Mapped<Any?> = try {
@@ -995,12 +1166,13 @@ class ReflectionMapping(
         is Unit -> Mapped.Handled(Unit) // do nothing
         is AsmStructure, is AsmReference -> Mapped.NotMine
         else -> {
-            val failed = property?.let { p -> nothingElementForNonNullable(p.typeInstance, value) { "Property '$propertyName' of '${typeDef?.qualifiedName?.value ?: ""}'" } }
+            val failed = property?.let { p -> nothingNotAllowed(p.typeInstance, value) { "Property '$propertyName' of '${typeDef?.qualifiedName?.value ?: ""}'" } }
             if (null != failed) {
                 failed
             } else {
-                // a 'ref' property set by reflection is given as its Kotlin class holds it (kotlinHoldsReference)
-                val v = property?.let { refBoundValue(it.typeInstance, isReference || it.isReference, it.kotlinHoldsReference, nothingElementsAsNull(it.typeInstance, value)) } ?: value
+                // a 'ref' property set by reflection is given as its Kotlin class holds it (kotlinHoldsReference);
+                // \$nothing is set as null (NK1, David 27 Dec 2026), also inside collections
+                val v = nothingAsNullForKotlin(property?.let { refBoundValue(it.typeInstance, isReference || it.isReference, it.kotlinHoldsReference, value) } ?: value)
                 val reflect = obj.reflect()
                 val set = runCatching { reflect.setProperty(propertyName, v) }.isSuccess
                         || setContentOfCollection(reflect, propertyName, v)
@@ -1292,6 +1464,97 @@ internal class ScopedIdentities(
         }
         if (null != declared) _declared.add(el) else _declared.remove(el)
         el.semanticQualifiedPath = declared ?: deduced
+    }
+
+    // --- #93: identities for finding an existing partner (Part III, "Finding the partner by a references identity") ---
+
+    /** the structures reached from [roots] are an existing graph: their containers are recorded (nothing else is changed or reported) */
+    fun existingGraph(roots: List<Any>) {
+        val visited = mutableSetOf<AsmStructure>()
+        fun visit(el: AsmStructure) {
+            if (visited.add(el).not()) return
+            el.children.filterIsInstance<AsmStructure>().forEach { ch ->
+                if (null == _container[ch]) _container[ch] = el
+                visit(ch)
+            }
+        }
+        roots.filterIsInstance<AsmStructure>().forEach { visit(it) }
+    }
+
+    /** [el] is held by [container] through a composite association end (a link, not one of [container]'s children) */
+    fun containedIn(el: AsmStructure, container: AsmStructure) {
+        if (null == _container[el]) _container[el] = container
+    }
+
+    /** the identity of the existing structure [el] at the place it is in */
+    fun identityOf(el: AsmStructure): TargetIdentity = identityAt(el, _container[el], null)
+
+    /**
+     * the identity a structure of type [typeName] made with [constructorArgs] would have if contained in [container] (null: the root scope).
+     * A structure is made for it here, but it is not recorded anywhere and nothing refers to it, so making it changes nothing.
+     */
+    fun identityAsIfAt(typeName: QualifiedName, constructorArgs: Map<String, Any>, container: AsmStructure?): TargetIdentity {
+        val candidate = AsmStructureSimple(typeName)
+        constructorArgs.forEach { (k, v) -> candidate.setProperty(PropertyValueName(k), v) }
+        val identifiables = crossReferenceDomain.allIdentifiablesFor(typesDomain, typeName)
+        val local = localIdentitiesOf(candidate, null, identifiables)
+        return identityAt(candidate, container, local)
+    }
+
+    /**
+     * the identity of [el] when in [container]: a declared identity ('globally-identify') if its type has one, else the anchor (nearest enclosing unnamed
+     * scope owner, or the root) and the names from there; [candidateLocal] are the local identities of a structure that is not recorded
+     */
+    private fun identityAt(el: AsmStructure, container: AsmStructure?, candidateLocal: Map<String, Any>?, declaredFirst: Boolean = true): TargetIdentity {
+        val gid = if (declaredFirst) crossReferenceDomain.globalIdentifyingExpressionFor(typesDomain, el.qualifiedTypeName).singleOrNull else null
+        if (null != gid) {
+            // a declared identity is unique in the whole model; one that reads the container is computed only for a contained structure (A4)
+            val declared = when {
+                null == candidateLocal -> declaredGlobalIdentityOf(el)
+                else -> evaluating(null) { SemanticAnalyserSimple.globalIdentityOf(it, gid, el).getOrNull() }
+            }
+            return declared?.let { TargetIdentity.Known(true, null, it) }
+                ?: TargetIdentity.NotKnown("the global identity ('globally-identify') of '${el.qualifiedTypeName.value}' has no value here")
+        }
+        val identifiables = crossReferenceDomain.allIdentifiablesFor(typesDomain, el.qualifiedTypeName)
+        if (identifiables.isEmpty()) return TargetIdentity.None
+        val owner = scopeOwnerFrom(container)
+        val scopeType = owner?.qualifiedTypeName ?: CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME
+        val match = crossReferenceDomain.identifyingExpressionFor(typesDomain, scopeType, el.qualifiedTypeName).singleOrNull ?: return TargetIdentity.None
+        val localValues = candidateLocal ?: _local.getOrPut(el) { Local(localIdentitiesOf(el, null)) }.values
+        val localNames = when (val local = localValues[keyOf(match)]) {
+            is String -> listOf(local)
+            is List<*> -> local.map { it as String }
+            // an existing structure with no value has no identity in this scope; a candidate's is not known (it must have one after construction)
+            else -> return if (null == candidateLocal) TargetIdentity.None else TargetIdentity.NotKnown("'${el.qualifiedTypeName.value}' has no identity after construction")
+        }
+        val inScope = evaluating(null) { SemanticAnalyserSimple.inScopePathFor(it, crossReferenceDomain, scopeType, el) }
+        return when (val ownerId = anchorAndNamesOf(owner)) {
+            null -> TargetIdentity.NotKnown("the scope owner of '${el.qualifiedTypeName.value}' has no identity")
+            else -> TargetIdentity.Known(false, ownerId.first, ownerId.second + (inScope ?: emptyList()) + localNames)
+        }
+    }
+
+    /** the innermost structure from [start] up (itself included) whose type defines a scope, null if none (the root scope) */
+    private fun scopeOwnerFrom(start: AsmStructure?): AsmStructure? {
+        var owner = start
+        while (null != owner && crossReferenceDomain.isScopeDefinedFor(typesDomain, owner.qualifiedTypeName).not()) owner = _container[owner]
+        return owner
+    }
+
+    /**
+     * the anchor and names of the scope that [owner] owns: none and no names for the root scope (no owner, or an outermost owner, as a sentence root);
+     * an unnamed owner is the anchor itself; a named one adds its local name to the anchor and names of its own scope; null if not known
+     */
+    private fun anchorAndNamesOf(owner: AsmStructure?): Pair<AsmStructure?, List<String>>? {
+        if (null == owner || null == _container[owner]) return Pair(null, emptyList())
+        // the names of a scope are the deduced identity of its owner (its semanticScopePath), also when the owner has a declared identity
+        return when (val id = identityAt(owner, _container[owner], null, declaredFirst = false)) {
+            is TargetIdentity.Known -> Pair(id.anchor as AsmStructure?, id.names)
+
+            TargetIdentity.None -> Pair(owner, emptyList())
+            is TargetIdentity.NotKnown -> null
+        }
     }
 
     /** the path of the scope that [el] is in, as for its global identity, without its own name */

@@ -134,6 +134,9 @@ interface M2mTransformRule : Formatable {
 interface DomainSignature {
     val domainRef: DomainReference
     val variable: VariableDefinition
+
+    /** 'unique domain ..' (David 30 Dec 2026): each object of the other domains relates by the rule to only one object of this domain */
+    val isUnique: Boolean
 }
 
 interface VariableDefinition {
@@ -204,9 +207,38 @@ interface RuleWhenMappingHoldsForAll : RuleWhen
 
 interface RuleWhere : RuleCall
 interface RuleWhereCallRelation : RuleWhere
-interface RuleWhereCallRelationForAll : RuleWhere
+interface RuleWhereCallRelationForAll : RuleWhereForAll
 interface RuleWhereCallMapping : RuleWhere
-interface RuleWhereCallMappingForAll : RuleWhere
+interface RuleWhereCallMappingForAll : RuleWhereForAll
+
+/** 'relate all' / 'map all', with the bounds on the number of elements related (R3d) */
+interface RuleWhereForAll : RuleWhere {
+    val bounds: CallBounds
+}
+
+/**
+ * R3d (David 28 Dec 2026): the bounds of a collection call 'relate all[min..max]' / 'map all[min..max]';
+ * [max] null is '*'; plain 'all' is [0..*]; 'opt' is the short form of [0..1] ([isOpt] keeps how it was written).
+ * With max <= 1 the value of a domain may be a single (nullable) value instead of a collection: \$nothing is no element.
+ */
+interface CallBounds {
+    val min: Int
+    val max: Int?
+    val isOpt: Boolean
+
+    /** true if [count] elements are within the bounds */
+    fun allows(count: Int): Boolean = count >= min && (null == max || count <= max!!)
+
+    /** at most one element, so a domain value may be a single nullable value */
+    val atMostOne: Boolean get() = max.let { null != it && it <= 1 }
+
+    /** 'all', 'all[1..3]', 'all[0..*]' or 'opt' */
+    fun keyword(): String = when {
+        isOpt -> "opt"
+        0 == min && null == max -> "all"
+        else -> "all[$min..${max?.toString() ?: "*"}]"
+    }
+}
 
 interface M2MTransformRelation : M2mTransformPatternRule {
 

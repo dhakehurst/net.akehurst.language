@@ -21,7 +21,7 @@ grammar Hello {
 ```
 
 A namespace can hold several grammars. The last one is the target grammar, used by the processor.
-The first non-skip rule of the target grammar is the default goal rule (the rule a sentence must match).
+The first non-skip rule of the target grammar that is not an override is the default goal rule (the rule a sentence must match).
 
 ## Rules
 
@@ -30,7 +30,7 @@ A rule is `name = right-hand-side ;`.
 | Syntax | Meaning |
 |---|---|
 | `'if'` | literal text |
-| `"[a-z]+"` | regular expression (Kotlin `Regex` syntax) |
+| `"[a-z]+"` | regular expression (Kotlin `Regex` syntax, without back references and a few other constructs, see [GRM-040](../issues/grammar.md#grm-040)) |
 | `a b c` | concatenation: `a` then `b` then `c` |
 | `a \| b` | choice, see below |
 | `a \|\| b` | ambiguous choice: keep every alternative that matches |
@@ -96,12 +96,24 @@ r = 'a' 'b' ;
 `abc` parses as `S { X : 'abc' }`, but `a b c` does not parse, because `X` allows no white space inside it.
 `( a b c )` parses as `S { T { '(' r { 'a' 'b' } 'c' ')' } }` (with the `WS` nodes), because `r` is used from the normal rule `T`.
 
+A rule that is used only inside leaves (directly, or through other such rules) is only text: it is not a rule of the parser
+(so it cannot be a goal) and has no generated type, but it is still checked like every rule. In
+`S = L ; leaf L = D '.' D ; D = "[0-9]+" ;` the rule `D` is only text; with `S = L D ;` instead it is also a rule of its own.
+
 In an extending grammar, a leaf uses the overriding version of a rule it references, as a normal rule does
 (see [Extending a grammar](#extending-a-grammar)).
 
 Because the rules are inlined, the references of a leaf cannot go round a cycle: `leaf X = 'a' X? ;`, or
 `leaf X = 'a' y ; y = X? 'b' ;`, is an error ([GRM-024](../issues/grammar.md#grm-024)). Write the repetition as a list (e.g. `leaf X = 'a'+ ;`), or make the rule
 a normal rule, if a tree with nested nodes is what is wanted.
+
+The leaf is built from the parts as regular expressions, not as text: each part is read as a regular expression on its own and
+put into the leaf as one group, so it does not change the meaning of the parts next to it. A part's inline flags, e.g. `(?i)`,
+apply to that part only, a quoted `\Q...\E` ends with the part, and a comment of `(?x)` does not swallow what follows:
+`leaf A = B 'z' ; B = "\Qa.b" ;` matches `a.bz`, and `leaf C = D 'z' ; D = "(?x)a # note" ;` matches `az`.
+Inside the leaf the parts match together, as the regular expression of the whole leaf: `leaf L = A 'x' ; A = "a|ab" ;` matches `abx`,
+although `A` alone would take `a`. A separated list inside a leaf, `[X / ',']*`, matches as the list would;
+an empty rule inlined into a leaf matches nothing; an embedded rule `G::r` cannot be inlined ([GRM-033](../issues/grammar.md#grm-033)).
 
 ## Choice
 
@@ -186,6 +198,12 @@ in every block (GRM-042), each line with the same associativity (GRM-044), and t
 A line that never compares two nodes has no effect and gets a warning (GRM-046), for example a block for a terminal,
 or a line whose alternative cannot be an operand of the block's rule.
 
+A grammar inherits the preference blocks of the grammars it extends. A preference block of its own for a rule replaces the inherited one for that rule
+(write the whole block again, with the options it should keep); an empty block, `preference E { }`, removes the inherited block and
+gives no preference for that rule (also a way to choose between two different inherited blocks). Two preference blocks for one rule in one grammar are an error (GRM-034), and so are two
+different inherited blocks for one rule when the grammar has no block of its own for it (GRM-035). An inherited block is checked again where an
+`override` changes a rule it names.
+
 TODO: a syntax for a preference that is decided by the next token; postponed after release.
 
 ## Embedded grammars
@@ -218,6 +236,44 @@ text: that is an error ([GRM-027](../issues/grammar.md#grm-027)). Left recursion
 | `override item +=\| 'b' ;` | add an alternative to the inherited rule |
 | `override item == Y.item ;` | the rule is inherited via two bases (a diamond): use the one from base `Y` |
 
+`+=|` appends to the rule as the extended grammars have it, so in `C : B : A` an append in `C` adds to `B`'s replacement of
+the rule, not to `A`'s original. The alternatives are added to the inherited choice, which keeps its kind
+(`R = X || Y` with `+=| Z` gives `R = X || Y || Z`); appended text whose top level is the other kind is an error (GRM-039),
+write it in brackets to make it one alternative, `+=| (Z | W)`. A rule that is not a choice becomes one alternative, which still is the
+inherited rule: it keeps the inherited rule's type and value, and the names in it refer to the rules of the extending grammar.
+In parse trees it is the node `R$base` (a name users cannot write). For a leaf the inherited text is added as it is, and the
+rule stays one leaf.
+
+```agl
+grammar A { S = R ; R = 'a' ID ; leaf ID = "[a-z]+" ; }
+grammar B : A { override R +=| C ; C = 'c' ; }   // R = R$base | C, with R$base = 'a' ID
+```
+
+`R$base` belongs to this `R`: it goes when a later grammar replaces `R` (an append after that wraps the replacing body),
+it comes with `R` in `override R == B.R ;`, and it never conflicts with the `R$base` of another grammar. A preference option
+written for `R` before the append (in a block the appending grammar inherits) applies to `R$base`, so the inherited
+precedence still holds; in a block of the appending grammar (or below) `R` is a choice, with `R$base` as alternative 0,
+and the appended alternatives need options of their own. An inherited option whose spine has two rules and ends in such an `R`
+(`X <- R`) cannot reach `R$base`: write an own block for the rule instead (GRM-038).
+
+The type of an append: the new alternatives whose types are data types of the extending grammar and have every property of the
+inherited rule's data type (with the same types) become its subtypes, and when every alternative is then of the inherited type, the
+rule keeps that type, and the rules that use it keep theirs. Otherwise the rule's type is the union of its alternatives (above:
+`A.R | B.C`, because `C` has no `id`), and the rules that use it get types of their own in the extending grammar, as for a replaced rule.
+
+When two extended grammars define the rule differently, `+=|` cannot know which one to add to (GRM-028): first choose one with
+`override R == A.R ;`, or write the whole rule with `override R = ... ;`.
+`override R == B.R ;` is the rule `R` of `B` itself (B may be any grammar extended directly or indirectly), so two grammars that both
+choose `B.R`, or a grammar that chooses `B.R` and `B` itself, can be extended together without a conflict.
+
+The markers `skip` and `leaf` of an override: `override R = ...` (replace) has the markers as written, and a warning (GRM-029)
+says when they differ from those of the replaced rule, because that changes every rule that uses it; e.g. a skip rule
+replaced without `skip` becomes a normal rule. Write `override skip WS = ... ;` to keep it a skip rule.
+`+=|` and `==` keep the markers of the rule they take; writing a marker that rule does not have is an error (GRM-030).
+
+A grammar that extends another may have no rules of its own: `grammar B : A1, A2 { }` is the union of `A1` and `A2`.
+A grammar with no rules and no extended grammar is an error (GRM-031).
+
 A non-terminal refers to its rule by name, and the name is looked up in the grammar being built, not in the grammar
 where the non-terminal is written (late binding, like a virtual method). So in `Ext` above, the `item` used by a rule
 inherited from `Base` is `Ext`'s overriding `item`, while building `Base` itself gives `Base`'s `item`.
@@ -226,28 +282,33 @@ single target (TP19). It is the one by-name reference in agl's models that is no
 `NonTerminal.referencedRule(grammar)` gives the rule for a given grammar being built.
 
 For the generated types, a rule inherited from `Base` that uses (directly or through other rules) a rule overridden in `Ext`
-gets its own type in `Ext`'s namespace. The type of a replacing override (`override item = ...`) is a subtype of the
+gets its own type in `Ext`'s namespace, unless that override is an append that keeps the inherited type (see above). The type of a replacing override (`override item = ...`) is a subtype of the
 type of `Base`'s `item` only if it is compatible with it: it has every property of that type, with a conforming type
 (the same type for a `var`, see [Redefined properties](types.md#redefined-properties)). Otherwise it is not a subtype,
 so it never inherits a property that its objects never get.
 
-The default goal rule is the first rule written in the target grammar, so after an override it is often
-necessary to set it with `#defaultGoalRule`:
+The default goal rule is the rule named by `#defaultGoalRule`, otherwise the first non-skip rule written in the target grammar
+that is not an override (an inherited rule does not count either). A grammar whose own rules are all overrides (or skip rules), or
+that has no rules of its own, has the default goal of the grammars it extends when those that have one agree on the rule name.
+An extended grammar with no default goal does not count; one whose own extended grammars disagree counts as a disagreement; a goal
+an extended grammar has from its own `#defaultGoalRule` is inherited (the option itself is not). When they disagree, give the goal
+with `#defaultGoalRule`, or give a goal to each parse. The goal taken from the extended grammars is a
+rule name, so after `override S = ... ;` the goal `S` is the overriding rule:
 
 ```agl
+grammar Base { S = item ; item = 'a' ; }
 grammar Ext : Base {
-    #defaultGoalRule: S
-    override item +=| 'b' ;
+    override item +=| 'b' ;      // the default goal is still S (Ext's S uses Ext's item)
 }
 ```
 
 ## Options
 
-Options are written `#name: value` at the start of a grammar.
+Options are written `#name: value` at the start of a grammar. They are not inherited: an extending grammar has only its own options.
 
 | Option | Meaning |
 |---|---|
-| `#defaultGoalRule: S` | the goal rule when none is given (default: first non-skip rule) |
+| `#defaultGoalRule: S` | the goal rule when none is given (default: first non-skip rule written in the grammar that is not an override, see [Extending a grammar](#extending-a-grammar)); it must be a rule of the grammar ([GRM-036](../issues/grammar.md#grm-036)) and not a skip rule ([GRM-037](../issues/grammar.md#grm-037)) |
 | `#skipRequiredBetweenTokens: false` | skips are always optional (default `true`, see above) |
 | `#scanner: Classic` | scanner kind: `OnDemand` (default, scans while parsing) or `Classic` (scans the whole text first) |
 | `#regexEngine: AGL` | regex engine for patterns: `PLATFORM` (default) or `AGL` |

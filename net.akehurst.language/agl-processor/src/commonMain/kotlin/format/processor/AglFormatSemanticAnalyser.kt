@@ -17,7 +17,9 @@
 
 package net.akehurst.language.format.processor
 
+import net.akehurst.language.grammarTypemodel.api.ruleWithoutOwnTypeNoteOrNull
 import net.akehurst.language.types.asm.UnionTypes
+import net.akehurst.language.expressions.processor.ExpressionsIssues
 import net.akehurst.language.issues.api.LanguageIssueDefinition
 import net.akehurst.language.base.api.ReferenceKeyExt.asPossiblyQualifiedName
 import net.akehurst.language.base.api.asPossiblyQualifiedName
@@ -47,6 +49,7 @@ import net.akehurst.language.formatter.api.FormatExpressionWhen
 import net.akehurst.language.formatter.api.FormatExpression
 import net.akehurst.language.expressions.api.NamedTypeReference
 import net.akehurst.language.expressions.api.UnionTypeReference
+import net.akehurst.language.expressions.api.TupleTypeReference
 import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.api.TypeReference
 import net.akehurst.language.expressions.api.FunctionDefinitionFloating
@@ -126,12 +129,37 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
                         this.checkRuleTypes(context, domain, def, paramTypes)
                     }
 
-                    is FormatFunctionDefinition -> Unit //TODO
+                    is FormatFunctionDefinition -> this.checkFunctionDefinition(domain, typesDomains, def)
                 }
 
             }
         }
         domain.namespace.forEach { ns -> ns.formatSet.forEach { checkOverlappingRules(context, it) } }
+    }
+
+    /** DP19a (David 28 Dec 2026): a format function has no '\$self': its body and parameter defaults are checked where it is defined */
+    private fun checkFunctionDefinition(formatDomain: AglFormatDomain, typesDomains: List<TypesDomain>, fn: FormatFunctionDefinition) {
+        val exprIssues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
+        val location = this._locationMap?.get(fn)
+        val domain = typesDomains.firstOrNull() ?: return
+        val ns = domain.namespace.firstOrNull { it !is StdLibDefault } ?: StdLibDefault
+        val resolver = ExpressionTypeResolver(
+            domain, ns, exprIssues, strict = true,
+            specialValueTypes = mapOf(FormatterOverTypedObject.EOL_NAME to StdLibDefault.String),
+            typeLookup = { name -> domain.findFirstDefinitionByPossiblyQualifiedNameOrNull(name) },
+            // a function body may be a template (or another format expression), typed as in a rule; a 'via' in a function is not checked
+            // against the format set's parameters, because a function belongs to no format set
+            otherExpressionType = { r, e, self -> formatExpressionType(r, e, self, location, mutableListOf()) },
+            functionLib = object : FunctionLib {
+                override val declaration: List<FunctionDefinitionFloating> get() = formatDomain.namespace.flatMap { it.function }
+                override fun findOwnedDeclarationOrNull(functionName: String) = formatDomain.findFirstFunctionOrNull(SimpleName(functionName))
+            },
+            unknownFunctionIsError = false, refReadsBeforeResolution = true
+        )
+        resolver.checkFunctionDefinition(fn, location)
+        exprIssues.errors.distinctBy { it.message }.forEach { i ->
+            _issues.error(i.location ?: location, i.code, "Function '${fn.name.value}': ${i.message}", i.hint, data = i.data)
+        }
     }
 
     private fun typesDomainsOf(context: SentenceContext?): List<TypesDomain> =
@@ -159,6 +187,11 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
             val alts = typeRef.alternatives.map { typeOfParameterType(typesDomains, def, paramName, it, report) }
             val u = UnionTypes.unionOf(alts.first().namespace, alts)
             return if (typeRef.isNullable) u.nullable() else u
+        }
+        if (typeRef is TupleTypeReference) {
+            // DP43a: a tuple type written with its fields
+            val fields = typeRef.field.map { f -> net.akehurst.language.types.asm.TypeArgumentNamedSimple(net.akehurst.language.types.api.PropertyName(f.name), typeOfParameterType(typesDomains, def, paramName, f.typeRef, report), f.characteristics) }
+            return StdLibDefault.TupleType.typeTuple(fields, typeRef.isNullable)
         }
         typeRef as NamedTypeReference
         val pqn = typeRef.typeName
@@ -234,7 +267,8 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
                 else -> rule.forTypeName.typeDefinition.resolved = ruleType
             }
             when {
-                null == ruleType || null == domain -> issueError(rule, AglFormatIssues.FMT_007_RULE_TYPE_NOT_FOUND, "Type '${typeName.value}' of format rule '${typeName.value} -> ...' not found in the types of the language", null)
+                null == ruleType || null == domain -> issueError(rule, AglFormatIssues.FMT_007_RULE_TYPE_NOT_FOUND, "Type '${typeName.value}' of format rule '${typeName.value} -> ...' not found in the types of the language" +
+                        (typesDomains.firstNotNullOfOrNull { it.ruleWithoutOwnTypeNoteOrNull(typeName.value) }?.let { ": $it" } ?: ""), null)
                 else -> {
                     val vias = mutableListOf<PossiblyQualifiedName>()
                     checkRuleExpressionTypes(formatDomain, rule, domain, ruleType, paramTypes, vias)
@@ -263,12 +297,13 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
                 override val declaration: List<FunctionDefinitionFloating> get() = formatDomain.namespace.flatMap { it.function }
                 override fun findOwnedDeclarationOrNull(functionName: String) = formatDomain.findFirstFunctionOrNull(SimpleName(functionName))
             },
-            unknownFunctionIsError = false
+            unknownFunctionIsError = false, refReadsBeforeResolution = true
         )
         // the rule's type with its type arguments as written (e.g. 'Pair<String, X> -> ...' types 'second' as X)
         val selfType = with(resolver) { rule.forTypeName.typeOfTypeReference() }.takeIf { null != it.resolvedDefinitionOrNull } ?: td.type()
         resolver.typeFor(rule.formatExpression, selfType, location)
-        exprIssues.errors.distinctBy { it.message }.forEach { i ->
+        // DP19a: a '\$self' in a function body is reported at the function (checkFunctionDefinition), not at each rule that calls it
+        exprIssues.errors.filter { it.code != ExpressionsIssues.EXP_036_NO_SELF.code }.distinctBy { it.message }.forEach { i ->
             _issues.error(i.location ?: location, i.code, "Format rule for '${rule.forTypeName.typeName.value}': ${i.message}", i.hint, data = i.data)
         }
     }
@@ -332,7 +367,9 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
         }
         addRules(def, mutableSetOf())
         if (ruleTypes.size < 2) return
-        val allTypes = typesDomains.flatMap { it.allDefinitions }.distinct()
+        // Bottom conforms to every type but has no values, so no object is ever formatted by its rule (C7e)
+        val bottom = StdLibDefault.BottomType.resolvedDefinition
+        val allTypes = typesDomains.flatMap { it.allDefinitions }.distinct().filter { it != bottom }
         for (a in ruleTypes.indices) {
             for (b in a + 1 until ruleTypes.size) {
                 val ta = ruleTypes[a].first

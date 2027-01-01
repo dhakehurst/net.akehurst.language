@@ -17,6 +17,7 @@
 
 package net.akehurst.language.agl
 
+import net.akehurst.language.agl.processor.LanguageProcessorAbstract
 import net.akehurst.language.agl.processor.AglIssues
 import kotlin.coroutines.cancellation.CancellationException
 import net.akehurst.kotlinx.filesystem.api.DirectoryHandle
@@ -315,6 +316,7 @@ object Agl {
                         grammarDomain,
                         configuration
                     )
+                    (proc as? LanguageProcessorAbstract<*, *>)?.grammarLocationMap = res.syntaxAnalysis?.locationMap
                     LanguageProcessorResult(proc, res.allIssues)
                 }
             }
@@ -587,13 +589,15 @@ object Agl {
         ruleArguments: Map<String, TypedObject>,
         targetDomainReference: DomainReference,
         transformName: PossiblyQualifiedName? = null,
-        traceListener: ExecutionTraceListener? = null
+        traceListener: ExecutionTraceListener? = null,
+        deleteUnmatched: Boolean = false,
+        maxCheckChoices: Int = M2mTransformInterpreterCombined.MAX_CHECK_CHOICES
     ): M2MTransformResult {
         val res = m2mTransformDomain(m2m, typeDomains, functionLibsOf(accessorMutators))
         val m2mDomain = res.asm
         // errors in the transform text are returned in the result, the transform is not run (MT8)
         if (res.allIssues.errors.isNotEmpty() || null == m2mDomain) return textIssuesResult(res, targetDomainReference)
-        return transformDomain(m2mDomain, accessorMutators, domains, ruleArguments, targetDomainReference, transformName, traceListener)
+        return transformDomain(m2mDomain, accessorMutators, domains, ruleArguments, targetDomainReference, transformName, traceListener, deleteUnmatched, maxCheckChoices)
     }
 
     /**
@@ -614,6 +618,10 @@ object Agl {
      * @param targetDomainReference the domain to create
      * @param transformName the transform in [m2mDomain] to run, a simple or qualified name; null runs the first transform in [m2mDomain]
      * @param traceListener if given, told about each step of the transform (see [ExecutionTraceListener]); null means no tracing
+     * @param deleteUnmatched the deletion switch (#93, David 30 Dec 2026): give the same value to check and enforce. Off (default): target objects that
+     *   no source relates to are kept (WARNING M2M-119) and check is one-directional; on: those that match a rule's target template are deleted and check is two-directional
+     * @param maxCheckChoices the most choices of partners for the whole transform that check (and enforce, on a target that has objects) tries for one direction;
+     *   if none of them holds, WARNING M2M-136
      */
     fun transformDomain(
         m2mDomain: M2mTransformDomain,
@@ -622,13 +630,15 @@ object Agl {
         ruleArguments: Map<String, TypedObject>,
         targetDomainReference: DomainReference,
         transformName: PossiblyQualifiedName? = null,
-        traceListener: ExecutionTraceListener? = null
+        traceListener: ExecutionTraceListener? = null,
+        deleteUnmatched: Boolean = false,
+        maxCheckChoices: Int = M2mTransformInterpreterCombined.MAX_CHECK_CHOICES
     ): M2MTransformResult {
         val issueHolder = IssueHolder(defaultPhase = LanguageProcessorPhase.INTERPRET)
         val interpreter = M2mTransformInterpreterCombined(m2mDomain, accessorMutators, issueHolder, traceListener)
         val tgtTransform = selectTransform(m2mDomain, transformName)
             ?: return transformNotFoundResult(issueHolder, transformName, targetDomainReference)
-        return interpreter.transform(tgtTransform, targetDomainReference, ruleArguments, domains)
+        return interpreter.transform(tgtTransform, targetDomainReference, ruleArguments, domains, deleteUnmatched, maxCheckChoices)
     }
 
     /** like [transform], where the object graphs have suspending accessors */
@@ -640,13 +650,15 @@ object Agl {
         ruleArguments: Map<String, TypedObject>,
         targetDomainReference: DomainReference,
         transformName: PossiblyQualifiedName? = null,
-        traceListener: ExecutionTraceListener? = null
+        traceListener: ExecutionTraceListener? = null,
+        deleteUnmatched: Boolean = false,
+        maxCheckChoices: Int = M2mTransformInterpreterCombined.MAX_CHECK_CHOICES
     ): M2MTransformResult {
         val res = m2mTransformDomain(m2m, typeDomains, functionLibsOf(accessorMutators))
         val m2mDomain = res.asm
         // errors in the transform text are returned in the result, the transform is not run (MT8)
         if (res.allIssues.errors.isNotEmpty() || null == m2mDomain) return textIssuesResult(res, targetDomainReference)
-        return transformDomainSuspend(m2mDomain, accessorMutators, domains, ruleArguments, targetDomainReference, transformName, traceListener)
+        return transformDomainSuspend(m2mDomain, accessorMutators, domains, ruleArguments, targetDomainReference, transformName, traceListener, deleteUnmatched, maxCheckChoices)
     }
 
     /** like [transformDomain], where the object graphs have suspending accessors */
@@ -657,13 +669,15 @@ object Agl {
         ruleArguments: Map<String, TypedObject>,
         targetDomainReference: DomainReference,
         transformName: PossiblyQualifiedName? = null,
-        traceListener: ExecutionTraceListener? = null
+        traceListener: ExecutionTraceListener? = null,
+        deleteUnmatched: Boolean = false,
+        maxCheckChoices: Int = M2mTransformInterpreterCombined.MAX_CHECK_CHOICES
     ): M2MTransformResult {
         val issueHolder = IssueHolder(defaultPhase = LanguageProcessorPhase.INTERPRET)
         val interpreter = M2mTransformInterpreterCombined(m2mDomain, accessorMutators, issueHolder, traceListener)
         val tgtTransform = selectTransform(m2mDomain, transformName)
             ?: return transformNotFoundResult(issueHolder, transformName, targetDomainReference)
-        return interpreter.transformSuspend(tgtTransform, targetDomainReference, ruleArguments, domains)
+        return interpreter.transformSuspend(tgtTransform, targetDomainReference, ruleArguments, domains, deleteUnmatched, maxCheckChoices)
     }
 
     /**
@@ -675,6 +689,7 @@ object Agl {
      * @param domains the objects of each domain
      * @param directions the domains to check against the others, null means all domains of the transform
      * @param transformName the transform in [m2mDomain] to check, null means the first one
+     * @param maxCheckChoices the most choices of partners for the whole transform tried for one direction; if none of them holds, WARNING M2M-136
      */
     fun checkDomain(
         m2mDomain: M2mTransformDomain,
@@ -683,13 +698,15 @@ object Agl {
         directions: Set<DomainReference>? = null,
         ruleArguments: Map<String, TypedObject> = emptyMap(),
         transformName: PossiblyQualifiedName? = null,
-        traceListener: ExecutionTraceListener? = null
+        traceListener: ExecutionTraceListener? = null,
+        deleteUnmatched: Boolean = false,
+        maxCheckChoices: Int = M2mTransformInterpreterCombined.MAX_CHECK_CHOICES
     ): M2mCheckResult {
         val issueHolder = IssueHolder(defaultPhase = LanguageProcessorPhase.INTERPRET)
         val interpreter = M2mTransformInterpreterCombined(m2mDomain, accessorMutators, issueHolder, traceListener)
         val ruleSet = selectTransform(m2mDomain, transformName)
             ?: return M2mCheckResult(issueHolder.also { it.error(null, AglIssues.AGL_022_TRANSFORM_NOT_FOUND, "Transform '${transformName?.value}' not found.") }, emptyList())
-        return interpreter.check(ruleSet, domains, directions ?: ruleSet.domainParameter.map { it.name }.toSet(), ruleArguments)
+        return interpreter.check(ruleSet, domains, directions ?: ruleSet.domainParameter.map { it.name }.toSet(), ruleArguments, deleteUnmatched, maxCheckChoices)
     }
 
     /** like [checkDomain], where the object graphs have suspending accessors */
@@ -700,13 +717,15 @@ object Agl {
         directions: Set<DomainReference>? = null,
         ruleArguments: Map<String, TypedObject> = emptyMap(),
         transformName: PossiblyQualifiedName? = null,
-        traceListener: ExecutionTraceListener? = null
+        traceListener: ExecutionTraceListener? = null,
+        deleteUnmatched: Boolean = false,
+        maxCheckChoices: Int = M2mTransformInterpreterCombined.MAX_CHECK_CHOICES
     ): M2mCheckResult {
         val issueHolder = IssueHolder(defaultPhase = LanguageProcessorPhase.INTERPRET)
         val interpreter = M2mTransformInterpreterCombined(m2mDomain, accessorMutators, issueHolder, traceListener)
         val ruleSet = selectTransform(m2mDomain, transformName)
             ?: return M2mCheckResult(issueHolder.also { it.error(null, AglIssues.AGL_022_TRANSFORM_NOT_FOUND, "Transform '${transformName?.value}' not found.") }, emptyList())
-        return interpreter.checkSuspend(ruleSet, domains, directions ?: ruleSet.domainParameter.map { it.name }.toSet(), ruleArguments)
+        return interpreter.checkSuspend(ruleSet, domains, directions ?: ruleSet.domainParameter.map { it.name }.toSet(), ruleArguments, deleteUnmatched, maxCheckChoices)
     }
 
     /** the result when the transform text has errors (or gives no transform): its issues, nothing run */

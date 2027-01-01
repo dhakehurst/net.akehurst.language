@@ -17,6 +17,7 @@
 
 package net.akehurst.language.agl.simple
 
+import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.grammar.api.*
 import net.akehurst.language.types.api.*
@@ -24,6 +25,12 @@ import net.akehurst.language.types.api.*
 interface Grammar2TypesDomainMapping {
     fun typeNameFor(rule: GrammarRule): SimpleName
     fun propertyNameFor(context: Grammar, ruleItem: RuleItem, ruleItemType: TypeDefinition): PropertyName
+
+    /**
+     * Part IV N1 (David 31 Dec 2026): the type of the transformation rule written for rule [ruleName] of grammar [grammar],
+     * where it is not the type generated for that rule; a generated rule that uses the rule then uses this type. Null if none.
+     */
+    fun writtenRuleTypeOrNull(grammar: QualifiedName, ruleName: GrammarRuleName): TypeInstance? = null
 }
 
 fun String.lower() = when {
@@ -40,6 +47,8 @@ class TypesDomainFromGrammarConfigurationDefault() : Grammar2TypesDomainMapping 
             is UnionType -> baseName
             is CollectionType -> when (ruleItem) {
                 is NonTerminal -> ruleItem.ruleReference.value.lower()
+                // an embedded rule is named like a non-terminal, also when its rule is a list rule (a List, A33)
+                is Embedded -> baseName
                 is Terminal -> Grammar2TransformRuleSet.UNNAMED_LIST_PROPERTY_NAME.value
                 is Group -> Grammar2TransformRuleSet.UNNAMED_LIST_PROPERTY_NAME.value
                 else -> "${baseName}List"

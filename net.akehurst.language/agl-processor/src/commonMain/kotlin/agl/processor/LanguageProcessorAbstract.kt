@@ -16,6 +16,8 @@
 
 package net.akehurst.language.agl.processor
 
+import net.akehurst.language.expressions.processor.asmSimple
+
 import net.akehurst.language.format.processor.AglFormatIssues
 import net.akehurst.language.completion.api.AglCompletionDomain
 import net.akehurst.language.agl.completionProvider.CompletionProviderAbstract
@@ -54,6 +56,9 @@ import net.akehurst.language.issues.api.IssueCollection
 import net.akehurst.language.issues.api.LanguageIssue
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
+import net.akehurst.language.reference.processor.ReferencesIssues
+import net.akehurst.language.grammar.processor.AglGrammarIssues
+import net.akehurst.language.parser.leftcorner.ParseResultDefault
 import net.akehurst.language.issues.ram.plus
 import net.akehurst.language.parser.api.ParseOptions
 import net.akehurst.language.parser.api.ParseResult
@@ -127,9 +132,9 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
     }
 
     protected val defaultGoalRuleName: GrammarRuleName? by lazy {
+        // one default goal (A28): the configured one, else the target grammar's
         configuration.defaultGoalRuleName
-            ?: targetGrammar?.options?.get<String>(AglGrammar.OPTION_defaultGoalRule)?.let { GrammarRuleName(it) }
-            ?: targetGrammar?.grammarRule?.firstOrNull { it.isSkip.not() }?.name
+            ?: targetGrammar?.let { tg -> tg.options.get<String>(AglGrammar.OPTION_defaultGoalRule)?.let { GrammarRuleName(it) } ?: tg.defaultGoalRule?.name }
     }
 
     override val targetGrammar: Grammar? by lazy {
@@ -137,6 +142,9 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
     }
 
     // the types definition as parsed (with its locations), its type references are checked once the transform domain has added the types from the grammar
+    /** where the rules of the grammar were written, if the grammar was given as text (set by Agl.processorFromString) */
+    internal var grammarLocationMap: LocationMap? = null
+
     private var _typesDefinition: Triple<TypesDomain, List<TypeReferenceToCheck>, LocationMap?>? = null
     private var _typesDefinitionCompositeReference: List<CompositeReferenceToCheck> = emptyList()
 
@@ -169,7 +177,7 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
         res?.let { addDefinitionIssues("transform definition", res.allIssues) }
         val td = when {
             // no transform resolver: the default transform from the grammar
-            null == res -> AsmTransformDomainDefault.fromGrammarDomain(this.grammarDomain, this.baseTypesDomain).asm ?: error("should not happen")
+            null == res -> AsmTransformDomainDefault.fromGrammarDomain(this.grammarDomain, this.baseTypesDomain, grammarLocationMap = grammarLocationMap).asm ?: error("should not happen")
             // a transform definition was given but has errors: no fallback to the default transform (NC1 a),
             // the definition errors are reported by every process call and there is no syntax analysis
             null == res.asm -> {
@@ -187,9 +195,27 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
             if (null != complete) {
                 addDefinitionIssues("types definition", TypesSemanticAnalyser.checkImportsFound(definition, locMap, complete))
                 addDefinitionIssues("types definition", TypesSemanticAnalyser.checkTypeReferencesFound(refs, locMap, complete))
-                addDefinitionIssues("types definition", TypesSemanticAnalyser.checkCompositeReference(_typesDefinitionCompositeReference, locMap))
+                addDefinitionIssues("types definition", TypesSemanticAnalyser.checkCompositeReference(_typesDefinitionCompositeReference, locMap, complete))
+                // std types (e.g. List) resolve only now, unless the definition includes std itself
+                addDefinitionIssues("types definition", TypesSemanticAnalyser.checkStdSupertypes(definition, locMap, complete))
+                // after checkCompositeReference, which gives a property marked 'ref' as a shorthand its marked tuple type (DP40a)
+                addDefinitionIssues("types definition", TypesSemanticAnalyser.checkReferencesInKeys(definition, locMap, complete))
+                addDefinitionIssues("types definition", TypesSemanticAnalyser.checkValueTypeProperties(definition, locMap))
                 // only a written types definition (with locations): types generated from the grammar are not checked here
                 if (null != locMap) addDefinitionIssues("types definition", TypesSemanticAnalyser.checkRedefinedProperties(definition, locMap, complete))
+                if (null != locMap) addDefinitionIssues("types definition", TypesSemanticAnalyser.checkPropertiesFromSeveralSupertypes(definition, locMap, complete))
+                if (null != locMap) addDefinitionIssues("types definition", TypesSemanticAnalyser.checkRedefinedMethods(definition, locMap, complete))
+                if (null != locMap) addDefinitionIssues("types definition", TypesSemanticAnalyser.checkParameterDefaults(definition, locMap, complete))
+                // issue #84: derivations, initialisers and method bodies
+                if (null != locMap) addDefinitionIssues("types definition", net.akehurst.language.types.processor.TypesDefiningExpressionsCheck.check(definition, locMap, complete))
+                // DP12 (David 29 Dec 2026): the written types as the default mapping (AsmStructures) implements them
+                if (null != locMap) addDefinitionIssues(
+                    "types definition",
+                    TypesSemanticAnalyser.checkImplementations(
+                        definition, locMap, complete,
+                        net.akehurst.language.objectgraph.api.ObjectMappingPolicy.asmSimple(complete, null, net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault())
+                    )
+                )
             }
         }
         td
@@ -215,7 +241,35 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
         _crossReferenceDomainStarted = true
         val res = configuration.crossReferenceResolver?.invoke(this)
         res?.let { addDefinitionIssues("references definition", res.allIssues) }
-        res?.asm ?: CrossReferenceDomainDefault(this.targetGrammar?.name ?: grammarDomain.name)
+        val crd = res?.asm ?: CrossReferenceDomainDefault(this.targetGrammar?.name ?: grammarDomain.name)
+        // DP44a: a name the transform gives to a marked tuple field that no references rule covers
+        (this.transformDomain as? net.akehurst.language.asmTransform.asm.AsmTransformDomainDefault)?.namedMarkedTupleFields?.let { named ->
+            val issues = IssueHolder(LanguageProcessorPhase.ALL)
+            named.forEach { nf ->
+                if (nf.path !in net.akehurst.language.agl.simple.TupleFieldCoverage.coveredPaths(crd, nf.ownerType)) issues.warn(
+                    nf.location, ReferencesIssues.REF_051_TUPLE_FIELD_NO_RULE,
+                    "No refers-to rule for '${nf.path}' of '${nf.ownerType.name.value}', so the name given to it in ${nf.where} is not resolved"
+                )
+            }
+            if (issues.isNotEmpty()) addDefinitionIssues("transform definition", issues)
+        }
+        // DP32.7 (David 30 Dec 2026): a property the references definition changed into a 'ref' property (EP36) is set by its reference,
+        // '&p := e': the generated rules do so, a written rule that gives it a name with 'p := e' is an ERROR
+        (this.transformDomain as? net.akehurst.language.asmTransform.asm.AsmTransformDomainDefault)?.let { tdd ->
+            val types = tdd.typesDomain ?: return@let
+            net.akehurst.language.agl.simple.markGeneratedReferenceAssignments(tdd.allDefinitions.flatMap { it.rule }, types)
+            val issues = IssueHolder(LanguageProcessorPhase.ALL)
+            tdd.namesGivenToInferredProperties.forEach { n ->
+                val owner = types.findTypeByQualifiedNameOrNull(n.ownerType.qualifiedName) as? net.akehurst.language.types.api.StructuredType
+                val pd = owner?.findAllPropertyOrNull(net.akehurst.language.types.api.PropertyName(n.propertyName))
+                if (true == pd?.isReference) issues.error(
+                    n.location, net.akehurst.language.asmTransform.processor.AsmTransformIssues.ATR_015_REFERENCE_ASSIGNMENT,
+                    "Property '${n.propertyName}' of '${n.ownerType.name.value}' is a 'ref' property (the references definition refers from it), so '${n.propertyName} := ...' needs an object; use '&${n.propertyName} := ...' to set its reference from a name (in ${n.where})"
+                )
+            }
+            if (issues.isNotEmpty()) addDefinitionIssues("transform definition", issues)
+        }
+        crd
     }
 
     override val syntaxAnalyser: SyntaxAnalyser<AsmType>? by lazy {
@@ -321,7 +375,7 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
             opts = opts.clone()
             opts.goalRuleName = this.defaultGoalRuleName?.value
         }
-        this.parser?.buildFor(opts.goalRuleName!!)
+        this.parser?.buildFor(opts.goalRuleName ?: error("No goal rule: grammar '${this.targetGrammar?.qualifiedName?.value}' has no default goal rule and the options give none"))
         return this
     }
 
@@ -336,6 +390,15 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
         if (null == opts.goalRuleName) {
             opts = opts.clone()
             opts.goalRuleName = this.defaultGoalRuleName?.value
+        }
+        // B32a: a grammar may have no default goal (e.g. no rules of its own and bases with different goals), then the parse must name one
+        if (null == opts.goalRuleName) {
+            val issues = IssueHolder(LanguageProcessorPhase.PARSE)
+            issues.error(
+                null, AglGrammarIssues.GRM_032_NO_GOAL_RULE,
+                "No goal rule: grammar '${this.targetGrammar?.qualifiedName?.value}' has no default goal rule and the parse options give none"
+            )
+            return ParseResultDefault(null, issues)
         }
         // each parse has its own scanner and runtime data, so the resets do not affect other parses running at the same time
         return this.parser?.parse(sentence, opts)?.also { scanner?.reset(); parser?.reset() }

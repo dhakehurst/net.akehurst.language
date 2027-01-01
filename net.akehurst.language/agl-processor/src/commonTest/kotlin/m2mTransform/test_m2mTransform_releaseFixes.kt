@@ -65,7 +65,7 @@ class test_m2mTransform_releaseFixes {
 
         fun items(sentence: String, ogS: net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator) =
             @Suppress("UNCHECKED_CAST")
-            ((shapesProcessor.process(sentence).asm!!.root.first() as AsmStructure).getProperty(PropertyValueName("item")) as List<Any>)
+            ((shapesProcessor.process(sentence).asm!!.root.first() as AsmStructure).getProperty(PropertyValueName("itemList")) as List<Any>)
                 .map { ogS.toTypedObject(it, StdLibDefault.AnyType) }
 
         fun transform(sentence: String, text: String) = objectGraphs().let { (ogS, ogD) ->
@@ -115,7 +115,7 @@ class test_m2mTransform_releaseFixes {
     fun MT13_same_source_different_rule_arguments() = runTest {
         val rules = """
             top mapping UnitToDrawing {
-                domain s u:Unit { item == items }
+                domain s u:Unit { itemList == items }
                 domain d dr:Drawing := Drawing() { discs := a + b }
                 where {
                     map all CircleToDisc(prefix := 'a-') { s := items  d := a }
@@ -186,7 +186,7 @@ class test_m2mTransform_releaseFixes {
     fun MT7_unknown_called_rule_is_an_error() {
         val errs = errorsOf("""
             top mapping UnitToDrawing {
-                domain s u:Unit { item == items }
+                domain s u:Unit { itemList == items }
                 domain d dr:Drawing := Drawing() { discs := a }
                 where { map all Unknown { s := items  d := a } }
             }
@@ -198,7 +198,7 @@ class test_m2mTransform_releaseFixes {
     fun MT7_unknown_domain_and_parameter_in_call_are_errors() {
         val errs = errorsOf("""
             top mapping UnitToDrawing {
-                domain s u:Unit { item == items }
+                domain s u:Unit { itemList == items }
                 domain d dr:Drawing := Drawing() { discs := a }
                 where { map all CircleToDisc(prefx := 'a-') { s := items  x := a } }
             }
@@ -207,6 +207,7 @@ class test_m2mTransform_releaseFixes {
         assertEquals(
             listOf(
                 "In 'where' clause of rule 'UnitToDrawing' in transform 'ShapesToDrawing', the called rule 'CircleToDisc' has no domain 'x'.",
+                "In 'where' clause of rule 'UnitToDrawing' in transform 'ShapesToDrawing', the call of rule 'CircleToDisc' does not give domain 'd'.",
                 "In 'where' clause of rule 'UnitToDrawing' in transform 'ShapesToDrawing', the called rule 'CircleToDisc' has no parameter 'prefx'."
             ), errs
         )

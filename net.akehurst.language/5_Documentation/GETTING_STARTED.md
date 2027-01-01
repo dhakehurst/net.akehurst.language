@@ -25,7 +25,8 @@ grammar Shapes {
     skip leaf WS = "\s+" ;
     skip leaf COMMENT = "//[^\n]*" ;
 
-    unit = item* ;
+    unit = itemList ;
+    itemList = item* ;
     item = shape | connection ;
     shape = circle | square ;
     circle = 'circle' NAME radius? ;
@@ -79,7 +80,7 @@ println(processResult.asm!!.asString())
 ```
 
 ```
-example.Shapes.Unit() { item := List(
+example.Shapes.Unit() { itemList := List(
   example.Shapes.Circle() {
     name := 'c'
     radius := example.Shapes.Radius() { number := '5' }
@@ -126,6 +127,14 @@ Without an [asm-transform](dsl/asm-transform.md), AGL makes the types from the g
 - A leaf becomes a `String`, a list becomes a `List`, an optional item becomes nullable.
 - A rule that is a choice of rules (`shape = circle | square`) becomes a supertype of its alternatives.
   The supertype has the properties that all its alternatives have (same name and type), e.g. `Shape` has `name`.
+- A rule that is only a list (`names = NAME*`) or a choice of lists gives a `List`, not a type of its own.
+- A choice of literals (`'a' | 'b'`), also inside a rule (`'x' ('a' | 'b')`), gives a `String` property.
+- An empty rule (`e = ;`) becomes a type with no properties.
+- A group or alternative of several items that are all literals (`'x' 'y'`) has the empty tuple `TupleType<>` as its value, `tuple { }`:
+  `r = 'x' 'y' | b` gives `TupleType<> | B`, `r = ('x' 'y')*` gives `List<TupleType<>>`.
+  Inside a sequence such a group gives no property, also in a list or optional (`'a' ('[' ']')* n` has only `n`);
+  a whole rule `k = 'x' 'y'` is a type `K` with no properties.
+- Brackets around one item change nothing: `( x )` is the same as `x`.
 
 `processor.typesDomain.asString()` shows the generated types,
 and `processor.transformDomain.asString()` shows the generated asm-transform.

@@ -27,6 +27,10 @@ import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.base.asm.OptionHolderDefault
 import net.akehurst.language.base.processor.BaseSyntaxAnalyser
 import net.akehurst.language.expressions.api.Expression
+import net.akehurst.language.expressions.api.NamedTypeReference
+import net.akehurst.language.expressions.api.TupleTypeReference
+import net.akehurst.language.expressions.api.TypeReference
+import net.akehurst.language.expressions.api.UnionTypeReference
 import net.akehurst.language.expressions.processor.AglExpressions
 import net.akehurst.language.expressions.processor.ExpressionsSyntaxAnalyser
 import net.akehurst.kotlinx.collections.toSeparatedList
@@ -66,11 +70,30 @@ internal data class TypeRefInfo(
             contextType.namespace.createTupleTypeInstance(targs, isNullable)
         }
 
+        // a type parameter of the type it is used in (review item A3): a TypeParameterReference, as the types builder makes,
+        // so that it is substituted ('bc.v' for 'bc: Box<Circle>' is a Circle) and counted for variance
+        name is SimpleName && args.isEmpty() && hasTypeArgumentList.not() && contextType.typeParameters.any { it.name == name } ->
+            TypeParameterReference(contextType, name, isNullable)
+
         else -> {
             val targs = args.map { it.toTypeInstance(contextType).asTypeArgument }
             contextType.namespace.createTypeInstance(contextType.qualifiedName, name, targs, isNullable)
         }
     }
+}
+
+/** DP43a: the type written with the rules of Expressions, as the types syntax analyser uses it */
+internal fun TypeReference.toTypeRefInfo(): TypeRefInfo = when (this) {
+    is UnionTypeReference -> alternatives.map { it.toTypeRefInfo() }.let { alts -> TypeRefInfo(alts.first().name, emptyList(), isNullable, unionAlternatives = alts) }
+    is TupleTypeReference -> TypeRefInfo(
+        typeName,
+        field.map { f -> f.typeRef.toTypeRefInfo().copy(argName = f.name, argCharacteristics = f.characteristics) },
+        isNullable,
+        hasTypeArgumentList = true
+    )
+
+    is NamedTypeReference -> TypeRefInfo(typeName, typeArguments.map { it.toTypeRefInfo() }, isNullable)
+    else -> error("Unsupported TypeReference ${this::class.simpleName}")
 }
 
 internal data class AssociationEndInfo(
@@ -87,12 +110,9 @@ internal data class AssociationInfo(
 
 internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<TypesDomain>() {
 
+    // DP43a (David 29 Dec 2026): Types extends Expressions, types are written with its rules (typeReference), its handlers give the TypeReferences
     override val extendsSyntaxAnalyser: Map<QualifiedName, SyntaxAnalyser<*>> = mapOf(
-        QualifiedName("Base") to BaseSyntaxAnalyser()
-    )
-
-    override val embeddedSyntaxAnalyser: Map<QualifiedName, SyntaxAnalyser<*>> = mapOf(
-        AglExpressions.defaultTargetGrammar.qualifiedName to ExpressionsSyntaxAnalyser()
+        AglExpressions.defaultTargetGrammar.qualifiedName to ExpressionsSyntaxAnalyser(nullableUnionAlternativeIssue = TypesIssues.TYP_015_NULLABLE_UNION_ALTERNATIVE)
     )
 
     override fun registerHandlers() {
@@ -115,21 +135,14 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         super.register(this::constructor)
         super.register(this::constructorParameter)
         super.register(this::defaultValue)
-        super.register(this::expression)
+        super.register(this::definingExpression)
         super.register(this::property)
         super.register(this::method)
         super.register(this::methodParameter)
         super.register(this::characteristics)
-        super.register(this::cmp_ref)
         super.register(this::val_var)
         super.register(this::str_drv)
-        super.register(this::typeReference)
-        super.register(this::typeReferenceItem)
-        super.register(this::namedTypeReference)
-        super.register(this::groupedTypeReference)
-        super.register(this::typeArgumentList)
-        super.register(this::typeArgument)
-        super.register(this::typeArgumentName)
+        super.register(this::typeArgumentFieldName)
         super.register(this::name)
         super.register(this::possiblyQualifiedName)
         super.register(this::association)
@@ -271,7 +284,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
     // unionDefinition = 'union' name '=' typeReference ;
     private fun unionDefinition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (namespace: TypesNamespace) -> UnionType? {
         val name = SimpleName(children[1] as String)
-        val tr = children[3] as TypeRefInfo
+        val tr = (children[3] as TypeReference).toTypeRefInfo()
         // the alternatives as written (in order); the '?' of a group applies to each of its alternatives
         fun alternativesOf(t: TypeRefInfo, nullable: Boolean): List<TypeRefInfo> = when {
             t.isUnion -> t.unionAlternatives.flatMap { alternativesOf(it, nullable || t.isNullable) }
@@ -362,7 +375,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
 
     // supertypes = ':' [ namedTypeReference / ',']+ ;
     private fun supertypes(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<TypeRefInfo> {
-        return (children[1] as List<Any>).toSeparatedList<Any, TypeRefInfo, String>().items
+        return (children[1] as List<Any>).toSeparatedList<Any, TypeReference, String>().items.map { it.toTypeRefInfo() }
     }
 
     // constructor = 'constructor' '(' [constructorParameter / ',']* ')' ;
@@ -373,7 +386,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
     private fun constructorParameter(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (TypeDefinition) -> ParameterDeclaration {
         val characteristics = children[0] as Set<PropertyCharacteristic>
         val name = TmParameterName(children[1] as String)
-        val typeRef = children[3] as TypeRefInfo
+        val typeRef = (children[3] as TypeReference).toTypeRefInfo()
         val defaultValue = children[4] as String?
 
         // a parameter with characteristics defines a stored property, which must say 'val' or 'var'
@@ -404,15 +417,17 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
     private fun defaultValue(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): String =
         (children[1] as Expression).asString()
 
-    // expression = Expressions::expression ;
-    private fun expression(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Expression =
-        children[0] as Expression
+    // definingExpression = '=' expression ; issue #84: kept as its text (in agl expression notation), as a default value is
+    private fun definingExpression(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): String =
+        (children[1] as Expression).asString()
 
-    // property = characteristics IDENTIFIER ':' typeReference ; //TODO: grammarIndex !
+    // property = characteristics name ':' typeReference definingExpression? ;
     private fun property(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (StructuredType) -> PropertyDeclaration {
         val characteristics = children[0] as Set<PropertyCharacteristic>
         val name = PropertyName(children[1] as String)
-        val typeRef = children[3] as TypeRefInfo
+        val typeRef = (children[3] as TypeReference).toTypeRefInfo()
+        // issue #84: the derivation of a 'drv' property (TE1), or the initialiser of a stored property (TE2)
+        val definingExpression = children[4] as String?
         checkValOrVar(characteristics, "Property '${name.value}'", nodeInfo, sentence)
 
        return { owner: StructuredType ->
@@ -425,9 +440,12 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
                     issues.error(locationForNode(sentence, nodeInfo.node), TypesIssues.TYP_010_DUPLICATE_PROPERTY, "Property '${name.value}' of '${owner.qualifiedName.value}' is already declared by $what")
                     existing
                 }
-                // as the types builder does (derivedPropertyOf), the expression is not part of the text
-                characteristics.contains(PropertyCharacteristic.DERIVED) -> owner.appendPropertyDerived(name, typeInstance, "", "")
-                else -> owner.appendPropertyStored(name, typeInstance, characteristics)
+                // no expression: implemented by a Kotlin mapping, or a run-time ERROR when read on an agl object (TE8)
+                characteristics.contains(PropertyCharacteristic.DERIVED) ->
+                    owner.appendPropertyDerived(name, typeInstance, "", definingExpression ?: "", characteristics.contains(PropertyCharacteristic.IDENTITY))
+                else -> owner.appendPropertyStored(name, typeInstance, characteristics).also { pd ->
+                    (pd as? PropertyDeclarationStored)?.initialiser = definingExpression
+                }
             }.also { setLocationFor(it, nodeInfo, sentence) }
         }
     }
@@ -470,11 +488,13 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         }
     }
 
-    // method = 'fun' name '(' [methodParameter / ',']* ')' ':' typeReference ;
+    // method = 'fun' name '(' [methodParameter / ',']* ')' ':' typeReference definingExpression? ;
     private fun method(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (StructuredType) -> MethodDefinition? {
         val name = MethodName(children[1] as String)
-        val params = (children[3] as List<Any>).toSeparatedList<Any, Pair<String, TypeRefInfo>, String>().items
-        val returnRef = children[6] as TypeRefInfo
+        val params = (children[3] as List<Any>).toSeparatedList<Any, Triple<String, TypeRefInfo, String?>, String>().items
+        val returnRef = (children[6] as TypeReference).toTypeRefInfo()
+        // issue #84 (TE9): an agl expression body; without one the method is implemented by a Kotlin mapping
+        val body = children[7] as String?
         return { owner: StructuredType ->
             when {
                 // as TD1: an issue, not an exception; the first declaration is kept
@@ -484,9 +504,11 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
                 }
 
                 else -> {
-                    val pds = params.map { (pn, pt) -> ParameterDefinitionSimple(TmParameterName(pn), pt.toTypeInstance(owner), null) }
-                    owner.appendMethodPrimitive(name, pds, returnRef.toTypeInstance(owner), "")
-                        .also { m ->
+                    val pds = params.map { (pn, pt, dv) -> ParameterDefinitionSimple(TmParameterName(pn), pt.toTypeInstance(owner), dv) }
+                    when (body) {
+                        null -> owner.appendMethodPrimitive(name, pds, returnRef.toTypeInstance(owner), "")
+                        else -> owner.appendMethodDerived(name, pds, returnRef.toTypeInstance(owner), "", body)
+                    }.also { m ->
                             pds.forEach { setResolvers(it.typeInstance, owner) }
                             setResolvers(m.returnType, owner)
                             setLocationFor(m, nodeInfo, sentence)
@@ -496,9 +518,9 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         }
     }
 
-    // methodParameter = name ':' typeReference ;
-    private fun methodParameter(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Pair<String, TypeRefInfo> =
-        Pair(children[0] as String, children[2] as TypeRefInfo)
+    // methodParameter = name ':' typeReference defaultValue? ; (DP32.10a: a default, only in a first declaration)
+    private fun methodParameter(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Triple<String, TypeRefInfo, String?> =
+        Triple(children[0] as String, (children[2] as TypeReference).toTypeRefInfo(), children[3] as String?)
 
     // characteristics = cmp_ref? val_var? str_drv? 'idn'? ;  (a fixed order, so e.g. stored and derived can't both be given)
     private fun characteristics(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Set<PropertyCharacteristic> {
@@ -517,14 +539,6 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
             else -> error("Value not allowed '${children[0]}'")
         }
 
-    // cmp_ref = 'cmp' | 'ref' ;
-    private fun cmp_ref(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): PropertyCharacteristic =
-        when (children[0] as String) {
-            "cmp" -> PropertyCharacteristic.COMPOSITE
-            "ref" -> PropertyCharacteristic.REFERENCE
-            else -> error("Value not allowed '${children[0]}'")
-        }
-
     // val_var = 'val' | 'var' ;
     private fun val_var(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): PropertyCharacteristic =
         when (children[0] as String) {
@@ -533,57 +547,9 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
             else -> error("Value not allowed '${children[0]}'")
         }
 
-    // typeReference = [typeReferenceItem / '|']+ ;
-    private fun typeReference(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): TypeRefInfo {
-        val items = (children as List<Any>).toSeparatedList<Any, TypeRefInfo, String>().items
-        return when (items.size) {
-            1 -> items[0]
-            else -> {
-                // 'A | B?' is the union '(A | B)?', but does not read like it (David 26 Dec 2026)
-                if (items.any { it.isNullable && it.isUnion.not() }) {
-                    issues.warn(locationForNode(sentence, nodeInfo.node), TypesIssues.TYP_015_NULLABLE_UNION_ALTERNATIVE, "A '?' on one alternative makes the whole union nullable")
-                }
-                TypeRefInfo(items[0].name, emptyList(), false, unionAlternatives = items)
-            }
-        }
-    }
-
-    // typeReferenceItem = namedTypeReference | groupedTypeReference ;
-    private fun typeReferenceItem(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): TypeRefInfo =
-        children[0] as TypeRefInfo
-
-    // groupedTypeReference = '(' typeReference ')' '?'? ;
-    private fun groupedTypeReference(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): TypeRefInfo {
-        val tr = children[1] as TypeRefInfo
-        val isNullable = (children[3] as String?) != null
-        return if (isNullable) tr.copy(isNullable = true) else tr
-    }
-
-    // namedTypeReference = possiblyQualifiedName typeArgumentList? '?'? ;
-    private fun namedTypeReference(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): TypeRefInfo {
-        val pqn = children[0] as PossiblyQualifiedName
-        val typeArgumentList = children[1] as List<TypeRefInfo>?
-        val isNullable = (children[2] as String?) != null
-        val tr = TypeRefInfo(pqn, typeArgumentList ?: emptyList(), isNullable, hasTypeArgumentList = null != typeArgumentList)//.also { locationMap[it] = nodeInfo.node.locationIn(sentence) }
-        return tr
-    }
-
-    //typeArgumentList = '<' [ typeArgument / ',']* '>' ;
-    private fun typeArgumentList(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<TypeRefInfo> {
-        val list = (children[1] as List<Any>).toSeparatedList<Any, TypeRefInfo, String>().items
-        return list
-    }
-
-    // typeArgument = typeArgumentName? typeReference ;
-    private fun typeArgument(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): TypeRefInfo {
-        val argName = children[0] as Pair<PropertyCharacteristic?, String>?
-        val typeRef = children[1] as TypeRefInfo
-        return typeRef.copy(argName = argName?.second, argCharacteristics = setOfNotNull(argName?.first))
-    }
-
-    // typeArgumentName = cmp_ref? name ':' ;
-    private fun typeArgumentName(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Pair<PropertyCharacteristic?, String> =
-        Pair(children[0] as PropertyCharacteristic?, children[1] as String)
+    // override typeArgumentFieldName = name ;
+    private fun typeArgumentFieldName(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): String =
+        children[0] as String
 
     // override possiblyQualifiedName = [name / '.']+ ;
     private fun possiblyQualifiedName(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): PossiblyQualifiedName =
@@ -593,11 +559,9 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
     private fun name(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): String =
         children[0] as String
 
-    private fun createTypeInstance(ns: TypesNamespace, contextType: TypeDefinition, tInfo:TypeRefInfo) : TypeInstance {
-        val targs = tInfo.args.map { createTypeInstance(ns,contextType, it).asTypeArgument }
-        val ti = ns.createTypeInstance(contextType.qualifiedName, tInfo.name, targs, false)
-        return ti
-    }
+    // a supertype: its type arguments may be type parameters of [contextType] (A3), nullable, tuple or union types
+    private fun createTypeInstance(ns: TypesNamespace, contextType: TypeDefinition, tInfo: TypeRefInfo): TypeInstance =
+        tInfo.copy(isNullable = false).toTypeInstance(contextType)
 
     // association = 'association' '{' associationEnd associationEnd '}' ;
     private fun association(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): AssociationInfo {
@@ -610,29 +574,95 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         val owned = null != children[1]
         val characteristics = children[2] as Set<PropertyCharacteristic>
         val name = children[3] as String
-        val typeRef = children[5] as TypeRefInfo
+        val typeRef = (children[5] as TypeReference).toTypeRefInfo()
         checkValOrVar(characteristics, "Association end '$name'", nodeInfo, sentence)
         return AssociationEndInfo(owned, characteristics, name, typeRef)
     }
 
     /**
-     * An end type 'List<A>' (one type argument) is a collection of A, as AssociationEnd.collectionTypeName,
-     * any other end type must be a DataType.
+     * An end type is a data type without type parameters, possibly nullable, or a List, Set, OrderedSet, Bag or Collection of one (TYP-013);
+     * at most one end is 'cmp' (TYP-052) and the opposite of a 'cmp' end is single-valued (TYP-053, DP79a); an end's name does not clash with
+     * a property or association-owned end of the type that gets it, its supertypes or its subtypes (TYP-054, W16 a). A subtype's property with
+     * the name of a class-owned end redefines that end (checked by TYP-055). If any of these fails the association is not created.
      */
     private fun createAssociation(domain: TypesDomain, ns: TypesNamespace, info: AssociationInfo) {
         val ends = info.ends.map { e ->
             val (elementRef, collectionTypeName) = when (e.typeRef.args.size) {
+                0 -> Pair(e.typeRef, null)
                 1 -> Pair(e.typeRef.args[0], e.typeRef.name)
-                else -> Pair(e.typeRef, null)
+                else -> {
+                    issues.error(info.location, TypesIssues.TYP_013_ASSOCIATION_END_TYPE, "Association end '${e.name}': type '${e.typeRef.name.value}' is not a data type or a collection of one")
+                    return
+                }
+            }
+            if (null != collectionTypeName && collectionTypeName.simpleName.value !in ASSOCIATION_END_COLLECTIONS) {
+                issues.error(info.location, TypesIssues.TYP_013_ASSOCIATION_END_TYPE, "Association end '${e.name}': '${collectionTypeName.value}' is not one of ${ASSOCIATION_END_COLLECTIONS.joinToString { "'$it'" }}")
+                return
             }
             val endType = domain.findTypeDefinitionOrNull(ns, elementRef.name) as? DataType
-            if (null == endType) {
+            if (null == endType || elementRef.args.isNotEmpty() || elementRef.unionAlternatives.isNotEmpty()) {
                 issues.error(info.location, TypesIssues.TYP_013_ASSOCIATION_END_TYPE, "Association end '${e.name}': type '${elementRef.name.value}' is not found or is not a data type")
+                return
+            }
+            if (endType.typeParameters.isNotEmpty()) {
+                issues.error(info.location, TypesIssues.TYP_013_ASSOCIATION_END_TYPE, "Association end '${e.name}': type '${elementRef.name.value}' has type parameters, an end type may not have any")
                 return
             }
             AssociationEnd(PropertyName(e.name), endType, elementRef.isNullable, collectionTypeName, e.characteristics, true, e.ownedByAssociation)
         }
+        val cmpEnds = ends.filter { PropertyCharacteristic.COMPOSITE in it.characteristics }
+        if (cmpEnds.size > 1) {
+            issues.error(info.location, TypesIssues.TYP_052_TWO_CMP_ENDS, "Association ends '${ends[0].endName.value}' and '${ends[1].endName.value}' are both 'cmp': each object would own the other")
+            return
+        }
+        cmpEnds.firstOrNull()?.let { c ->
+            val opposite = ends.first { it !== c }
+            if (null != opposite.collectionTypeName) {
+                issues.error(
+                    info.location, TypesIssues.TYP_053_CMP_OPPOSITE_NOT_SINGLE,
+                    "Association end '${opposite.endName.value}' is the opposite of the 'cmp' end '${c.endName.value}' and must hold one object, it is a '${opposite.collectionTypeName.value}': a '${c.endType.name.value}' would have several owners"
+                )
+                return
+            }
+        }
+        val clashes = endNameClashes(domain, ends)
+        if (clashes.isNotEmpty()) {
+            clashes.forEach { issues.error(info.location, TypesIssues.TYP_054_END_NAME_CLASH, it) }
+            return
+        }
         ns.findOwnedAssociationForEndOrCreate(ends)
+    }
+
+    /** W16 (a): the name of each end against the type at the other end, its supertypes and subtypes, and against the other end */
+    private fun endNameClashes(domain: TypesDomain, ends: List<AssociationEnd>): List<String> {
+        val result = mutableListOf<String>()
+        val allTypes = domain.namespace.flatMap { it.ownedTypes }.filterIsInstance<StructuredType>()
+        fun related(a: TypeDefinition, b: TypeDefinition) = a == b || a.conformsTo(b) || b.conformsTo(a)
+        ends.forEachIndexed { i, end ->
+            val gets = ends[1 - i].endType
+            val name = end.endName
+            val what = "Association end '${name.value}'"
+            val inherited = gets.findAllPropertyOrNull(name)
+            when {
+                null != inherited -> result.add("$what clashes with property '${name.value}' of '${inherited.owner.qualifiedName.value}', which '${gets.qualifiedName.value}' has")
+                else -> {
+                    val sub = allTypes.firstOrNull { it != gets && it.conformsTo(gets) && null != it.findOwnedPropertyOrNull(name) }
+                    // a subtype's property of that name redefines a class-owned end (TYP-055); an association-owned end cannot be redefined
+                    if (null != sub && end.ownedByAssociation) result.add("$what clashes with property '${name.value}' of '${sub.qualifiedName.value}', a subtype of '${gets.qualifiedName.value}'")
+                    val ownedClash = domain.namespace.flatMap { it.association }.flatMap { it.ownedProperty }
+                        .firstOrNull { it.name == name && related(it.owner, gets) }
+                    if (null != ownedClash) result.add("$what clashes with the association-owned end '${name.value}' of '${ownedClash.owner.qualifiedName.value}'")
+                }
+            }
+        }
+        if (ends[0].endName == ends[1].endName && related(ends[0].endType, ends[1].endType)) {
+            result.add("The two ends of the association are both named '${ends[0].endName.value}', on related types '${ends[1].endType.qualifiedName.value}' and '${ends[0].endType.qualifiedName.value}'")
+        }
+        return result
+    }
+
+    private companion object {
+        val ASSOCIATION_END_COLLECTIONS = listOf("List", "Set", "OrderedSet", "Bag", "Collection")
     }
 
 }

@@ -64,7 +64,7 @@ class test_m2mTransform_noCrash {
 
         fun items(ogS: net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator) =
             @Suppress("UNCHECKED_CAST")
-            ((shapesProcessor.process(SENTENCE).asm!!.root.first() as AsmStructure).getProperty(PropertyValueName("item")) as List<Any>)
+            ((shapesProcessor.process(SENTENCE).asm!!.root.first() as AsmStructure).getProperty(PropertyValueName("itemList")) as List<Any>)
                 .map { ogS.toTypedObject(it, StdLibDefault.AnyType) }
 
         fun transform(text: String) = objectGraphs().let { (ogS, ogD) ->

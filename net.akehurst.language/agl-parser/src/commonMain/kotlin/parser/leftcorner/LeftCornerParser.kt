@@ -16,6 +16,8 @@
 
 package net.akehurst.language.parser.leftcorner
 
+import net.akehurst.language.regex.agl.RegexEnginePlatform
+import net.akehurst.language.regex.agl.platformRegex
 import net.akehurst.language.parsermessages.ParserIssues
 import net.akehurst.language.agl.runtime.structure.*
 import net.akehurst.language.agl.util.Debug
@@ -645,7 +647,7 @@ class LeftCornerParser(
             }
 
             null != options.reverseFindWordStartRegex -> {
-                val regex = options.reverseFindWordStartRegex!!.toRegex()
+                val regex = platformRegex(options.reverseFindWordStartRegex!!)
                 previousText.reversed().let {
                     regex.find(it)?.range?.start
                 } ?: 0//position
@@ -663,7 +665,7 @@ class LeftCornerParser(
                 else -> it.expression.escapedForRegex
             }
         }
-        val regex = str.toRegex()
+        val regex = platformRegex(str)
         return text.reversed().let {
             regex.find(it)?.range?.start
         }
@@ -680,12 +682,12 @@ class LeftCornerParser(
             .filter { it.kind != MatchableKind.EOT }
             .map { "(${it.expression.escapedForRegex})" }
         if (exprs.isEmpty()) return null
-        val regex = exprs.joinToString(separator = "|").toRegex()
+        val regex = RegexEnginePlatform.createFor(exprs.joinToString(separator = "|"))
         var pos = text.length - 1
         while (pos >= 0) {
             val match = regex.matchAt(text, pos)
-            if (null != match && match.value.isNotEmpty()) {
-                val wordStart = pos + match.value.length
+            if (null != match && match.matchedText.isNotEmpty()) {
+                val wordStart = pos + match.matchedText.length
                 return text.length - wordStart
             }
             pos -= 1

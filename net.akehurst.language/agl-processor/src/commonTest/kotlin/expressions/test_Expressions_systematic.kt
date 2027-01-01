@@ -242,7 +242,7 @@ class test_Expressions_systematic {
     @Test
     fun type_of_navigation_into_list() {
         assertEquals("ns.A", typeOf("aList[0]").qualifiedTypeName.value)
-        assertEquals("ns.A", typeOf("aList.get(0)").qualifiedTypeName.value)
+        assertEquals("ns.A", typeOf("aList.getOrNothing(0)").qualifiedTypeName.value) // C11
         assertEquals(StdLibDefault.String, typeOf("aList[0].prop1"))
     }
 
@@ -474,7 +474,7 @@ class test_Expressions_systematic {
         assertValue(true, "empty.isEmpty")
         assertValue(false, "aList.isEmpty")
         assertValue("a1", "aList[0].prop1")
-        assertValue("b1", "aList.get(1).prop1")
+        assertValue("b1", "aList.getOrNothing(1).prop1") // C11
         assertValue("a1", "aList.first.prop1")
         assertValue("b1", "aList.last.prop1")
         assertValue(3L, "str.size")
@@ -532,7 +532,7 @@ class test_Expressions_systematic {
         val ns = tm.findNamespaceOrNull(QualifiedName("ns"))!!
         val res = ExpressionTypeResolver(tm, ns, issues, strict = true)
         assertEquals(StdLibDefault.List.type(listOf(StdLibDefault.String.asTypeArgument)), res.typeOfExpressionStr("aList.map({ x -> str })", selfType))
-        assertEquals("ns.A", res.typeOfExpressionStr("aList.get(num)", selfType).qualifiedTypeName.value)
+        assertEquals("ns.A", res.typeOfExpressionStr("aList.getOrNothing(num)", selfType).qualifiedTypeName.value)
         assertEquals(emptyList(), issues.errors.map { it.message })
         assertValue(listOf("abc", "abc"), "aList.map({ x -> str })")
     }
@@ -832,16 +832,59 @@ class test_Expressions_systematic {
         assertValue(Unit, "1 - $n")
         assertValue(Unit, "$n / 2")
         assertValue(Unit, "2 * $n")
-        assertValue(0L, "0 * $n")
-        assertValue(0L, "$n * 0")
+        // A30 (David 28 Dec 2026): 'could have had' is read at the static type of the absent operand; a literal \$nothing (typed Nothing),
+        // or an expression that was not typed, could have had any value, so these are \$nothing (see ep7_arithmetic_with_typed_nothing)
+        assertValue(Unit, "0 * $n")
+        assertValue(Unit, "$n * 0")
         assertValue(Unit, "0.0 * $n")
-        assertValue(0L, "$n % 1")
-        assertValue(0L, "$n % -1")
+        assertValue(Unit, "$n % 1")
+        assertValue(Unit, "$n % -1")
         assertValue(Unit, "$n % 2")
         // EP9: String + is strict too
         assertValue(Unit, "'a' + $n")
         assertValue(Unit, "$n + 'a'")
         assertValue(Unit, "str + opt")
+    }
+
+    /** types 'expression' (strict) and then evaluates the same expression object, sync and suspend; checks the value, and no issues */
+    private suspend fun assertTypedValue(expected: Any?, expectedType: String, expression: String) {
+        val asm = parse(expression)
+        val typeIssues = IssueHolder(LanguageProcessorPhase.ALL)
+        val ns = tm.findNamespaceOrNull(QualifiedName("ns"))!!
+        with(ExpressionTypeResolver(tm, ns, typeIssues, true)) { asm.typeOfExpressionFor(selfType.type()) }
+        assertEquals(emptyList(), typeIssues.all.map { it.message }, "typing issues of '$expression'")
+        for (s in listOf(false, true)) {
+            val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
+            val interpreter = ExpressionsInterpreterOverTypedObjectCombined(objectGraphSimpleAsm(tm, null, issues, LocationMapDefault()))
+            val evc = EvaluationContext.ofSelf(interpreter.objectGraph.typedAs(self, selfType.type()))
+            val r = if (s) interpreter.evaluateExpressionSuspend(evc, asm) else interpreter.evaluateExpression(evc, asm)
+            assertEquals(emptyList(), issues.all.map { it.message }, "issues of '$expression' (suspend=$s)")
+            assertEquals(expected, r.untyped, "value of '$expression' (suspend=$s)")
+            assertEquals(expectedType, r.type.qualifiedTypeName.value, "type of the value of '$expression' (suspend=$s)")
+        }
+    }
+
+    @Test
+    fun ep7_arithmetic_with_typed_nothing() = runTest {
+        // A30 (David 28 Dec 2026): the result for an absent operand is read at the operand's static type, recorded by the type check
+        val int = "std.Integer"
+        val real = "std.Real"
+        val nothing = StdLibDefault.NothingType.qualifiedTypeName.value
+        // x % 1 and x % -1 are 0 for every Integer x, not for every Real x (2.5 % 1 is 0.5)
+        assertTypedValue(0L, int, "{ x: Integer? := \$nothing in x % 1 }")
+        assertTypedValue(0L, int, "{ x: Integer? := \$nothing in x % -1 }")
+        assertTypedValue(0.0, real, "{ x: Integer? := \$nothing in x % 1.0 }")
+        assertTypedValue(Unit, nothing, "{ x: Real? := \$nothing in x % 1 }")
+        assertTypedValue(Unit, nothing, "{ x: Integer? := \$nothing in x % 2 }")
+        // 0 * x is 0 for every Integer x, and 0.0 for every Real x (a Real is finite)
+        assertTypedValue(0L, int, "{ x: Integer? := \$nothing in x * 0 }")
+        assertTypedValue(0L, int, "{ x: Integer? := \$nothing in 0 * x }")
+        assertTypedValue(0.0, real, "{ x: Real? := \$nothing in x * 0 }")
+        assertTypedValue(0.0, real, "{ x: Integer? := \$nothing in x * 0.0 }")
+        assertTypedValue(Unit, nothing, "{ x: Integer? := \$nothing in x * 2 }")
+        // a literal \$nothing is typed Nothing: it could have had any value
+        assertTypedValue(Unit, nothing, "\$nothing % 1")
+        assertTypedValue(Unit, nothing, "\$nothing * 0")
     }
 
     @Test
@@ -898,7 +941,9 @@ class test_Expressions_systematic {
     fun ep12_cast_checks_the_type() = runTest {
         assertValue("b1", "(aList[1] as B).prop1")
         assertValue("a1", "(aList[0] as A).prop1")
-        assertValue(Unit, "\$nothing as A")
+        // A7b: '$nothing as T' is a failed cast unless T is nullable
+        assertNothingWithIssue(LanguageIssueKind.ERROR, "\$nothing as A")
+        assertValue(Unit, "\$nothing as A?")
         // Q4 (David 25 Dec 2026): a failed 'as' is an ERROR that fails the evaluation
         assertNothingWithIssue(LanguageIssueKind.ERROR, "aList[0] as B")
         assertNothingWithIssue(LanguageIssueKind.ERROR, "num as String")

@@ -141,7 +141,7 @@ class AglCompletionSemanticAnalyser : SemanticAnalyser<AglCompletionDomain, Sent
         val location = _locationMap?.get(rule)
         val forRule = if (rule.forLiteral) CompletionRuleDefault.quoteLiteral(rule.forItem.key.asString(".")) else rule.forItem.key.asString(".")
         val exprIssues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
-        val resolver = ExpressionTypeResolver(VALUES_TYPES_DOMAIN, StdLibDefault, exprIssues, strict = true, specialValueTypes = SPECIAL_VALUE_TYPES + ("\$self" to selfType))
+        val resolver = ExpressionTypeResolver(VALUES_TYPES_DOMAIN, StdLibDefault, exprIssues, strict = true, specialValueTypes = SPECIAL_VALUE_TYPES + ("\$self" to selfType), refReadsBeforeResolution = true)
         values.forEach { e ->
             exprIssues.clear()
             val t = resolver.typeFor(e, selfType, location)

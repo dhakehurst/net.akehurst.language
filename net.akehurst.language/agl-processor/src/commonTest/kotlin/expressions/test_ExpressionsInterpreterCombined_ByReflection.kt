@@ -139,8 +139,8 @@ class test_ExpressionsInterpreterCombined_ByReflection {
 
     @Test
     fun Map_function_absent_key_is_nothing() {
-        // EP63: m[k] is \$nothing when the key is absent
-        val expression = $$"Map(Pair('a', 1), Pair('b', 2))['x']"
+        // C11: m.getOrNothing(k) is $nothing when the key is absent (m[k] is then an error, see test_ExpressionsInterpreter_partialOperations)
+        val expression = $$"Map(Pair('a', 1), Pair('b', 2)).getOrNothing('x')"
         val tm = typesDomain("test", true) {
         }
         test(tm, Unit, StdLibDefault.NothingType.qualifiedTypeName.value, expression, Unit)
@@ -332,7 +332,7 @@ class test_ExpressionsInterpreterCombined_ByReflection {
         val self = TestObj("strValue", listOf("A", "B", "C"), listOf(TestObjA("A"), TestObjA("B"), TestObjA("C")))
 
         val expected = "B"
-        test(tm, self, "ns.TestObj", "propListA.get(1).prop1", expected)
+        test(tm, self, "ns.TestObj", "propListA[1].prop1", expected)
     }
 
     @Test

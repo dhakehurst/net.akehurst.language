@@ -18,6 +18,7 @@
 package net.akehurst.language.objectgraph.api
 
 import net.akehurst.language.issues.api.LanguageIssueKind
+import net.akehurst.language.issues.api.LanguageIssueDefinition
 import net.akehurst.language.types.api.AssociationEnd
 import net.akehurst.language.types.api.MethodDefinitionResolved
 import net.akehurst.language.types.api.PropertyDeclarationResolved
@@ -45,11 +46,31 @@ sealed interface Mapped<out T> {
     data class Failed(val message: String, val cause: Throwable? = null) : Mapped<Nothing>
 }
 
+/**
+ * The identity an object has, or would have at a place, from the references definition (#93, Part III "Finding the partner by a references identity"):
+ * - [Known]: [anchor] is the nearest enclosing unnamed scope owner (compared by sameness), or null for the root scope, and [names] the names from there
+ *   (scope names, the 'in-scope' path, the local id); [declared] for a 'globally-identify' identity, which has no anchor;
+ * - [None]: the object has no such identity (its type has no 'identify' for the scope it is in);
+ * - [NotKnown]: it has one, but its value cannot be computed (yet), e.g. it reads the container, or the owner of the object cannot be found.
+ */
+sealed interface TargetIdentity {
+    data class Known(val declared: Boolean, val anchor: Any?, val names: List<String>) : TargetIdentity {
+        /** the same identity: same kind, the same anchor object, equal names */
+        fun sameAs(other: Known): Boolean = declared == other.declared && anchor === other.anchor && names == other.names
+        override fun toString(): String = (if (declared) "" else (anchor?.let { "<anonymous>::" } ?: "")) + names.joinToString(prefix = "[", postfix = "]")
+    }
+
+    data object None : TargetIdentity
+    data class NotKnown(val reason: String) : TargetIdentity
+}
+
 /** an issue found by an [ObjectMapping] while it handled a request, see [Mapped.Handled.issues] */
 data class MappedIssue(
     val kind: LanguageIssueKind,
     val message: String,
-    val data: Any? = null
+    val data: Any? = null,
+    /** the sort of issue (its code and hint), if it has one */
+    val definition: LanguageIssueDefinition? = null
 ) {
     companion object {
         fun error(message: String, data: Any? = null) = MappedIssue(LanguageIssueKind.ERROR, message, data)
@@ -115,7 +136,49 @@ interface ObjectMapping {
      * a mapping may finish what it keeps about them (e.g. their identities). Every mapping is told, the answer is not used.
      */
     fun objectGraphComplete(roots: List<Any>): Mapped<Unit> = Mapped.NotMine
+
+    /**
+     * DP12, W12 (David 29 Dec 2026): the problems of the definition of [typeDef] as this mapping implements it (as the issues of the answer),
+     * e.g. a method its Kotlin class has no function for; [Mapped.NotMine] if this mapping does not implement the type.
+     * Asked once, by [checkImplementations], by the code that builds the mapping.
+     */
+    fun checkImplementation(typeDef: TypeDefinition): Mapped<Unit> = Mapped.NotMine
+
+    /**
+     * #93: the objects reached from [roots] are an existing graph given to a transform: a mapping may record their containment, so that
+     * [identityOf] can find their owners. Nothing is reported or changed. Every mapping is told.
+     */
+    fun existingGraph(roots: List<Any>): Mapped<Unit> = Mapped.NotMine
+
+    /**
+     * #93 (David 30 Dec 2026): [obj] is held by [container] through a composite association end (a link held outside the objects, so not seen
+     * by walking the objects' properties): a mapping may record it as [obj]'s owner for [identityOf], as [existingGraph] does. Every mapping is told.
+     */
+    fun containedIn(obj: Any, container: Any): Mapped<Unit> = Mapped.NotMine
+
+    /** #93: the identity of the existing object [obj] (see [TargetIdentity]) */
+    fun identityOf(obj: Any): Mapped<TargetIdentity> = Mapped.NotMine
+
+    /**
+     * #93: the identity an object of type [typeDef], made with [constructorArgs], would have if it were contained in [container] (null: the root scope),
+     * computed without making the object or changing anything
+     */
+    fun identityAsIfAt(typeDef: TypeDefinition, constructorArgs: Map<String, Any>, container: Any?): Mapped<TargetIdentity> = Mapped.NotMine
 }
+
+/**
+ * DP12, W12 (David 29 Dec 2026): the problems of the definitions of [types] as this policy implements them, each with its type:
+ * each type is checked by the first mapping that implements it. Call it once, where the mapping is built, and report the issues
+ * with the definition issues (a language processor does so for a written types definition and its default mapping).
+ */
+fun ObjectMappingPolicy.checkImplementations(types: List<TypeDefinition>): List<Pair<TypeDefinition, MappedIssue>> =
+    types.flatMap { td ->
+        when (val r = this.first { it.checkImplementation(td) }) {
+            is Mapped.Handled -> r.issues.map { Pair(td, it) }
+            is Mapped.Failed -> listOf(Pair(td, MappedIssue.error(r.message, r.cause)))
+            Mapped.NotMine -> emptyList()
+        }
+    }
 
 /**
  * The chain of [ObjectMapping]s an accessor-mutator uses: the mappings are asked in order, the first that handles a request wins (D2).

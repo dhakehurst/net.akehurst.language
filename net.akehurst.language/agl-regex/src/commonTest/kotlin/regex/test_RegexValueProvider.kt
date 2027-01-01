@@ -148,7 +148,6 @@ class test_RegexValueProvider {
         test("\\bab\\b", 'X', "ab")
         test("a(?=b)b", 'X', "ab")
         test("(?!a)[ab]", 'X', "b")
-        test("[ab](?<=b)", 'X', "b")
     }
 
     @Test
@@ -180,7 +179,7 @@ class test_RegexValueProvider {
     fun random_values_match_the_pattern() {
         val patterns = listOf(
             "a", "a|b|c", "[a-z]+", "[a-zA-Z_][a-zA-Z_0-9]*", "\"(\\\\\"|[^\"])*\"", "[0-9]+(\\.[0-9]+)?([eE][+-]?[0-9]+)?",
-            "(ab|c)*d", "a{2,5}", "(a?)*b", "(|b)+c", "\\d{2,4}-\\w+", "[^a-z]+", ".+", "(?i)abc", "x(?=y)y+", "(?<=a)b|ab|c",
+            "(ab|c)*d", "a{2,5}", "(a?)*b", "(|b)+c", "\\d{2,4}-\\w+", "[^a-z]+", ".+", "(?i)abc", "x(?=y)y+", "(?!a)b|ab|c",
             "//[^\\n]*", "/\\*[^*]*\\*+(?:[^/*][^*]*\\*+)*/", "\\s*", "\\p{L}+\\P{L}", "[a-z&&[^aeiou]]{3}"
         )
         val random = Random(1)

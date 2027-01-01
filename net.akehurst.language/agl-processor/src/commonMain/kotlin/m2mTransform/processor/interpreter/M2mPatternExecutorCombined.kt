@@ -8,7 +8,11 @@ import net.akehurst.language.expressions.api.RootExpression
 import net.akehurst.language.expressions.asm.ExpressionExt.freeVariables
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.expressions.processor.ExpressionsInterpreterOverTypedObjectCombined
+import net.akehurst.language.expressions.processor.AglValueEquality
+import net.akehurst.language.m2mTransform.processor.AssociationEnds
+import net.akehurst.language.m2mTransform.processor.M2mTransformIssues
 import net.akehurst.language.objectgraph.api.ExecutionTraceListener
+import net.akehurst.language.issues.api.LanguageIssueDefinition
 import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.m2mTransform.api.*
@@ -16,6 +20,7 @@ import net.akehurst.language.objectgraph.api.EvaluationContext
 import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator
 import net.akehurst.language.objectgraph.api.TypedObject
 import net.akehurst.language.types.api.DataType
+import net.akehurst.language.types.api.PropertyDeclarationResolved
 import net.akehurst.language.types.api.PropertyName
 import net.akehurst.language.types.api.TypeInstance
 import net.akehurst.language.types.api.ValueType
@@ -56,7 +61,40 @@ class M2mPatternExecutorCombined(
     /** if given, each value put into a target object is checked to hold no source objects (D13) */
     val targetValueCheck: TargetValueCheck? = null,
     /** if given, how type names in expressions are looked up (m2m 'import-types', see M2mTypeNames) */
-    typeLookup: ((net.akehurst.language.base.api.PossiblyQualifiedName) -> net.akehurst.language.types.api.TypeDefinition?)? = null
+    typeLookup: ((net.akehurst.language.base.api.PossiblyQualifiedName) -> net.akehurst.language.types.api.TypeDefinition?)? = null,
+    /** #93: if given, the existing target model: an object template's existing partner is found and updated instead of building a new object */
+    val partners: TargetPartners? = null,
+    /** #93: the pivot variables of the relation whose target template this is (the root object's partner may be found by them) */
+    val pivotNames: Set<String> = emptySet(),
+    /** #93 (F13): a description of the binding the steps enforce, named when another binding wants a different value */
+    val bindingText: String = "",
+    /** #93 (repaired step 1): the place a calling rule gives the root object (its object and property), null: top-level, in the root scope */
+    val rootPlace: Pair<TypedObject, String>? = null,
+    /** #93 (DP53b, David 30 Dec 2026): whether an existing object already matches the whole target template under the binding (to choose among pivot matches) */
+    val rootFullMatch: ((TypedObject) -> Boolean)? = null,
+    /** #93 (David 30 Dec 2026): whether an existing object matches a whole object template, as check matches it (an element of an existing collection is used only then) */
+    val templateMatch: ((template: ObjectTemplate, obj: TypedObject, evc: EvaluationContext) -> Boolean)? = null,
+    /** DP58e Z1, Z2 (1) (David 30 Dec 2026): for a binding applied as top without an owner, the candidates of which one that already matches the whole template ([rootFullMatch]) is the partner */
+    val rootTopCandidates: List<TypedObject>? = null,
+    /** DP58e Z3: as [rootFullMatch], judged on the target as it was before the run (for the input objects that are candidates of a top binding) */
+    val rootFullMatchBefore: ((TypedObject) -> Boolean)? = null,
+    /** DP57a (David 30 Dec 2026): whether the binding's 'where' calls already hold for a candidate partner of the root object (judged before the run) */
+    val rootWhereHoldsBefore: ((TypedObject) -> Boolean)? = null,
+    /** DP59a: the variables a 'relate all'/'map all' call of the rule binds (their elements must stay apart in a Set) */
+    /** the target variables of the 'relate all'/'map all' calls of the rule, each with whether the called rule's source side is 'unique' (DP59a, DP67a) */
+    val forAllTargetNames: Map<String, Boolean> = emptyMap(),
+    /** the target variables of the 'relate all'/'map all' calls of the rule, each with the called rule (its extras are judged by the deletion switch) */
+    val forAllTargetRule: Map<String, M2mTransformRule> = emptyMap(),
+    /**
+     * DP58e Z7 (David 30 Dec 2026): for a binding applied as 'top', the target of the trace entry of its rule and source binding at an owned place
+     * (owner, property), null if there is none: the place its own template gives is part of its trace key
+     */
+    val rootTraceEntryAt: ((owner: TypedObject, property: String) -> TypedObject?)? = null,
+    /**
+     * 'unique domain' (3), (4) (recheck3/recheck7): why the pair of the binding with the given partner of its root object (null: a new object) would break
+     * a 'unique' marker, null if it would not; asked before anything is built or changed for the binding
+     */
+    val rootUniqueConflict: ((partner: TypedObject?) -> String?)? = null
 ) {
 
     companion object {
@@ -101,6 +139,47 @@ class M2mPatternExecutorCombined(
     // Maps variable name -> the model location to harvest/match it from
     internal val _harvestSources = mutableMapOf<String, HarvestSource>()
     val executionPlan get() = _executions.topologicalSort(::compareExecutions)
+
+    /**
+     * #93: the ERROR that stopped the steps for this binding (an existing partner that cannot be found or updated), null if none:
+     * the steps after the one that set it are not run, so nothing more is applied for the binding
+     */
+    var aborted: Pair<LanguageIssueDefinition, String>? = null
+        private set
+
+    /**
+     * DP58e Z7: the owned place (owner, property) the template of a binding applied as 'top' gives its root object, once that object is resolved;
+     * null if it gives none
+     */
+    var rootOwnPlace: Pair<TypedObject, String>? = null
+        private set
+
+    /**
+     * DP58e Z7: the binding's trace key (with the place its own template gives) already has an entry, so the binding is not applied again:
+     * the steps after the one that found it are not run (no issue)
+     */
+    var alreadyApplied: Boolean = false
+        private set
+
+    /** an ERROR found outside the steps (e.g. 'unique domain'): nothing more is applied for the binding */
+    fun abortBinding(code: LanguageIssueDefinition, message: String) = abort(code, message)
+
+    private fun abort(code: LanguageIssueDefinition, message: String) {
+        if (null == aborted) {
+            aborted = Pair(code, message)
+            issues.error(null, code, message)
+            partners?.aborted(bindingText)
+        }
+    }
+
+    /** #93: the full lhs names of collection templates that keep the existing elements (membership, R5d): each binding adds, so they do not conflict (F13) */
+    private val _membershipLhs = mutableSetOf<String>()
+
+    /** the properties given the elements of a 'relate all'/'map all' call (lhs full name -> the call's target variable) */
+    private val _forAllLhs = mutableMapOf<String, String>()
+
+    /** #93: for a collection template set in a property, the variable of the object that owns the collection and the property */
+    private val _collectionOwner = mutableMapOf<String, Pair<String, String>>()
 
     private val _exprInterp = ExpressionsInterpreterOverTypedObjectCombined(accessorMutator, null, otherTypesDomains, traceListener).also { it.typeLookup = typeLookup }
 
@@ -153,6 +232,7 @@ class M2mPatternExecutorCombined(
         val sorted = executionPlan
         val evcExecution = evc.child()
         for (count in 0 until sorted.size) {
+            if (null != aborted || alreadyApplied) break
             val pe = sorted[count]
             pe.execution.invoke(evcExecution)
         }
@@ -164,6 +244,7 @@ class M2mPatternExecutorCombined(
         val sorted = executionPlan
         val evcExecution = evc.child()
         for (count in 0 until sorted.size) {
+            if (null != aborted || alreadyApplied) break
             val pe = sorted[count]
             pe.executionSuspend.invoke(evcExecution)
         }
@@ -349,14 +430,20 @@ class M2mPatternExecutorCombined(
 
             // '&p == x' (EP73): harvests the reference of 'ref' property p, not the referred object
             val asReference = _asReferenceLhs.contains(lhsFullName)
+            // DP59a, DP67a: the elements a 'relate all'/'map all' call relates, put into a Set: with a 'unique' source side they must not merge,
+            // otherwise source elements share one element (J1 (a)), which the Set holds once
+            val forAllUnique = if (setLhs && !canBeHarvested && isSetKind(lhsType) && null != rootExprName) forAllTargetNames[rootExprName] else null
+            if (setLhs && !canBeHarvested && null != rootExprName && forAllTargetRule.containsKey(rootExprName)) _forAllLhs[lhsFullName] = rootExprName
             createStep(description, inputs, outputs, { evc ->
                 propertyTemplateExpressionBody(evc, canBeHarvested, parentName, lhsName, lhsFullName, targetVarName, rootExprName, expressionVarName, bindTargetInEnforce) { o, n ->
                     if (asReference) accessorMutator.getPropertyAsReference(o, n) else o.getProperty(n)
                 }
+                relatedElementsIntoSet(evc, forAllUnique, lhsFullName, lhsName, lhsType)
             }, { evc ->
                 propertyTemplateExpressionBody(evc, canBeHarvested, parentName, lhsName, lhsFullName, targetVarName, rootExprName, expressionVarName, bindTargetInEnforce) { o, n ->
                     if (asReference) accessorMutator.getPropertyAsReferenceSuspend(o, n) else o.getPropertySuspend(n)
                 }
+                relatedElementsIntoSet(evc, forAllUnique, lhsFullName, lhsName, lhsType)
             })
         } else {
             val expressionVarName = "$lhsFullName\$rhs"
@@ -384,9 +471,9 @@ class M2mPatternExecutorCombined(
         if (null != parentName && parentType.isCollection.not()) {
             // set lhs value in parent
             createStep("$parentName.$lhsName := $lhsFullName", listOf(parentName, lhsFullName), emptyList(), { evc ->
-                setLhsBody(evc, parentName, lhsName, lhsFullName) { o, n, v -> o.setProperty(n, v) }
+                setLhsBody(evc, parentName, lhsName, lhsFullName, { o, n -> o.getProperty(n) }) { o, n, v -> o.setProperty(n, v) }
             }, { evc ->
-                setLhsBody(evc, parentName, lhsName, lhsFullName) { o, n, v -> o.setPropertySuspend(n, v) }
+                setLhsBody(evc, parentName, lhsName, lhsFullName, { o, n -> o.getPropertySuspend(n) }) { o, n, v -> o.setPropertySuspend(n, v) }
             })
         }
     }
@@ -394,6 +481,22 @@ class M2mPatternExecutorCombined(
     /*
       <lhs> == <var>? : Type { <propertyTemplateList> }
      */
+    /**
+     * #93 (Part III, repaired step 1, "the owner the template gives through an opposite end"): a property template 'p == o' of [template]
+     * where 'p' is not composite and its opposite end is composite: the object 'o' holds the new object in that opposite end
+     */
+    private fun oppositeEndPlace(template: ObjectTemplate): Pair<String, String>? {
+        val type = template.type ?: return null
+        template.propertyTemplate.forEach { pt ->
+            val v = ((pt.rhs as? PropertyTemplateExpression)?.expression as? RootExpression)?.name ?: return@forEach
+            val p = AssociationEnds.allProperty(type).firstOrNull { it.name.value == pt.propertyName.value } ?: return@forEach
+            if (p.isComposite) return@forEach
+            val opp = (p.opposite.ifEmpty { (p as? PropertyDeclarationResolved)?.original?.opposite ?: emptyList() }).firstOrNull { it.isComposite } ?: return@forEach
+            return Pair(v, opp.name.value)
+        }
+        return null
+    }
+
     fun traverseObjectTemplate(setLhs: Boolean, parentName: String?, parentType: TypeInstance, lhsName: String, lhsType: TypeInstance, template: ObjectTemplate) {
         val lhsFullName = parentName?.let { "$parentName$$lhsName" } ?: lhsName
         val templateVarName = template.identifier?.value
@@ -420,8 +523,36 @@ class M2mPatternExecutorCombined(
 
         val requireParentInput = !shouldHarvestFromSource && hasBoundParent && (parentType.isCollection.not() || isAlreadyBound)
 
+        // #93: where the object is placed, to find its existing partner: the root object of the template is top-level (root scope);
+        // an element of a collection set in a property is placed in that property of the collection's owner; another object in property 'lhsName' of its parent,
+        // unless it is a constructor argument (its parent is made from it, so it has no existing partner of its own)
+        val isRootObject = null == parentName
+        // the owner the template gives through an opposite end (Part III, repaired step 1): 'p == o' where 'p' is a reference end whose opposite end is composite;
+        // for the root object a place given by the caller comes first (see objectTemplateBody)
+        val oppositeOwner: Pair<String, String>? = when {
+            null == partners || isAlreadyBound -> null
+            else -> oppositeEndPlace(template)
+        }
+        val placeOwner: Pair<String, String>? = when {
+            null == partners || isAlreadyBound -> null
+            isRootObject -> oppositeOwner
+            parentType.isCollection -> _collectionOwner[parentName] ?: oppositeOwner
+            setLhs -> Pair(parentName!!, lhsName)
+            else -> oppositeOwner
+        }
+        val placeOwnerInput = placeOwner?.first?.takeIf { _locallyBoundVars.contains(it) }
+        // the properties the root object's template gives by pivot variables
+        val pivotProps: Map<String, String> = when {
+            isRootObject && pivotNames.isNotEmpty() -> template.propertyTemplate.mapNotNull { pt ->
+                ((pt.rhs as? PropertyTemplateExpression)?.expression as? RootExpression)?.name?.takeIf { it in pivotNames }?.let { Pair(pt.propertyName.value, it) }
+            }.toMap()
+
+            else -> emptyMap()
+        }
+
         val stepInputs = mutableListOf<String>().apply {
             if (requireParentInput) add(parentName!!)
+            if (null != placeOwnerInput && placeOwnerInput !in this) add(placeOwnerInput)
             if (shouldHarvestFromSource) add(harvestSourceParentName!!)
             if (isAlreadyBound) {
                 add(objVarName) // If bound, only depend on its identity resolution
@@ -468,12 +599,14 @@ class M2mPatternExecutorCombined(
             objectTemplateBody(
                 evc, template, tplType, conArgTemplates, objVarName, lhsName, lhsFullName, parentName, parentType,
                 shouldHarvestFromSource, harvestSourceParentName, harvestSourcePropName, harvestFromCollection,
+                isRootObject, placeOwner, pivotProps,
                 { o, n -> o.getProperty(n) }
             ) { tn, args -> accessorMutator.createStructureValue(tn, args) }
         }, { evc ->
             objectTemplateBody(
                 evc, template, tplType, conArgTemplates, objVarName, lhsName, lhsFullName, parentName, parentType,
                 shouldHarvestFromSource, harvestSourceParentName, harvestSourcePropName, harvestFromCollection,
+                isRootObject, placeOwner, pivotProps,
                 { o, n -> o.getPropertySuspend(n) }
             ) { tn, args -> accessorMutator.createStructureValueSuspend(tn, args) }
         })
@@ -494,7 +627,7 @@ class M2mPatternExecutorCombined(
         for (pt in propertyTemplates) {
             val propLhsName = pt.propertyName.value
             if (pt.isReference) _asReferenceLhs.add("$parentVarName$$propLhsName")
-            val propType =  parentType.findAllResolvedPropertyOrNull(PropertyName(propLhsName))?.typeInstance ?: StdLibDefault.AnyType
+            val propType = (parentType.findAllResolvedPropertyOrNull(PropertyName(propLhsName)) ?: AssociationEnds.allProperty(parentType).firstOrNull { it.name.value == propLhsName })?.typeInstance ?: StdLibDefault.AnyType
             // Pass the parent's actual variable name down as the parentName parameter
             traversePropertyTemplateRhs(setLhs, parentVarName, parentType, propLhsName, propType, pt.rhs)
         }
@@ -507,6 +640,13 @@ class M2mPatternExecutorCombined(
         val colVarName = templateVarName?.let { lhsFullName } ?: "$lhsFullName\$col"
 
         val isColAlreadyBound = _locallyBoundVars.contains(colVarName) || (templateVarName != null && _locallyBoundVars.contains(templateVarName))
+        // #93: the elements are placed in property 'lhsName' of the parent (not when the collection is a constructor argument of a parent made from it)
+        if (setLhs && null != parentName && parentType.isCollection.not()) _collectionOwner[colVarName] = Pair(parentName, lhsName)
+        val keepsExistingElements = when (template.combination) {
+            null -> template.isSubset
+            else -> template.gaps.any { null != it && null == it.name }
+        }
+        if (keepsExistingElements) _membershipLhs.add(lhsFullName)
 
         // 1. Generate purely local LHS name segments to pass to children (e.g., "el0")
         val elementLhsNames = template.elements.mapIndexed { i, et ->
@@ -671,12 +811,162 @@ class M2mPatternExecutorCombined(
         parentName: String,
         lhsName: String,
         lhsFullName: String,
+        getProperty: (obj: TypedObject, name: String) -> TypedObject,
         setProperty: (obj: TypedObject, name: String, value: TypedObject) -> Unit
     ) {
-        val value = evc.getOrInParent(lhsFullName) ?: error("$lhsFullName not found")
+        var value = evc.getOrInParent(lhsFullName) ?: error("$lhsFullName not found")
         val parent = evc.getOrInParent(parentName) ?: error("$parentName not found")
         targetValueCheck?.check(value, null) { "property '$lhsName' of '${parent.type.typeName.value}'" }
+        if (null != partners) {
+            // DP58e X4: a call for a 'ref' property that waits gives no value yet; the property is set at the end of the run
+            if (accessorMutator.isNothing(value) && partners.isDeferred(parent, lhsName)) return
+            // the elements of a 'relate all'/'map all' into a collection of an existing object: the elements no source relates to stay
+            // J1 (a) with List order (c): a partner that source elements share is written once where the order allows it
+            if (_forAllLhs.containsKey(lhsFullName)) value = sharedPartners(parent, lhsName, value) ?: return
+            _forAllLhs[lhsFullName]?.let { v -> if (partners.isExisting(parent)) value = keepExtras(parent, lhsName, value, forAllTargetRule[v]!!, getProperty) }
+            val parentType = accessorMutator.typeFor(accessorMutator.untyped(parent), parent.type)
+            // F13: another binding of the run gave this property of this object a different value
+            if (lhsFullName !in _membershipLhs) partners.conflictingSet(parent, lhsName, value, bindingText)?.let { other ->
+                abort(M2mTransformIssues.M2M_118_CONFLICTING_VALUES, "Property '$lhsName' of '${parentType.typeName.value}' is given a different value by $bindingText than by $other.")
+                return
+            }
+            if (partners.isExisting(parent)) {
+                val current = harvestRead(parent, lhsName, getProperty)
+                // an existing object that already has the value is not changed
+                if (AglValueEquality.equalIn(accessorMutator, accessorMutator.untyped(current), accessorMutator.untyped(value))) return
+                // Q11: a 'val' property of an existing object is not changed
+                val prop = parentType.findAllResolvedPropertyOrNull(PropertyName(lhsName))
+                if (null != prop && prop.isReadOnly && accessorMutator.isNothing(current).not()) {
+                    abort(M2mTransformIssues.M2M_117_VAL_DIFFERS, "Property '$lhsName' of the existing '${parentType.typeName.value}' is 'val' and has another value than $bindingText gives it; the object is left unchanged.")
+                    return
+                }
+            }
+            partners.touched(parent, lhsName, bindingText, value)
+        }
         setProperty(parent, lhsName, value)
+    }
+
+    /**
+     * J1 (a) with List order (c) (David 30 Dec 2026, Part III "Collection calls"): [related] are the partners of the source elements of a 'relate all'/'map all',
+     * in source order. Several source elements may share a partner object: if it is already in the collection at a place that fits the order (the place
+     * of the previous source element, or anywhere in a kind without order), nothing is added (source [A, C, B], A and C sharing p: [p, q]); otherwise,
+     * in a 'ref' List it gets another place ([A, B, C], A and C sharing p: [p, q, p]), and in an owned List or an OrderedSet, which cannot hold it twice,
+     * it is an ERROR for the binding naming the elements (M2M-135, null). Values are not shared in a List or Bag (DP71a), and a Set holds an object once.
+     */
+    private fun sharedPartners(parent: TypedObject, lhsName: String, related: TypedObject): TypedObject? {
+        if (accessorMutator.isNothing(related) || related.type.isCollection.not()) return related
+        val kind = related.type.resolvedDefinitionOrNull ?: return related
+        val isOrderedSet = kind.conformsTo(StdLibDefault.OrderedSet)
+        val isList = kind.conformsTo(StdLibDefault.List)
+        val isSet = kind.conformsTo(StdLibDefault.Set) && isOrderedSet.not()
+        if (isSet) return related
+        val els = mutableListOf<TypedObject>()
+        accessorMutator.forEachIndexed(related) { _, el -> els.add(el) }
+        fun isValue(v: TypedObject): Boolean {
+            if (accessorMutator.isNothing(v)) return true
+            val d = accessorMutator.typeFor(accessorMutator.untyped(v), v.type).resolvedDefinitionOrNull
+            return d !is net.akehurst.language.types.api.DataType
+        }
+        val result = mutableListOf<TypedObject>()
+        var changed = false
+        for ((i, el) in els.withIndex()) {
+            val u = accessorMutator.untyped(el)
+            val value = isValue(el)
+            fun same(o: TypedObject) = accessorMutator.untyped(o).let { it === u || (value && AglValueEquality.equalIn(accessorMutator, it, u)) }
+            val earlier = if (value && isOrderedSet.not()) -1 else result.indexOfFirst { same(it) }
+            when {
+                earlier < 0 -> result.add(el)
+                isList.not() && isOrderedSet.not() -> changed = true // a kind without order: it is already in it
+                earlier == result.lastIndex -> changed = true // the place of the previous source element fits the order
+                isOrderedSet || isComposite(parent, lhsName) -> {
+                    val ownerType = accessorMutator.typeFor(accessorMutator.untyped(parent), parent.type).typeName.value
+                    val first = els.indexOfFirst { same(it) }
+                    abort(
+                        M2mTransformIssues.M2M_135_SHARED_PARTNER_ORDER,
+                        "Source elements ${first + 1} and ${i + 1} of the call share a partner, with another partner between them, so the '${related.type.typeName.value}' '$lhsName' of '$ownerType' would need it twice in source order, which it cannot hold."
+                    )
+                    return null
+                }
+
+                else -> result.add(el) // a 'ref' List: another place
+            }
+        }
+        return if (changed) accessorMutator.createCollection(related.type, result) else related
+    }
+
+    private fun isComposite(parent: TypedObject, lhsName: String): Boolean {
+        val type = accessorMutator.typeFor(accessorMutator.untyped(parent), parent.type)
+        return AssociationEnds.allProperty(type).firstOrNull { it.name.value == lhsName }?.isComposite ?: false
+    }
+
+    /**
+     * the deletion switch (#93 Q10) and List order (c) (David 30 Dec 2026): [related] are the partners of the source elements of a 'relate all'/'map all',
+     * in source order; the elements of the existing collection that are none of them (the extras of the call) are kept: for a List or OrderedSet
+     * the old list is cut into blocks, a front block of the elements before the first partner and one block for each partner with the extras after it,
+     * and the front block, then the blocks in source order are written, each new partner as a block of its own; for another kind the extras are added.
+     * The extras are told to [partners] (with the switch on, those that stay extras are deleted at the end).
+     */
+    private inline fun keepExtras(parent: TypedObject, lhsName: String, related: TypedObject, calledRule: M2mTransformRule, getProperty: (obj: TypedObject, name: String) -> TypedObject): TypedObject {
+        val current = harvestRead(parent, lhsName, getProperty)
+        if (accessorMutator.isNothing(current) || current.type.isCollection.not() || accessorMutator.isNothing(related) || related.type.isCollection.not()) return related
+        val old = mutableListOf<TypedObject>()
+        accessorMutator.forEachIndexed(current) { _, el -> old.add(el) }
+        val new = mutableListOf<TypedObject>()
+        accessorMutator.forEachIndexed(related) { _, el -> new.add(el) }
+        // which old element each new element is (the same object; a value: an equal one not taken yet)
+        val oldOfNew = IntArray(new.size) { -1 }
+        val taken = BooleanArray(old.size)
+        new.forEachIndexed { i, n ->
+            val u = accessorMutator.untyped(n)
+            val isObject = old.indices.any { accessorMutator.untyped(old[it]) === u }
+            val j = when {
+                isObject -> old.indices.firstOrNull { accessorMutator.untyped(old[it]) === u }
+                else -> old.indices.firstOrNull { taken[it].not() && AglValueEquality.equalIn(accessorMutator, accessorMutator.untyped(old[it]), u) }
+            }
+            if (null != j) {
+                oldOfNew[i] = j
+                taken[j] = true
+            }
+        }
+        val isPartner = BooleanArray(old.size) { taken[it] }
+        val extras = old.indices.filter { isPartner[it].not() }
+        if (extras.isEmpty()) return related
+        val ordered = current.type.resolvedDefinitionOrNull?.let { it.conformsTo(StdLibDefault.List) || it.conformsTo(StdLibDefault.OrderedSet) } ?: false
+        val result = mutableListOf<TypedObject>()
+        val resultPositionOfExtra = mutableMapOf<Int, Int>()
+        if (ordered) {
+            val firstPartner = old.indices.firstOrNull { isPartner[it] } ?: old.size
+            for (j in 0 until firstPartner) {
+                resultPositionOfExtra[j] = result.size
+                result.add(old[j])
+            }
+            val written = BooleanArray(old.size)
+            new.forEachIndexed { i, n ->
+                val j = oldOfNew[i]
+                when {
+                    j < 0 -> result.add(n)
+                    written[j] -> result.add(old[j]) // J1 (a): shared, with another partner between ([sharedPartners] left only such ones in a 'ref' List): another place
+                    else -> {
+                        written[j] = true
+                        result.add(old[j])
+                        var e = j + 1
+                        while (e < old.size && isPartner[e].not()) {
+                            resultPositionOfExtra[e] = result.size
+                            result.add(old[e])
+                            e++
+                        }
+                    }
+                }
+            }
+        } else {
+            result.addAll(new)
+            extras.forEach { j ->
+                resultPositionOfExtra[j] = result.size
+                result.add(old[j])
+            }
+        }
+        partners?.relatedExtras(parent, lhsName, calledRule, extras.map { Pair(resultPositionOfExtra[it] ?: -1, old[it]) })
+        return accessorMutator.createCollection(current.type, result)
     }
 
     private inline fun objectTemplateBody(
@@ -693,12 +983,107 @@ class M2mPatternExecutorCombined(
         harvestSourceParentName: String?,
         harvestSourcePropName: String?,
         harvestFromCollection: Boolean,
+        isRootObject: Boolean,
+        placeOwner: Pair<String, String>?,
+        pivotProps: Map<String, String>,
         getProperty: (obj: TypedObject, name: String) -> TypedObject,
         createStructureValue: (qualifiedTypeName: QualifiedName, args: Map<String, TypedObject>) -> TypedObject
     ) {
         val boundVar = evc.getOrInParent(objVarName)
+        // #93: the existing partner, found by identity, 'idn' key or pivots (Part III, Q9 and the repaired steps)
+        val fromCaller = if (isRootObject) rootPlace else null
+        val placeContainer = fromCaller?.first ?: placeOwner?.let { evc.getOrInParent(it.first) }?.takeIf { accessorMutator.isNothing(it).not() }
+        val placeProperty = fromCaller?.second ?: placeOwner?.second
+        var identified = false
+        val isTopRoot = isRootObject && null != rootTopCandidates && null == fromCaller
+        if (isTopRoot && null == boundVar && null != placeContainer && null != placeProperty) {
+            rootOwnPlace = Pair(placeContainer, placeProperty)
+            // DP58e Z7: the trace key of a binding applied as 'top' includes the owned place its own template gives; an entry there (made by a
+            // call that gives the same place) is this binding's entry: the rule is not applied again
+            rootTraceEntryAt?.invoke(placeContainer, placeProperty)?.let { entry ->
+                evc.setNamedValue(objVarName, entry)
+                evc.setNamedValue(lhsFullName, entry)
+                alreadyApplied = true
+                return
+            }
+        }
+        val partner: TypedObject? = when {
+            null == partners || boundVar != null -> null
+            isRootObject.not() && null == placeContainer -> null
+            else -> {
+                val args = conArgTemplates.associate {
+                    val argValName = "$objVarName$${it.propertyName.value}"
+                    it.propertyName.value to (evc.getOrInParent(argValName) ?: error("$argValName not found"))
+                }
+                val pivotValues = pivotProps.mapNotNull { (p, v) -> evc.getOrInParent(v)?.let { Pair(p, it) } }.toMap()
+                // DP58e Z2-Z4: the partner of a binding applied as top
+                val answer = when {
+                    isTopRoot -> partners.findTop(
+                        tplType, args, placeContainer, placeProperty, pivotValues,
+                        { o -> isExistingObjectFor(o, tplType) && (rootFullMatchBefore ?: rootFullMatch)?.invoke(o) == true },
+                        { o -> isExistingObjectFor(o, tplType) && rootFullMatch?.invoke(o) == true },
+                        rootWhereHoldsBefore
+                    )
+
+                    else -> partners.find(tplType, args, placeContainer, placeProperty, pivotValues, if (isRootObject) rootFullMatch else null)
+                }
+                when (answer) {
+                    is PartnerAnswer.Found -> answer.partner
+                    is PartnerAnswer.None -> {
+                        identified = answer.identified
+                        null
+                    }
+                    is PartnerAnswer.Failed -> {
+                        abort(answer.code, answer.message)
+                        accessorMutator.nothing()
+                    }
+                }
+            }
+        }
+        // #93 (David 29 Dec 2026): an element of an existing collection that already matches is used (else one is added, R5d)
+        // in a single-valued property, the object there is the partner of a template whose type has no identity, 'idn' key or pivots
+        val existingElement: TypedObject? = when {
+            null == partners || boundVar != null || partner != null || null != aborted -> null
+            null == placeContainer || null == placeProperty || partners.isExisting(placeContainer).not() -> null
+            else -> {
+                val col = harvestRead(placeContainer, placeProperty, getProperty)
+                val elements = mutableListOf<TypedObject>()
+                when {
+                    accessorMutator.isNothing(col) -> Unit
+                    col.type.isCollection -> accessorMutator.forEachIndexed(col) { _, el -> elements.add(el) }
+                    identified.not() && isExistingObjectFor(col, tplType) -> elements.add(col)
+                }
+                if (col.type.isCollection.not()) elements.firstOrNull() else elements.filter { el ->
+                    // an element that matches the whole template (David 30 Dec 2026), as check matches it
+                    isExistingObjectFor(el, tplType) && (templateMatch?.invoke(template, el, evc) ?: conArgTemplates.all {
+                        val argVal = evc.getOrInParent("$objVarName$${it.propertyName.value}") ?: error("$objVarName$${it.propertyName.value} not found")
+                        AglValueEquality.equalIn(accessorMutator, accessorMutator.untyped(getProperty(el, it.propertyName.value)), accessorMutator.untyped(argVal))
+                    })
+                }.let { ms ->
+                    // DP57a: of several matches of the root object, one whose 'where' calls already hold; else the first in the order of the collection
+                    if (ms.size > 1 && isRootObject && null != rootWhereHoldsBefore) ms.firstOrNull { rootWhereHoldsBefore.invoke(it) } ?: ms.firstOrNull() else ms.firstOrNull()
+                }
+            }
+        }
+        // 'unique domain': a pair against a marker is an ERROR for the binding before anything is built or changed for it
+        if (isRootObject && null != rootUniqueConflict && boundVar == null && null == aborted) {
+            rootUniqueConflict.invoke(partner ?: existingElement)?.let { why ->
+                abort(M2mTransformIssues.M2M_132_NOT_UNIQUE, "${bindingText.replaceFirstChar { it.uppercase() }} is not applied: $why.")
+                evc.setNamedValue(lhsFullName, accessorMutator.nothing())
+                return
+            }
+        }
         val resolvedObj = when {
             boundVar != null -> boundVar
+            partner != null -> {
+                evc.setNamedValue(objVarName, partner)
+                partner
+            }
+
+            existingElement != null -> {
+                evc.setNamedValue(objVarName, existingElement)
+                existingElement
+            }
 
             // Try harvest source first if it exists
             shouldHarvestFromSource && harvestSourceParentName != null && harvestSourcePropName != null -> {
@@ -758,11 +1143,16 @@ class M2mPatternExecutorCombined(
                     objectTemplateConstructFresh(evc, tplType, conArgTemplates, objVarName, createStructureValue)
                     //error("$parentName not found")
                 } else if (parentType.isCollection) {
+                    // #93 (David 29 Dec 2026): an element that already matches (its type fits and its constructor-argument properties have the template's values)
+                    val elements = mutableListOf<TypedObject>()
+                    accessorMutator.forEachIndexed(parentObj) { _, elValue -> elements.add(elValue) }
                     var matchedElement: TypedObject? = null
-                    accessorMutator.forEachIndexed(parentObj) { _, elValue ->
-                        if (matchedElement == null && elValue.type == template.type) {
-                            matchedElement = elValue
-                        }
+                    for (elValue in elements) {
+                        if (matchedElement == null && isExistingObjectFor(elValue, tplType) && conArgTemplates.all {
+                                val argVal = evc.getOrInParent("$objVarName$${it.propertyName.value}") ?: error("$objVarName$${it.propertyName.value} not found")
+                                AglValueEquality.equalIn(accessorMutator, accessorMutator.untyped(getProperty(elValue, it.propertyName.value)), accessorMutator.untyped(argVal))
+                            }
+                        ) matchedElement = elValue
                     }
 
                     if (matchedElement != null) {
@@ -773,7 +1163,8 @@ class M2mPatternExecutorCombined(
                     }
                 } else {
                     val existing = harvestRead(parentObj, lhsName, getProperty)
-                    if (isExistingObjectFor(existing, tplType)) {
+                    // #93: an object there with another identity is not this template's partner
+                    if (identified.not() && isExistingObjectFor(existing, tplType)) {
                         evc.setNamedValue(objVarName, existing)
                         existing
                     } else {
@@ -785,6 +1176,13 @@ class M2mPatternExecutorCombined(
             else -> objectTemplateConstructFresh(evc, tplType, conArgTemplates, objVarName, createStructureValue)
         }
 
+        if (null != partners && boundVar == null && null == aborted) {
+            when {
+                partners.isExisting(resolvedObj) -> partners.matched(resolvedObj)
+                else -> partners.built(resolvedObj, placeContainer)
+            }
+            if (isTopRoot && partners.isExisting(resolvedObj).not()) partners.builtForTop(resolvedObj, placeContainer, placeProperty)
+        }
         evc.setNamedValue(lhsFullName, resolvedObj)
     }
 
@@ -803,6 +1201,60 @@ class M2mPatternExecutorCombined(
         val fresh = createStructureValue(tplType.qualifiedTypeName, args)
         evc.setNamedValue(objVarName, fresh)
         return fresh
+    }
+
+    private fun isSetKind(type: TypeInstance) = type.typeName.value == "Set" || type.typeName.value == "OrderedSet"
+
+    /** DP59a: two values that one Set would hold once (the same object, or equal as Set elements are) */
+    private fun mergeInSet(a: TypedObject, b: TypedObject): Boolean {
+        val ua = accessorMutator.untyped(a)
+        val ub = accessorMutator.untyped(b)
+        return ua === ub || AglValueEquality.equalIn(accessorMutator, ua, ub)
+    }
+
+    private fun relatedElementsIntoSet(evc: EvaluationContext, unique: Boolean?, lhsFullName: String, lhsName: String, lhsType: TypeInstance) {
+        when (unique) {
+            null -> Unit
+            true -> checkRelatedElementsApart(evc, lhsFullName, lhsName, lhsType)
+            false -> mergeRelatedElements(evc, lhsFullName, lhsType)
+        }
+    }
+
+    /** J1 (a), DP67a: source elements that share one target element give it once to the Set (the first kept) */
+    private fun mergeRelatedElements(evc: EvaluationContext, lhsFullName: String, lhsType: TypeInstance) {
+        val col = evc.getOrInParent(lhsFullName) ?: return
+        if (accessorMutator.isNothing(col) || col.type.isCollection.not()) return
+        val els = mutableListOf<TypedObject>()
+        accessorMutator.forEachIndexed(col) { _, el -> els.add(el) }
+        val kept = mutableListOf<TypedObject>()
+        els.forEach { a -> if (kept.none { mergeInSet(it, a) }) kept.add(a) }
+        if (kept.size != els.size) evc.setNamedValue(lhsFullName, accessorMutator.createCollection(lhsType, kept))
+    }
+
+    /** DP59a with DP67a (David 30 Dec 2026): with a 'unique' source side the call needs one target element for each related source element, so two equal ones in a Set are an ERROR */
+    private fun checkRelatedElementsApart(evc: EvaluationContext, lhsFullName: String, lhsName: String, lhsType: TypeInstance) {
+        val col = evc.getOrInParent(lhsFullName) ?: return
+        if (accessorMutator.isNothing(col) || col.type.isCollection.not()) return
+        val els = mutableListOf<TypedObject>()
+        accessorMutator.forEachIndexed(col) { _, el -> els.add(el) }
+        els.forEachIndexed { i, a ->
+            if (els.subList(0, i).any { mergeInSet(it, a) }) {
+                abort(M2mTransformIssues.M2M_124_MEMBERS_MERGE_IN_SET, "Two elements related by a 'relate all'/'map all' call are equal, and would be one element of the '${lhsType.typeName.value}' ('$lhsName'); the call needs one element for each.")
+                return
+            }
+        }
+    }
+
+    /** DP59a: the values of the members of [template] that are not inside a '|' group, in order (a segment is not a member) */
+    private fun membersOutsideUnion(template: CollectionTemplate, evc: EvaluationContext, p: CollectionPart?, elementFullNames: List<String>): List<TypedObject> = when (p) {
+        null -> elementFullNames.mapNotNull { evc.getOrInParent(it) }
+        is CollectionPartElement -> template.indexOf(p).let { i -> listOfNotNull(evc.getOrInParent(elementFullNames[i])) }
+        is CollectionPartCombination -> when (p.kind) {
+            CollectionCombinationKind.UNION -> emptyList()
+            else -> p.part.flatMap { membersOutsideUnion(template, evc, it, elementFullNames) }
+        }
+
+        else -> emptyList()
     }
 
     /** the elements a segment variable gives: those of its collection value, or the value itself, none if it has no value */
@@ -861,6 +1313,28 @@ class M2mPatternExecutorCombined(
             resolvedElements.addAll(buildCombination(template, evc, combination, elementFullNames, gapVarNames))
         }
         targetValueCheck?.let { c -> resolvedElements.forEach { el -> c.check(el, null) { "an element of a '${lhsType.typeName.value}'" } } }
+        // R9: two data objects equal by 'idn' built into one Set (one would be lost, and check would fail after enforce);
+        // two element templates that give the same object count too (DP52a: the Set would not match the template at the end)
+        if (lhsType.typeName.value == "Set" || lhsType.typeName.value == "OrderedSet") {
+            resolvedElements.forEachIndexed { i, a ->
+                val ua = accessorMutator.untyped(a)
+                val isIdnData = accessorMutator.typeFor(ua, a.type).allResolvedProperty.any { it.isIdentity }
+                if (isIdnData) resolvedElements.subList(0, i).firstOrNull { b -> accessorMutator.untyped(b) === ua || AglValueEquality.equalIn(accessorMutator, accessorMutator.untyped(b), ua) }?.let {
+                    abort(M2mTransformIssues.M2M_120_EQUAL_DATA_IN_SET, "Two '${a.type.typeName.value}' objects equal by their 'idn' properties are built into one '${lhsType.typeName.value}' ('$lhsName'); one would be lost.")
+                    return
+                }
+            }
+        }
+        // DP59a (David 30 Dec 2026): two members of a ',' or '&' group that would be one element of the Set, for every kind of value
+        if (isSetKind(lhsType)) {
+            val members = membersOutsideUnion(template, evc, combination, elementFullNames)
+            members.forEachIndexed { i, a ->
+                if (members.subList(0, i).any { mergeInSet(it, a) }) {
+                    abort(M2mTransformIssues.M2M_124_MEMBERS_MERGE_IN_SET, "Two members of the template of '$lhsName' are equal, and would be one element of the '${lhsType.typeName.value}'; write '|' between members that may be the same element.")
+                    return
+                }
+            }
+        }
         val newElementColl = accessorMutator.createCollection(lhsType, resolvedElements)
 
         // with a combination, existing elements are kept only for an unnamed remainder segment ('...'), as for a template without one

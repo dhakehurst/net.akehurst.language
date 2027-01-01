@@ -108,6 +108,12 @@ class test_Doc_ReferencesIssues {
     """))
 
     @Test
+    fun REF_047() = assertHas(ReferencesIssues.REF_047_OWN_IDENTITY_USED, definitionIssues("""
+        namespace example.Shapes
+            globally-identify Circle by ${'$'}self.${'$'}identity
+    """))
+
+    @Test
     fun REF_013() = assertHas(ReferencesIssues.REF_013_PROPERTY_NOT_FOUND, definitionIssues("""
         namespace example.Shapes
             identify Circle by nme

@@ -34,6 +34,7 @@ import net.akehurst.language.asmTransform.api.AsmTransformDomain
 import net.akehurst.language.asmTransform.builder.asmTransform
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.processor.AglBase
+import net.akehurst.language.agl.Agl
 import net.akehurst.language.expressions.processor.AglExpressions
 import net.akehurst.language.formatter.api.AglFormatDomain
 import net.akehurst.language.grammar.api.Grammar
@@ -74,6 +75,7 @@ import net.akehurst.language.m2mTransform.asm.RuleWhereCallMappingDefault
 import net.akehurst.language.m2mTransform.asm.RuleWhereCallMappingForAllDefault
 import net.akehurst.language.m2mTransform.asm.RuleWhereCallRelationDefault
 import net.akehurst.language.m2mTransform.asm.RuleWhereCallRelationForAllDefault
+import net.akehurst.language.m2mTransform.asm.CallBoundsDefault
 import net.akehurst.language.m2mTransform.asm.TableRowDefault
 import net.akehurst.language.m2mTransform.asm.VariableDefinitionDefault
 import net.akehurst.language.m2mTransform.api.DomainReference
@@ -86,6 +88,7 @@ import net.akehurst.language.types.builder.typesDomain
 object M2mTransform : LanguageObjectAbstract<M2mTransformDomain, SentenceContext>() {
     const val NAMESPACE_NAME = AglBase.NAMESPACE_NAME
     const val NAME = "M2mTransform"
+    const val EXPRESSIONS_NAME = "M2mExpressions"
 
     /**
      * type name under which an M2mTransformRuleSet is put in a sentence context: a transform of the text may extend it (a library transform, MT20),
@@ -115,6 +118,22 @@ object M2mTransform : LanguageObjectAbstract<M2mTransformDomain, SentenceContext
     override val grammarString: String = """
 namespace $NAMESPACE_NAME
 
+// item 11 (David 28 Dec 2026): 'related'/'mapped' calls are expressions, so 'and', 'or', 'not' and parentheses combine them
+// with other Boolean expressions in a 'when' (outside a 'when' a call is a semantic ERROR, M2M-054)
+grammar $EXPRESSIONS_NAME : Expressions {
+  override expression +=| whenCall ;
+  whenCall = relationHoldsForAll | relationHolds | mappingHoldsForAll | mappingHolds ;
+  relationHolds = 'related' ruleCall ;
+  relationHoldsForAll = 'related' 'all' ruleCall ;
+  mappingHolds = 'mapped' ruleCall ;
+  mappingHoldsForAll = 'mapped' 'all' ruleCall ;
+  ruleCall = ruleName arguments? '{' argAssignment+ '}' ;
+  arguments = '(' [argAssignment / ',']+ ')' ;
+  argAssignment = variableName ':=' expression ;
+  leaf ruleName = IDENTIFIER ;
+  leaf variableName = IDENTIFIER ;
+}
+
 grammar $NAME : Base {
   override namespace = 'namespace' possiblyQualifiedName option* import* transform* ;
   transform = 'transform' IDENTIFIER '(' domainParams ')' extends? '{' option* typeImport* transformRule* '}' ;
@@ -130,8 +149,7 @@ grammar $NAME : Base {
   tableRule = 'override'? 'top'? 'table' ruleName ruleParameters? extends? '{' unnamedDomainSignature 2+ values+ when? where? '}' ;
   ruleParameters = '(' [variableDefinition / ',']+ ')' ;
   pivot = 'pivot' variableDefinition ;
-  domainPrimitive = 'primitive' 'domain' variableDefinition ;
-  domainSignature = 'domain' domainReference variableDefinition ;
+  domainSignature = 'unique'? 'domain' domainReference variableDefinition ;
   unnamedDomainSignature = 'domain' domainReference ':' typeReference ;
   domainTemplate = domainSignature domainTemplateRhs ;
   domainTemplateRhs = domainPrimitiveRhs | domainObjectRhs ;
@@ -140,23 +158,21 @@ grammar $NAME : Base {
   domainAssignment = domainSignature ':=' expression ;
   variableDefinition = variableName ':' typeReference ;
   values = 'values' [expression / 'to'] 2+ ;
-  typeReference = Expressions::typeReference ;
-  expression = Expressions::expression ;
-  when = 'when' '{' whenExpression '}' ;
-  whenExpression = relationHolds | relationHoldsForAll | mappingHolds | mappingHoldsForAll | expression ;
-  relationHolds = 'related' ruleCall ;
-  relationHoldsForAll = 'related' 'all' ruleCall ;
-  mappingHolds = 'mapped' ruleCall ;
-  mappingHoldsForAll = 'mapped' 'all' ruleCall ;
+  typeReference = $EXPRESSIONS_NAME::typeReference ;
+  expression = $EXPRESSIONS_NAME::expression ;
+  when = 'when' '{' expression '}' ;
   where = 'where' '{' whereExpression+ '}' ;
   whereExpression = callRelationForAll | callRelation | callMappingForAll | callMapping ;
   callRelation = 'relate' ruleCall ;
-  callRelationForAll = 'relate' 'all' ruleCall ;
+  callRelationForAll = 'relate' callMultiplicity ruleCall ;
   callMapping = 'map' ruleCall ;
-  callMappingForAll = 'map' 'all' ruleCall ;
-  ruleCall = ruleName arguments? '{' argAssignment+ '}' ;
-  arguments = '(' [argAssignment / ',']+ ')' ;
-  argAssignment = variableName ':=' expression ;
+  callMappingForAll = 'map' callMultiplicity ruleCall ;
+  // R3d (David 28 Dec 2026): 'all' (0..*), 'all[min..max]', 'opt' (= all[0..1])
+  callMultiplicity = callAll | 'opt' ;
+  callAll = 'all' callBounds? ;
+  callBounds = '[' INTEGER '..' callUpperBound ']' ;
+  callUpperBound = INTEGER | '*' ;
+  ruleCall = $EXPRESSIONS_NAME::ruleCall ;
   propertyTemplateRhs = objectTemplate | collectionTemplate | expression ;
   objectTemplate = ( variableName ':' )? typeReference propertyTemplateBlock ;
   propertyTemplateBlock = '{' propertyTemplate* '}' ;
@@ -226,7 +242,7 @@ grammar $NAME : Base {
             constructor(val str name: DomainReference, val str typesDomainName: SimpleName)
           }
           data DomainSignature {
-            constructor(val str domainRef: DomainReference, cmp val str variable: VariableDefinition)
+            constructor(val str domainRef: DomainReference, cmp val str variable: VariableDefinition, val str isUnique: Boolean)
           }
           data DomainTemplate {
             constructor(val str domainRef: DomainReference, cmp val str rhs: PropertyTemplateRhs)
@@ -302,14 +318,17 @@ grammar $NAME : Base {
           data RuleWhereCallMapping : RuleWhere {
             constructor(ruleName: SimpleName, ruleArgument: List<ArgumentAssignment>, domainArgument: List<DomainAssignment>)
           }
-          data RuleWhereCallMappingForAll : RuleWhere {
-            constructor(ruleName: SimpleName, ruleArgument: List<ArgumentAssignment>, domainArgument: List<DomainAssignment>)
+          data RuleWhereCallMappingForAll : RuleWhereForAll {
+            constructor(ruleName: SimpleName, ruleArgument: List<ArgumentAssignment>, domainArgument: List<DomainAssignment>, bounds: CallBounds)
           }
           data RuleWhereCallRelation : RuleWhere {
             constructor(ruleName: SimpleName, ruleArgument: List<ArgumentAssignment>, domainArgument: List<DomainAssignment>)
           }
-          data RuleWhereCallRelationForAll : RuleWhere {
-            constructor(ruleName: SimpleName, ruleArgument: List<ArgumentAssignment>, domainArgument: List<DomainAssignment>)
+          data RuleWhereCallRelationForAll : RuleWhereForAll {
+            constructor(ruleName: SimpleName, ruleArgument: List<ArgumentAssignment>, domainArgument: List<DomainAssignment>, bounds: CallBounds)
+          }
+          data CallBounds {
+            constructor(val str min: Integer, val str max: Integer?, val str isOpt: Boolean)
           }
           data TableRow {
             constructor(cmp val str value: List<Expression>)
@@ -350,6 +369,9 @@ grammar $NAME : Base {
 
           }
           interface RuleWhere : RuleCall {
+
+          }
+          interface RuleWhereForAll : RuleWhere {
 
           }
           value DomainReference ( val str value:String )
@@ -602,7 +624,7 @@ grammar $NAME : Base {
               }
             "
             TableRow -> "values $[value sep ' to ']"
-            DomainSignature -> "domain ${domainRef.value} ${variable}"
+            DomainSignature -> "${when { isUnique -> 'unique ' else -> '' }}domain ${domainRef.value} ${variable}"
             net.akehurst.language.m2mTransform.api.VariableDefinition -> "${name.value}: $typeRef"
             ObjectTemplate -> "${when { identifier == $nothing -> '' else -> identifier.value + ':' }}$typeRef ${$self via M2mPropertyBlock}"
             PropertyTemplateExpression -> "${when { identifier == $nothing -> '' else -> identifier.value + ':' }}$expression"
@@ -673,8 +695,29 @@ grammar $NAME : Base {
     """.trimIndent()
 
     override val grammarDomain by lazy {
-        grammarDomain(NAME) {
+        grammarDomain(name = NAME, registry = Agl.registry) {
             namespace(NAMESPACE_NAME) {
+                grammar(EXPRESSIONS_NAME) {
+                    extendsGrammar(AglExpressions.defaultTargetGrammar.selfReference)
+                    concatenation("expression", overrideKind = OverrideKind.APPEND_ALTERNATIVE) { ref("whenCall") }
+                    choice("whenCall") {
+                        ref("relationHoldsForAll")
+                        ref("relationHolds")
+                        ref("mappingHoldsForAll")
+                        ref("mappingHolds")
+                    }
+                    concatenation("relationHolds") { lit("related"); ref("ruleCall") }
+                    concatenation("relationHoldsForAll") { lit("related"); lit("all"); ref("ruleCall") }
+                    concatenation("mappingHolds") { lit("mapped"); ref("ruleCall") }
+                    concatenation("mappingHoldsForAll") { lit("mapped"); lit("all"); ref("ruleCall") }
+                    concatenation("ruleCall") {
+                        ref("ruleName"); opt { ref("arguments") }; lit("{"); lst(1, -1) { ref("argAssignment") }; lit("}")
+                    }
+                    concatenation("arguments") { lit("("); spLst(1, -1) { ref("argAssignment"); lit(",") }; lit(")"); }
+                    concatenation("argAssignment") { ref("variableName"); lit(":="); ref("expression") }
+                    concatenation("ruleName", isLeaf = true) { ref("IDENTIFIER") }
+                    concatenation("variableName", isLeaf = true) { ref("IDENTIFIER") }
+                }
                 grammar(NAME) {
                     extendsGrammar(AglBase.defaultTargetGrammar.selfReference)
 
@@ -736,9 +779,8 @@ grammar $NAME : Base {
                         lit("("); spLst(1, -1) { ref("variableDefinition"); lit(",") }; lit(")")
                     }
                     concatenation("pivot") { lit("pivot"); ref("variableDefinition") }
-                    concatenation("domainPrimitive") { lit("primitive"); lit("domain"); ref("variableDefinition"); }
                     concatenation("domainSignature") {
-                        lit("domain"); ref("domainReference"); ref("variableDefinition")
+                        opt { lit("unique") }; lit("domain"); ref("domainReference"); ref("variableDefinition")
                     }
                     concatenation("unnamedDomainSignature") {
                         lit("domain"); ref("domainReference"); lit(":"); ref("typeReference")
@@ -757,20 +799,9 @@ grammar $NAME : Base {
                     }
                     concatenation("variableDefinition") { ref("variableName"); lit(":"); ref("typeReference") }
                     concatenation("values") { lit("values"); spLst(2, -1) { ref("expression"); lit("to") } }
-                    concatenation("typeReference") { ebd(AglExpressions.defaultTargetGrammar.selfReference, "typeReference") }
-                    concatenation("expression") { ebd(AglExpressions.defaultTargetGrammar.selfReference, "expression") }
-                    concatenation("when") { lit("when"); lit("{"); ref("whenExpression"); lit("}") }
-                    choice("whenExpression") {
-                        ref("relationHolds")
-                        ref("relationHoldsForAll")
-                        ref("mappingHolds")
-                        ref("mappingHoldsForAll")
-                        ref("expression")
-                    }
-                    concatenation("relationHolds") { lit("related"); ref("ruleCall") }
-                    concatenation("relationHoldsForAll") { lit("related"); lit("all"); ref("ruleCall") }
-                    concatenation("mappingHolds") { lit("mapped"); ref("ruleCall") }
-                    concatenation("mappingHoldsForAll") { lit("mapped"); lit("all"); ref("ruleCall") }
+                    concatenation("typeReference") { ebd(EXPRESSIONS_NAME, "typeReference") }
+                    concatenation("expression") { ebd(EXPRESSIONS_NAME, "expression") }
+                    concatenation("when") { lit("when"); lit("{"); ref("expression"); lit("}") }
 
                     concatenation("where") { lit("where"); lit("{"); lst(1, -1) { ref("whereExpression") }; lit("}") }
                     choice("whereExpression") {
@@ -780,15 +811,21 @@ grammar $NAME : Base {
                         ref("callMapping")
                     }
                     concatenation("callRelation") { lit("relate"); ref("ruleCall") }
-                    concatenation("callRelationForAll") { lit("relate"); lit("all"); ref("ruleCall") }
+                    concatenation("callRelationForAll") { lit("relate"); ref("callMultiplicity"); ref("ruleCall") }
                     concatenation("callMapping") { lit("map"); ref("ruleCall") }
-                    concatenation("callMappingForAll") { lit("map"); lit("all"); ref("ruleCall") }
-
-                    concatenation("ruleCall") {
-                        ref("ruleName"); opt { ref("arguments") }; lit("{"); lst(1, -1) { ref("argAssignment") }; lit("}")
+                    concatenation("callMappingForAll") { lit("map"); ref("callMultiplicity"); ref("ruleCall") }
+                    choice("callMultiplicity") {
+                        ref("callAll")
+                        lit("opt")
                     }
-                    concatenation("arguments") { lit("("); spLst(1, -1) { ref("argAssignment"); lit(",") }; lit(")"); }
-                    concatenation("argAssignment") { ref("variableName"); lit(":="); ref("expression") }
+                    concatenation("callAll") { lit("all"); opt { ref("callBounds") } }
+                    concatenation("callBounds") { lit("["); ref("INTEGER"); lit(".."); ref("callUpperBound"); lit("]") }
+                    choice("callUpperBound") {
+                        ref("INTEGER")
+                        lit("*")
+                    }
+
+                    concatenation("ruleCall") { ebd(EXPRESSIONS_NAME, "ruleCall") }
 
                     choice("propertyTemplateRhs") {
                         ref("objectTemplate")
@@ -927,6 +964,7 @@ grammar $NAME : Base {
                     constructor_ {
                         parameter(setOf(VAL, STR), "domainRef", "DomainReference")
                         parameter(setOf(CMP, VAL, STR), "variable", "VariableDefinition")
+                        parameter(setOf(VAL, STR), "isUnique", "Boolean")
                     }
                 }
                 data("DomainTemplate", DomainTemplateDefault::class) {
@@ -1193,6 +1231,9 @@ grammar $NAME : Base {
                 interface_("RuleWhere") {
                     supertype("RuleCall")
                 }
+                interface_("RuleWhereForAll") {
+                    supertype("RuleWhere")
+                }
                 data("RuleWhereCallMapping", RuleWhereCallMappingDefault::class) {
                     supertype("RuleWhere")
                     constructor_ {
@@ -1206,7 +1247,7 @@ grammar $NAME : Base {
                     }
                 }
                 data("RuleWhereCallMappingForAll", RuleWhereCallMappingForAllDefault::class) {
-                    supertype("RuleWhere")
+                    supertype("RuleWhereForAll")
                     constructor_ {
                         parameter(setOf(), "ruleName", "SimpleName")
                         parameter(setOf(), "ruleArgument", "List") {
@@ -1215,6 +1256,7 @@ grammar $NAME : Base {
                         parameter(setOf(), "domainArgument", "List") {
                             typeArgument("DomainAssignment")
                         }
+                        parameter(setOf(), "bounds", "CallBounds")
                     }
                 }
                 data("RuleWhereCallRelation", RuleWhereCallRelationDefault::class) {
@@ -1230,7 +1272,7 @@ grammar $NAME : Base {
                     }
                 }
                 data("RuleWhereCallRelationForAll", RuleWhereCallRelationForAllDefault::class) {
-                    supertype("RuleWhere")
+                    supertype("RuleWhereForAll")
                     constructor_ {
                         parameter(setOf(), "ruleName", "SimpleName")
                         parameter(setOf(), "ruleArgument", "List") {
@@ -1239,6 +1281,14 @@ grammar $NAME : Base {
                         parameter(setOf(), "domainArgument", "List") {
                             typeArgument("DomainAssignment")
                         }
+                        parameter(setOf(), "bounds", "CallBounds")
+                    }
+                }
+                data("CallBounds", CallBoundsDefault::class) {
+                    constructor_ {
+                        parameter(setOf(VAL, STR), "min", "Integer")
+                        parameter(setOf(VAL, STR), "max", "Integer", true)
+                        parameter(setOf(VAL, STR), "isOpt", "Boolean")
                     }
                 }
                 data("TableRow", TableRowDefault::class) {
