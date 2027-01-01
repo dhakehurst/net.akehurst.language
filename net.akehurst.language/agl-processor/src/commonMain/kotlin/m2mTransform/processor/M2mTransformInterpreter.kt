@@ -600,9 +600,16 @@ class M2mTransformExecution(
 
     /** enforce: the objects of the target model so far, those the rules built (the target values of the records) */
     fun targetModelObjects(): List<TypedObject> {
-        val found = mutableListOf<TypedObject>()
-        records.values.forEach { rec -> rec.alternatives.forEach { alt -> alt[targetDomainRef]?.let { o -> if (found.none { M2mTraceKey.same(it, o) }) found.add(o) } } }
-        return found
+        // each object once, rule by rule in the order of the records; built again only after an entry was added (before: for every question, comparing
+        // each object with all found so far, which was cubic in the number of entries over a run)
+        if (_targetModelObjectsVersion != _recordsVersion) {
+            val found = mutableListOf<TypedObject>()
+            val keys = mutableSetOf<M2mTraceKey>()
+            records.values.forEach { rec -> rec.alternatives.forEach { alt -> alt[targetDomainRef]?.let { o -> if (keys.add(M2mTraceKey(M2mTraceKey.traceValue(o)))) found.add(o) } } }
+            _targetModelObjects = found
+            _targetModelObjectsVersion = _recordsVersion
+        }
+        return _targetModelObjects
     }
 
     /** enforce, B2: a binding that has not run yet could still build an object of [type] ([builtTypes] of a rule: the types it can build) */
@@ -661,7 +668,13 @@ class M2mTransformExecution(
         RecordLists().also { (records as MutableMap)[rule] = MappingRecord(rule, it.alternatives, it.arguments, it.entryIds, it.places, it.tops) }
     }
 
+    /** counts the entries added; [targetModelObjects] is built again when it changed */
+    private var _recordsVersion = 0
+    private var _targetModelObjectsVersion = -1
+    private var _targetModelObjects: List<TypedObject> = emptyList()
+
     private fun append(rule: M2mTransformRule, mapping: Map<DomainReference, TypedObject>, arguments: Map<String, TypedObject>, entryId: Int, place: Pair<Any, String>?, top: Boolean = false) {
+        _recordsVersion++
         val lists = recordListsFor(rule)
         // the lists are read by index, they always have the same size
         lists.alternatives.add(mapping)
