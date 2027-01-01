@@ -188,6 +188,8 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
 
     override val crossReferenceString = """
         namespace ${NAMESPACE_NAME}.style.api
+          refer-to GrammarRule by name.value
+          refer-to TerminalSymbol by id
           references {
             in AglStyleRuleSelector {
               property grammarRule refers-to GrammarRule
@@ -542,6 +544,8 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
         crossReferenceDomain(NAME) {
             // GrammarRule and TerminalSymbol are the types of the items in a context from a grammar (contextFromGrammar)
             declarationsFor("${NAMESPACE_NAME}.style.api") {
+                referTo("GrammarRule", "name.value")
+                referTo("TerminalSymbol", "id")
                 reference("AglStyleRuleSelector") {
                     property("grammarRule", listOf("GrammarRule"), null)
                 }

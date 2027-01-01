@@ -252,6 +252,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             
           }
           interface GrammarRule : GrammarItem, GrammarSymbol {
+            val str name: GrammarRuleName
             cmp val str rhs:RuleItem
           }
           interface GrammarSymbol {
@@ -687,6 +688,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                 interfaceFor("grammarRule", "GrammarRule") {
                     supertype("GrammarItem")
                     supertype("GrammarSymbol")
+                    propertyOf(setOf(VAL, STR), "name", "GrammarRuleName", false)
                     propertyOf(setOf(VAL, CMP, STR), "rhs", "RuleItem", false)
                 }
                 data("GrammarNamespace", GrammarNamespaceDefault::class) {

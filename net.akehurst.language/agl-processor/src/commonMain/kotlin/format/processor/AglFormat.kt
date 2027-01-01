@@ -179,6 +179,7 @@ object AglFormat : LanguageObjectAbstract<AglFormatDomain, SentenceContext>() {
 
     override val crossReferenceString = """
         namespace net.akehurst.language.expressions.api
+          refer-to TypeDefinition by name.value
           references {
             in TypeReference {
               property typeDefinition refers-to TypeDefinition
@@ -444,6 +445,7 @@ object AglFormat : LanguageObjectAbstract<AglFormatDomain, SentenceContext>() {
         crossReferenceDomain(NAME) {
             // TypeDefinition is the type of the types in a context from a types domain (contextFromTypesDomain)
             declarationsFor("net.akehurst.language.expressions.api") {
+                referTo("TypeDefinition", "name.value")
                 reference("TypeReference") { property("typeDefinition", listOf("TypeDefinition"), null) }
             }
         }

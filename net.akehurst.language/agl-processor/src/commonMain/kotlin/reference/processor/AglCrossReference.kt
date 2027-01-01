@@ -264,6 +264,8 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
 
     override val crossReferenceString = """
         namespace ${NAMESPACE_NAME}.reference.api
+          refer-to TypeDefinition by name.value
+          refer-to TypeGroup by name.value
           references {
             in ScopeDefinition {
               property scopeForType refers-to TypeDefinition
@@ -683,6 +685,8 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
         crossReferenceDomain(NAME) {
             // TypeDefinition is the type of the types in a context from a types domain (contextFromTypesDomain)
             declarationsFor("${NAMESPACE_NAME}.reference.api") {
+                referTo("TypeDefinition", "name.value")
+                referTo("TypeGroup", "name.value")
                 reference("ScopeDefinition") { property("scopeForType", listOf("TypeDefinition"), null) }
                 reference("Identifiable") { property("typeDefinition", listOf("TypeDefinition"), null) }
                 reference("GlobalIdentifiable") { property("typeDefinition", listOf("TypeDefinition"), null) }
