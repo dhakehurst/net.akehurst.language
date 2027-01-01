@@ -259,7 +259,7 @@ internal class ScannerRepair(
     override fun findOrTryCreateLeaf(sentence: Sentence, position: Int, terminalRule: Rule): CompleteTreeDataNode? =
         _leaves.getOrPut(Pair(terminalRule, position)) {
             val len = matchLength(position, terminalRule)
-            if (len < 0) null else CompleteTreeDataNode(terminalRule, position, position + len, position + len, RulePosition.OPTION_NONE, emptyList())
+            if (len < 0) null else CompleteTreeDataNode(terminalRule, position, position + len, position + len, RulePosition.OPTION_NONE)
         }
 
     /** the longest match of any of [terminals] at [position] of w' (0 if none), and whether it is a skip or placeholder match */

@@ -905,7 +905,6 @@ internal class ParseGraph(
         nextInputPositionBeforeSkip: Int,
         nextInputPositionAfterSkip: Int,
         numNonSkipChildren: Int,
-        childrenPriorities: List<List<Int>>, //maybe may a map, so we can have lists of priorities of preferred descendants!
         stateOfPrevious: ParserState?, // the state of the previous nodes of the new node; null: it has none (the start node)
         listEmpty: Boolean = false, // flag e of a list node (Def minempty)
         listLastEmpty: Boolean = false, // bit z of a separated list node: the last child is empty
@@ -919,7 +918,6 @@ internal class ParseGraph(
             nextInputPositionBeforeSkip = nextInputPositionBeforeSkip,
             nextInputPositionAfterSkip = nextInputPositionAfterSkip,
             numNonSkipChildren = listSize,
-            childrenPriorities = childrenPriorities,
             // only a recording state records the state below (formal definition C1): HEIGHT and WIDTH make the node for the state of
             // their previous node, GRAFT keeps it (the state of the class of previous nodes it shares)
             stateBelowPrevious = if (state.isPreferenceRecording || state.isContextTagged) stateOfPrevious else null,
@@ -1010,7 +1008,7 @@ internal class ParseGraph(
     }
 
     private fun versionOf(c: SpptDataNode, list: RuntimeRule, isL: Boolean): CompleteTreeDataNode =
-        CompleteTreeDataNode(c.rule, c.startPosition, c.nextInputPosition, c.nextInputNoSkip, c.option, c.dynamicPriority, false, (c as? CompleteTreeDataNode)?.contextTag, list, isL)
+        CompleteTreeDataNode(c.rule, c.startPosition, c.nextInputPosition, c.nextInputNoSkip, c.option, false, (c as? CompleteTreeDataNode)?.contextTag, list, isL)
 
     private fun onPathOf(c: SpptDataNode, list: RuntimeRule) = (c.rule as? RuntimeRule)?.pathLists?.contains(list) == true
 
@@ -1226,7 +1224,7 @@ internal class ParseGraph(
         val node = GrowingNodeIndex(
             RuntimeState(st, previous.runtimeState.runtimeLookaheadSet),
             previous.startPosition, previous.nextInputPositionBeforeSkip, previous.nextInputPositionAfterSkip,
-            previous.numNonSkipChildren, previous.childrenPriorities,
+            previous.numNonSkipChildren,
             if (st.isPreferenceRecording || st.isContextTagged) previous.stateBelowPrevious else null,
             previous.listEmpty,
             previous.listLastEmpty,
@@ -1550,7 +1548,7 @@ internal class ParseGraph(
     fun start(goalState: ParserState, startPosition: Int, runtimeLookahead: Set<LookaheadSet>, initialSkipData: TreeData?): GrowingNodeIndex {
         this._continuedWithExisting.clear()
         val nextInputPositionAfterSkip = initialSkipData?.root?.nextInputPosition ?: startPosition
-        val st = this.createGrowingNodeIndex(goalState, runtimeLookahead, nextInputPositionAfterSkip, nextInputPositionAfterSkip, nextInputPositionAfterSkip, 0, emptyList(), null)
+        val st = this.createGrowingNodeIndex(goalState, runtimeLookahead, nextInputPositionAfterSkip, nextInputPositionAfterSkip, nextInputPositionAfterSkip, 0, null)
         this._gss.root(st)
         this.treeData.initialise(st, initialSkipData)
         return st
@@ -1570,7 +1568,7 @@ internal class ParseGraph(
         skipData: TreeData?
     ): Boolean {
         val nextInputPositionAfterSkip = skipData?.root?.nextInputPosition ?: nextInputPosition
-        val newHead = this.createGrowingNodeIndex(newState, runtimeLookaheadSet, startPosition, nextInputPosition, nextInputPositionAfterSkip, 0, emptyList(), head.state)
+        val newHead = this.createGrowingNodeIndex(newState, runtimeLookaheadSet, startPosition, nextInputPosition, nextInputPositionAfterSkip, 0, head.state)
         if (null != skipData) {
             this.treeData.setSkipDataAfter(newHead.complete, skipData)
         }
@@ -1594,7 +1592,7 @@ internal class ParseGraph(
         skipData: TreeData?
     ): Boolean {
         val nextInputPositionAfterSkip = skipData?.root?.nextInputPosition ?: nextInputPosition
-        val newHead = this.createGrowingNodeIndex(newState, runtimeLookaheadSet, startPosition, nextInputPosition, nextInputPositionAfterSkip, 0, emptyList(), head.state)
+        val newHead = this.createGrowingNodeIndex(newState, runtimeLookaheadSet, startPosition, nextInputPosition, nextInputPositionAfterSkip, 0, head.state)
         if (null != skipData) {
             this.treeData.setSkipDataAfter(newHead.complete, skipData)
         }
@@ -1621,12 +1619,6 @@ internal class ParseGraph(
     ): Boolean {
         if (Debug.CHECK) check(head.isComplete)
         val child = childFor(parentState, 0, head)
-        val childrenPriorities = when {
-            head.state.isChoice -> listOf(head.state.priorityList)
-            head.state.isOptional -> listOf(head.state.priorityList)
-            head.state.isList -> listOf(head.state.priorityList)
-            else -> emptyList()
-        }
         val parent = this.createGrowingNodeIndex(
             parentState,
             parentRuntimeLookaheadSet,
@@ -1634,7 +1626,6 @@ internal class ParseGraph(
             head.nextInputPositionBeforeSkip,
             head.nextInputPositionAfterSkip,
             1,
-            childrenPriorities,
             previous.state,
             parentState.firstRule.isListSimple && head.isEmptyMatch,
             parentState.firstRule.isListSeparated && head.isEmptyMatch,
@@ -1704,13 +1695,6 @@ internal class ParseGraph(
         if (Debug.CHECK) check(head.isComplete)
         val child = childFor(newParentState, previous.numNonSkipChildren, head)
         val newParentNumNonSkipChildren = previous.numNonSkipChildren + 1
-        val childPrio = when {
-            head.state.isChoice -> listOf(head.state.priorityList)
-            head.state.isOptional -> listOf(head.state.priorityList)
-            head.state.isList -> listOf(head.state.priorityList)
-            else -> emptyList()
-        }
-        val childrenPriorities: List<List<Int>> = previous.childrenPriorities.plus(childPrio)
         // an empty child starts after the skip that follows the previous children, so it does not move the end before skip
         // (TF8, David 2026-12-24: 'T = a b?' on "a " ends at "a", not after the skip); the end before skip is not part of node identity
         val nextInputPositionBeforeSkip = if (head.isEmptyMatch) previous.nextInputPositionBeforeSkip else head.nextInputPositionBeforeSkip
@@ -1721,7 +1705,6 @@ internal class ParseGraph(
             nextInputPositionBeforeSkip,
             head.nextInputPositionAfterSkip,
             newParentNumNonSkipChildren,
-            childrenPriorities,
             prevClass?.state as ParserState?,
             when {
                 newParentState.firstRule.isListSimple -> previous.listEmpty || head.isEmptyMatch

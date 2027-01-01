@@ -144,12 +144,12 @@ interface RulePosition {
 
         val OPTION_NONE = OptionNum(-1)
 
-        // Option is used to compute priority in choice and dynamic priority
+        // Option is used to compute priority in choice
         // EMPTY should be the lowest priority so that full is preferred
         val OPTION_OPTIONAL_ITEM = OptionNum(-2)
         val OPTION_OPTIONAL_EMPTY = OptionNum(-3)
 
-        // Option is used to compute priority in choice and dynamic priority
+        // Option is used to compute priority in choice
         // EMPTY should be the lowest priority so that full is preferred - for greedy lists TODO: maybe add lazy lists where this is different!
         val OPTION_MULTI_ITEM = OptionNum(-4)
         val OPTION_MULTI_EMPTY = OptionNum(-5)

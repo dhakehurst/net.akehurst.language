@@ -46,7 +46,6 @@ internal class GrowingNodeIndex(
     val nextInputPositionBeforeSkip: Int,
     val nextInputPositionAfterSkip: Int,
     val numNonSkipChildren: Int, //for use with MULTI and SEPARATED_LIST
-    val childrenPriorities: List<List<Int>>,
     /**
      * Only for a node in a recording state of the preference filter (ParserState.isPreferenceRecording), else null:
      * the state of its previous nodes, which are then all in this state (formal definition Def admissible, Def fpref, C1).
@@ -115,7 +114,7 @@ internal class GrowingNodeIndex(
         // the context tag: the state of the previous nodes, in a grammar whose forest is contextual (formal definition Def contextual forest)
         val tag0 = if (runtimeState.state.isContextTagged) stateBelowPrevious else null
         val tag = if (null == prefMark) tag0 else PrefTag(tag0, prefMark)
-        CompleteTreeDataNode(rule, startPosition, nextInputPositionAfterSkip, nextInputPositionBeforeSkip, option, dynamicPriority, false, tag)
+        CompleteTreeDataNode(rule, startPosition, nextInputPositionAfterSkip, nextInputPositionBeforeSkip, option, false, tag)
         //CompleteNodeIndex(runtimeState.state, startPosition, nextInputPositionBeforeSkip, nextInputPositionAfterSkip)
     }
 
@@ -125,11 +124,9 @@ internal class GrowingNodeIndex(
      */
     fun completeVersion(list: RuntimeRule): SpptDataNode {
         val plain = complete
-        return CompleteTreeDataNode(plain.rule, plain.startPosition, plain.nextInputPosition, plain.nextInputNoSkip, plain.option, plain.dynamicPriority, false,
+        return CompleteTreeDataNode(plain.rule, plain.startPosition, plain.nextInputPosition, plain.nextInputNoSkip, plain.option, false,
             plain.contextTag, list, pathVersion?.contains(list) == true)
     }
-
-    val dynamicPriority:List<Int> get() = childrenPriorities.map { it.get(0) }
 
     private val _hashCode = arrayOf(runtimeState, startPosition, nextInputPositionAfterSkip, numNonSkipChildren, stateBelowPrevious, listEmpty, listLastEmpty, pathText, pathVersion, prefMark).contentHashCode()
 
