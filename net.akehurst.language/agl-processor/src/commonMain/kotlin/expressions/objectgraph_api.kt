@@ -340,9 +340,10 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
 
     /**
      * Start of a step (Part I, Def. Domains): the objects built from now until [endOfStep] are built in this step, so their owned places count;
-     * the objects reached from [roots] (the domains the step works on) are in a domain. By default nothing is done.
+     * the objects reached from [roots] (the domains the step works on) are in a domain. [movesOnlyWithinEvaluation] is true for an m2m run,
+     * where an object moves out of a temporary only inside the expression evaluation that built both (DP112b). By default nothing is done.
      */
-    fun beginStep(roots: List<Any> = emptyList()) {}
+    fun beginStep(roots: List<Any> = emptyList(), movesOnlyWithinEvaluation: Boolean = false) {}
 
     /**
      * Value lookups (Part I W14, David 1 January 2027): the search that reading a lookup property ('drv q: T? = lookup(c, n)') uses.

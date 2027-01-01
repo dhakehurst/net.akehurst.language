@@ -2966,7 +2966,7 @@ class M2mTransformInterpreterCombined(
         @Suppress("NAME_SHADOWING") val ruleArguments = ruleArguments.mapValues { (_, v) -> call.retyped(v) }
         val m2mExecution = M2mTransformExecution(targetTransform, targetDomainRef, domainAccessorMutator, issues, traceListener, deleteUnmatched = deleteUnmatched)
         // the step of this run starts (Part I, Def. Domains): the given target model is in its domain
-        m2mExecution.targetAccessorMutator.beginStep(domainGraphs[targetDomainRef] ?: emptyList())
+        m2mExecution.targetAccessorMutator.beginStep(domainGraphs[targetDomainRef] ?: emptyList(), movesOnlyWithinEvaluation = true)
         preferredTopPartners(call, targetTransform, targetDomainRef, domainAccessorMutator, issues, domainGraphs, ruleArguments, deleteUnmatched, maxCheckChoices, executeRule).let { (tops, calls) ->
             m2mExecution.preferredTopPartners = tops
             m2mExecution.preferredCallPairs = calls

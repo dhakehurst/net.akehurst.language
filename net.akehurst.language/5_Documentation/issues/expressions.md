@@ -952,4 +952,18 @@ data Node { cmp var child: List<Node> }
 
 With `a` owning `x` (`a.child := List(x)`), `b.child := List(x)` would give `x` a second owner, and `a.child := List(x, x)` would put it twice in
 one owned place. Nothing is set. The same holds for a `cmp` association end and for the `cmp` properties a constructor sets.
-See [Ownership](../dsl/types.md#ownership).
+If `a` is a temporary built in the same step, `x` is moved out of it instead and there is no error; the message says why `x` could not be moved
+(its owner belongs to the model, an identity of its owner reads the place, the place of a Kotlin object cannot be unset, or, in an m2m run,
+the move is not inside one expression evaluation).
+See [Ownership](../dsl/types.md#ownership) and [Moving out of a temporary](../dsl/types.md#moving-out-of-a-temporary).
+
+### EXP-159
+
+**A part was taken out of an object that is kept in the result (error).**
+Hint: A part was taken out of an object that is kept: build a new object for the second place, or hold the part there by a 'ref' property (see 'Moving out of a temporary' in the types documentation).
+
+Placing a part of an object built in the same step at another owned place moves it out of that object, as for a temporary. At the end of the
+step, an object that lost a part in this way and is part of the result is reported: in an asm-transform, `{ a := child[0]  b := child[0] }`
+moves the part from `a` to `b`, and `a` is kept. The report undoes nothing; the part stays at its new place. There is no report when the
+place was given a value again later in the step, or when the collection holds the same object again.
+See [Moving out of a temporary](../dsl/types.md#moving-out-of-a-temporary).

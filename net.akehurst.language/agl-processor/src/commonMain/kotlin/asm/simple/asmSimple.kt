@@ -673,6 +673,11 @@ class AsmStructureSimple(
         _properties[name] = AsmStructurePropertySimple(name, value)
     }
 
+    /** the property [name] is no longer set (Part I, moving out of a temporary: a single place is left unset); reading it is then as for a property never set */
+    fun unsetProperty(name: PropertyValueName) {
+        _properties.remove(name)
+    }
+
     fun addAllProperty(value: List<AsmStructureProperty>) {
         value.forEach { this._properties[it.name] = it }
     }

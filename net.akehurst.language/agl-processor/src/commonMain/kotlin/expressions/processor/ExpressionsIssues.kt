@@ -335,4 +335,7 @@ object ExpressionsIssues {
 
     /** Owned at most once (Part I, Def. Domains): an object would stand at two owned places ('cmp' properties or 'cmp' ends), or twice at one. */
     val EXP_158_OWNED_TWICE = LanguageIssueDefinition("EXP-158", "An object has one owner: take it out of its other owner first, create a new object for this place, or hold it by a 'ref' property (see 'Ownership' in the types documentation).")
+
+    /** DP113a: at the end of a step, an object that stays in the result lost a part to an implicit move out of a temporary. */
+    val EXP_159_PART_MOVED_AWAY = LanguageIssueDefinition("EXP-159", "A part was taken out of an object that is kept: build a new object for the second place, or hold the part there by a 'ref' property (see 'Moving out of a temporary' in the types documentation).")
 }

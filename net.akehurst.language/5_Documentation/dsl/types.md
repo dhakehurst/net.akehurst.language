@@ -262,11 +262,34 @@ anything and is left unmarked counts as `cmp`). No object may own itself, direct
 `data Node { cmp var child: List<Node> }`, `n.child := List(n)` is an error, and so is `b.child := List(a)` when `a` already owns `b`.
 Such a write is an error and sets nothing ([EXP-156](../issues/expressions.md#exp-156)).
 An object has at most one owner, and stands at most once in an owned place: with `a` owning `x`, `b.child := List(x)` is an error until `x`
-is taken out of `a` (`a.child := List()`), and so is `a.child := List(x, x)`. The object a constructor puts in a `cmp` property must not have
-an owner either. Such a write, or creation, is an error and sets nothing ([EXP-158](../issues/expressions.md#exp-158)). Moving an object along a
-`cmp` end needs no such step: setting its opposite (`part.whole := w2`) takes it out of its previous owner. A write that builds a new object
-for the new place (instead of reusing one that is owned elsewhere) also avoids the error; an object that is only looked at from a second place
-is held there by a `ref` property.
+is taken out of `a` (`a.child := List()`), unless `a` is a temporary (see below), and `a.child := List(x, x)` is always an error. The object a
+constructor puts in a `cmp` property must not have another owner either. Such a write, or creation, is an error and sets nothing
+([EXP-158](../issues/expressions.md#exp-158)). Moving an object along a `cmp` end needs no such step: setting its opposite (`part.whole := w2`)
+takes it out of its previous owner. A write that builds a new object for the new place (instead of reusing one that is owned elsewhere) also
+avoids the error; an object that is only looked at from a second place is held there by a `ref` property.
+
+### Moving out of a temporary
+
+An object built during the current step (one transform of a sentence, or one m2m run) that is not part of the result is a *temporary*, for
+example an object built only to read something out of it. Placing a part of a temporary at another owned place moves it: the part is taken out
+of the temporary first, and then stands only at its new place. With `data Node { cmp var child: List<Node> }`, `t` built in this step and
+owning `x`, `b.child := List(x)` takes `x` out of `t.child`; `b.child := t.child` moves all of them.
+- A single place of the temporary is left unset, even a `val` or non-nullable one; from a collection the object is removed (found by object,
+  not by `==`); from a `Map` its entry goes; from a `ListSeparated` the item goes with the separator after it (or before it, if it is the last
+  item). A separator, or the last alternative of an `Ambiguity`, cannot be taken out: the write is then an error.
+- At a `cmp` association end the link is removed at both ends.
+- The object is not moved, and the write is the error [EXP-158](../issues/expressions.md#exp-158), when its owner was not built in this step
+  (it belongs to the model), when an identity of the owner reads that place (the identity is fixed once built), or when the owner is a Kotlin
+  object whose place cannot be unset. The message says which.
+- All parts that one write moves are taken out first, and the write is then tested once: it is made completely, or not at all. Placing an
+  object below itself ([EXP-156](../issues/expressions.md#exp-156)) or twice in one place is still an error, and the temporary keeps its part.
+- If a later error undoes the part of the evaluation that made the move, the part goes back to where it was.
+- In an m2m run a part moves only inside the one expression evaluation (of a binding, a condition or an argument) that built both the part and
+  its temporary owner, and only while no object that the evaluation did not build can reach either of them; otherwise the write is EXP-158.
+
+If the owner that lost a part turns out not to be a temporary, because it is part of the result at the end of the step, that is an error
+([EXP-159](../issues/expressions.md#exp-159)): in an asm-transform, `{ a := child[0]  b := child[0] }` leaves `a` without its part. There is
+no such error when the single place was given a value again later in the step, or when the collection holds the same object again.
 
 ## Associations
 
