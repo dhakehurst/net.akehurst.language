@@ -17,7 +17,6 @@
 package net.akehurst.language.automaton.leftcorner
 
 import net.akehurst.language.agl.runtime.structure.RulePositionRuntime
-import net.akehurst.language.agl.runtime.structure.RuntimePreferenceRule
 import net.akehurst.language.agl.runtime.structure.RuntimeRule
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsChoice
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsConcatenation
@@ -81,27 +80,13 @@ class AutomatonCore(
     internal val preference: PreferenceAnalysis by lazy { PreferenceAnalysis(this.runtimeRuleSet) }
 
     /**
-     * true when the earlier next-token filter (formal definition Section impl-pref) is used for the preference rules of this rule set:
-     * only then are there recording states and context tags for preference. The preference rules on finished subtrees need neither.
-     */
-    internal val usesPreferenceFilter: Boolean get() = net.akehurst.language.parser.leftcorner.PreferenceMarks.enabled.not()
-
-    /**
-     * A rule position of a recording state of the preference filter (Def fpref, Def admissible): its item B has a preference rule
-     * and the graft of B completes the rule.
-     */
-    internal fun isPreferenceRecordingPosition(rp: RulePositionRuntime): Boolean =
-        usesPreferenceFilter && rp.isAtEnd.not() && rp.next().any { it.isAtEnd } && rp.items.any { it.isNonTerminal && null != this.runtimeRuleSet.precedenceRulesFor(it) }
-
-    /**
      * The rule options whose nodes are tagged with their context (formal definition Def contextual forest, Prop partialtags):
-     * a static superset of Z_F, the complete states (A,o,END) with an outer step that the filters can decide differently in two contexts.
-     * (i) The height of the first child X0: the preference filter of X0 (X0 has a preference rule) or the drops (N1), (N2) of that height
-     * (A is a list without maximum and minimum at most 1 whose item derives A by unit steps, or X0 and A derive each other by unit steps).
-     * (ii) The graft of a child at a recording position of the option.
+     * a static superset of Z_F, the complete states (A,o,END) with an outer step that the drops can decide differently in two contexts:
+     * the height of the first child X0 that the drops (N1), (N2) can drop (A is a list without maximum and minimum at most 1 whose item
+     * derives A by unit steps, or X0 and A derive each other by unit steps).
      * The incomplete nodes of these options record their context too, so the children made in one context are not used in another.
-     * The drops are filters too, so a grammar without preference rules and without self-nesting lists can still need tags
-     * (for (N2), break-it B2). Value: the options of a rule tagged (null: every option of a list rule).
+     * The preference rules on finished subtrees need no tags (see PreferenceMarks); a grammar without self-nesting lists can still need
+     * tags (for (N2), break-it B2). Value: the options of a rule tagged (null: every option of a list rule).
      */
     internal val contextTaggedOptions: Map<RuntimeRule, Set<OptionNum>?> by lazy {
         val rrs = this.runtimeRuleSet
@@ -110,17 +95,15 @@ class AutomatonCore(
             if (r.isNonTerminal.not() || r.isGoal || r.isEmbedded) continue
             val rhs = r.rhs
             if (rhs is RuntimeRuleRhsList) {
-                val item = listItemOf(rhs)
-                if ((usesPreferenceFilter && null != rrs.precedenceRulesFor(item)) || isSelfNestingCandidate(r)) res[r] = null
+                if (isSelfNestingCandidate(r)) res[r] = null
                 continue
             }
             val opts = mutableSetOf<OptionNum>()
             for (rp0 in r.rulePositionsAtStart) {
                 val body = bodyOf(rp0)
                 val x0 = body.firstOrNull() ?: continue
-                val first = x0.isNonTerminal && ((usesPreferenceFilter && null != rrs.precedenceRulesFor(x0)) || (unitDerivesStatic(x0, r) && unitDerivesStatic(r, x0)))
-                val recording = (1 until body.size).any { p -> isPreferenceRecordingPosition(RulePositionRuntime(r, rp0.option, p)) }
-                if (first || recording) opts.add(rp0.option)
+                val first = x0.isNonTerminal && unitDerivesStatic(x0, r) && unitDerivesStatic(r, x0)
+                if (first) opts.add(rp0.option)
             }
             if (opts.isNotEmpty()) res[r] = opts
         }
@@ -185,21 +168,6 @@ class AutomatonCore(
      */
     internal val checksRepetitionFree: Boolean by lazy {
         contextTaggedOptions.isNotEmpty() && this.runtimeRuleSet.runtimeRules.any { it.isOnSameSpanCycle }
-    }
-
-    /**
-     * The recording rule positions (C,o,p), p > 0, of non-list rules, by the symbols before p: the rule positions that make a state
-     * recording when they are a prefix-merged member of it (see ParserState.isPreferenceRecording).
-     */
-    internal val recordingPositionsByPrefix: Map<List<RuntimeRule>, List<RulePositionRuntime>> by lazy {
-        when {
-            this.runtimeRuleSet.precedenceRules.isEmpty() -> emptyMap()
-            else -> this.runtimeRuleSet.runtimeRules
-                .filter { it.isNonTerminal && it.isListSimple.not() && it.isListSeparated.not() && it.isGoal.not() }
-                .flatMap { r -> r.rulePositionsAtStart.map { rp0 -> RulePositionRuntime(r, rp0.option, bodyOf(rp0).size - 1) } }
-                .filter { it.position > 0 && isPreferenceRecordingPosition(it) }
-                .groupBy { bodyOf(it).subList(0, it.position) }
-        }
     }
 
     private data class LookaheadSetKey(val includeRT: Boolean, val includeEOT: Boolean, val matchAny: Boolean, val content: Set<RuntimeRule>)
@@ -323,9 +291,6 @@ class AutomatonCore(
             }
         }
     }
-
-    fun precedenceRulesFor(sourceState: ParserState): RuntimePreferenceRule? =
-        sourceState.runtimeRules.firstNotNullOfOrNull { src -> this.runtimeRuleSet.precedenceRulesFor(src) } //FIXME: if more than one rule has precedence rules ?
 
     override fun hashCode(): Int = this.number
     override fun equals(other: Any?): Boolean = when (other) {
