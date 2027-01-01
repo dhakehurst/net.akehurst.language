@@ -120,10 +120,12 @@ object TypesDefiningExpressions {
         else -> subExpressions(e).flatMap { sameObjectReads(it, bound) }.toSet()
     }
 
-    /** true if [e] reads '.\$identity' or calls 'sameIdentityAs' (W9 b: a key does not use the identity) */
+    /** true if [e] reads '.\$identity', '.\$qualifiedIdentity' or '.\$qualifiedPath' (W9 b: a key does not use the identity) */
+    private val IDENTITY_PROPERTIES = setOf("\$identity", "\$qualifiedIdentity", "\$qualifiedPath")
+
     fun readsIdentity(e: Expression): Boolean = when {
-        e is RootExpression && e.name == "\$identity" -> true
-        e is NavigationExpression && e.parts.any { (it is PropertyCall && it.propertyName == "\$identity") || (it is MethodCall && it.methodName == "sameIdentityAs") } -> true
+        e is RootExpression && e.name in IDENTITY_PROPERTIES -> true
+        e is NavigationExpression && e.parts.any { it is PropertyCall && it.propertyName in IDENTITY_PROPERTIES } -> true
         else -> subExpressions(e).any { readsIdentity(it) }
     }
 

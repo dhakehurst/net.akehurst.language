@@ -132,9 +132,9 @@ class test_SemanticAnalyserSimple_kotlinObjects_derivedReads {
         val referenceStr = CrossReferenceString(
             """
             namespace $NS
-              identify KrPkg by name
+              refer-to KrPkg by name
               scope KrPkg {
-                identify KrPkg by name
+                refer-to KrPkg by name
               }
             """.trimIndent()
         )
@@ -217,7 +217,7 @@ class test_SemanticAnalyserSimple_kotlinObjects_derivedReads {
             CrossReferenceString(
                 """
                 namespace $NS
-                  identify KdBase by name
+                  refer-to KdBase by name
                   references {
                     in KdBase { property target refers-to KdBase }
                   }

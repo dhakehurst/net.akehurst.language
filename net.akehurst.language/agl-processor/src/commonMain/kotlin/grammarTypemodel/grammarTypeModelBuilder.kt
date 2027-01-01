@@ -109,6 +109,24 @@ class GrammarTypeNamespaceBuilder(
         listSeparatedTypeFor(grammarRuleName, itemType, separatorType)
     }
 
+    /** the type of [grammarRuleName] is [typeName] with the type arguments given by [init], e.g. typeFor("as", "List") { ref("String") } for 'List<String>' */
+    fun typeFor(grammarRuleName: String, typeName: String, isNullable: Boolean = false, init: TypeInstanceArgBuilder.() -> Unit = {}): TypeInstance {
+        val tb = TypeInstanceArgBuilder(null, _namespace, typeName.asPossiblyQualifiedName, isNullable, _typeReferences)
+        tb.init()
+        val t = tb.build()
+        _grammarNamespace.setTypeForGrammarRule(GrammarRuleName(grammarRuleName), t)
+        return t
+    }
+
+    /** the type of [grammarRuleName] is the tuple type given by [init] (e.g. a choice whose alternatives all give the same tuple type) */
+    fun tupleTypeFor(grammarRuleName: String, isNullable: Boolean = false, init: TypeInstanceArgNamedBuilder.() -> Unit): TypeInstance {
+        val b = TypeInstanceArgNamedBuilder(null, _namespace, StdLibDefault.TupleType, isNullable, _typeReferences)
+        b.init()
+        val t = b.build()
+        _grammarNamespace.setTypeForGrammarRule(GrammarRuleName(grammarRuleName), t)
+        return t
+    }
+
     fun interfaceFor(grammarRuleName: String, typeName: String, init: InterfaceTypeBuilder.() -> Unit = {}) {
         val tp = super.interface_(typeName, null,init)
         _grammarNamespace.setTypeForGrammarRule(GrammarRuleName(grammarRuleName), tp.type())

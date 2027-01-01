@@ -246,6 +246,7 @@ class test_CompletionProviderSimple {
             namespace test.Test 
                 import $externalNsName
                 identify VarDef by name
+                refer-to TypeDef by name
                 references {
                     in TypeRef {
                         property ref refers-to TypeDef
@@ -257,7 +258,10 @@ class test_CompletionProviderSimple {
         val sentence = "var x: "
         val additionalTypeModel = typesDomain("External", true) {
             namespace(externalNsName) {
-                data("TypeDef")
+                // identity design rule 9 (REF-072): a referred type needs an identity or a 'refer-to' line, also when the application puts its objects in scope
+                data("TypeDef") {
+                    propertyOf(setOf(net.akehurst.language.types.api.PropertyCharacteristic.READ_ONLY, net.akehurst.language.types.api.PropertyCharacteristic.STORED), "name", "String", false)
+                }
             }
         }
 

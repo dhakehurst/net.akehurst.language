@@ -42,6 +42,7 @@ import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.builder.SubtypeListBuilder
+import net.akehurst.language.types.builder.TypeArgumentBuilder
 import net.akehurst.language.types.builder.TypeInstanceArgNamedBuilder
 
 @DslMarker
@@ -196,15 +197,21 @@ class AsmTransformRuleSetBuilder internal constructor(
         addRule(tr)
     }
 
-    fun transRule(grammarRuleName: String, typeName: String, expressionStr: String) {
+    /**
+     * a rule for [grammarRuleName] with the expression [expressionStr], whose type is [typeName] (found anywhere in the types domain)
+     * with the type arguments given by [typeArguments], e.g. transRule("as", "List", "children") { typeArgument("String") }
+     */
+    fun transRule(grammarRuleName: String, typeName: String, expressionStr: String, isNullable: Boolean = false, typeArguments: TypeArgumentBuilder.() -> Unit = {}) {
         val expression = expression(expressionStr)
         val typeDef = typesDomain.findFirstDefinitionOrNull(SimpleName(typeName)) ?: error("Type '$typeName' not found in type-model '${typesDomain.name}'")
+        val ns = typesDomain.findNamespaceOrCreate(defaultTypeNamespaceQualifiedName, listOf(StdLibDefault.qualifiedName.asImport))
+        val tab = TypeArgumentBuilder(null, ns)
+        tab.typeArguments()
         val tr = asmTransformationRule(
-            type = typeDef.type(),
+            type = typeDef.type(tab.build(), isNullable),
             expression = expression
         )
         tr.grammarRule = ResolvableReferenceDefault(GrammarRuleName(grammarRuleName).asReferenceKey)
-        tr.resolveTypeAs(StdLibDefault.String)
         addRule(tr)
     }
 
@@ -217,7 +224,6 @@ class AsmTransformRuleSetBuilder internal constructor(
             expression = expression
         )
         tr.grammarRule = ResolvableReferenceDefault(GrammarRuleName(grammarRuleName).asReferenceKey)
-        tr.resolveTypeAs(StdLibDefault.String)
         addRule(tr)
     }
 

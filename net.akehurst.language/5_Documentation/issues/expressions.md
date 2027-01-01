@@ -349,7 +349,7 @@ A value typed `Any` is not checked (see [Indexes](../dsl/expressions.md#indexes)
 ### EXP-035
 
 **`==` or `!=` with an object that the expression builds, of a `data` type without `idn` properties (warning).**
-Hint: A data object without 'idn' properties equals only itself: compare a property, give the type 'idn' properties, or use '.sameIdentityAs(..)' (see 'Equality' in the expressions documentation).
+Hint: A data object without 'idn' properties equals only itself: compare a property, give the type 'idn' properties, or give the type an identity ('identify T by ..') (see 'Equality' in the expressions documentation).
 
 ```
 $self == Circle() { }
@@ -884,6 +884,33 @@ association { end ref var item: Item?  end ref var tag: Tag? }
 
 With `t` a `Tag`, `i.tag := t` would also set `t.item`, and so change the key of `t`. Nothing is set.
 See [Associations](../dsl/types.md#associations).
+
+### EXP-160
+
+**A property that the object's identity reads is written after the object was built (error).**
+Hint: The property is part of the object's identity, which is fixed when the object is built: set it when creating the object, or make a new object (see 'Identity' in the references documentation).
+
+```
+identify Cls by name
+```
+
+With `c` made by `Cls('A')`, `c.name := 'B'` (a modify clause, an m2m update of an object it found, or the API) would change its identity.
+Nothing is set. See [Identity](../dsl/references.md#identity).
+
+### EXP-161
+
+**Two different objects that are `==` would be merged into one element or key (error).**
+Hint: Two different objects are '==' (equal identity), so agl would have to drop one: collect them in a List, give them a distinguishing identity, or use a 'value' type (see 'Identity' in the references documentation).
+
+```
+identify Cls by name
+```
+
+`Set(Cls(name := 'A') {}, Cls(name := 'A') {})` holds two different objects with the same identity. A Set, an OrderedSet, the keys of a Map,
+`toSet`, `toOrderedSet`, `groupBy` and `asMap` keep only one of two `==` values, so one object would be lost without notice.
+The same holds when the two objects are held inside equal tuples or collections. Equal values that are not objects (`Set(1, 1.0)`)
+and the same object twice are merged as before. The result is `$nothing`.
+Reading a stored Set or OrderedSet whose elements have come to clash (see REF-076) is this error too: the stored value keeps both. See [Identity](../dsl/references.md#identity).
 
 ### EXP-156
 

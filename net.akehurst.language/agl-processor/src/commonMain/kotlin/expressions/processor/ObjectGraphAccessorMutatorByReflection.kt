@@ -17,6 +17,10 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.reference.asm.IdentityDefinitions
+import net.akehurst.language.reference.asm.CrossReferenceLookup
+import net.akehurst.language.reference.asm.ObjectIdentities
+import net.akehurst.language.reference.asm.ObjectIdentity
 import net.akehurst.language.types.asm.parameterHasDefault
 import net.akehurst.kotlinx.utils.ReferenceKey
 import kotlin.reflect.KProperty
@@ -167,6 +171,20 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
     ) {
         /** association-owned ends not handled by a mapping (R7) */
         internal val links = AssociationLinkStore()
+
+        /** identity design v5.1 rule 1: the identity definitions of the types, from the references definition if known, else only 'idn' properties */
+        internal val identityDefinitions: IdentityDefinitions by lazy {
+            when (val crd = crossReferenceDomain) {
+                null -> IdentityDefinitions(emptyList())
+                else -> CrossReferenceLookup(crd, sharedState.typesDomain).identityDefinitions
+            }
+        }
+
+        /** computes identities (rules 2, 3, 6), made by the first front that asks, reading quietly (a failure gives no identity) */
+        internal var objectIdentities: ObjectIdentities? = null
+
+        /** as [objectIdentities], keeping what it computes with the AsmStructures, for [objectConstructed] */
+        internal var objectIdentitiesKept: ObjectIdentities? = null
         internal val builderBindingMapping = BuilderBindingMapping()
     }
 
@@ -330,6 +348,35 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                 SemanticAnalyserSimple.globalIdentityOfObject(_identityInterpreter, gid, obj).getOrNull()
             }
         }
+    }
+
+    /** identity design v5.1: the identity of [obj], kept with an AsmStructure, else computed now (held objects first) */
+    override fun objectIdentityOf(obj: Any): ObjectIdentity {
+        val identities = core.objectIdentities ?: ObjectIdentities(core.identityDefinitions, withIssues(IssueHolder(LanguageProcessorPhase.ALL))).also { core.objectIdentities = it }
+        return identities.identityOf(obj, ObjectIdentities.Moment.END_OF_STEP)
+    }
+
+    /** only with a references definition: without one the identity lines are not known, so nothing is kept (the identity is computed when needed) */
+    override fun objectConstructed(obj: Any) {
+        if (null == crossReferenceDomain || obj !is AsmStructureSimple) return
+        val identities = core.objectIdentitiesKept
+            ?: ObjectIdentities(core.identityDefinitions, withIssues(IssueHolder(LanguageProcessorPhase.ALL)), keep = true).also { core.objectIdentitiesKept = it }
+        identities.computeAndKeep(obj, ObjectIdentities.Moment.CONSTRUCTION)
+    }
+
+    /** rule 3: true (and an ERROR) if [propertyName] is read by the identity of the object, which was built and has its identity kept */
+    private fun identityPropertyWriteRefused(tobj: TypedObject, propertyName: String): Boolean {
+        val o = untyped(tobj) as? AsmStructureSimple ?: return false
+        val kept = o.objectIdentity ?: return false
+        val def = (kept as? ObjectIdentity.Known)?.definition
+            ?: typeFor(o, StdLibDefault.AnyType).resolvedDefinitionOrNull?.let { core.identityDefinitions.definitionFor(it) }
+            ?: return false
+        if (propertyName !in def.readProperties) return false
+        issueError(
+            o, ExpressionsIssues.EXP_160_IDENTITY_PROPERTY_WRITTEN,
+            "Property '$propertyName' of '${o.qualifiedTypeName.value}' is read by its identity ('$def'), it cannot be written after the object is built"
+        )
+        return true
     }
 
     override fun existingGraph(roots: List<TypedObject>) {
@@ -618,6 +665,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
     }
 
     override fun setProperty(tobj: TypedObject, propertyName: String, value: TypedObject) {
+        if (identityPropertyWriteRefused(tobj, propertyName)) return
         val end = associationEndOrNull(tobj, propertyName)
         when (end) {
             null -> setPropertyInternal(tobj, propertyName, value, ::setLinkEnd) { obj, td, p, n, r, v ->
@@ -860,6 +908,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         }
 
     override suspend fun setPropertySuspend(tobj: TypedObject, propertyName: String, value: TypedObject) =
+        if (identityPropertyWriteRefused(tobj, propertyName)) Unit else
         // an association end is written by the non-suspending two-way write (its opposites are other objects' properties)
         if (null != associationEndOrNull(tobj, propertyName)) setProperty(tobj, propertyName, value) else setPropertyInternal(tobj, propertyName, value, { a, e, o, v -> setLinkEndSuspend(a, e, o, v) }) { obj, td, p, n, r, v ->
             askUnitSuspend(obj) { it.setPropertySuspend(obj, td, p, n, r, v) }
@@ -1081,7 +1130,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                         // a failed read is reported, it gives \$nothing (Unit)
                         if (Unit == rawValue) return nothing()
                         if (null != propRes) notAReference(obj, propRes, propertyName, rawValue)?.let { return it }
-                        val value = rawValue.let { v ->
+                        val value = try { rawValue.let { v ->
                             // a Kotlin object's property that holds a kotlinx reference reads as the declared type gives it (EP26)
                             when {
                                 v is Reference<*, *> && v !is AsmReference && obj !is AsmStructure -> when (refValueKind(propRes?.typeInstance)) {
@@ -1094,6 +1143,9 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                                     targetsOf(v, refValueKind(propRes.typeInstance))
                                 else -> v
                             }
+                        }.let { v -> if (obj is AsmStructure && mayHoldSet(propRes?.typeInstance)) readMerged(v) else v }
+                        } catch (e: AglValueClashException) {
+                            return accessorFailed(obj, propertyName, e)
                         }
                         // R1 (B25-E, David 28 Dec 2026): a Kotlin Set or Map read from a Kotlin object must not hold two elements (keys) equal by agl's '=='
                         if (obj !is AsmStructure) kotlinCollectionMergedByAgl(value)?.let { (a, b) ->
@@ -1118,6 +1170,45 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                 }
             }
         }
+    }
+
+    /**
+     * DP98a, DP104a, DP92a (identity rule 5): a stored Set or OrderedSet, at any depth of a property's value, is never merged when stored or
+     * resolved; reading it merges: values '==' without a clash are given once, the first kept, and a clash (two different '==' objects)
+     * throws [AglValueClashException] (the read is the ERROR EXP-161). [v] itself if nothing merges.
+     * A tuple is only checked: its fields are read when they are accessed.
+     */
+    private fun readMerged(v: Any?): Any? = when (v) {
+        is OrderedSet<*> -> readMergedSet(v).let { l -> if (null == l) v else l.toOrderedSet() }
+        is Set<*> -> readMergedSet(v).let { l -> if (null == l) v else l.toCollection(LinkedHashSet()) }
+        is ListSeparated<*, *, *> -> v.also { it.forEach { e -> readMerged(e) } }
+        is List<*> -> {
+            val inner = v.map { readMerged(it) }
+            if (inner.indices.all { inner[it] === v[it] }) v else inner
+        }
+
+        is AsmStructure -> v.also { if (v.qualifiedTypeName == StdLibDefault.TupleType.qualifiedName) v.propertyOrdered.forEach { p -> readMerged(p.value) } }
+        else -> v
+    }
+
+    /** the elements of [v] read merged, or null if they are [v]'s own elements */
+    private fun readMergedSet(v: Set<*>): List<Any?>? {
+        val inner = v.map { readMerged(it) }
+        val distinct = inner.aglDistinctIn(this)
+        return if (distinct.size == v.size && inner.indices.all { inner[it] === v.elementAt(it) }) null else distinct
+    }
+
+    /** false only if a value of type [t] cannot hold a Set or OrderedSet at any depth that [readMerged] looks into */
+    private fun mayHoldSet(t: TypeInstance?): Boolean = when (val def = t?.resolvedDefinitionOrNull) {
+        null -> true
+        is CollectionType -> when (t.qualifiedTypeName) {
+            StdLibDefault.Set.qualifiedName, StdLibDefault.OrderedSet.qualifiedName -> true
+            else -> t.typeArguments.any { mayHoldSet(it.type) }
+        }
+
+        is TupleType -> t.typeArguments.any { mayHoldSet(it.type) }
+        is StructuredType, is PrimitiveType, is EnumType, is SingletonType -> false
+        else -> true
     }
 
     /** R1: two elements (or keys) of a Kotlin Set or Map that agl's '==' finds equal, null if there are none (or [value] is not a Set or Map) */
@@ -1246,8 +1337,20 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
 
     /** BT2: reading [propertyName] of [obj] threw [e]: an ERROR, the value is \$nothing */
     /** BT2: an exception from a bound accessor is an ERROR, the read gives \$nothing; the exception is the issue's data (A4) */
+    /**
+     * identity rule 10 (iv): the (object, property) pairs whose reading through this accessor gave the clash ERROR EXP-161, so that the end of the
+     * step reports a stored Set only once; cleared by the one that owns the step ([clearClashesReportedOnRead])
+     */
+    private val _clashesReportedOnRead = net.akehurst.language.agl.simple.IdentityMap<Any, MutableSet<String>>()
+
+    fun clashReportedOnRead(obj: Any, propertyName: String): Boolean = true == _clashesReportedOnRead[obj]?.contains(propertyName)
+    fun clearClashesReportedOnRead() = _clashesReportedOnRead.clear()
+
     private fun accessorFailed(obj: Any, propertyName: String, e: Throwable): TypedObject =
-        issueErrorReturnNothing(null, ExpressionsIssues.EXP_137_PROPERTY_READ_FAILED, readingPropertyFailedMessage(obj, propertyName, e), e)
+        if (e is AglValueClashException) {
+            _clashesReportedOnRead.getOrPut(obj) { mutableSetOf() }.add(propertyName)
+            issueErrorReturnNothing(null, ExpressionsIssues.EXP_161_EQUAL_OBJECTS_MERGED, "Reading property '$propertyName': ${e.message}.")
+        } else issueErrorReturnNothing(null, ExpressionsIssues.EXP_137_PROPERTY_READ_FAILED, readingPropertyFailedMessage(obj, propertyName, e), e)
 
     /** EP14: neither the type nor the object has property [propertyName]: a type error, without data, the value is \$nothing */
     private fun propertyNotFound(obj: Any, propertyName: String): TypedObject =
@@ -1334,6 +1437,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             throw e
         } catch (e: EvaluationFailedException) {
             throw e // Q4: an evaluation in a lambda the method was given failed, its ERROR is reported, it goes on to the interpreter's catch point
+        } catch (e: AglValueClashException) {
+            issueErrorReturnNothing(null, ExpressionsIssues.EXP_161_EQUAL_OBJECTS_MERGED, "Calling method '$methodName' on '${typeNameForIssue(tobj)}': ${e.message}.")
         } catch (e: Throwable) {
             // as BT2 for a property read: an exception from the method (e.g. a std-lib List.get out of range) is an ERROR, the value is \$nothing
             issueErrorReturnNothing(null, ExpressionsIssues.EXP_140_METHOD_CALL_FAILED, "Calling method '$methodName' on '${typeNameForIssue(tobj)}' failed: ${e::class.simpleName}: ${e.message}.", e)
@@ -1475,6 +1580,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             throw e
         } catch (e: EvaluationFailedException) {
             throw e // Q4: an evaluation in a lambda the method was given failed, its ERROR is reported, it goes on to the interpreter's catch point
+        } catch (e: AglValueClashException) {
+            issueErrorReturnNothing(null, ExpressionsIssues.EXP_161_EQUAL_OBJECTS_MERGED, "Executing function '${function.name.value}': ${e.message}.")
         } catch (e: Throwable) {
             // as for a method: an exception from the function is an ERROR, the value is \$nothing
             issueErrorReturnNothing(null, ExpressionsIssues.EXP_144_FUNCTION_CALL_FAILED, "Executing function '${function.name.value}' failed: ${e::class.simpleName}: ${e.message}.", e)

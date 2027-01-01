@@ -372,6 +372,19 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
      */
     fun globalIdentityOf(obj: TypedObject): List<String>? = null
 
+    /**
+     * identity design v5.1 rules 2-4: the identity of [obj] (kept with an AsmStructure, else computed now), from the identity definitions of the
+     * types and the references definition this accessor-mutator knows; null if this accessor-mutator does not compute identities
+     */
+    fun objectIdentityOf(obj: Any): net.akehurst.language.reference.asm.ObjectIdentity? = null
+
+    /**
+     * identity design v5.1 (Part I 'Keys'): [obj] has been built (its constructor, initialisers and creation block have run), so its identity is computed
+     * and kept with it, if this accessor-mutator knows the references definition; from then on a write of a property its identity reads is an ERROR.
+     * By default nothing is done.
+     */
+    fun objectConstructed(obj: Any) {}
+
     /** #93: the objects reached from [roots] are an existing graph given to a transform (see [ObjectMapping.existingGraph]). By default nothing is done. */
     fun existingGraph(roots: List<TypedObject>) {}
 

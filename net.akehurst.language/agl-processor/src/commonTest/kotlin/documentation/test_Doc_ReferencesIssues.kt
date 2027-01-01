@@ -55,6 +55,19 @@ class test_Doc_ReferencesIssues {
             found.forEach { assertEquals(definition.hint, it.hint) }
         }
 
+        /** Circle and Square have no identity, only lookup names ('refer-to'): a name twice in one scope is REF-032, not a duplicate (REF-077) */
+        val LOOKUP_NAMES_ONLY = """
+            namespace example.Shapes
+                refer-to Circle by name
+                refer-to Square by name
+                references {
+                    in Connection {
+                        property source refers-to Circle|Square
+                        property target refers-to Circle|Square
+                    }
+                }
+        """
+
         val GOOD = """
             namespace example.Shapes
                 identify Circle by name
@@ -104,13 +117,13 @@ class test_Doc_ReferencesIssues {
     @Test
     fun REF_046() = assertHas(ReferencesIssues.REF_046_UNION_ALTERNATIVE_NOT_A_TYPE, definitionIssues("""
         namespace example.Shapes
-            identify Circle by name as String | name
+            refer-to Circle by name as String | name
     """))
 
     @Test
     fun REF_047() = assertHas(ReferencesIssues.REF_047_OWN_IDENTITY_USED, definitionIssues("""
         namespace example.Shapes
-            globally-identify Circle by ${'$'}self.${'$'}identity
+            refer-to Circle by ${'$'}self.${'$'}identity
     """))
 
     @Test
@@ -142,7 +155,10 @@ class test_Doc_ReferencesIssues {
     """))
 
     @Test
-    fun REF_032() = assertHas(ReferencesIssues.REF_032_ALREADY_IN_SCOPE, sentenceIssues(GOOD, "circle c circle c"))
+    fun REF_032() = assertHas(ReferencesIssues.REF_032_ALREADY_IN_SCOPE, sentenceIssues(LOOKUP_NAMES_ONLY, "circle c circle c"))
+
+    @Test
+    fun REF_077() = assertHas(ReferencesIssues.REF_077_DUPLICATE_IDENTITY, sentenceIssues(GOOD, "circle c circle c"))
 
     @Test
     fun REF_037() = assertHas(ReferencesIssues.REF_037_NOT_RESOLVED, sentenceIssues(GOOD, "circle c connect c to x"))

@@ -117,7 +117,8 @@ class test_Vistraq_References {
                 semanticAnalysis { sentenceContext(contextFromTypesDomain(typeModel)) }
             }
         )
-        assertTrue(result.allIssues.isEmpty(), result.allIssues.toString())
+        // identity design rule 2: a link type without 'linkTypeId' has no identity (REF-071, a warning), nothing else
+        assertEquals(listOf("REF-071"), result.allIssues.map { it.code?.value }, result.allIssues.toString())
     }
 
     @Test

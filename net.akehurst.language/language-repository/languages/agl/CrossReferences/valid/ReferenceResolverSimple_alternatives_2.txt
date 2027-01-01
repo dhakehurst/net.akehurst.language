@@ -1,6 +1,6 @@
 namespace test.Test
-    identify Package by identification.id | identification.shortName.id
-    identify Def by identification.id | identification.shortName.id
+    refer-to Package by identification.id | identification.shortName.id
+    refer-to Def by identification.id | identification.shortName.id
     identify Use by id
 
     scope Package { }

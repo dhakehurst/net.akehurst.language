@@ -188,13 +188,13 @@ class test_ReferenceResolverSimple_kotlinObjects {
         val referenceStr = CrossReferenceString(
             """
             namespace $NS
-              identify KPkg by name
-              identify KUse by name
-              identify KDep by name
+              refer-to KPkg by name
+              refer-to KUse by name
+              refer-to KDep by name
               scope KPkg {
-                identify KPkg by name
-                identify KUse by name
-                identify KDep by name
+                refer-to KPkg by name
+                refer-to KUse by name
+                refer-to KDep by name
               }
               references {
                 in KUse { property type refers-to KPkg }

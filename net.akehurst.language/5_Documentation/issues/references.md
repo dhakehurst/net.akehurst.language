@@ -136,8 +136,10 @@ Hint: Use a subtype of the elements of the collection.
 
 ### REF-018
 
-**`refers-to entry` is used with `by global-identifier` (error).**
+**`refers-to entry` is used for a type that is looked up through the identity index (error).**
 Hint: Use one of them.
+
+A type with a `globally-identify` (and no `refer-to` line) is looked up through the identity index, which has no scope items and so no entries.
 
 ### REF-019
 
@@ -165,21 +167,21 @@ taken as they are, so a referring property must be declared `ref` there.
 
 ### REF-022
 
-**`by global-identifier` is used with `from` (error).**
+**`from` is used for a type that is looked up through the identity index (error).**
 Hint: Remove the `from`: a global identity is not looked up in scopes.
 
 ### REF-023
 
-**`by global-identifier` is used for a type that has no `globally-identify` (error).**
-Hint: Add a `globally-identify` for the type or one of its supertypes.
+**No longer reported.** It was raised for `by global-identifier`, which is gone: `refers-to T` finds a `globally-identify`
+type through the identity index by itself (see [Lookup](../dsl/references.md#lookup)). See REF-072 and REF-073.
 
 ### REF-024
 
 **A global identity used to look up references reads a reference (error).**
 Hint: Read the written name of the reference with `&p.reference` instead.
 
-An identity used by `by global-identifier` is evaluated before the references are resolved, so it cannot read a
-resolved reference.
+A `globally-identify` identity used by `refers-to T` is known only after the references it reads are resolved, so it cannot be
+used to find them.
 
 ### REF-025
 
@@ -215,23 +217,28 @@ so this is one expression, `name` cast to `String | name`. Write `(name as Strin
 
 ### REF-047
 
-**An identifying expression reads the object's own `$identity` (error).**
+**A `refer-to` expression reads the object's own `$identity` (error).**
 Hint: Use the object's properties, or the '$identity' of another object such as its owner (see 'Identity' in the references documentation).
 
 ```
-globally-identify Circle by $self.$identity
+refer-to Circle by $self.$identity
 ```
 
-The expression defines the object's identity, so it cannot read it. It may read the `$identity` of other objects, e.g. `$owner.$identity + List(name)`.
+An `identify` or `globally-identify` line that reads `$identity` at all is REF-064.
 See [Identity](../dsl/references.md#identity).
 
 ### REF-048
 
-**Identifying expressions read each other's `$identity` in a cycle (error).**
-Hint: Break the cycle: let one of the identities use only properties (see 'Identity' in the references documentation).
+**Identities hold each other's objects in a circle (error).**
+Hint: Break the circle: let one of the identities read a value of the other object, such as its name (see 'Identity' in the references documentation).
 
-The identity of a type reads the `$identity` of objects of another type, whose identity reads (perhaps through others) the `$identity` of the first type.
-Checked by the types of the navigations, where they are known. See [Identity](../dsl/references.md#identity).
+```
+identify A by other   // other: B
+identify B by other   // other: A
+```
+
+The identity of `A` holds a `B`, whose identity holds an `A`: neither can be computed first, so those objects have no identity.
+Checked by type. See [Identity](../dsl/references.md#identity).
 
 ## Scoping and resolving the references of a sentence
 
@@ -284,7 +291,8 @@ and its parent.
 **An element is identified with a name that already exists in the scope (error).**
 Hint: Give the elements different names.
 
-`circle c circle c` (two circles named `c` in the same scope).
+`circle c circle c` (two circles named `c` in the same scope), where `Circle` has only a lookup name (`refer-to Circle by name`).
+When both elements have an identity (`identify Circle by name`), two with equal identities are duplicates, [REF-077](#ref-077), instead.
 
 ### REF-033
 
@@ -314,7 +322,7 @@ The value of the referring property is not a `String` or a `List<String>`.
 Hint: Check the name, that the element is defined, and that it is visible from here (scopes, imports).
 
 `circle c connect c to x` gives `Reference 'x' not resolved, to type(s) [Circle, Square] in scope '/'`.
-Also raised for `by global-identifier` when no element has that global identity.
+Also raised when no object of a `globally-identify` type has that global identity.
 
 ### REF-038
 
@@ -444,3 +452,145 @@ data S { ref var other: T?  cmp var own: T? }
 The transform rule `s: S() { other := T() { name := child[0] } }` makes a `T` that only `other` refers to: nothing owns it, so it is not in
 the domain. `s: S() { own := T() { name := child[0] } } modify ($result) { x: S -> other := x.own }` is fine.
 See [Domains](../dsl/references.md#domains).
+
+## Identity definitions
+
+These are found when the references definition is checked (identity design rules 1 to 3). See [Identity](../dsl/references.md#identity).
+
+### REF-060
+
+**An identity is given to a `value` type or a singleton (error).**
+Hint: Use content equality: values of a 'value' type compare by their content (see 'Identity' in the references documentation).
+
+### REF-061
+
+**A type has `idn` properties and an identity line that is not exactly those properties (error).**
+Hint: Write one of them: the 'idn' properties, or the line (see 'Identity' in the references documentation).
+
+With `data Keyed { constructor(val idn a: String, val idn b: String) }`, `identify Keyed by List(a, b)` is fine, `identify Keyed by a` is not.
+A subtype that adds an `idn` property must repeat the line with all of them.
+
+### REF-062
+
+**A type inherits two different identity definitions (error).**
+Hint: Declare an identity on the type itself (see 'Identity' in the references documentation).
+
+`data Both : Named, Coded` with `identify Named by name` and `identify Coded by code`: write `identify Both by ...`.
+
+### REF-063
+
+**A type is identified by different expressions (error).**
+Hint: Use one expression per type (see 'Identity' in the references documentation).
+
+For example in two `scope` blocks, or by `identify` and `globally-identify` together. Other names to find it by go on `refer-to` lines.
+
+### REF-064
+
+**An identity reads `$owner`, `$container`, `$identity`, `$qualifiedIdentity`, `$qualifiedPath` or a reference itself (`&p`) (error).**
+Hint: Read a 'val' set when the object is built, or 'target.name' instead of '&target' (see 'Identity' in the references documentation).
+
+An identity is fixed when the object is built. To find an object by such a value, use a `refer-to` line.
+
+### REF-065
+
+**An identity reads an association-owned end (error).**
+Hint: Read a class-owned end set when the object is built (see 'Identity' in the references documentation).
+
+### REF-066
+
+**An identity reads a `var` property of a supplied type (error).**
+Hint: Make the property 'val': it is part of the identity and cannot change after the object is built (see 'Identity' in the references documentation).
+
+Properties made from the grammar become `val` instead. To find an object by a `var`, use a `refer-to` line.
+
+### REF-067
+
+**An identity line makes a grammar property `val` that a replaced or extended type has as `var` (error).**
+Hint: Put the 'identify' line in the base language's references file (see 'Identity' in the references documentation).
+
+### REF-068
+
+**An identity holds an object that its own object contains (error).**
+Hint: Read a value of the contained object instead, such as its name (see 'Identity' in the references documentation).
+
+With `data Box { cmp val part: Part }`, `identify Box by part` is an error; `identify Box by part.name` is fine.
+
+### REF-069
+
+**A `globally-identify` value can be `$nothing` (error).**
+Hint: Read non-null properties, or give a default (see 'Identity' in the references documentation).
+
+### REF-070
+
+**An identity holds an object that has an identity (warning).**
+Hint: Read its name instead of the object (see 'Identity' in the references documentation).
+
+The object is compared by its qualified identity, so the identity is known only when that object's is.
+
+### REF-071
+
+**A part of an identity can be `$nothing` (warning).**
+Hint: Give the property a default, or read a non-null one (see 'Identity' in the references documentation).
+
+An object whose part is `$nothing` has no identity: it equals only itself and is never a duplicate.
+
+## Lookup
+
+These are found when the references definition is checked (identity design rule 9). See [Lookup](../dsl/references.md#lookup).
+
+### REF-072
+
+**`refers-to T` where neither `T` nor a subtype has an identity or a `refer-to` line (error).**
+Hint: Write 'identify T by ..' or 'refer-to T by ..' (see 'Lookup' in the references documentation).
+
+Nothing could be found by such a reference: objects are found by names that an `identify` or `refer-to` line gives them.
+
+### REF-073
+
+**`refers-to T` finds `T` by its identity, but that identity is not exactly one String, or reads a reference (error).**
+Hint: Write 'refer-to T by name' (see 'Lookup' in the references documentation).
+
+With `identify Table by List(schema, name)`, `property table refers-to Table` cannot match the written text against the identity; write
+`refer-to Table by name`, or `property table refers-to Table by name`. An identity that reads a reference is known only after resolution.
+
+### REF-074
+
+**A subtype's own identity, searched by `refers-to T`, is not exactly one String (warning).**
+Hint: Write a 'refer-to' line for the subtype (see 'Lookup' in the references documentation).
+
+Objects of that subtype are not found by their identity.
+
+### REF-075
+
+**`refers-to T by e` where `e` does not give a String (error).**
+Hint: Let 'e' give the name the reference is written with, a String (see 'Lookup' in the references documentation).
+
+### REF-076
+
+**A stored Set holds two different objects that are `==` (error).**
+Hint: Two different objects in the Set are '==' (equal identity): hold them in a List, give them a distinguishing identity, or use a 'value' type (see 'Identity' in the references documentation).
+
+```
+identify Cls by name
+identify Link by target.name
+```
+
+With a `Set<Link>` built when the sentence is read, two links to the same `Cls` have no identity yet (it reads a reference), so the Set holds both.
+Once the references are resolved, both have the identity `['A']`. The Set is not changed: it keeps both links, and reading it is the error EXP-161.
+At the end of the semantic analysis each such Set is reported, naming the property that holds it. See [Identity](../dsl/references.md#identity).
+
+### REF-077
+
+**Two different objects have the same identity (error).**
+Hint: Make the identity or its parent distinguish them (see 'Identity' in the references documentation).
+
+```
+identify State by name
+```
+
+Two states `X` in the same parent are duplicates. The parent is the nearest owner whose type has an identity; owners whose type has none do not count,
+so two states `X` in two regions of one state are duplicates too, unless the region gets an identity (`identify Region by name`).
+A type with a `globally-identify` line is unique in the whole domain: two files that each declare the same one are duplicates.
+Only the outermost pair is reported: when two parents are duplicates, their children with equal identities are not reported again.
+Objects of a `shared` type (rule 8) with the same runtime type are parts of one object, not duplicates.
+This error replaces REF-032 for types that have an identity. See [Identity](../dsl/references.md#identity).

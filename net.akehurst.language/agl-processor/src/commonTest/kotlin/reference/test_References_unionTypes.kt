@@ -68,7 +68,7 @@ class test_References_unionTypes {
         val exprs = identifyingExpressions(
             """
             namespace test.Test
-                identify Def by id as String | Other
+                refer-to Def by id as String | Other
             """.trimIndent()
         )
         assertEquals(1, exprs.size)
@@ -81,7 +81,7 @@ class test_References_unionTypes {
         val exprs = identifyingExpressions(
             """
             namespace test.Test
-                identify Def by (id as String) | id
+                refer-to Def by (id as String) | id
             """.trimIndent()
         )
         assertEquals(2, exprs.size)
@@ -92,7 +92,7 @@ class test_References_unionTypes {
         val exprs = identifyingExpressions(
             """
             namespace test.Test
-                identify Def by id is String | Other
+                refer-to Def by id is String | Other
             """.trimIndent()
         )
         assertEquals(1, exprs.size)
@@ -105,7 +105,7 @@ class test_References_unionTypes {
         val exprs = identifyingExpressions(
             """
             namespace test.Test
-                identify Def by id as String | Other | Def
+                refer-to Def by id as String | Other | Def
             """.trimIndent()
         )
         assertEquals(1, exprs.size)
@@ -119,7 +119,7 @@ class test_References_unionTypes {
             contextFromTypesDomain(processor.typesDomain), CrossReferenceString(
                 """
                 namespace test.Test
-                    identify Def by id as String | id
+                    refer-to Def by id as String | id
                 """.trimIndent()
             )
         )

@@ -33,10 +33,10 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * 'property p refers-to T by global-identifier' (N1, I5, I10, David 16 Dec 2026): the value of 'p' is the declared global identity
- * ('globally-identify') of the target, which is found by that identity, not in the scopes.
+ * identity design v5.1 rule 9 (replaces 'by global-identifier', N1, I5, I10): 'property p refers-to T', where T's identity is a 'globally-identify'
+ * and no 'refer-to' line names T, looks the value of 'p' up as the global identity of the target, through the identity index, not in the scopes.
  */
-class test_ReferenceResolverSimple_byGlobalIdentifier {
+class test_ReferenceResolverSimple_byIdentityIndex {
 
     private companion object {
         val grammarStr = GrammarString(
@@ -56,18 +56,16 @@ class test_ReferenceResolverSimple_byGlobalIdentifier {
             """.trimIndent()
         )
 
-        fun referenceStr(body: String) = CrossReferenceString(
-            """
-            namespace test.Test
-                globally-identify Def by List(key)
-                identify Def by id
-                identify Use by id
-                identify Link by id
-                $body
-            """.trimIndent()
+        const val REFER_TO_USE_LINK = "refer-to Use by id\nrefer-to Link by id"
+
+        fun referenceStr(body: String, referTo: String = REFER_TO_USE_LINK) = CrossReferenceString(
+            "namespace test.Test\n" +
+                    "globally-identify Def by List(key)\n" +
+                    referTo + "\n" +
+                    body
         )
 
-        const val USE_BY_GLOBAL = "references { in Use { property target refers-to Def by global-identifier } }"
+        const val USE_BY_GLOBAL = "references { in Use { property target refers-to Def } }"
 
         fun process(sentence: String, body: String = USE_BY_GLOBAL): ProcessResult<Asm> {
             val processor = Agl.processorFromStringSimple(grammarDefinitionStr = grammarStr, referenceStr = referenceStr(body)).let {
@@ -79,9 +77,9 @@ class test_ReferenceResolverSimple_byGlobalIdentifier {
             return result
         }
 
-        fun definitionErrors(body: String): List<String> {
+        fun definitionErrors(body: String, referTo: String = REFER_TO_USE_LINK): List<String> {
             val p = Agl.processorFromStringSimple(grammarDefinitionStr = grammarStr).processor!!
-            val res = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(p.typesDomain), referenceStr(body))
+            val res = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(p.typesDomain), referenceStr(body, referTo))
             return res.allIssues.errors.map { it.message }
         }
 
@@ -141,15 +139,17 @@ class test_ReferenceResolverSimple_byGlobalIdentifier {
     }
 
     @Test
-    fun target_type_without_globally_identify__static_error() {
-        val e = definitionErrors("references { in Link { property target refers-to Use by global-identifier } }")
-        assertTrue(e.any { it.contains("'by global-identifier' needs a global identity for 'Use', but there is no 'globally-identify' for it or a supertype") }, e.toString())
+    fun a_refer_to_line_comes_first__found_by_its_names() {
+        // rule 9: a 'refer-to' line for the type comes before its identity, so the scopes are used
+        val result = process("def a key #1 use u -> a", body = "refer-to Def by id\n" + USE_BY_GLOBAL)
+        assertEquals(emptyList(), result.allIssues.errors.map { it.message })
+        assertEquals("a", idOf(targetOf(elementsOfType(result, "Use").single()).value))
     }
 
     @Test
     fun with_from__static_error() {
-        val e = definitionErrors("references { in Use { property target refers-to Def by global-identifier from id } }")
-        assertTrue(e.any { it.contains("'from' can't be used with it") }, e.toString())
+        val e = definitionErrors("references { in Use { property target refers-to Def from id } }")
+        assertTrue(e.any { it.contains("are looked up through the identity index ('globally-identify'), not in scopes, 'from' can't be used") }, e.toString())
     }
 
     @Test
@@ -159,27 +159,28 @@ class test_ReferenceResolverSimple_byGlobalIdentifier {
             """
             globally-identify Use by List(target.key)
             references {
-                in Use { property target refers-to Def by global-identifier }
-                in Link { property target refers-to Use by global-identifier }
+                in Use { property target refers-to Def }
+                in Link { property target refers-to Use }
             }
-            """.trimIndent()
+            """.trimIndent(),
+            referTo = "refer-to Link by id"
         )
         assertTrue(e.any { it.contains("which reads the reference 'target'") }, e.toString())
     }
 
     @Test
-    fun global_identity_used_for_lookup_reads_the_written_name__no_error() {
-        // I10: the written name of a reference ('&target.reference') is known before the references are resolved
+    fun global_identity_reads_the_written_name__static_error() {
+        // identity design rule 3: an identity never reads '&p', not even the written name of a reference
         val e = definitionErrors(
             """
             globally-identify Use by &target.reference
             references {
-                in Use { property target refers-to Def by global-identifier }
-                in Link { property target refers-to Use by global-identifier }
+                in Use { property target refers-to Def }
+                in Link { property target refers-to Use }
             }
             """.trimIndent()
         )
-        assertEquals(emptyList(), e)
+        assertTrue(e.any { it.contains("reads the reference '&target' itself") }, e.toString())
     }
 
     @Test
@@ -189,7 +190,7 @@ class test_ReferenceResolverSimple_byGlobalIdentifier {
             """
             globally-identify Use by List(target.key)
             references {
-                in Use { property target refers-to Def by global-identifier }
+                in Use { property target refers-to Def }
             }
             """.trimIndent()
         )
@@ -200,7 +201,7 @@ class test_ReferenceResolverSimple_byGlobalIdentifier {
     fun asString_round_trip() {
         val res = Agl.processorFromStringSimple(grammarDefinitionStr = grammarStr, referenceStr = referenceStr(USE_BY_GLOBAL))
         val text = res.processor!!.crossReferenceDomain.asString()
-        assertTrue(text.contains("property target refers-to Def by global-identifier"), text)
+        assertTrue(text.contains("property target refers-to Def"), text)
         assertTrue(text.contains("globally-identify Def by List(key)"), text)
     }
 }

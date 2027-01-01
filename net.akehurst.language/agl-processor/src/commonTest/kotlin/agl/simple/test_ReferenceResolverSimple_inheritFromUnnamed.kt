@@ -78,9 +78,9 @@ class test_ReferenceResolverSimple_inheritFromUnnamed {
         val referenceStr = CrossReferenceString(
             """
             namespace test.Test
-              identify Def by name
-              identify Alias by name
-              scope Def { identify Def by name }
+              refer-to Def by name
+              refer-to Alias by name
+              scope Def { refer-to Def by name }
               scope Alias { inherit members-of chain }
               scope Chain { inherit members-of steps.filter({ s -> true }).last.target when steps.size > 0 }
               references {

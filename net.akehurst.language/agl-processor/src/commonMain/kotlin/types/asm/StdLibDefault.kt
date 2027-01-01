@@ -135,7 +135,7 @@ object StdFunctionLib : FunctionLib {
             NamedTypeReferenceDefault(StdLibDefault.Map.qualifiedName, emptyList(), false),
             null
         ).also {
-            it.execution = { args -> args.associate { a -> a as Pair<*, *> } }
+            it.execution = { args -> args.map { a -> a as Pair<*, *> }.also { ps -> ps.map { p -> p.first }.aglDistinct() }.toMap() } // rule 5: keys that clash are an ERROR (EXP-161)
         }
     }
 
@@ -953,7 +953,9 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
         val elType = elementTypeOf(self)
         // TypedObjects are equal when their values are, so the keys group by value; LinkedHashMap keeps the first-seen order
         val groups = LinkedHashMap<TypedObject, MutableList<TypedObject>>()
-        typedElements(self).forEach { el -> groups.getOrPut(invoke(lambda, el)) { mutableListOf() }.add(el) }
+        val keyed = typedElements(self).map { el -> Pair(invoke(lambda, el), el) }
+        keyed.map { it.first }.aglDistinct() // rule 5: keys that clash are an ERROR (EXP-161)
+        keyed.forEach { (k, el) -> groups.getOrPut(k) { mutableListOf() }.add(el) }
         val keyType = groups.keys.map { it.type }.toSet().singleOrNull() ?: AnyType
         val listType = StdLibDefault.List.type(listOf(elType.asTypeArgument))
         val map = LinkedHashMap<TypedObject, TypedObject>()
@@ -1171,7 +1173,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
 
     private fun Collection_asMap(self: Any): Map<Any, Any>? {
         check(self is Collection<*>) { "Property 'asMap' is not applicable to '${self::class.simpleName}' objects." }
-        return self.associate {
+        return self.map {
             val el = when (it) {
                 is TypedObject -> it.self
                 else -> it
@@ -1185,6 +1187,6 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
 
                 else -> error("To convert a Collection via 'asMap' the elements must be either Pairs or Maps with key and value entries")
             }
-        }
+        }.also { ps -> ps.map { p -> p.first }.aglDistinct() }.toMap() // rule 5: keys that clash are an ERROR (EXP-161)
     }
 }

@@ -458,9 +458,9 @@ class test_SemanticAnalyserSimple {
         """
         val referenceModelStr = """
             namespace test.Test 
-                identify S by as
+                refer-to S by as
                 scope S {
-                    identify S by b
+                    refer-to S by b
                 }
         """
         val sentence = "a.a.a"

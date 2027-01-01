@@ -213,6 +213,7 @@ class CrossReferenceLookup(
     private val _scopes = mutableListOf<ResolvedScope>()
     private val _everywhere = mutableListOf<ResolvedIdentifiable>()
     private val _global = mutableListOf<Pair<TypeDefinition, GlobalIdentifiable>>()
+    private val _shared = mutableListOf<TypeDefinition>()
     private val _globalCache = mutableMapOf<QualifiedName, CrossReferenceMatch<GlobalIdentifiable>>()
     private val _references = mutableListOf<ResolvedReferenceDefinition>()
 
@@ -251,6 +252,9 @@ class CrossReferenceLookup(
                     resolveTypeOrNull(typesNamespace, imported, scopeTypeName)?.let { _scopes.add(ResolvedScope(it, ids, scopeDef)) }
                 }
             }
+            for (sd in decl.sharedDeclaration) {
+                resolveTypeOrNull(typesNamespace, imported, sd.typeDefinition.key.asPossiblyQualifiedName)?.let { _shared.add(it) }
+            }
             for (gid in decl.globalIdentifiable) {
                 resolveTypeOrNull(typesNamespace, imported, gid.typeDefinition.key.asPossiblyQualifiedName)?.let { _global.add(Pair(it, gid)) }
             }
@@ -258,6 +262,18 @@ class CrossReferenceLookup(
                 resolveTypeOrNull(typesNamespace, imported, ref.inType.key.asPossiblyQualifiedName)?.let { _references.add(ResolvedReferenceDefinition(it, ref)) }
             }
         }
+    }
+
+    /**
+     * identity design v5.1 rule 1: the identity definitions of the types of [typesDomain], from the 'identify' lines (top-level and in 'scope' blocks),
+     * the 'globally-identify' lines and the 'idn' properties
+     */
+    val identityDefinitions: IdentityDefinitions by lazy {
+        // 'refer-to' lines give names only, no identity
+        val lines = _everywhere.filterNot { it.identifiable.referTo }.map { IdentityLine(it.type, IdentityDefinitionKind.SCOPED, it.identifiable.identifiedBy, null, it.identifiable.shared, it.identifiable) } +
+                _scopes.flatMap { sc -> sc.identifiables.filterNot { it.identifiable.referTo }.map { IdentityLine(it.type, IdentityDefinitionKind.SCOPED, it.identifiable.identifiedBy, sc.type, it.identifiable.shared, it.identifiable) } } +
+                _global.map { (t, gid) -> IdentityLine(t, IdentityDefinitionKind.GLOBAL, gid.identifiedBy, null, false, gid) }
+        IdentityDefinitions(lines, _shared)
     }
 
     fun isScopeDefinedFor(typeQualifiedName: QualifiedName): Boolean = _isScopeCache.getOrPut(typeQualifiedName) {
@@ -284,14 +300,15 @@ class CrossReferenceLookup(
                             val scopeDistance = distance(scopeType, scope.type) ?: continue
                             for (id in scope.identifiables) {
                                 val typeDistance = distance(type, id.type) ?: continue
-                                candidates.add(Candidate(listOf(0, scopeDistance, typeDistance), id.identifiable))
+                                // rule 9: 'refer-to' lines come before the identity ('identify' lines)
+                                candidates.add(Candidate(listOf(0, if (id.identifiable.referTo) 0 else 1, scopeDistance, typeDistance), id.identifiable))
                             }
                         }
                     }
                     // top-level identify applies in every scope, after any scope block
                     for (id in _everywhere) {
                         val typeDistance = distance(type, id.type) ?: continue
-                        candidates.add(Candidate(listOf(1, 0, typeDistance), id.identifiable))
+                        candidates.add(Candidate(listOf(1, if (id.identifiable.referTo) 0 else 1, 0, typeDistance), id.identifiable))
                     }
                     CrossReferenceMatch(nearest(candidates).distinctBy { it.identifiedBy.asString() })
                 }
@@ -306,6 +323,36 @@ class CrossReferenceLookup(
             else -> {
                 val candidates = _global.mapNotNull { (t, gid) -> distance(type, t)?.let { Candidate(listOf(it), gid) } }
                 CrossReferenceMatch(nearest(candidates).distinctBy { it.identifiedBy.asString() })
+            }
+        }
+    }
+
+    private val _byIndexCache = mutableMapOf<QualifiedName, Boolean>()
+
+    /** the data and interface types of the domain that conform to [type], [type] included */
+    fun typesConformingTo(type: TypeDefinition): List<TypeDefinition> =
+        typesDomain.namespace.flatMap { it.ownedTypes }.filter { (it is DataType || it is InterfaceType) && null != distance(it, type) }
+
+    /** true if a 'refer-to' line (top-level or in a 'scope' block) names [type] or a supertype of it */
+    fun hasReferToLine(type: TypeDefinition): Boolean =
+        (_scopes.flatMap { it.identifiables } + _everywhere).any { it.identifiable.referTo && null != distance(type, it.type) }
+
+    /**
+     * identity design v5.1 rule 9: a reference to the type, written without 'by', is looked up through the identity index when no 'refer-to' line
+     * names the type or a subtype, and the identity of the type is a 'globally-identify' (or, when the type has none, the identities of
+     * its subtypes that have one all are)
+     */
+    fun isLookedUpByIdentityIndex(typeQualifiedName: QualifiedName): Boolean = _byIndexCache.getOrPut(typeQualifiedName) {
+        val type = typesDomain.findTypeByQualifiedNameOrNull(typeQualifiedName) ?: return@getOrPut false
+        val family = typesConformingTo(type).ifEmpty { listOf(type) }
+        when {
+            family.any { hasReferToLine(it) } -> false
+            else -> when (val d = identityDefinitions.definitionFor(type)) {
+                null -> {
+                    val subDefs = family.mapNotNull { identityDefinitions.definitionFor(it) }
+                    subDefs.isNotEmpty() && subDefs.all { it.kind == IdentityDefinitionKind.GLOBAL }
+                }
+                else -> d.kind == IdentityDefinitionKind.GLOBAL
             }
         }
     }
