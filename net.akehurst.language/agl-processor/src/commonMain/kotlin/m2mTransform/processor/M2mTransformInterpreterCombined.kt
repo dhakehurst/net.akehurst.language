@@ -1923,7 +1923,7 @@ class M2mTransformInterpreterCombined(
         val tgtTemplate = rule.findOwnedDomainTemplateOrNull(tgtRef)?.rhs ?: error("No template for domain '${tgtRef.value}' in relation '${rule.name.value}'")
         val tgtType = rule.findOwnedDomainSignatureOrNull(tgtRef)?.variable?.type ?: error("No type for domain '${tgtRef.value}' in relation '${rule.name.value}'")
         val tgtOg = m2mExecution.targetAccessorMutator
-        val candidates = (m2mExecution.checkDomainGraphs?.get(tgtRef) ?: emptyList()).filter { it.type.conformsTo(tgtType) }
+        val allCandidates = (m2mExecution.checkDomainGraphs?.get(tgtRef) ?: emptyList()).filter { it.type.conformsTo(tgtType) }
         val args = parameterArguments(rule) { ruleArguments[it] }
         // TX1 b: a property expression using a variable that another domain binds is compared after the target template is matched
         val domToListOfAlts = deferringUnbound(m2mExecution) { matchSourceVariables(m2mExecution, rule, source, ruleArguments) }
@@ -1944,6 +1944,10 @@ class M2mTransformInterpreterCombined(
                 outcome.notApplicable.add(M2mCheckBinding(srcObjects, allVars.matchedVariables))
                 continue
             }
+            // speed only: the candidates a String constructor 'val' of the template already rules out for this binding are not tried (M2mRelatedIndex)
+            val candidates = (tgtTemplate as? ObjectTemplate)?.let { t ->
+                M2mRelatedIndex.candidates(m2mExecution, tgtOg, t, listOf(EvaluationContext.of(allVars.matchedVariables)), allCandidates, -3)
+            } ?: allCandidates
             var found: Pair<TypedObject, TemplateMatchResult>? = null
             val whereFailures = mutableMapOf<TypedObject, String>() // first failing 'where' for each candidate that matched the template
             // recheck5 D: a choice point of the whole transform: the fitting candidates (template, 'where' calls, 'unique' pairs) in order, passing over
@@ -1996,7 +2000,7 @@ class M2mTransformInterpreterCombined(
             m2mExecution.choiceMade(skip, hasMore, null != found)
             when (found) {
                 null -> {
-                    val reason = notHeldReasonInternal(m2mExecution, rule, tgtTemplate, candidates, allVars, whereFailures, getProperty)
+                    val reason = notHeldReasonInternal(m2mExecution, rule, tgtTemplate, allCandidates, allVars, whereFailures, getProperty)
                     outcome.notHeld.add(M2mCheckBinding(srcObjects, allVars.matchedVariables, reason))
                 }
 
@@ -2737,6 +2741,7 @@ class M2mTransformInterpreterCombined(
                 M2mUnmatchedTargets.KeptReason.REFERRED_TO -> m2mExecution.warnIssue(M2mTransformIssues.M2M_129_EXTRA_REFERRED_TO, "$what has no source but $other, which is kept, refers to it; it is kept.")
                 M2mUnmatchedTargets.KeptReason.HELD_BY_VAL_OR_NOT_NULLABLE -> m2mExecution.warnIssue(M2mTransformIssues.M2M_130_EXTRA_HELD_BY_VAL, "$what has no source but is held by $other in a 'val' or non-nullable property; it is kept.")
                 M2mUnmatchedTargets.KeptReason.ENTRY_NOT_REMOVABLE -> m2mExecution.warnIssue(M2mTransformIssues.M2M_131_ENTRY_NOT_REMOVABLE, "$what is an entry with no source in a collection of $other that cannot be changed; it is kept.")
+                M2mUnmatchedTargets.KeptReason.LINK_NOT_REMOVABLE -> m2mExecution.warnIssue(M2mTransformIssues.M2M_139_LINK_NOT_REMOVABLE, "$what has no source but is linked to $other, which is kept, at an association end that cannot be changed; it is kept.")
             }
         }
     }
@@ -2761,6 +2766,9 @@ class M2mTransformInterpreterCombined(
         val deletedAny = mutableListOf<M2mUnmatchedTargets.Candidate>()
         var kept = emptyList<M2mUnmatchedTargets.Kept>()
         fun isDeletedTop(o: TypedObject) = deletedTop.any { og.untyped(it) === og.untyped(o) }
+        // DP89a, DP81a: the two-way unlinking of association ends is recorded, so that it can be undone exactly (D4)
+        val journal = og.beginEndWriteJournal()
+        var applied = false
         var rounds = 0
         while (rounds++ < 1000) {
             val roots = (partners.existingRoots + partners.builtTop() + unowned).filterNot { isDeletedTop(it) }
@@ -2779,20 +2787,26 @@ class M2mTransformInterpreterCombined(
             kept = outcome.kept
             if (outcome.isEmpty) break
             model.apply(outcome, undo)
+            applied = true
             deletedAny.addAll(outcome.deleted)
             deletedTop.addAll(outcome.deleted.filter { null == it.owner }.map { it.obj })
         }
         warnKeptExtras(m2mExecution, og, kept)
-        if (undo.isEmpty() && deletedTop.isEmpty()) return emptyList()
+        if (applied.not()) {
+            og.endEndWriteJournal(journal, false)
+            return emptyList()
+        }
         // D4: the end re-check on the model as it is after all deletions; they are carried out only if it reports nothing
         val errorsBefore = m2mExecution.issues.errors.size
         recheckUsedWhens(m2mExecution)
         recheckAppliedTargets(m2mExecution, partners)
         if (m2mExecution.issues.errors.size > errorsBefore) {
+            og.endEndWriteJournal(journal, true)
             undo.asReversed().forEach { (owner, property, value) -> og.setProperty(owner, property, value) }
             m2mExecution.evaluationTrace("deletions undone (deletion switch on): the end re-check reports ERRORs on the model after them")
             return emptyList()
         }
+        og.endEndWriteJournal(journal, false)
         deletedAny.forEach { c -> m2mExecution.evaluationTrace("deleted (deletion switch on): ${placeText(og, c)}") }
         return deletedTop
     }
@@ -2807,7 +2821,12 @@ class M2mTransformInterpreterCombined(
 
     /** the same object (by sameness of the untyped object); values by equality */
     private fun sameObject(og: ObjectGraphAccessorMutator, a: TypedObject, b: TypedObject): Boolean =
-        if (isValueType(a.type) || isValueType(b.type)) og.equalTo(a, b) else og.untyped(a) === og.untyped(b)
+        when {
+            og.untyped(a) === og.untyped(b) -> true
+            // value-interface review A3: the object's own type decides, not the declared one
+            isValueType(og.typeFor(og.untyped(a), a.type)) || isValueType(og.typeFor(og.untyped(b), b.type)) -> og.equalTo(a, b)
+            else -> false
+        }
 
     /**
      * the deletion switch (J2): [el] matches the target template of [rule] (or of a rule that extends it) for domain [tgt], source values ignored,
@@ -4311,6 +4330,14 @@ class M2mTransformInterpreterCombined(
             val arg = call.domainArgumentByDomain[dr]
             val unbound = null == arg || (arg is RootExpression && !arg.isNothing && !arg.isSelf && null == evc.getOrInParent(arg.name))
             return when {
+                // the target objects of a type, listed again only when the target model changed (speed only)
+                unbound && dr == td && m2mExecution.checkOnly.not() -> {
+                    val key = type?.let { "${it.resolvedDefinitionOrNull?.qualifiedName?.value}|$it" } ?: "*"
+                    val version = m2mExecution.targetModelVersion
+                    m2mExecution.relatedCandidates[key]?.takeIf { it.first == version }?.second
+                        ?: modelObjects(dr).filter { null == type || it.type.conformsTo(type) }.also { m2mExecution.relatedCandidates[key] = Pair(version, it) }
+                }
+
                 unbound -> modelObjects(dr).filter { null == type || it.type.conformsTo(type) }
                 else -> listOfNotNull(evaluate(og, evc, arg!!).takeIf { og.isNothing(it).not() })
             }
@@ -4368,7 +4395,19 @@ class M2mTransformInterpreterCombined(
                 val excluded = if (m2mExecution.checkOnly) null else m2mExecution.excludedPartners[call]
                 // DP65a: the partner fixed for this call by the combination being searched
                 val forced = if (m2mExecution.checkOnly) null else m2mExecution.forcedPartners[call]
-                for (cand in valuesOf(td, tgtType)) {
+                val allCandidates = valuesOf(td, tgtType)
+                // speed only: the objects a String constructor 'val' in the template already rules out are not tried (M2mRelatedIndex)
+                val tdArg = call.domainArgumentByDomain[td]
+                val tdUnbound = null == tdArg || (tdArg is RootExpression && !tdArg.isNothing && !tdArg.isSelf && null == evc.getOrInParent(tdArg.name))
+                val indexTemplate = (chosen as? M2mTransformPatternRule)?.findOwnedDomainTemplateOrNull(td)?.rhs as? ObjectTemplate
+                val candidates = when {
+                    tdUnbound.not() || null == indexTemplate -> allCandidates
+                    else -> {
+                        val version = if (m2mExecution.checkOnly) -2 else m2mExecution.targetModelVersion
+                        M2mRelatedIndex.candidates(m2mExecution, tdOg, indexTemplate, alts, allCandidates, version) ?: allCandidates
+                    }
+                }
+                for (cand in candidates) {
                     if (null != excluded && excluded.any { M2mTraceKey.same(it, cand) }) continue
                     if (null != forced && M2mTraceKey.same(forced, cand).not()) continue
                     for (aevc in alts) {
@@ -4765,7 +4804,11 @@ class M2mTransformInterpreterCombined(
             else -> u.source.keys == asking.second.keys && u.source.all { (d, v) -> M2mTraceKey.same(v, asking.second[d]!!) }
         }
         fun hits(pairs: List<Pair<TypeInstance, String>>, rd: M2mTransformExecution.TargetRead) = pairs.any { (t, p) -> rd.property == p && typesRelated(t, rd.type) }
+        // speed only: a rule none of whose set pairs can hit a read is ruled out once for all its units (the test below needs a hit)
+        val ruleCanHit = HashMap<M2mTransformRule, Boolean>()
         return unfinishedUnits(m2mExecution).any { u ->
+            val canHit = ruleCanHit.getOrPut(u.rule) { setPairs(m2mExecution, u.rule).let { (rootPairs, otherPairs) -> read.any { rd -> hits(otherPairs, rd) || hits(rootPairs, rd) } } }
+            if (canHit.not()) return@any false
             if (isAsking(u)) return@any false
             // a binding whose source templates do not match applies nothing
             if (null != u.source && unitInfo(m2mExecution, u.rule, u.source, u.ruleArguments).applies.not()) return@any false

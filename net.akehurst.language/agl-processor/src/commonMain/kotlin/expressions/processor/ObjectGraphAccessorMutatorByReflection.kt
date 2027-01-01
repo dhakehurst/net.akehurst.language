@@ -795,8 +795,13 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
     }
 
     private fun setAssociationEnd(tobj: TypedObject, end: EndOfAssociation, value: TypedObject) {
-        val holder = untyped(tobj)
         val v = if (resolvedDefinitionOf(value.type) == StdLibDefault.NothingType.resolvedDefinition) null else untyped(value)
+        setAssociationEndStored(tobj, end, v)
+    }
+
+    /** the two-way write of [end] of [tobj] to [v], in stored form (null for none); false if it was refused (EXP-155, EXP-156) */
+    private fun setAssociationEndStored(tobj: TypedObject, end: EndOfAssociation, v: Any?): Boolean {
+        val holder = untyped(tobj)
         val writes = AssociationTwoWay.plan(associationEndStore, holder, end, v)
         // W16 (c): an end that a key reads is set only by the constructor; one write is all or nothing
         val refused = writes.firstOrNull { w ->
@@ -809,14 +814,14 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                 null, ExpressionsIssues.EXP_155_END_READ_BY_KEY,
                 "Setting '${end.name}' of '${typeNameForIssue(tobj)}' would change the association end '${refused.end.name}' of '${typeFor(refused.holder, StdLibDefault.AnyType).typeName.value}'$how, which its key reads: nothing is set"
             )
-            return
+            return false
         }
         // G1: no object may come to own itself; owned at most once
         val placements = writes.filter { it.end.isComposite }.map { w -> OwnedPlacement(w.holder, w.end.name, AssociationTwoWay.objectsIn(w.value)) }
         placements.forEach { pl ->
             ownedByItselfOrNull(pl.owner, pl.children)?.let { child ->
                 issueOwnsItself(pl.owner, pl.place, child)
-                return
+                return false
             }
         }
         // DP112b, Part III Z5: in an m2m run, a move through one association by the unlink also happens only inside one expression evaluation
@@ -827,7 +832,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                 if (null != to && movesWithinEvaluation(w.holder, moved).not()) {
                     writeMade()
                     issueOwnedTwice(to.owner, to.place, moved, Pair(w.holder, w.end.name), "in an m2m run an object moves only inside the expression evaluation that built it and its owner")
-                    return
+                    return false
                 }
             }
         }
@@ -837,7 +842,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                 writeMade()
                 val pl = placements.first { p -> p.children.any { it === moves.child } }
                 issueOwnedTwice(pl.owner, pl.place, moves.child, Pair(moves.owner, moves.place), moves.reason)
-                return
+                return false
             }
 
             is Moves.Made -> moves.takeOuts
@@ -847,7 +852,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             writeMade()
             val pl = placements.first { p -> p.children.any { it === child } }
             issueOwnedTwiceFound(pl.owner, pl.place, child, other)
-            return
+            return false
         }
         AssociationTwoWay.apply(associationEndStore, writes, _endWriteJournal)
         writeMade()
@@ -856,7 +861,42 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         placements.forEach { recordOwnerPlaces(it.owner, it.place, it.children) }
         // DP78a: a required single end that this write emptied is tested at the end of the step
         writes.forEach { w -> if (w.end.isRequiredSingle && AssociationTwoWay.objectsIn(w.value).isEmpty()) core.stepRequiredEnds.add(Pair(w.holder, w.end)) }
+        return true
     }
+
+    /**
+     * DP89a (m2m deletion): the objects that the association end [propertyName] of [tobj] links it to, each with true if it is held by a name
+     * written on [tobj] (a parsed reference at a class-owned end; a reference made from its target by a write is not one); null if
+     * [propertyName] is not an association end
+     */
+    internal fun linksAt(tobj: TypedObject, propertyName: String): List<Pair<Any, Boolean>>? {
+        val end = associationEndOrNull(tobj, propertyName) ?: return null
+        val stored = associationEndStore.read(untyped(tobj), end)
+        return AssociationTwoWay.elementsOf(stored).mapNotNull { el ->
+            val target = AssociationTwoWay.targetOf(el) ?: return@mapNotNull null
+            val written = end.isOwnedByAssociation.not() && when (el) {
+                is AsmReferenceSimple -> el.pathFromValue.not()
+                is AsmReference, is Reference<*, *> -> true
+                else -> false
+            }
+            Pair(target, written)
+        }
+    }
+
+    /** DP89a: true if [propertyName] of [tobj] is an association end that its key reads (W16 (c)) */
+    internal fun isEndReadByKey(tobj: TypedObject, propertyName: String): Boolean =
+        null != associationEndOrNull(tobj, propertyName) && isReadByKey(untyped(tobj), propertyName)
+
+    /**
+     * DP89a (m2m deletion): unlinks [target] from the association end [propertyName] of [tobj] on both sides (the two-way write, recorded by
+     * the end-write journal, DP81a); the other entries keep their stored form. False if it is not an end or the write was refused.
+     */
+    internal fun unlink(tobj: TypedObject, propertyName: String, target: Any): Boolean {
+        val end = associationEndOrNull(tobj, propertyName) ?: return false
+        val stored = associationEndStore.read(untyped(tobj), end)
+        return setAssociationEndStored(tobj, end, AssociationTwoWay.without(stored, target, end))
+    }
+
 
     override fun clearCreatedStructures() {
         super<ObjectGraphAccessorMutatorCommonByReflectionAbstract>.clearCreatedStructures()
