@@ -17,6 +17,7 @@
 
 package net.akehurst.language.reference.asm
 
+import net.akehurst.language.types.processor.ValueLookup
 import net.akehurst.kotlinx.utils.Reference
 import net.akehurst.kotlinx.utils.ResolutionState
 import net.akehurst.language.agl.simple.IdentityMap
@@ -187,6 +188,9 @@ class ObjectIdentities(
             override fun onPropertyRead(obj: TypedObject, name: String, value: TypedObject) {
                 if (objectGraph.isNothing(value)) {
                     val prop = objectGraph.findAllResolvedPropertyOrNull(obj.type, net.akehurst.language.types.api.PropertyName(name))
+                    // W9, value lookups: a lookup property that reads \$nothing (before resolution, or nothing found) makes the identity wait;
+                    // it is computed again at the end of every step (rule 10 (ii))
+                    if (null != prop && prop.isDerived && ValueLookup.isLookupProperty(prop.original)) _sawWaiting = true
                     if (true == prop?.isReference) {
                         val ref = runCatching { accessor.getPropertyAsReference(obj, name).self }.getOrNull()
                         if (ref is Reference<*, *> && ref.resolution != ResolutionState.RESOLVED) _sawWaiting = true

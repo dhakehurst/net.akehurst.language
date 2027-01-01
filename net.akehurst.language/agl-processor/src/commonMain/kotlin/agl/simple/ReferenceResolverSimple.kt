@@ -1000,6 +1000,116 @@ class ReferenceResolverSimple(
         }
     }
 
+    // ---- value lookups (Part I W14 "Lookup properties", identity rule 9) ----
+
+    /**
+     * rule 9 for a value lookup: the objects of one of [types] (or a subtype) that a reference with text [name], standing in [holder], would find:
+     * through the identity index for types whose identity is a 'globally-identify' (as [handleCreateReference]), otherwise by name from the lookup scope
+     * of [holder] outwards, with the written scopes, imports and aliases, as for a reference; [holder] null: from the root of the domain.
+     * The search runs on the scopes as they were built before this step's links (as DP75a does for targets). Several objects: the caller's rule 9 ERROR.
+     */
+    fun findNamed(holder: Any?, types: List<TypeDefinition>, name: List<String>): List<Any> {
+        if (name.isEmpty()) return emptyList()
+        val referable = types.filter { it.isReferableType }
+        if (referable.isEmpty()) return emptyList()
+        if (referable.all { crossReferenceDomain.isLookedUpByIdentityIndex(typesDomain, it.qualifiedName) }) {
+            return lookupByIdentityIndex.invoke(referable, name).filterNot { it === IdentityIndex.FOUND_WRONG_TYPE }
+        }
+        val conforms = { typeName: QualifiedName ->
+            val itemType = typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeName) ?: StdLibDefault.NothingType.resolvedDefinition
+            referable.any { td -> itemType.conformsTo(td) }
+        }
+        val scope = holder?.let { h -> scopeForElement[h] ?: scopeOfElement(h) ?: scopeOfElementOrUnwalked(h, scopeStack.peek()) }
+        val outerMatchBy = _matchBy
+        val outerIsLastPart = _isLastPart
+        val outerExcluding = _excluding
+        _matchBy = null
+        _isLastPart = false
+        _excluding = null
+        val found = try {
+            when (scope) {
+                null -> resolveQualifiedNameInAll(emptyList(), name, null)
+                else -> resolveQualifiedNameInAll(scope.scopePath, name, scope.rootScope)
+            }
+        } finally {
+            _matchBy = outerMatchBy
+            _isLastPart = outerIsLastPart
+            _excluding = outerExcluding
+        }
+        val result = mutableListOf<Any>()
+        found.flatMap { aliasTargets(it, mutableListOf()) }
+            .filter { conforms.invoke(it.typeName) }
+            .forEach { f -> elementOf(f.item)?.let { el -> if (result.none { it === el }) result.add(el) } }
+        return result
+    }
+
+    /**
+     * W14: the objects that the context [name] of a value lookup names: by their identity or 'refer-to' lines, segment by segment, as the text of a
+     * reference would, searched from the root of the domain; only objects of a type that has a lookup scope (a 'scope' block)
+     */
+    fun findContext(name: List<String>): List<Any> {
+        if (name.isEmpty()) return emptyList()
+        val outerMatchBy = _matchBy
+        val outerIsLastPart = _isLastPart
+        val outerExcluding = _excluding
+        _matchBy = null
+        _isLastPart = false
+        _excluding = null
+        val found = try {
+            resolveQualifiedNameInAll(emptyList(), name, null)
+        } finally {
+            _matchBy = outerMatchBy
+            _isLastPart = outerIsLastPart
+            _excluding = outerExcluding
+        }
+        val result = mutableListOf<Any>()
+        found.flatMap { aliasTargets(it, mutableListOf()) }.forEach { f ->
+            val el = elementOf(f.item) ?: return@forEach
+            val hasLookupScope = crossReferenceDomain.isScopeDefinedFor(typesDomain, _elements.typeNameOf(el))
+            if (hasLookupScope && result.none { it === el }) result.add(el)
+        }
+        return result
+    }
+
+    /**
+     * The [net.akehurst.language.objectgraph.api.ValueLookupSearch] of this resolution (W14, DP105a): the context names an object ([findContext]),
+     * the name is then looked up standing in it ([findNamed]). A context or a name that is not a String or a List of Strings is a problem of the search.
+     */
+    fun searchValueLookup(context: Any, name: Any, type: TypeInstance, domainRoots: List<Any>): net.akehurst.language.objectgraph.api.ValueLookupResult {
+        val c = namePartsOf(context)
+        val n = namePartsOf(name)
+        return when {
+            null == c -> net.akehurst.language.objectgraph.api.ValueLookupResult(emptyList(), emptyList(), domainRoots, "the context '$context' is not a String or a List of Strings")
+            null == n -> net.akehurst.language.objectgraph.api.ValueLookupResult(emptyList(), emptyList(), domainRoots, "the name '$name' is not a String or a List of Strings")
+            else -> {
+                val contextObjects = findContext(c)
+                val td = type.resolvedDefinitionOrNull
+                val found = when {
+                    null == td || 1 != contextObjects.size -> emptyList()
+                    else -> findNamed(contextObjects[0], listOf(td), n)
+                }
+                net.akehurst.language.objectgraph.api.ValueLookupResult(found, contextObjects, domainRoots)
+            }
+        }
+    }
+
+    /** the parts of a name given as a String, a List of Strings, a ReferenceKey, or their asm forms; null if it is none of these */
+    private fun namePartsOf(v: Any?): List<String>? {
+        val u = if (v is TypedObject) v.self else v
+        return when (u) {
+            is String -> listOf(u)
+            is ReferenceKey -> u.part
+            is AsmPrimitive -> (u.value as? String)?.let { listOf(it) }
+            is AsmList -> u.elements.map { e -> ((if (e is TypedObject) e.self else e) as? AsmPrimitive)?.value as? String ?: return null }
+            is List<*> -> u.map { e -> when (val x = if (e is TypedObject) e.self else e) {
+                is String -> x
+                is AsmPrimitive -> x.value as? String ?: return null
+                else -> return null
+            } }
+            else -> null
+        }
+    }
+
     // ---- name lookup ----
 
     private companion object {

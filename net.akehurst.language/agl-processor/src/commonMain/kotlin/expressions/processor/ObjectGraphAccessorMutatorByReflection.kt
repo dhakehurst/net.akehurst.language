@@ -1032,6 +1032,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
      * Identity rule 10 (i), value lookups: at the end of a step every lookup property of a value held in the domain is looked up;
      * one that finds nothing is an ERROR (REF-058), once per place (holding object, property, index). Only once a search is installed.
      */
+    internal fun reportLookupsFindingNothingIn(issues: IssueHolder, roots: List<Any>) = reportLookupsFindingNothing(issues, roots)
+
     private fun reportLookupsFindingNothing(issues: IssueHolder, roots: List<Any>) {
         if (null == core.valueLookupSearch || roots.isEmpty()) return
         val domainRoots = roots.map { if (it is TypedObject) untyped(it) else it }

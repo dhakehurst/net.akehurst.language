@@ -17,6 +17,7 @@
 
 package net.akehurst.language.agl.simple
 
+import net.akehurst.language.objectgraph.api.ValueLookupSearch
 import net.akehurst.language.reference.processor.ReferencesIssues
 import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.base.api.key
@@ -471,6 +472,9 @@ class SemanticAnalyserSimple(
     private fun endOfStep(asm: Asm, index: IdentityIndex, sentenceId: Any?, resolver: ReferenceResolverSimple?) {
         _accessor.withTypeCache { computeIdentities(asm, ObjectIdentities.Moment.END_OF_STEP) }
         indexSentence(index, sentenceId)
+        // rule 10 (i), value lookups (W14): a lookup of a value held in the domain that finds nothing, once per place (REF-058), after (ii);
+        // only when this step's resolution installed the search
+        if (null != resolver) (_accessor as? ObjectGraphAccessorMutatorByReflection)?.let { acc -> _accessor.withTypeCache { acc.reportLookupsFindingNothingIn(_issues, asm.root) } }
         _accessor.withTypeCache { reportDuplicates(index, sentenceId) }
         if (null != resolver) {
             val acc = _accessor as? ObjectGraphAccessorMutatorByReflection
@@ -496,6 +500,8 @@ class SemanticAnalyserSimple(
         val context = options.sentenceContext
         this._locationMap = locationMap ?: LocationMapDefault()
         (_accessor as? ObjectGraphAccessorMutatorByReflection)?.clearClashesReportedOnRead()
+        // W14: no value lookup before this step's resolution (a lookup property reads as \$nothing, an identity reading one waits)
+        _accessor.installValueLookupSearch(null)
         // identity design v5.1 (Part I 'Keys'): identities known when the objects are built, before the scopes and references
         computeIdentities(asm, ObjectIdentities.Moment.CONSTRUCTION)
         // Part D: the identity index of the domain; without a context the sentence is a domain on its own
@@ -656,6 +662,9 @@ class SemanticAnalyserSimple(
                 resolvedReferenceHandling
             )
             _specialValuesFor = resolver::specialValuesFor
+            // W14, DP105a: value lookups search the domain of this step from now on (on the scopes as they are before this step's links);
+            // the search stays installed for later reads, until the next analysis
+            _accessor.installValueLookupSearch(ValueLookupSearch { c, n, t, roots -> resolver.searchValueLookup(c, n, t, roots) })
             // the types do not change while the references are resolved, so lookups on types are cached (the identifying and import expressions are evaluated very often)
             _accessor.withTypeCache { resolver.walk(asm.root) }
             // DP75a: the opposite ends of the names resolved at association ends are linked together, after every lookup
