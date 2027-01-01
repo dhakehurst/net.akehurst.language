@@ -496,6 +496,8 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
         } else {
             // the analysers are shared and keep state (e.g. the location map used by the semantic analysis), so they are used by one process at a time
             analysisLock.withLock {
+                // the step of this sentence starts (Part I, Def. Domains)
+                (this.syntaxAnalyser as? SyntaxAnalyserFromAsmTransformAbstract<*, *>)?.objectGraph?.beginStep()
                 val synxResult: SyntaxAnalysisResult<AsmType> = this.syntaxAnalysis(sppt, opts)
                 processAfterSyntaxAnalysis(parseResult, synxResult, opts, issues)
             }
@@ -513,6 +515,8 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
         issues: IssueHolder
     ): ProcessResult<AsmType> = analysisLock.withLock { // the syntax analyser is used during the parse
         sa.clear<AsmType>()
+        // the step of this sentence starts (Part I, Def. Domains)
+        sa.objectGraph.beginStep()
         val stream = SyntaxAnalysisStream(sa)
         val parseOpts = opts.parse.clone()
         val other = parseOpts.streamListener
@@ -545,7 +549,7 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
             ProcessResultDefault(synxResult.asm, parseResult, synxResult, result, issues)
         }
         // end of the step (Part I, Def. Domains): the tests on what the syntax analysis wrote, after the resolution (DP78a)
-        (this.syntaxAnalyser as? SyntaxAnalyserFromAsmTransformAbstract<*, *>)?.objectGraph?.endOfStep(issues)
+        (this.syntaxAnalyser as? SyntaxAnalyserFromAsmTransformAbstract<*, *>)?.objectGraph?.endOfStep(issues, (asm as? net.akehurst.language.asm.api.Asm)?.root ?: emptyList())
         return result
     }
 

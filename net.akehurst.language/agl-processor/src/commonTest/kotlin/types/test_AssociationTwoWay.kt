@@ -317,6 +317,7 @@ class test_AssociationTwoWay {
     fun a_second_owner_is_refused__EXP_158() {
         val issues = IssueHolder()
         val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        am.beginStep()
         val a = am.new("Node")
         val b = am.new("Node")
         val x = am.new("Node")
@@ -331,6 +332,7 @@ class test_AssociationTwoWay {
     fun owned_twice_in_one_list_is_refused__EXP_158() {
         val issues = IssueHolder()
         val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        am.beginStep()
         val a = am.new("Node")
         val x = am.new("Node")
         am.setProperty(a, "child", am.list(x, x))
@@ -342,6 +344,7 @@ class test_AssociationTwoWay {
     fun taken_out_first_then_placed_again() {
         val issues = IssueHolder()
         val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        am.beginStep()
         val a = am.new("Node")
         val b = am.new("Node")
         val x = am.new("Node")
@@ -356,6 +359,7 @@ class test_AssociationTwoWay {
     fun a_cmp_end_and_a_cmp_property_are_two_owners__EXP_158() {
         val issues = IssueHolder()
         val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        am.beginStep()
         val w = am.new("Whole")
         val bin = am.new("Bin")
         val part = am.new("Part")
@@ -369,6 +373,7 @@ class test_AssociationTwoWay {
     fun moving_along_a_cmp_end_is_fine() {
         val issues = IssueHolder()
         val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        am.beginStep()
         val w1 = am.new("Whole")
         val w2 = am.new("Whole")
         val part = am.new("Part")
@@ -377,6 +382,49 @@ class test_AssociationTwoWay {
         assertTrue(issues.errors.isEmpty(), issues.toString())
         assertEquals(emptyList(), am.objects(w1, "part"))
         assertEquals(listOf(untypedOf(am, part)), am.objects(w2, "part"))
+    }
+
+    @Test
+    fun outside_a_step_places_of_new_owners_do_not_count() {
+        // Part I, places that count: an owner built outside any step counts only once it joins a domain
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        val a = am.new("Node")
+        val b = am.new("Node")
+        val x = am.new("Node")
+        am.setProperty(a, "child", am.list(x))
+        am.setProperty(b, "child", am.list(x))
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+    }
+
+    @Test
+    fun an_owner_in_a_domain_counts_in_a_later_step__EXP_158() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        am.beginStep()
+        val a = am.new("Node")
+        val x = am.new("Node")
+        am.setProperty(a, "child", am.list(x))
+        am.endOfStep(IssueHolder(), listOf(a))
+        am.beginStep()
+        val b = am.new("Node")
+        am.setProperty(b, "child", am.list(x))
+        assertEquals(listOf("EXP-158"), issues.errors.map { it.code?.value })
+    }
+
+    @Test
+    fun a_temporary_of_an_earlier_step_does_not_count() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        am.beginStep()
+        val tmp = am.new("Node")
+        val x = am.new("Node")
+        am.setProperty(tmp, "child", am.list(x))
+        am.endOfStep(IssueHolder(), listOf(x)) // tmp is in no domain
+        am.beginStep()
+        val b = am.new("Node")
+        am.setProperty(b, "child", am.list(x))
+        assertTrue(issues.errors.isEmpty(), issues.toString())
     }
 
     private fun untypedOf(am: ObjectGraphAccessorMutator, o: TypedObject): Any = am.untyped(o)

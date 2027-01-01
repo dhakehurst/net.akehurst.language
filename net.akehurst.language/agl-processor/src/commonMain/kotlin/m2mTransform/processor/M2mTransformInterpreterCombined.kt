@@ -2965,6 +2965,8 @@ class M2mTransformInterpreterCombined(
         @Suppress("NAME_SHADOWING") val domainGraphs = call.retyped(domainGraphs)
         @Suppress("NAME_SHADOWING") val ruleArguments = ruleArguments.mapValues { (_, v) -> call.retyped(v) }
         val m2mExecution = M2mTransformExecution(targetTransform, targetDomainRef, domainAccessorMutator, issues, traceListener, deleteUnmatched = deleteUnmatched)
+        // the step of this run starts (Part I, Def. Domains): the given target model is in its domain
+        m2mExecution.targetAccessorMutator.beginStep(domainGraphs[targetDomainRef] ?: emptyList())
         preferredTopPartners(call, targetTransform, targetDomainRef, domainAccessorMutator, issues, domainGraphs, ruleArguments, deleteUnmatched, maxCheckChoices, executeRule).let { (tops, calls) ->
             m2mExecution.preferredTopPartners = tops
             m2mExecution.preferredCallPairs = calls
@@ -3020,10 +3022,10 @@ class M2mTransformInterpreterCombined(
             }
         }
         // end of the step (Part I, order at the end of a step): after the deletions, DP78a's test of emptied ends
-        m2mExecution.targetAccessorMutator.endOfStep(m2mExecution.issues)
         // ID1: the created objects are complete, so what depends on the whole target graph is finished (e.g. identities given by scopes)
         // the deletion switch on: deleted top-level objects are not in the result
         val given = (domainGraphs[targetDomainRef] ?: emptyList()).filter { g -> deletedTop.none { it === g } }
+        m2mExecution.targetAccessorMutator.endOfStep(m2mExecution.issues, M2MTransformResult(IssueHolder(LanguageProcessorPhase.INTERPRET), m2mExecution.records, targetDomainRef, given, unowned).targets)
         m2mExecution.targetAccessorMutator.objectGraphComplete(M2MTransformResult(IssueHolder(LanguageProcessorPhase.INTERPRET), m2mExecution.records, targetDomainRef, given, unowned).targets)
         return M2MTransformResult(call.finish(), m2mExecution.records, targetDomainRef, given, unowned)
     }

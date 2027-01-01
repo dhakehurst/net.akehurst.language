@@ -585,6 +585,10 @@ class AsmStructureSimple(
     /** the owned places that have held this object ((owner, property or end name)), so that 'owned at most once' can be tested by any accessor-mutator */
     internal var ownerPlaces: List<Pair<Any, String>> = emptyList()
 
+    /** the step that built this object (0: built outside any step), and whether an end of step found it in a domain (Part I, places that count) */
+    internal var builtInStep: Long = 0
+    internal var inDomain: Boolean = false
+
     /** see AsmStructure.identity. If none was given, one is generated when it is first used. */
     override val identity: Any
         get() {

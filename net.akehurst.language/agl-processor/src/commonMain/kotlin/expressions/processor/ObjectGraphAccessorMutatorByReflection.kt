@@ -175,6 +175,18 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
 
         /** the owned places that have held an object that is not an AsmStructure (an AsmStructure keeps its own) */
         internal val ownerPlaces = net.akehurst.language.agl.simple.IdentityMap<Any, List<Pair<Any, String>>>()
+
+        /** the current step (0: no step is running), see [beginStep] */
+        internal var currentStep: Long = 0
+
+        /** for objects that are not AsmStructures: the step that built them, and those found in a domain */
+        internal val builtInStep = net.akehurst.language.agl.simple.IdentityMap<Any, Long>()
+        internal val inDomain = net.akehurst.language.agl.simple.IdentitySet<Any>()
+    }
+
+    private companion object {
+        /** steps are numbered over all accessor-mutators, so that an object built in one step is told apart from those of another */
+        private var lastStep: Long = 0
     }
 
     constructor(
@@ -742,7 +754,43 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         core.stepRequiredEnds.clear()
     }
 
-    override fun endOfStep(issues: IssueHolder) {
+    override fun beginStep(roots: List<Any>) {
+        core.currentStep = ++lastStep
+        markInDomain(roots)
+    }
+
+    /** the objects reached from [roots] over owned places are in a domain */
+    private fun markInDomain(roots: List<Any>) {
+        val todo = ArrayDeque<Any>().also { q -> roots.forEach { q.add(if (it is TypedObject) untyped(it) else it) } }
+        val visited = net.akehurst.language.agl.simple.IdentitySet<Any>()
+        while (todo.isNotEmpty()) {
+            val x = todo.removeFirst()
+            if (visited.add(x)) {
+                when (x) {
+                    is AsmStructureSimple -> x.inDomain = true
+                    else -> core.inDomain.add(x)
+                }
+                todo.addAll(ownedChildrenOf(x))
+            }
+        }
+    }
+
+    private fun builtInStepOf(obj: Any): Long = when (obj) {
+        is AsmStructureSimple -> obj.builtInStep
+        else -> core.builtInStep[obj] ?: 0
+    }
+
+    private fun isInDomain(obj: Any): Boolean = when (obj) {
+        is AsmStructureSimple -> obj.inDomain
+        else -> core.inDomain.contains(obj)
+    }
+
+    /** Part I, places that count: the owned places of [owner] count if it was built in the current step or is in a domain */
+    private fun placesCount(owner: Any): Boolean = (0L != core.currentStep && builtInStepOf(owner) == core.currentStep) || isInDomain(owner)
+
+    override fun endOfStep(issues: IssueHolder, roots: List<Any>) {
+        markInDomain(roots)
+        core.currentStep = 0
         val tested = IdentityMap<Any, MutableList<String>>()
         core.stepRequiredEnds.forEach { (holder, end) ->
             val done = tested.getOrPut(holder) { mutableListOf() }
@@ -863,11 +911,11 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
     private fun ownedElsewhereOrNull(placements: List<OwnedPlacement>): Pair<Any, Pair<Any, String>>? {
         fun isReplaced(owner: Any, place: String) = placements.any { it.owner === owner && it.place == place }
         val placed = net.akehurst.language.agl.simple.IdentityMap<Any, OwnedPlacement>()
-        placements.forEach { pl ->
+        placements.filter { placesCount(it.owner) }.forEach { pl ->
             pl.children.forEach { c ->
                 placed[c]?.let { first -> return Pair(c, Pair(first.owner, first.place)) }
                 placed[c] = pl
-                ownerPlacesOf(c).firstOrNull { (o, p) -> isReplaced(o, p).not() && holdsNow(o, p, c) }?.let { return Pair(c, it) }
+                ownerPlacesOf(c).firstOrNull { (o, p) -> isReplaced(o, p).not() && placesCount(o) && holdsNow(o, p, c) }?.let { return Pair(c, it) }
             }
         }
         return null
@@ -1054,6 +1102,11 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             is TupleType -> error("should never happen")
             is UnionType -> error("Should not create an instance of a UnionType")
             else -> error("Unsupported subtype of TypeDefinition: '${typeDef::class.simpleName}'")
+        }
+        // the object is built in the current step (Part I, places that count)
+        if (0L != core.currentStep) when (obj) {
+            is AsmStructureSimple -> obj.builtInStep = core.currentStep
+            else -> core.builtInStep[obj] = core.currentStep
         }
         // owned at most once: the objects the constructor puts at the new object's owned places (its 'cmp' properties) have no other owner
         if (typeDef is StructuredType && typeDef !is TupleType) {

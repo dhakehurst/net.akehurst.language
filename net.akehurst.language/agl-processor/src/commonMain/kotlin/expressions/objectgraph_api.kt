@@ -333,9 +333,16 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
      * End of a step (Part I, Def. Domains; GL10: processing one sentence, or one m2m check or enforce run), after resolution and m2m deletion:
      * the tests of the end of a step are made on what this accessor-mutator wrote during the step (DP78a: a non-nullable single-valued
      * association end that the step emptied, or that is on an object the step built, and that is still empty, is an ERROR), and the step's
-     * record is dropped. The ERRORs go to [issues]. By default nothing is done.
+     * record is dropped. The ERRORs go to [issues]. The objects reached from [roots] are in the domain: their owned places count
+     * in later steps (Part I, places that count). By default nothing is done.
      */
-    fun endOfStep(issues: IssueHolder) {}
+    fun endOfStep(issues: IssueHolder, roots: List<Any> = emptyList()) {}
+
+    /**
+     * Start of a step (Part I, Def. Domains): the objects built from now until [endOfStep] are built in this step, so their owned places count;
+     * the objects reached from [roots] (the domains the step works on) are in a domain. By default nothing is done.
+     */
+    fun beginStep(roots: List<Any> = emptyList()) {}
 
     /** type.allResolvedProperty, cached while in a run (see [beginTypeCache]) */
     fun allResolvedPropertyOf(type: TypeInstance): List<PropertyDeclarationResolved> = type.allResolvedProperty
