@@ -862,6 +862,101 @@ class test_m2mTransform_updateTargets {
         assertEquals(listOf("a", "b"), plains, text(res).toString())
     }
 
+    // DP65a (David 31 Dec 2026, "as Part III"): every binding call in a 'when' gives bindings: with two binding calls, a binding for each combination
+    // of partners (two Discs for each call: four Plains)
+    @Test
+    fun two_binding_when_calls_give_a_binding_for_each_combination() {
+        val rules = """
+            top relation Copy {
+              domain s c: Circle { name == n }
+              domain d p: Plain { label == n  size == x.size + y.size }
+              when { related AnyDisc { s := c  d := x } and related AnyDisc2 { s := c  d := y } }
+            }
+            relation AnyDisc {
+              domain s c: Circle { name == n }
+              domain d t: Disc { label == n }
+            }
+            relation AnyDisc2 {
+              domain s c: Circle { name == n }
+              domain d t: Disc { label == n }
+            }
+            top relation DiscA {
+              domain s c: Circle { name == n }
+              domain d t: Disc { label == n  size == 'a' }
+            }
+            top relation DiscB {
+              domain s c: Circle { name == n }
+              domain d t: Disc { label == n  size == 'b' }
+            }
+        """
+        val res = run(targetGraph(null), rules, "circle c r 5")
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        val plains = res.targets.filter { it.type.typeName.value == "Plain" }.map { props(it.untyped, "size").toString() }.sorted()
+        assertEquals(listOf("aa", "ab", "ba", "bb"), plains, text(res).toString())
+    }
+
+    // DP65a (David 30 Dec 2026): a binding call whose partner a later top rule builds gives a further binding once the partner is there, in either
+    // rule order; the first answer (no partner yet) is not a final 'false', so the end re-check (B5) reports nothing (before: M2M-112 when Ask came first)
+    @Test
+    fun binding_call_partner_built_by_a_later_rule_gives_a_further_binding_in_either_order() {
+        val ask = """
+            top relation Ask {
+              domain s c: Circle { name == n }
+              domain d p: Plain { label == n }
+              when { related AnyDisc { s := c  d := x } and x.size == '9' }
+            }
+        """
+        val rest = """
+            relation AnyDisc {
+              domain s c: Circle { name == n }
+              domain d t: Disc { label == n }
+            }
+            top relation Later {
+              domain s c: Circle { name == n }
+              domain d t: Disc { label == n  size == '9' }
+            }
+        """
+        for (rules in listOf(ask + rest, rest + ask)) {
+            val res = run(targetGraph(discByLabel), rules, "circle c r 5")
+            assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+            assertEquals(1, res.targets.count { it.type.typeName.value == "Plain" }, text(res).toString())
+        }
+    }
+
+    // DP65a (David 31 Dec 2026): a partner that appears later gives a further binding for a called rule too. CopyTo is called by the Drawing's rule, before
+    // the Disc b exists; when Disc b is there, CopyTo gets a further binding, which sets the tag of the same Drawing (the application it belongs to)
+    @Test
+    fun later_partner_gives_a_further_binding_of_a_called_rule() {
+        val rules = """
+            top relation CircleToDrawing {
+              domain s c: Circle { name == n }
+              domain d dr: Drawing { name == n }
+              where { relate Tags { s := c  d := dr } }
+            }
+            relation Tags {
+              domain s c: Circle { name == n }
+              domain d dr: Drawing { tag == [ ... x.size ... ] }
+              when { related AnyDisc { s := c  d := x } }
+            }
+            relation AnyDisc {
+              domain s c: Circle { name == n }
+              domain d t: Disc { label == n }
+            }
+            top relation DiscA {
+              domain s c: Circle { name == n }
+              domain d t: Disc { label == n  size == 'a' }
+            }
+            top relation DiscB {
+              domain s c: Circle { name == n }
+              domain d t: Disc { label == n  size == 'b' }
+            }
+        """
+        val res = run(targetGraph(null), rules, "circle c r 5")
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        val dr = res.targets.single { it.type.typeName.value == "Drawing" }
+        assertEquals(listOf("a", "b"), (props(dr.untyped, "tag") as Collection<*>).map { it.toString() }.sorted(), text(res).toString())
+    }
+
     // DP66a (David 30 Dec 2026): an expression in a 'when' that reads a target object waits while a unit that is not finished can still set what it reads
     @Test
     fun when_expression_reading_the_target_waits_for_later_units() {
@@ -885,6 +980,98 @@ class test_m2mTransform_updateTargets {
         val res = run(ogD, rules, "circle c r 5", existing.targets)
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         assertTrue(res.targets.none { it.type.typeName.value == "Plain" }, text(res).toString())
+    }
+
+    // DP55a/DP66a (David 31 Dec 2026): "could still set" is judged per binding unit, by values: only the asking unit is left out, so another binding of the
+    // same rule counts. Here each binding asks whether the other Disc's size is '1' and sets its own Disc's size to '0' (both '1' before): the two
+    // bindings wait for each other (a closed group), and as the present values would make both true, no answer is justified (D1 (4)): an ERROR for
+    // both, in either order (before: the first to run won, without an ERROR)
+    @Test
+    fun bindings_of_one_rule_that_set_what_the_other_reads_are_an_error_in_any_order() {
+        for (order in listOf("circle a circle b connect a to b connect b to a", "circle a circle b connect b to a connect a to b")) {
+            val ogD = targetGraph(discByLabel)
+            val existing = run(ogD, CIRCLE_TO_DISC, "circle a r 1 circle b r 1")
+            assertTrue(existing.issues.errors.isEmpty(), existing.issues.toString())
+            // Keep makes the existing Discs partners of bindings first ('related' asks the target model as the bindings made it)
+            val rules = """
+                top relation Keep {
+                  domain s c: Circle { name == n }
+                  domain d t: Disc { label == n }
+                }
+                top relation Swap {
+                  domain s k: Connection { source == a  target == b }
+                  domain d t: Disc { label == a  size == '0' }
+                  when { related Other { s := k  d := x } and x.size == '1' }
+                }
+                relation Other {
+                  domain s k: Connection { target == b }
+                  domain d t: Disc { label == b }
+                }
+            """
+            val res = run(ogD, rules, order, existing.targets)
+            assertEquals(2, codes(res).count { it == "M2M-134" }, "$order: ${res.issues}")
+            assertEquals(listOf("1", "1"), existing.targets.map { props(it.untyped, "size").toString() }, order)
+        }
+    }
+
+    // DP55a, D1 (3), (4): the same circle through a call whose template reads the size: each binding's partner could be broken by the other binding,
+    // and in a closed group a possible break counts like a 'not', so no answer is justified: an ERROR for both, in either order (before: false for
+    // both, without an ERROR)
+    @Test
+    fun call_partners_that_the_other_binding_could_break_are_an_error_in_any_order() {
+        for (order in listOf("circle a circle b connect a to b connect b to a", "circle a circle b connect b to a connect a to b")) {
+            val ogD = targetGraph(discByLabel)
+            val existing = run(ogD, CIRCLE_TO_DISC, "circle a r 1 circle b r 1")
+            val rules = """
+                top relation Keep {
+                  domain s c: Circle { name == n }
+                  domain d t: Disc { label == n }
+                }
+                top relation Swap {
+                  domain s k: Connection { source == a  target == b }
+                  domain d t: Disc { label == a  size == '0' }
+                  when { related OtherOne { s := k  d := ${'$'}something } }
+                }
+                relation OtherOne {
+                  domain s k: Connection { target == b }
+                  domain d t: Disc { label == b  size == '1' }
+                }
+            """
+            val res = run(ogD, rules, order, existing.targets)
+            assertEquals(2, codes(res).count { it == "M2M-134" }, "$order: ${res.issues}")
+            assertEquals(listOf("1", "1"), existing.targets.map { props(it.untyped, "size").toString() }, order)
+        }
+    }
+
+    // DP55a/DP66a (David 31 Dec 2026): judged by values, a binding waits only for the bindings of the same rule that could set what it reads. Binding a->b
+    // reads Disc b, which no other binding sets, so it does not wait; binding c->a reads Disc a, which a->b sets to '0', so it waits for a->b and is then
+    // false. The same result in either order (before: with c->a first it read '1' and applied, and the end re-check reported an ERROR)
+    @Test
+    fun binding_waits_only_for_bindings_of_its_rule_that_could_set_what_it_reads() {
+        for (order in listOf("circle a circle b circle c connect c to a connect a to b", "circle a circle b circle c connect a to b connect c to a")) {
+            val ogD = targetGraph(discByLabel)
+            val existing = run(ogD, CIRCLE_TO_DISC, "circle a r 1 circle b r 1 circle c r 1")
+            assertTrue(existing.issues.errors.isEmpty(), existing.issues.toString())
+            // Keep makes the existing Discs partners of bindings first ('related' asks the target model as the bindings made it)
+            val rules = """
+                top relation Keep {
+                  domain s c: Circle { name == n }
+                  domain d t: Disc { label == n }
+                }
+                top relation Swap {
+                  domain s k: Connection { source == a  target == b }
+                  domain d t: Disc { label == a  size == '0' }
+                  when { related Other { s := k  d := x } and x.size == '1' }
+                }
+                relation Other {
+                  domain s k: Connection { target == b }
+                  domain d t: Disc { label == b }
+                }
+            """
+            val res = run(ogD, rules, order, existing.targets)
+            assertTrue(res.issues.errors.isEmpty(), "$order: ${res.issues}")
+            assertEquals(listOf("0", "1", "1"), existing.targets.map { props(it.untyped, "size").toString() }, order)
+        }
     }
 
     // DP58e Z7 (David 30 Dec 2026): the trace key of a binding applied as top includes the owned place its own template gives ('owner == o' through the

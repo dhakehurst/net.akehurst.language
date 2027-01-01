@@ -318,6 +318,12 @@ object M2mTransformIssues {
     /** recheck5 D: check tried the most choices of partners it tries for one direction, none held, and others were not tried */
     val M2M_136_CHECK_CHOICES_LIMIT = LanguageIssueDefinition("M2M-136", "The check result may be wrong: make the partners easier to tell apart (identities, 'idn' keys or more template values), so that fewer choices fit, or give a larger 'maxCheckChoices' (see 'Checking relations' in the m2m documentation).")
 
+    /** Q22 (David 31 Dec 2026): 'unique' on the target domain of a mapping says nothing (each binding builds or finds its own target) */
+    val M2M_137_UNIQUE_MAPPING_TARGET = LanguageIssueDefinition("M2M-137", "Remove 'unique' from the mapping's target domain, or put it on a source domain (see 'Unique domains' in the m2m documentation).")
+
+    /** Q23 (David 31 Dec 2026): a rule that extends a rule whose domain is 'unique' drops the marker on that domain */
+    val M2M_138_UNIQUE_DROPPED = LanguageIssueDefinition("M2M-138", "Mark the domain 'unique' in the extending rule too: it inherits the marker and may not drop it (see 'Unique domains' in the m2m documentation).")
+
     /** DP58e Z2 (2) (David 30 Dec 2026): several input objects would be the partner of a top binding by identity, each at its own place */
     val M2M_133_TOP_PARTNER_AMBIGUOUS = LanguageIssueDefinition("M2M-133", "Give the owner of the object in the rule's target template, so that only the objects in that owner are candidates (see 'Updating existing targets' in the m2m documentation).")
 }

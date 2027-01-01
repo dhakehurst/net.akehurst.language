@@ -324,4 +324,44 @@ class test_m2mTransform_refCalls {
         assertEquals("9", og.getProperty(og.getProperty(nine, "main"), "label").untyped.toString())
         assertEquals("5", og.getProperty(og.getProperty(five, "main"), "label").untyped.toString())
     }
+
+    // Part III, nested waits: a 'where' call given the rule's own target variable ('relate RadiusToDisc { s := r  d := t }' in RadiusToBigDisc, t its
+    // own target) is about the object the rule's template resolves. When the template gives the constructor values, the template comes first (it finds
+    // the existing Disc) and the call is enforced on that object; when it does not, the call gives the object, at the rule's own place ('main'), so it
+    // finds the existing Disc there. Before, the call ran first in both cases, built another Disc and replaced the partner (a false M2M-119).
+    @Test
+    fun where_call_given_the_rules_own_target_is_about_its_partner() {
+        val build = """
+            top relation CircleToDrawing {
+              domain s c: Circle { name == n  radius == r }
+              domain d dr: Drawing { name == n  main == m }
+              where { relate RadiusToBigDisc { s := r  d := m } }
+            }
+            relation RadiusToBigDisc {
+              domain s r: Radius { number == x }
+              domain d t: Disc { label == x  size == 'big' }
+            }
+        """
+        for (template in listOf("label == x  size == 'big'", "size == 'big'")) {
+            val og = targetGraph()
+            val five = run(og, build, "circle c r 5").targets.single()
+            val disc = og.untyped(og.getProperty(five, "main"))
+            val rules = """
+                top relation CircleToDrawing {
+                  domain s c: Circle { name == n  radius == r }
+                  domain d dr: Drawing { name == n  main == m }
+                  where { relate RadiusToBigDisc { s := r  d := m } }
+                }
+                relation RadiusToBigDisc {
+                  domain s r: Radius { number == x }
+                  domain d t: Disc { $template }
+                  where { relate RadiusToDisc { s := r  d := t } }
+                }
+            """ + RADIUS_TO_DISC
+            val res = run(og, rules, "circle c r 5", listOf(five))
+            assertTrue(res.issues.all.isEmpty(), "$template: ${res.issues}")
+            assertEquals(1, res.targets.size, template)
+            assertSame(disc, og.untyped(og.getProperty(five, "main")), template)
+        }
+    }
 }

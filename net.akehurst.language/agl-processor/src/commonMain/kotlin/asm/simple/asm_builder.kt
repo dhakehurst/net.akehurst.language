@@ -290,6 +290,14 @@ class AsmElementSimpleBuilder(
         return list
     }
 
+    /** a Set of elements, for a property whose type is a Set (the elements in the order given, each once) */
+    fun propertySetOfElement(name: String, init: ListAsmElementSimpleBuilder.() -> Unit): Set<Any> {
+        val list = this.propertyListOfElement(name, init)
+        val set: Set<Any> = list.elements.toCollection(LinkedHashSet<Any>())
+        this._element.setProperty(PropertyValueName(name), set)
+        return set
+    }
+
     /** a separated list: the values given in [init] are the items and separators alternating, item first, e.g. item, separator, item */
     fun propertyListSeparatedOfElement(name: String, init: ListAsmElementSimpleBuilder.() -> Unit): AsmListSeparated {
         val list = this.propertyListOfElement(name, init)
