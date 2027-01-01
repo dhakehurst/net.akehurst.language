@@ -913,3 +913,16 @@ With `e` in `c1` (`c1.engine := e`), `c2.engine := e` moves `e` to `c2` and empt
 the step ends (processing one sentence, including its resolution, or one m2m run), that is this error. It is reported for an end that the step
 emptied, or that is on an object the step built. A name at the end that is not resolved is reported by the resolution instead.
 See [Associations](../dsl/types.md#associations).
+
+### EXP-158
+
+**An object would have two owners, or stand twice in one owned place (error).**
+Hint: An object has one owner: take it out of its other owner first, create a new object for this place, or hold it by a 'ref' property (see 'Ownership' in the types documentation).
+
+```
+data Node { cmp var child: List<Node> }
+```
+
+With `a` owning `x` (`a.child := List(x)`), `b.child := List(x)` would give `x` a second owner, and `a.child := List(x, x)` would put it twice in
+one owned place. Nothing is set. The same holds for a `cmp` association end and for the `cmp` properties a constructor sets.
+See [Ownership](../dsl/types.md#ownership).

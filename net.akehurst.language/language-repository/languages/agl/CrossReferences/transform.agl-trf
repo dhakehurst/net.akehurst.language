@@ -330,7 +330,7 @@ namespace net.akehurst.language.repository
     }
     referenceExpression: child[0] as Any
     propertyReferenceExpression: ({
-      f := (with(child[6]) child[0]) as ReferenceExpressionProperty?
+      f := with(child[6]) child[0]
       in ReferenceExpressionProperty() {
         referringPropertyNavigation := child[1] as NavigationExpression
         refersToTypeName := child[4] as List<PossiblyQualifiedName>
@@ -360,7 +360,7 @@ namespace net.akehurst.language.repository
     }) as List<ReferenceExpressionProperty>
     propertyWhenItem: child[0] as ReferenceExpressionProperty
     propertyWhenOption: ({
-      f := (with(child[6]) child[0]) as ReferenceExpressionProperty?
+      f := with(child[6]) child[0]
       in ReferenceExpressionProperty() {
         refersToTypeName := child[4] as List<PossiblyQualifiedName>
         fromNavigation := f.fromNavigation
@@ -372,7 +372,7 @@ namespace net.akehurst.language.repository
       }
     }) as ReferenceExpressionProperty
     propertyWhenElse: ({
-      f := (with(child[6]) child[0]) as ReferenceExpressionProperty?
+      f := with(child[6]) child[0]
       in ReferenceExpressionProperty() {
         refersToTypeName := child[4] as List<PossiblyQualifiedName>
         fromNavigation := f.fromNavigation
@@ -383,7 +383,8 @@ namespace net.akehurst.language.repository
       }
     }) as ReferenceExpressionProperty
     condition: child[1] as Expression
-    from: ReferenceExpressionProperty() {
+    // a tuple, not an object: it owns nothing, so the reference expression built from it is the only owner of the navigations
+    from: tuple {
       fromNavigation := child[2] as NavigationExpression
       fromElseNavigation := (with(child[3]) child[0]) as NavigationExpression?
       fromInherited := (with(child[1]) child[0]) != $nothing

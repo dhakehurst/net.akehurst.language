@@ -213,6 +213,12 @@ A `cmp` property, a tuple field marked `cmp` and a `cmp` association end own the
 anything and is left unmarked counts as `cmp`). No object may own itself, directly or through other objects: with
 `data Node { cmp var child: List<Node> }`, `n.child := List(n)` is an error, and so is `b.child := List(a)` when `a` already owns `b`.
 Such a write is an error and sets nothing ([EXP-156](../issues/expressions.md#exp-156)).
+An object has at most one owner, and stands at most once in an owned place: with `a` owning `x`, `b.child := List(x)` is an error until `x`
+is taken out of `a` (`a.child := List()`), and so is `a.child := List(x, x)`. The object a constructor puts in a `cmp` property must not have
+an owner either. Such a write, or creation, is an error and sets nothing ([EXP-158](../issues/expressions.md#exp-158)). Moving an object along a
+`cmp` end needs no such step: setting its opposite (`part.whole := w2`) takes it out of its previous owner. A write that builds a new object
+for the new place (instead of reusing one that is owned elsewhere) also avoids the error; an object that is only looked at from a second place
+is held there by a `ref` property.
 
 ## Associations
 

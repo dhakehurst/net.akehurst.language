@@ -582,6 +582,9 @@ class AsmStructureSimple(
     private var _identity: Any? = identity
     private var _identityUsed = false
 
+    /** the owned places that have held this object ((owner, property or end name)), so that 'owned at most once' can be tested by any accessor-mutator */
+    internal var ownerPlaces: List<Pair<Any, String>> = emptyList()
+
     /** see AsmStructure.identity. If none was given, one is generated when it is first used. */
     override val identity: Any
         get() {

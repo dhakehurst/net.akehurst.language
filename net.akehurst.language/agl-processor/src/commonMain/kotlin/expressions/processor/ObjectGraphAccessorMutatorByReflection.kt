@@ -172,6 +172,9 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
 
         /** DP78a: the required single ends emptied in the current step, or on objects built in it, tested by [endOfStep] */
         internal val stepRequiredEnds = mutableListOf<Pair<Any, EndOfAssociation>>()
+
+        /** the owned places that have held an object that is not an AsmStructure (an AsmStructure keeps its own) */
+        internal val ownerPlaces = net.akehurst.language.agl.simple.IdentityMap<Any, List<Pair<Any, String>>>()
     }
 
     constructor(
@@ -715,15 +718,21 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             )
             return
         }
-        // G1: no object may come to own itself
-        writes.filter { it.end.isComposite }.forEach { w ->
-            val added = AssociationTwoWay.objectsIn(w.value)
-            ownedByItselfOrNull(w.holder, added)?.let { child ->
-                issueOwnsItself(w.holder, w.end.name, child)
+        // G1: no object may come to own itself; owned at most once
+        val placements = writes.filter { it.end.isComposite }.map { w -> OwnedPlacement(w.holder, w.end.name, AssociationTwoWay.objectsIn(w.value)) }
+        placements.forEach { pl ->
+            ownedByItselfOrNull(pl.owner, pl.children)?.let { child ->
+                issueOwnsItself(pl.owner, pl.place, child)
                 return
             }
         }
+        ownedElsewhereOrNull(placements)?.let { (child, other) ->
+            val pl = placements.first { p -> p.children.any { it === child } }
+            issueOwnedTwice(pl.owner, pl.place, child, other)
+            return
+        }
         AssociationTwoWay.apply(associationEndStore, writes, _endWriteJournal)
+        placements.forEach { recordOwnerPlaces(it.owner, it.place, it.children) }
         // DP78a: a required single end that this write emptied is tested at the end of the step
         writes.forEach { w -> if (w.end.isRequiredSingle && AssociationTwoWay.objectsIn(w.value).isEmpty()) core.stepRequiredEnds.add(Pair(w.holder, w.end)) }
     }
@@ -807,19 +816,80 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         if (obj is AsmPrimitive || obj is String || obj is Number || obj is Boolean) return emptyList()
         val td = typeFor(obj, StdLibDefault.AnyType).resolvedDefinitionOrNull as? StructuredType ?: return emptyList()
         if (td is TupleType) return emptyList()
-        return compositePropertiesOf(td).flatMap { name ->
-            val end = EndOfAssociation.findOrNull(typesDomain, td, name)
-            val stored = when {
-                null != end -> associationEndStore.read(obj, end)
-                obj is AsmStructure -> obj.getPropertyOrNull(PropertyValueName(name))
-                else -> {
-                    val type = typeFor(obj, StdLibDefault.AnyType)
-                    val p = findAllResolvedPropertyOrNull(type, PropertyName(name))
-                    (ask(obj) { it.getProperty(obj, type.resolvedDefinitionOrNull, p, name) } as? Mapped.Handled)?.value
-                }
+        return compositePropertiesOf(td).flatMap { name -> ownedAt(obj, td, name) }
+    }
+
+    /** the objects that [obj] holds at its owned place [name] (a 'cmp' property or a 'cmp' end) */
+    private fun ownedAt(obj: Any, td: StructuredType, name: String): List<Any> {
+        val end = EndOfAssociation.findOrNull(typesDomain, td, name)
+        val stored = when {
+            null != end -> associationEndStore.read(obj, end)
+            obj is AsmStructure -> obj.getPropertyOrNull(PropertyValueName(name))
+            else -> {
+                val type = typeFor(obj, StdLibDefault.AnyType)
+                val p = findAllResolvedPropertyOrNull(type, PropertyName(name))
+                (ask(obj) { it.getProperty(obj, type.resolvedDefinitionOrNull, p, name) } as? Mapped.Handled)?.value
             }
-            AssociationTwoWay.objectsIn(stored)
         }
+        return AssociationTwoWay.objectsIn(stored).filterNot { it is AsmPrimitive || it is String || it is Number || it is Boolean }
+    }
+
+    /** [children] are to stand at the owned place [place] of [owner] */
+    private class OwnedPlacement(val owner: Any, val place: String, val children: List<Any>)
+
+    private fun ownerPlacesOf(obj: Any): List<Pair<Any, String>> = when (obj) {
+        is AsmStructureSimple -> obj.ownerPlaces
+        else -> core.ownerPlaces[obj] ?: emptyList()
+    }
+
+    private fun setOwnerPlacesOf(obj: Any, places: List<Pair<Any, String>>) {
+        when (obj) {
+            is AsmStructureSimple -> obj.ownerPlaces = places
+            else -> if (places.isEmpty()) core.ownerPlaces.remove(obj) else core.ownerPlaces[obj] = places
+        }
+    }
+
+    /** true if the owned place ([owner], [place]) holds [child] now */
+    private fun holdsNow(owner: Any, place: String, child: Any): Boolean {
+        val td = typeFor(owner, StdLibDefault.AnyType).resolvedDefinitionOrNull as? StructuredType ?: return false
+        return ownedAt(owner, td, place).any { it === child }
+    }
+
+    /**
+     * Owned at most once (Part I, Def. Domains, places that count): after [placements] (which replace what their places hold),
+     * an object that would stand at two owned places, or twice at one, with the owned place it already stands at; null if there is none.
+     * The places an object has stood at are recorded as it is placed; a recorded place that no longer holds it does not count.
+     */
+    private fun ownedElsewhereOrNull(placements: List<OwnedPlacement>): Pair<Any, Pair<Any, String>>? {
+        fun isReplaced(owner: Any, place: String) = placements.any { it.owner === owner && it.place == place }
+        val placed = net.akehurst.language.agl.simple.IdentityMap<Any, OwnedPlacement>()
+        placements.forEach { pl ->
+            pl.children.forEach { c ->
+                placed[c]?.let { first -> return Pair(c, Pair(first.owner, first.place)) }
+                placed[c] = pl
+                ownerPlacesOf(c).firstOrNull { (o, p) -> isReplaced(o, p).not() && holdsNow(o, p, c) }?.let { return Pair(c, it) }
+            }
+        }
+        return null
+    }
+
+    /** after a write of [children] at the owned place ([owner], [place]): the places each child stands at, the ones that no longer hold it dropped */
+    private fun recordOwnerPlaces(owner: Any, place: String, children: List<Any>) {
+        children.forEach { c ->
+            val kept = ownerPlacesOf(c).filter { (o, p) -> (o === owner && p == place).not() && holdsNow(o, p, c) }
+            setOwnerPlacesOf(c, kept + Pair(owner, place))
+        }
+    }
+
+    private fun issueOwnedTwice(owner: Any, propertyName: String, child: Any, other: Pair<Any, String>) {
+        val ownerType = typeFor(owner, StdLibDefault.AnyType).typeName.value
+        val childType = typeFor(child, StdLibDefault.AnyType).typeName.value
+        val otherType = typeFor(other.first, StdLibDefault.AnyType).typeName.value
+        val where = if (other.first === owner && other.second == propertyName) "twice in '$propertyName' of the '$ownerType'" else "in '$propertyName' of the '$ownerType' and in '${other.second}' of the '$otherType'"
+        issues.error(
+            locationMap[owner], ExpressionsIssues.EXP_158_OWNED_TWICE,
+            "The '$childType' would be owned $where: nothing is set"
+        )
     }
 
     private var _compositePropertiesCache = mapOf<QualifiedName, List<String>>()
@@ -870,6 +940,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                 // DP81a: undoing leaves the new object holding no link to an object that existed before
                 _endWriteJournal.record(obj, end, AssociationTwoWay.emptyOf(end))
                 AssociationTwoWay.apply(associationEndStore, writes.drop(1), _endWriteJournal)
+                writes.filter { it.end.isComposite }.forEach { w -> recordOwnerPlaces(w.holder, w.end.name, AssociationTwoWay.objectsIn(w.value)) }
             }
         }
     }
@@ -983,6 +1054,21 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             is TupleType -> error("should never happen")
             is UnionType -> error("Should not create an instance of a UnionType")
             else -> error("Unsupported subtype of TypeDefinition: '${typeDef::class.simpleName}'")
+        }
+        // owned at most once: the objects the constructor puts at the new object's owned places (its 'cmp' properties) have no other owner
+        if (typeDef is StructuredType && typeDef !is TupleType) {
+            val placements = compositePropertiesOf(typeDef).filter { null == EndOfAssociation.findOrNull(typesDomain, typeDef, it) }
+                .map { n -> OwnedPlacement(obj, n, ownedAt(obj, typeDef, n)) }
+            val itself = placements.firstNotNullOfOrNull { pl -> pl.children.firstOrNull { it === obj }?.let { pl } }
+            if (null != itself) {
+                issueOwnsItself(obj, itself.place, obj)
+                return nothing()
+            }
+            ownedElsewhereOrNull(placements)?.let { (child, other) ->
+                issueOwnedTwice(obj, placements.first { p -> p.children.any { it === child } }.place, child, other)
+                return nothing()
+            }
+            placements.forEach { recordOwnerPlaces(it.owner, it.place, it.children) }
         }
         // David 30 Dec 2026: an AsmStructure keeps the type arguments of its creation, its run-time type has them; a Kotlin object's are not known
         val keepsTypeArguments = obj is AsmStructureSimple && typeArguments.isNotEmpty() && typeArguments.size == typeDef.typeParameters.size
@@ -1328,14 +1414,21 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                             )
                             return
                         }
-                        // G1: no object may come to own itself
-                        if (true == propRes?.let { it.isStored && it.isComposite }) {
-                            ownedByItselfOrNull(obj, AssociationTwoWay.objectsIn(uv))?.let { child ->
+                        // G1: no object may come to own itself; owned at most once
+                        val isOwnedPlace = true == propRes?.let { it.isStored && it.isComposite }
+                        val children = if (isOwnedPlace) AssociationTwoWay.objectsIn(uv) else emptyList()
+                        if (isOwnedPlace) {
+                            ownedByItselfOrNull(obj, children)?.let { child ->
                                 issueOwnsItself(obj, propertyName, child)
+                                return
+                            }
+                            ownedElsewhereOrNull(listOf(OwnedPlacement(obj, propertyName, children)))?.let { (child, other) ->
+                                issueOwnedTwice(obj, propertyName, child, other)
                                 return
                             }
                         }
                         set(obj, typeDef, propRes, propertyName, r, uv)
+                        if (isOwnedPlace) recordOwnerPlaces(obj, propertyName, children)
                     }
                 }
             }

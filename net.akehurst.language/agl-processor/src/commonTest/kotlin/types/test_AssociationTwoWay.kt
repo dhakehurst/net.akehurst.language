@@ -46,6 +46,7 @@ class test_AssociationTwoWay {
               data Node { cmp var child: List<Node> }
               data Folder { }
               data Vehicle { }
+              data Bin { cmp var content: Part? }
               data Engine { }
               association { end ref var car: List<Car>  end ref var owner: Person? }
               association { end ref var passport: Passport?  end ref var holder: Person? }
@@ -310,6 +311,72 @@ class test_AssociationTwoWay {
         val stepIssues = IssueHolder()
         am.endOfStep(stepIssues)
         assertTrue(stepIssues.errors.isEmpty(), stepIssues.toString())
+    }
+
+    @Test
+    fun a_second_owner_is_refused__EXP_158() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        val a = am.new("Node")
+        val b = am.new("Node")
+        val x = am.new("Node")
+        am.setProperty(a, "child", am.list(x))
+        am.setProperty(b, "child", am.list(x))
+        assertEquals(listOf("EXP-158"), issues.errors.map { it.code?.value })
+        assertEquals(listOf(untypedOf(am, x)), am.objects(a, "child"))
+        assertEquals(emptyList(), am.objects(b, "child"))
+    }
+
+    @Test
+    fun owned_twice_in_one_list_is_refused__EXP_158() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        val a = am.new("Node")
+        val x = am.new("Node")
+        am.setProperty(a, "child", am.list(x, x))
+        assertEquals(listOf("EXP-158"), issues.errors.map { it.code?.value })
+        assertEquals(emptyList(), am.objects(a, "child"))
+    }
+
+    @Test
+    fun taken_out_first_then_placed_again() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        val a = am.new("Node")
+        val b = am.new("Node")
+        val x = am.new("Node")
+        am.setProperty(a, "child", am.list(x))
+        am.setProperty(a, "child", am.list())
+        am.setProperty(b, "child", am.list(x))
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+        assertEquals(listOf(untypedOf(am, x)), am.objects(b, "child"))
+    }
+
+    @Test
+    fun a_cmp_end_and_a_cmp_property_are_two_owners__EXP_158() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        val w = am.new("Whole")
+        val bin = am.new("Bin")
+        val part = am.new("Part")
+        am.setProperty(part, "whole", w)
+        am.setProperty(bin, "content", part)
+        assertEquals(listOf("EXP-158"), issues.errors.map { it.code?.value })
+        assertEquals(emptyList(), am.objects(bin, "content"))
+    }
+
+    @Test
+    fun moving_along_a_cmp_end_is_fine() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        val w1 = am.new("Whole")
+        val w2 = am.new("Whole")
+        val part = am.new("Part")
+        am.setProperty(part, "whole", w1)
+        am.setProperty(part, "whole", w2)
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+        assertEquals(emptyList(), am.objects(w1, "part"))
+        assertEquals(listOf(untypedOf(am, part)), am.objects(w2, "part"))
     }
 
     private fun untypedOf(am: ObjectGraphAccessorMutator, o: TypedObject): Any = am.untyped(o)
