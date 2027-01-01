@@ -1171,6 +1171,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
      * The type of a rule ('r: T() {...}', '{ T -> ...}') is checked where the rule is typed.
      * BT4 (David 2026-12-11): a property set in a rule or in a created object ('T() { p := e }') must not be derived ('drv'), else an ERROR;
      * a transformation sets the stored properties a derived property is computed from.
+     * B25-E check A1 (F6): nor may it be 'idn', or a property of a value type: only the constructor sets those (ATR-030).
      */
     private fun checkTypeNames(trs: AsmTransformRuleSet) {
         val lookup = typeLookupFor(trs)
@@ -1185,6 +1186,12 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                         _issues.error(
                             _locationMap?.get(ass) ?: locationOfRuleName(trr), AsmTransformIssues.ATR_019_DERIVED_PROPERTY_SET,
                             "Property '${st.name.value}.${pd.name.value}' is derived, it cannot be set (in the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}')"
+                        )
+                    } else if (pd.isIdentity || st is ValueType) {
+                        // B25-E check A1 (F6): only the constructor sets an 'idn' property or a property of a value type
+                        _issues.error(
+                            _locationMap?.get(ass) ?: locationOfRuleName(trr), AsmTransformIssues.ATR_031_CONSTRUCTOR_ONLY_PROPERTY,
+                            "Property '${st.name.value}.${pd.name.value}' is ${if (pd.isIdentity) "'idn'" else "a property of a value type"}, only the constructor sets it (in the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}')"
                         )
                     }
                 }

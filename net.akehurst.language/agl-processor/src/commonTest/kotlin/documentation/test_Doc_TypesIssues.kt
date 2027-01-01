@@ -192,4 +192,15 @@ class test_Doc_TypesIssues {
 
     @Test
     fun TYP_051() = assertRaises(TypesIssues.TYP_051_KEY_CYCLE, "data Package {\n  constructor(val name: String, ref val parent: Package)\n  drv idn id: String? = parent.id + name\n}")
+    @Test
+    fun TYP_052() = assertRaises(TypesIssues.TYP_052_TWO_CMP_ENDS, "data Whole { }\ndata Part { }\nassociation { end cmp var part: Part?  end cmp var whole: Whole? }")
+
+    @Test
+    fun TYP_053() = assertRaises(TypesIssues.TYP_053_CMP_OPPOSITE_NOT_SINGLE, "data Whole { }\ndata Part { }\nassociation { end cmp var part: List<Part>  end ref var whole: List<Whole> }")
+
+    @Test
+    fun TYP_054() = assertRaises(TypesIssues.TYP_054_END_NAME_CLASH, "data Person { var name: String }\ndata Car { }\nassociation { end ref var name: Car?  end ref var owner: Person? }")
+
+    @Test
+    fun TYP_055() = assertRaises(TypesIssues.TYP_055_END_REDEFINITION, "data Animal { }\ndata Dog : Animal { }\ndata Person { }\ndata Child : Person { ref var pet: Dog? }\nassociation { end ref var pet: Animal?  end ref var owner: Person? }")
 }

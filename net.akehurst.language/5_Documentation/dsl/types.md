@@ -207,6 +207,48 @@ so a type of a language hides a `std` type with the same name (e.g. KerML `Type`
 A type named in the types definition of a language (a property, constructor parameter, supertype, union alternative or type argument) that is not found this way, once the types from the grammar are added, is an error.
 A name with `$` (for example the property names `$value`, `$list` or the type name `Rule$1`) is generated, e.g. by the default transform created from a grammar. Such a name can't be defined by a user: it is an error, unless the semantic analysis option `AglTypes.OPTIONS_KEY_ALLOW_GENERATED_NAMES` is set, which allows the text written by `asString()` for generated types to be parsed back.
 
+## Ownership
+
+A `cmp` property, a tuple field marked `cmp` and a `cmp` association end own the objects they hold (a stored property whose type can hold
+anything and is left unmarked counts as `cmp`). No object may own itself, directly or through other objects: with
+`data Node { cmp var child: List<Node> }`, `n.child := List(n)` is an error, and so is `b.child := List(a)` when `a` already owns `b`.
+Such a write is an error and sets nothing ([EXP-156](../issues/expressions.md#exp-156)).
+
+## Associations
+
+`association { end characteristics name1: Type1  end characteristics name2: Type2 }` declares a binary association. Each end gives the type at the
+*other* end a property: in `association { end cmp var part: List<Part>  end ref var whole: Whole? }`, `Whole` gets `part` and `Part` gets `whole`.
+The two properties are each other's *opposite*. An end written `end owned ...` belongs to the association: the type at the other end is not changed,
+and the end is read and written through its name like a property, but its value is held outside the objects. Without `owned` the end is an
+ordinary stored property of that type.
+
+These rules are checked when the types are read:
+- An end's type is a `data` type without type parameters, possibly nullable, or a `List`, `Set`, `OrderedSet`, `Bag` or `Collection` of one
+  (not a `Map`, a `ListSeparated` or a nested collection; [TYP-013](../issues/types.md#typ-013)).
+- At most one end is `cmp` ([TYP-052](../issues/types.md#typ-052)), and the opposite of a `cmp` end holds one object, so that an object has one owner:
+  `end ref var whole: Whole?`, not `List<Whole>` ([TYP-053](../issues/types.md#typ-053)).
+- An end's name must not be used by a property or another `owned` end of the type that gets it, of its supertypes or of its subtypes
+  ([TYP-054](../issues/types.md#typ-054)); so the two ends of an association between the same or related types have different names.
+  A subtype's property with the name of an end without `owned` redefines that end.
+- A redefined end keeps the same type, stays stored, and keeps `val`/`var` and `cmp`/`ref` ([TYP-055](../issues/types.md#typ-055)).
+- A key (an `idn` property) may not read an `owned` end ([TYP-050](../issues/types.md#typ-050)).
+
+If an association breaks one of these rules it is not created.
+
+Setting an end also sets its opposite: `c.owner := p` adds `c` to `p.car`, and removes it from the `car` of its previous owner;
+`p.car := List(c2)` clears `owner` of each car that `p` no longer holds. Where the opposite holds one object, an object that is linked again
+is first unlinked from its previous object. Entries that a write adds to a `List` or `OrderedSet` end come at its end. A name that is not
+resolved yet links nothing. Ends tell objects apart by identity: two different objects that are equal (`==`) are two different link ends.
+An end written `owned` holds each object once and never `$nothing`. An end that a key reads is set only when the object is created; a later write
+that would change it, also from the other side, is an error and sets nothing ([EXP-155](../issues/expressions.md#exp-155)).
+When references are resolved, a name at an end also links the opposite end. All the names of one resolution are looked up first, on the model as
+it was before, and then linked together, so the result does not depend on their order. A name fails, with an error and nothing linked for it,
+if its link would give a single-valued end two objects, counting the links already there, those of the other names and a name there that is not
+resolved ([REF-054](../issues/references.md#ref-054)), if it would change an end that the other object's key reads
+([REF-055](../issues/references.md#ref-055)), or if an object would then have two owners or own itself ([REF-056](../issues/references.md#ref-056)).
+Names on both sides that agree (`person p c` and `car c owner p`) make one link. A `val` end may be linked by resolution.
+For a Kotlin class bound to a type, its own code keeps the two ends in step (its setters update the opposite end).
+
 ## Union types
 
 A union type `A | B` holds a value of any of its alternatives. It can be written wherever a type is written

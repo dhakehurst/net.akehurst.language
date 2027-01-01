@@ -61,7 +61,7 @@ object TypesIssues {
     val TYP_012_DUPLICATE_METHOD = LanguageIssueDefinition("TYP-012", "Rename one of them, or remove the duplicate.")
 
     /** An association end has a type that is not found or is not a data type. */
-    val TYP_013_ASSOCIATION_END_TYPE = LanguageIssueDefinition("TYP-013", "Give each end a data type, or List<T> of a data type T.")
+    val TYP_013_ASSOCIATION_END_TYPE = LanguageIssueDefinition("TYP-013", "Give each end a data type without type parameters, or a List, Set, OrderedSet, Bag or Collection of one (see 'Associations' in the types documentation).")
 
     /** A namespace defines two types of the same name. */
     val TYP_014_DUPLICATE_TYPE = LanguageIssueDefinition("TYP-014", "Rename one of them, or remove the duplicate.")
@@ -164,4 +164,16 @@ object TypesIssues {
 
     /** A derived 'idn' property whose derivation reads something a key may not depend on (#84, W9 b). */
     val TYP_050_DERIVED_IDN_READS = LanguageIssueDefinition("TYP-050", "A key may read only 'val' properties set when the object is created (by a constructor parameter or an initialiser), derived properties that pass the same check, and std functions; not 'var' properties, '\$identity' or user methods.")
+
+    /** Both ends of an association are 'cmp' (W16 a). */
+    val TYP_052_TWO_CMP_ENDS = LanguageIssueDefinition("TYP-052", "Make one of the ends 'ref' (see 'Associations' in the types documentation).")
+
+    /** The opposite of a 'cmp' association end holds several objects (DP79a). */
+    val TYP_053_CMP_OPPOSITE_NOT_SINGLE = LanguageIssueDefinition("TYP-053", "Give the opposite end a single type, such as 'Whole?' instead of 'List<Whole>' (see 'Associations' in the types documentation).")
+
+    /** The name of an association end clashes with a property or end of the type that gets it, its supertypes or subtypes (W16 a). */
+    val TYP_054_END_NAME_CLASH = LanguageIssueDefinition("TYP-054", "Give the end a name that the type, its supertypes and its subtypes do not use (see 'Associations' in the types documentation).")
+
+    /** A redefinition of an association end changes its type, is derived, or changes val/var or cmp/ref (N7, G3). */
+    val TYP_055_END_REDEFINITION = LanguageIssueDefinition("TYP-055", "Redefine the end with the same type and the same characteristics, as a stored property (see 'Associations' in the types documentation).")
 }

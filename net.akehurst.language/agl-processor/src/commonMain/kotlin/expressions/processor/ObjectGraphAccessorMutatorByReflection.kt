@@ -617,10 +617,230 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         return StdLibDefault.Reference.type(listOf(t.asTypeArgument))
     }
 
-    override fun setProperty(tobj: TypedObject, propertyName: String, value: TypedObject) =
-        setPropertyInternal(tobj, propertyName, value, ::setLinkEnd) { obj, td, p, n, r, v ->
-            askUnit(obj) { it.setProperty(obj, td, p, n, r, v) }
+    override fun setProperty(tobj: TypedObject, propertyName: String, value: TypedObject) {
+        val end = associationEndOrNull(tobj, propertyName)
+        when (end) {
+            null -> setPropertyInternal(tobj, propertyName, value, ::setLinkEnd) { obj, td, p, n, r, v ->
+                askUnit(obj) { it.setProperty(obj, td, p, n, r, v) }
+            }
+
+            else -> setAssociationEnd(tobj, end, value)
         }
+    }
+
+    // --- association ends: the two-way write (DP69a, DP70) ---
+
+    private var _associationEndCache = mapOf<Pair<QualifiedName, String>, EndOfAssociation?>()
+
+    /** the association end that [propertyName] of [tobj] is for, or null */
+    private fun associationEndOrNull(tobj: TypedObject, propertyName: String): EndOfAssociation? {
+        val td = resolvedDefinitionOrNullOf(tobj.type) ?: tobj.type.resolvedDefinitionOrNull ?: return null
+        if (td !is StructuredType || td is TupleType) return null
+        val key = Pair(td.qualifiedName, propertyName)
+        return if (_associationEndCache.containsKey(key)) _associationEndCache[key] else {
+            val e = EndOfAssociation.findOrNull(typesDomain, td, propertyName)
+            _associationEndCache = _associationEndCache + (key to e)
+            e
+        }
+    }
+
+    /** the ends without 'owned' whose property a [td] object has (set by its constructor, initialisers or a creation block) */
+    private fun classOwnedEndsOf(td: StructuredType): List<EndOfAssociation> {
+        _classOwnedEndsCache[td.qualifiedName]?.let { return it }
+        val hasAssociations = typesDomain.namespace.any { it.association.isNotEmpty() }
+        val ends = when {
+            hasAssociations.not() -> emptyList()
+            else -> td.allProperty.mapNotNull { p -> EndOfAssociation.findOrNull(typesDomain, td, p.name.value)?.takeIf { it.isOwnedByAssociation.not() } }
+        }
+        _classOwnedEndsCache = _classOwnedEndsCache + (td.qualifiedName to ends)
+        return ends
+    }
+
+    private var _classOwnedEndsCache = mapOf<QualifiedName, List<EndOfAssociation>>()
+
+    /** reads and writes an end's stored value: association-owned ends in the link store, others as properties (names are kept) */
+    private val associationEndStore = object : AssociationEndStore {
+        override fun read(holder: Any, end: EndOfAssociation): Any? = when {
+            end.isOwnedByAssociation -> linkEnd(end.association, end.end, holder)
+            holder is AsmStructure -> holder.getPropertyOrNull(PropertyValueName(end.name))
+            else -> {
+                val type = typeFor(holder, StdLibDefault.AnyType)
+                val p = findAllResolvedPropertyOrNull(type, PropertyName(end.name))
+                (ask(holder) { it.getProperty(holder, type.resolvedDefinitionOrNull, p, end.name) } as? Mapped.Handled)?.value
+            }
+        }
+
+        override fun write(holder: Any, end: EndOfAssociation, value: Any?) {
+            when {
+                end.isOwnedByAssociation -> setLinkEnd(end.association, end.end, holder, value)
+                else -> {
+                    val type = typeFor(holder, StdLibDefault.AnyType)
+                    val p = findAllResolvedPropertyOrNull(type, PropertyName(end.name))
+                    val isRef = p?.isReference ?: false
+                    when {
+                        // an agl object holds a 'ref' collection as parsing makes it: references, each resolved to its object (DP32.2a)
+                        isRef && holder is AsmStructure && value is Collection<*> -> holder.setProperty(
+                            PropertyValueName(end.name),
+                            net.akehurst.language.asm.simple.AsmListSimple(value.filterNotNull().map { el -> if (el is AsmStructure) AsmReferenceSimple.toStructure(el) else el })
+                        )
+
+                        // and a single 'ref' value as a reference resolved to its object
+                        isRef && holder is AsmStructure && value is AsmStructure -> holder.setProperty(PropertyValueName(end.name), AsmReferenceSimple.toStructure(value))
+
+                        else -> askUnit(holder) { it.setProperty(holder, type.resolvedDefinitionOrNull, p, end.name, isRef, value ?: Unit) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun setAssociationEnd(tobj: TypedObject, end: EndOfAssociation, value: TypedObject) {
+        val holder = untyped(tobj)
+        val v = if (resolvedDefinitionOf(value.type) == StdLibDefault.NothingType.resolvedDefinition) null else untyped(value)
+        val writes = AssociationTwoWay.plan(associationEndStore, holder, end, v)
+        // W16 (c): an end that a key reads is set only by the constructor; one write is all or nothing
+        val refused = writes.firstOrNull { w ->
+            w.end.isOwnedByAssociation.not() && w.end.name in keyReadPropertiesOf(w.holder)
+                    && AssociationTwoWay.sameObjects(associationEndStore.read(w.holder, w.end), w.value).not()
+        }
+        if (null != refused) {
+            val how = if (refused === writes.first()) "" else ", as the opposite of '${end.name}'"
+            issues.error(
+                null, ExpressionsIssues.EXP_155_END_READ_BY_KEY,
+                "Setting '${end.name}' of '${typeNameForIssue(tobj)}' would change the association end '${refused.end.name}' of '${typeFor(refused.holder, StdLibDefault.AnyType).typeName.value}'$how, which its key reads: nothing is set"
+            )
+            return
+        }
+        // G1: no object may come to own itself
+        writes.filter { it.end.isComposite }.forEach { w ->
+            val added = AssociationTwoWay.objectsIn(w.value)
+            ownedByItselfOrNull(w.holder, added)?.let { child ->
+                issueOwnsItself(w.holder, w.end.name, child)
+                return
+            }
+        }
+        AssociationTwoWay.apply(associationEndStore, writes, _endWriteJournal)
+    }
+
+    /** W16 (c): true if the key of [holder] reads its property [endName] */
+    internal fun isReadByKey(holder: Any, endName: String): Boolean = endName in keyReadPropertiesOf(holder)
+
+    /** the objects [holder] holds at [end], and true if it also holds a name that is not resolved (or failed) there */
+    internal fun objectsAtEnd(holder: Any, end: EndOfAssociation): Pair<List<Any>, Boolean> {
+        val stored = associationEndStore.read(holder, end)
+        val elements = AssociationTwoWay.elementsOf(stored)
+        val objects = elements.mapNotNull { AssociationTwoWay.targetOf(it) }
+        return Pair(objects, objects.size < elements.count { null != it && Unit != it && it !is net.akehurst.language.asm.api.AsmNothing })
+    }
+
+    /**
+     * Resolution with ends (DP75a): [holder]'s own reference at [end] now refers to [target]; adds [holder] to the opposite end of [target]
+     * (at the end of a List or OrderedSet, DP77a), where it is not already
+     */
+    internal fun linkOppositeByResolution(holder: Any, end: EndOfAssociation, target: Any) {
+        val opp = end.oppositeEnd
+        val stored = associationEndStore.read(target, opp)
+        if (AssociationTwoWay.objectsIn(stored).none { it === holder }) associationEndStore.write(target, opp, AssociationTwoWay.with(stored, holder, opp))
+    }
+
+    /** DP81a: this front's record of end writes (a front serves one call, A2) */
+    private val _endWriteJournal = EndWriteJournal()
+
+    override fun beginEndWriteJournal(): Int = _endWriteJournal.begin()
+
+    override fun endEndWriteJournal(mark: Int, undo: Boolean) = _endWriteJournal.end(mark, undo, associationEndStore)
+
+    /**
+     * G1 (nothing owns itself): one of [children] that is [owner] itself or owns [owner], directly or through other objects,
+     * by 'cmp' properties or 'cmp' ends; null if there is none
+     */
+    private fun ownedByItselfOrNull(owner: Any, children: List<Any>): Any? = children.firstOrNull { c ->
+        val visited = net.akehurst.language.agl.simple.IdentityMap<Any, Unit>()
+        val todo = ArrayDeque<Any>().also { it.add(c) }
+        var found = false
+        while (todo.isNotEmpty() && found.not()) {
+            val x = todo.removeFirst()
+            when {
+                x === owner -> found = true
+                null != visited[x] -> Unit
+                else -> {
+                    visited[x] = Unit
+                    todo.addAll(ownedChildrenOf(x))
+                }
+            }
+        }
+        found
+    }
+
+    /** the objects that [obj] owns directly: those held by its 'cmp' properties and 'cmp' ends */
+    private fun ownedChildrenOf(obj: Any): List<Any> {
+        if (obj is AsmPrimitive || obj is String || obj is Number || obj is Boolean) return emptyList()
+        val td = typeFor(obj, StdLibDefault.AnyType).resolvedDefinitionOrNull as? StructuredType ?: return emptyList()
+        if (td is TupleType) return emptyList()
+        return compositePropertiesOf(td).flatMap { name ->
+            val end = EndOfAssociation.findOrNull(typesDomain, td, name)
+            val stored = when {
+                null != end -> associationEndStore.read(obj, end)
+                obj is AsmStructure -> obj.getPropertyOrNull(PropertyValueName(name))
+                else -> {
+                    val type = typeFor(obj, StdLibDefault.AnyType)
+                    val p = findAllResolvedPropertyOrNull(type, PropertyName(name))
+                    (ask(obj) { it.getProperty(obj, type.resolvedDefinitionOrNull, p, name) } as? Mapped.Handled)?.value
+                }
+            }
+            AssociationTwoWay.objectsIn(stored)
+        }
+    }
+
+    private var _compositePropertiesCache = mapOf<QualifiedName, List<String>>()
+
+    /** the stored 'cmp' properties of [td], with its 'cmp' association-owned ends */
+    private fun compositePropertiesOf(td: StructuredType): List<String> {
+        _compositePropertiesCache[td.qualifiedName]?.let { return it }
+        val props = td.allProperty.filter { it.isStored && it.isComposite }.map { it.name.value }
+        val ownedEnds = typesDomain.namespace.flatMap { it.association }.flatMap { a -> a.ownedProperty.map { it.name.value } }.distinct().mapNotNull { n ->
+            EndOfAssociation.findOrNull(typesDomain, td, n)?.takeIf { it.isOwnedByAssociation && it.isComposite }?.name
+        }
+        val result = (props + ownedEnds).distinct()
+        _compositePropertiesCache = _compositePropertiesCache + (td.qualifiedName to result)
+        return result
+    }
+
+    private fun issueOwnsItself(owner: Any, propertyName: String, child: Any) {
+        val ownerType = typeFor(owner, StdLibDefault.AnyType).typeName.value
+        val how = if (child === owner) "itself" else "an object that owns it"
+        issues.error(
+            null, ExpressionsIssues.EXP_156_OWNS_ITSELF,
+            "Setting '$propertyName' of '$ownerType' would make it own $how: nothing is set"
+        )
+    }
+
+    private var _keyReadPropertiesCache = mapOf<QualifiedName, Set<String>>()
+
+    /** the properties of [holder]'s type that its key reads: its 'idn' properties and what their derivations read on the same object */
+    private fun keyReadPropertiesOf(holder: Any): Set<String> {
+        val td = typeFor(holder, StdLibDefault.AnyType).resolvedDefinitionOrNull as? StructuredType ?: return emptySet()
+        _keyReadPropertiesCache[td.qualifiedName]?.let { return it }
+        val e = net.akehurst.language.types.processor.TypesDefiningExpressions
+        val result = td.allProperty.filter { it.isIdentity }.flatMap { p ->
+            listOf(p.name.value) + (e.derivationOf(p)?.let { e.parse(it) }?.let { e.sameObjectReads(it) } ?: emptySet())
+        }.toSet()
+        _keyReadPropertiesCache = _keyReadPropertiesCache + (td.qualifiedName to result)
+        return result
+    }
+
+    /** E-New: a new object's ends were set without their opposites; writes the opposites (Part II, E-New) */
+    internal fun writeOppositesOfNew(td: StructuredType, obj: Any) {
+        classOwnedEndsOf(td).forEach { end ->
+            val stored = associationEndStore.read(obj, end)
+            if (AssociationTwoWay.objectsIn(stored).isNotEmpty()) {
+                val writes = AssociationTwoWay.plan(associationEndStore, obj, end, stored, old = emptyList())
+                // DP81a: undoing leaves the new object holding no link to an object that existed before
+                _endWriteJournal.record(obj, end, AssociationTwoWay.emptyOf(end))
+                AssociationTwoWay.apply(associationEndStore, writes.drop(1), _endWriteJournal)
+            }
+        }
+    }
 
     // --- Suspend ---
     override suspend fun createLambdaValueSuspend(lambda: suspend (it: TypedObject) -> TypedObject): TypedObject {
@@ -640,7 +860,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         }
 
     override suspend fun setPropertySuspend(tobj: TypedObject, propertyName: String, value: TypedObject) =
-        setPropertyInternal(tobj, propertyName, value, { a, e, o, v -> setLinkEndSuspend(a, e, o, v) }) { obj, td, p, n, r, v ->
+        // an association end is written by the non-suspending two-way write (its opposites are other objects' properties)
+        if (null != associationEndOrNull(tobj, propertyName)) setProperty(tobj, propertyName, value) else setPropertyInternal(tobj, propertyName, value, { a, e, o, v -> setLinkEndSuspend(a, e, o, v) }) { obj, td, p, n, r, v ->
             askUnitSuspend(obj) { it.setPropertySuspend(obj, td, p, n, r, v) }
         }
 
@@ -743,6 +964,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         // issue #84 (TE2, TE7): an object created by agl runs the initialisers; a Kotlin constructor does its own
         // (a creation that does not come through the interpreter's E-New, e.g. an m2m template or an API call)
         if (byCaller.not() && typeDef is StructuredType && untyped(created) is AsmStructure) runInitialisers(typeDef, created, allArgs)
+        // E-New: the opposites of the new object's ends, after its initialisers (the interpreter's E-New calls [writeOppositesOfNew] itself)
+        if (byCaller.not() && typeDef is StructuredType) writeOppositesOfNew(typeDef, untyped(created))
         return created
     }
 
@@ -1072,6 +1295,13 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                                 "Setting property '$propertyName' of '${obj::class.simpleName}': the Kotlin collection merges '$merged' with an element that is not equal to it by agl '=='"
                             )
                             return
+                        }
+                        // G1: no object may come to own itself
+                        if (true == propRes?.let { it.isStored && it.isComposite }) {
+                            ownedByItselfOrNull(obj, AssociationTwoWay.objectsIn(uv))?.let { child ->
+                                issueOwnsItself(obj, propertyName, child)
+                                return
+                            }
                         }
                         set(obj, typeDef, propRes, propertyName, r, uv)
                     }

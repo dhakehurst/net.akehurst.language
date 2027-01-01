@@ -397,3 +397,50 @@ Hint: Resolve the object's references, or make its derived 'idn' readable once t
 
 A derived `idn` implemented in Kotlin, on a type that holds references, is read when the references are resolved. If one of the object's
 references is not resolved, or reading the key fails, the object has no key and is equal only to itself. See [Keys](../dsl/types.md#keys).
+
+### REF-054
+
+**Names resolved at association ends would give a single-valued end two objects (error).**
+Hint: Give the single-valued end one object: remove one of the names, or make the end a collection (see 'Associations' in the types documentation).
+
+```
+association { end ref var car: List<Car>  end ref var owner: Person? }
+```
+
+With `person a c`, `person b c` and `car c`, both persons name `c`, so `owner` of `c` would hold `a` and `b`. Both names fail and nothing is
+linked for them. The same holds where `c` itself names another owner (`car c owner b`, then the name `b` fails too), or holds a name that is not
+resolved. See [Associations](../dsl/types.md#associations).
+
+### REF-055
+
+**A name resolved at an association end would change an end that the other object's key reads (error).**
+Hint: Set that end when the object is created, or let its key read something else (see 'Associations' in the types documentation).
+
+Resolving the name links the other object back, which would change its key. The name fails and nothing is linked for it.
+See [Associations](../dsl/types.md#associations).
+
+### REF-056
+
+**A name resolved at an association end would give an object a second owner, or make an object own itself (error).**
+Hint: An object has at most one owner and never owns itself: take it out of its other owner, or hold it by 'ref' at both ends (see 'Ownership' in the types documentation).
+
+```
+association { end cmp var part: List<Part>  end ref var whole: Whole? }
+```
+
+A part that names its whole (`&whole := 'w'`) is added to `part` of `w`, which owns it; if the part is already owned elsewhere (for example in the
+list of parts of the file), or the whole is inside the part, the name fails and nothing is linked.
+See [Ownership](../dsl/types.md#ownership).
+
+### REF-057
+
+**An object of the sentence refers to an object that has no owner in the sentence (error).**
+Hint: Give the object an owner in the sentence (a 'cmp' property), or refer to it by name (see 'Domains' in the references documentation).
+
+```
+data S { ref var other: T?  cmp var own: T? }
+```
+
+The transform rule `s: S() { other := T() { name := child[0] } }` makes a `T` that only `other` refers to: nothing owns it, so it is not in
+the domain. `s: S() { own := T() { name := child[0] } } modify ($result) { x: S -> other := x.own }` is fine.
+See [Domains](../dsl/references.md#domains).

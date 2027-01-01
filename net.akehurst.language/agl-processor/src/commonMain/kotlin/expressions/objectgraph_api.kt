@@ -319,6 +319,16 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
     /** end of a run started by [beginTypeCache] */
     fun endTypeCache() {}
 
+    /**
+     * DP81a (an ERROR undoes end writes): starts a part of an evaluation (up to a catch point, or the whole evaluation) whose
+     * two-way writes of association ends are recorded, and returns a mark for [endEndWriteJournal]. Parts may be nested;
+     * the record is dropped when the outermost part ends. By default nothing is recorded.
+     */
+    fun beginEndWriteJournal(): Int = 0
+
+    /** end of a part started by [beginEndWriteJournal] with [mark]; if [undo], the end writes made since [mark] are undone */
+    fun endEndWriteJournal(mark: Int, undo: Boolean) {}
+
     /** type.allResolvedProperty, cached while in a run (see [beginTypeCache]) */
     fun allResolvedPropertyOf(type: TypeInstance): List<PropertyDeclarationResolved> = type.allResolvedProperty
 

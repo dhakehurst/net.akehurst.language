@@ -564,6 +564,14 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
         /** a type that can be compared: it resolves, or is a type parameter */
         private fun comparable(ti: TypeInstance) = ti is net.akehurst.language.types.asm.TypeParameterReference || null != ti.resolvedDefinitionOrNull
 
+        /** [p] is the property of an end without 'owned' (by qualified names: the complete domain may hold copies of the definition's types) */
+        private fun isClassOwnedEnd(domains: List<TypesDomain>, p: net.akehurst.language.types.api.PropertyDeclaration): Boolean {
+            val o = (p as? net.akehurst.language.types.api.PropertyDeclarationResolved)?.original ?: p
+            return o.opposite.isNotEmpty() || domains.flatMap { it.namespace }.flatMap { it.association }.any { a ->
+                a.property.any { it !in a.ownedProperty && it.name == o.name && it.owner.qualifiedName == o.owner.qualifiedName }
+            }
+        }
+
         private fun cmpRefOf(p: net.akehurst.language.types.api.PropertyDeclaration) = when {
             p.characteristics.contains(PropertyCharacteristic.COMPOSITE) -> "cmp"
             p.characteristics.contains(PropertyCharacteristic.REFERENCE) -> "ref"
@@ -590,6 +598,21 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                         inheritedPropertyDeclarations(td, p.name).forEach { (st, inherited) ->
                             val it = inherited.typeInstance
                             val sts = st.signature(ns, 0)
+                            if (isClassOwnedEnd(listOf(definition, complete), inherited)) {
+                                // N7, G3: an opposite write sets the end without seeing a redefinition, so a redefined end keeps everything
+                                val why = when {
+                                    p.isDerived -> "is derived, an end must stay stored"
+                                    comparable(it) && (pt.conformsTo(it) && it.conformsTo(pt)).not() -> "has type '${pt.signature(ns, 0)}', it must have the same type '${it.signature(ns, 0)}'"
+                                    p.isReadWrite != inherited.isReadWrite -> "is '${if (p.isReadWrite) "var" else "val"}', it must stay '${if (inherited.isReadWrite) "var" else "val"}'"
+                                    null != cmpRefOf(p) && cmpRefOf(p) != cmpRefOf(inherited) -> "is '${cmpRefOf(p)}', it must stay '${cmpRefOf(inherited)}'"
+                                    else -> null
+                                }
+                                if (null != why) issues.error(
+                                    loc, TypesIssues.TYP_055_END_REDEFINITION,
+                                    "Property '$pn' of '${td.name.value}' redefines the association end '$pn' of '$sts' and $why"
+                                )
+                                return@forEach
+                            }
                             if (comparable(it)) {
                                 // only a var in the supertype can be written through it; a var redefining a val is written through the subtype only
                                 val invariant = inherited.isReadWrite
