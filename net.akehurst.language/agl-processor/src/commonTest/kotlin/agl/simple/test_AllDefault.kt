@@ -2586,98 +2586,56 @@ class test_AllDefault {
             optional("ao", "a")
             literal("a", "a")
         }
-        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
-            grammarTypeNamespace("test.Test") {
-                dataFor("S", "S") {
-                    propertyListTypeOf("as", "Ao", false)
-                }
-                dataFor("as", "As") {
-                    propertyListTypeOf("ao", "Ao", false)
-                }
-                dataFor("ao", "Ao") {
-                    propertyPrimitiveType("a", "String", true)
-                }
-                stringTypeFor("a")
-            }
-        }
-        val expectedTr = asmGrammarTransform(
-            "Test",
-            "test.Test",
-            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
-                grammarTypeNamespace("test.Test") {}
-            }.also { it.resolveImports() },
-            true
-        ) {
-            createObject("S", "S") {
-                assignment("as", "child[0].ao")
-            }
-            createObject("as", "As") {
-                assignment("ao", "children")
-            }
-            createObject("ao", "Ao") {
-                assignment("a", "child[0]")
-            }
-            leafStringRule("a")
-        }
-        test(
+        // the optional rule 'ao' and the list rule 'as' have no data type of their own, they hand the value on
+        testAsString(
             grammarStr = grammarStr,
             expectedRrs = expectedRrs,
-            expectedTm = expectedTm,
-            expectedTr = expectedTr,
-            // a list whose item can be empty is fully supported (GRM-010 is withdrawn)
-            expectedProcessorIssues = emptySet()
-        ) {
-            // an empty item only where min needs it (formal definition Def minempty, C16): ao* on empty text has no item
-            define(sentence = "", sppt = "S { as { <EMPTY_LIST> } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("as") {}
-                    }
-                }
-            }
-            define(sentence = "a", sppt = "S { as { ao { a:'a' } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("as") {
-                            element("Ao") {
-                                propertyString("a", "a")
-                            }
-                        }
-                    }
-                }
-            }
-            define(sentence = "aa", sppt = "S { as { ao { a:'a' } ao { a:'a' } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("as") {
-                            element("Ao") {
-                                propertyString("a", "a")
-                            }
-                            element("Ao") {
-                                propertyString("a", "a")
-                            }
-                        }
-                    }
-                }
-            }
-            define(sentence = "aaa", sppt = "S { as { ao { a:'a' } ao { a:'a' } ao { a:'a' } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("as") {
-                            element("Ao") {
-                                propertyString("a", "a")
-                            }
-                            element("Ao") {
-                                propertyString("a", "a")
-                            }
-                            element("Ao") {
-                                propertyString("a", "a")
-                            }
-                        }
-                    }
-                }
-            }
-        }
+            expectedTypes = """
+                |namespace test.Test
+                |  import std
+                |  data S {
+                |    var str as: List<String?>
+                |  }
+                """.trimMargin(),
+            expectedTransform = """
+                |namespace test
+                |  asm-transform Test {
+                |    import-types test.Test
+                |    S: S() {
+                |      as := child[0]
+                |    }
+                |    a: ${'$'}self
+                |    ao: with(child[0]) ${'$'}self
+                |    as: children
+                |  }
+                """.trimMargin(),
+            sentences = listOf(
+                // an empty item only where min needs it (formal definition Def minempty, C16): ao* on empty text has no item
+                Triple("", "S { as { <EMPTY_LIST> } }",
+                    """
+                |test.Test.S() { as := List() }
+                """.trimMargin()),
+                Triple("a", "S { as { ao { a:'a' } } }",
+                    """
+                |test.Test.S() { as := List('a') }
+                """.trimMargin()),
+                Triple("aa", "S { as { ao { a:'a' } ao { a:'a' } } }",
+                    """
+                |test.Test.S() { as := List(
+                |  'a',
+                |  'a'
+                |) }
+                """.trimMargin()),
+                Triple("aaa", "S { as { ao { a:'a' } ao { a:'a' } ao { a:'a' } } }",
+                    """
+                |test.Test.S() { as := List(
+                |  'a',
+                |  'a',
+                |  'a'
+                |) }
+                """.trimMargin())
+            )
+        )
     }
 
     @Test //S = abs; abs = ab*; ab = A | B;
