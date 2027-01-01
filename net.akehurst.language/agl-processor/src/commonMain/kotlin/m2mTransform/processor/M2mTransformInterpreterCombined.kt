@@ -2478,6 +2478,9 @@ class M2mTransformInterpreterCombined(
         val uniqueSource = marked.any { it.domainRef != tgt }
         val uniqueTarget = marked.any { it.domainRef == tgt }
         var firstReason: String? = null
+        // pairs that cannot hold by a cheap test are not checked one by one; the reason of the first pair that does not hold is then found only if needed
+        val mayHold = pairPrefilter(m2mExecution, rule, tgt, sourceRefs, elements, related)
+        var firstReasonUnknown = false
         val srcOgs = sourceRefs.map { dr -> Pair(dr, m2mExecution.domainAccessorMutator[dr] ?: error("ObjectGraph not found for domain '${dr.value}'")) }
         val sameSource = { k1: Int, k2: Int -> srcOgs.all { (dr, og) -> sameObject(og, elements[dr]!![related[k1]], elements[dr]!![related[k2]]) } }
         val sameTarget = { j1: Int, j2: Int -> sameObject(tgtOg, targets[j1], targets[j2]) }
@@ -2488,6 +2491,11 @@ class M2mTransformInterpreterCombined(
             val compat = Array(n) { BooleanArray(targets.size) }
             m2mExecution.probe {
                 for (k in 0 until n) for (j in targets.indices) {
+                    // a pair that cannot hold is not checked (its reason is found below if it is needed)
+                    if (null != mayHold && mayHold(k, j).not()) {
+                        if (null == firstReason) firstReasonUnknown = true
+                        continue
+                    }
                     val (after, reason) = checkOne(m2mExecution, elementCall, callText, rule, evc.child(forAllElementValues(names, elements, tgt, related[k], j)))
                     compat[k][j] = null != after
                     if (null == after && null == firstReason) firstReason = reason
@@ -2534,6 +2542,11 @@ class M2mTransformInterpreterCombined(
             val compat = Array(n) { BooleanArray(targets.size) }
             m2mExecution.probe {
                 for (k in 0 until n) for (j in targets.indices) {
+                    // a pair that cannot hold is not checked (its reason is found below if it is needed)
+                    if (null != mayHold && mayHold(k, j).not()) {
+                        if (null == firstReason) firstReasonUnknown = true
+                        continue
+                    }
                     val (after, reason) = checkOne(m2mExecution, elementCall, callText, rule, evc.child(forAllElementValues(names, elements, tgt, related[k], j)))
                     compat[k][j] = null != after
                     if (null == after && null == firstReason) firstReason = reason
@@ -2559,6 +2572,19 @@ class M2mTransformInterpreterCombined(
                 val mapping = sourceRefs.associateWith { elements[it]!![related[k]] } + Pair(tgt, targets[j])
                 val notUnique = m2mExecution.chooseUniquePair(rule, mapping)
                 if (null != notUnique) return Pair(null, "$callText does not hold: element ${related[k]} $notUnique")
+            }
+        }
+        if (null == pairs && firstReasonUnknown) {
+            firstReason = m2mExecution.probe {
+                var r: String? = null
+                loop@ for (k in 0 until n) for (j in targets.indices) {
+                    val (after, reason) = checkOne(m2mExecution, elementCall, callText, rule, evc.child(forAllElementValues(names, elements, tgt, related[k], j)))
+                    if (null == after) {
+                        r = reason
+                        break@loop
+                    }
+                }
+                r
             }
         }
         if (null == pairs) {
@@ -2719,6 +2745,55 @@ class M2mTransformInterpreterCombined(
         return alts.any { executeWhen(m2mExecution, rule, w, EvaluationContext.of(ruleArgs + params + it.matchedVariables)).first }
     }
 
+
+    /**
+     * A cheap necessary condition for [rule] to hold between source element k and target element j of a collection call, so that the pairs that
+     * cannot hold are not checked one by one (checking every source element against every target element made a second run quadratic and slow):
+     * where the target template has, at its top level, 'p == v' and the source template binds the variable v at its top level by 'q == v' (neither
+     * marked '&'), the rule can hold only if target j's p equals source k's q. Only a String, Boolean or whole number is compared, and only with a value
+     * of the same kind; anything else ($nothing, other values) may hold and is checked. Null (check every pair) for a rule that is not a relation or
+     * mapping with one source domain, or that another rule extends (it may be applied instead, with other templates).
+     */
+    private fun pairPrefilter(
+        m2mExecution: M2mTransformExecution, rule: M2mTransformRule, tgt: DomainReference, sourceRefs: List<DomainReference>,
+        elements: Map<DomainReference, List<TypedObject>>, related: List<Int>
+    ): ((k: Int, j: Int) -> Boolean)? {
+        if (rule !is M2mTransformPatternRule || rule is M2mTransformAbstractRule || sourceRefs.size != 1) return null
+        if (m2mExecution.targetTransform.allRule.any { r -> r !== rule && r.extendsRule(rule) { m2mExecution.ruleNamed(it) } }) return null
+        val src = sourceRefs[0]
+        val tgtTpl = rule.findOwnedDomainTemplateOrNull(tgt)?.rhs as? ObjectTemplate ?: return null
+        val srcTpl = rule.findOwnedDomainTemplateOrNull(src)?.rhs as? ObjectTemplate ?: return null
+        fun varOf(pt: net.akehurst.language.m2mTransform.api.PropertyTemplate): String? =
+            if (pt.isReference) null else ((pt.rhs as? net.akehurst.language.m2mTransform.api.PropertyTemplateExpression)?.expression as? RootExpression)?.takeIf { it.asReference.not() && it.isNothing.not() }?.name
+        val pq = tgtTpl.propertyTemplate.firstNotNullOfOrNull { tp ->
+            val v = varOf(tp) ?: return@firstNotNullOfOrNull null
+            srcTpl.propertyTemplate.firstOrNull { sp -> varOf(sp) == v }?.let { sp -> Pair(tp.propertyName.value, sp.propertyName.value) }
+        } ?: return null
+        val srcOg = m2mExecution.domainAccessorMutator[src] ?: return null
+        val tgtOg = m2mExecution.domainAccessorMutator[tgt] ?: return null
+        // the kind ('S', 'B', 'I') and the value of a simple value, else null
+        fun keyOf(og: ObjectGraphAccessorMutator, obj: TypedObject, property: String): Pair<Char, Any>? {
+            if (og.isNothing(obj) || obj.type.isCollection) return null
+            val v = quietly(og) { og.getProperty(obj, property) }
+            if (og.isNothing(v) || v.type.isCollection) return null
+            return when (val u = og.untyped(v).let { (it as? net.akehurst.language.asm.api.AsmPrimitive)?.value ?: it }) {
+                is String -> Pair('S', u)
+                is Boolean -> Pair('B', u)
+                is Long -> Pair('I', u)
+                is Int -> Pair('I', u.toLong())
+                is Short -> Pair('I', u.toLong())
+                is Byte -> Pair('I', u.toLong())
+                else -> null
+            }
+        }
+        val tgtKeys = elements[tgt]!!.map { keyOf(tgtOg, it, pq.first) }
+        val srcKeys = related.map { i -> keyOf(srcOg, elements[src]!![i], pq.second) }
+        return { k, j ->
+            val a = srcKeys[k]
+            val b = tgtKeys[j]
+            null == a || null == b || a.first != b.first || a.second == b.second
+        }
+    }
     /** the variables for one element call: element i of each argument, and element j of the argument of domain 'tgt' */
     private fun forAllElementValues(names: Map<DomainReference, String>, elements: Map<DomainReference, List<TypedObject>>, tgt: DomainReference, i: Int, j: Int): Map<String, TypedObject> =
         names.entries.associate { (dr, name) -> Pair(name, elements[dr]!![if (dr == tgt) j else i]) }
