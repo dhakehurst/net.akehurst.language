@@ -179,6 +179,8 @@ internal class SemanticElements(
     private fun canHoldElement(type: TypeInstance): Boolean = when (type.resolvedDefinitionOrNull) {
         null -> true
         is PrimitiveType, is EnumType, is ValueType -> false
+        // W17: a value interface types only values
+        is net.akehurst.language.types.api.InterfaceType -> (type.resolvedDefinitionOrNull as net.akehurst.language.types.api.InterfaceType).isValue.not()
         is CollectionType -> type.typeArguments.isEmpty() || type.typeArguments.any { canHoldElement(it.type) }
         else -> true
     }

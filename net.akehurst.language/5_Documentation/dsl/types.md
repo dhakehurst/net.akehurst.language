@@ -65,10 +65,11 @@ val typesDomain = Agl.registry.agl.types.processor!!.process(types).asm!!
 | `primitive Name` | a primitive type |
 | `singleton Name` | a type with one instance |
 | `enum Name { A, B }` | an enumeration |
-| `value Name(val p: T)` | a value type with one constructor parameter |
+| `value Name(val p: T, val q: U)` | a value type with one constructor, with one or more parameters |
 | `collection Name<E> : Super<E> { properties methods }` | a collection type, the supertypes and body are optional |
 | `data Name<T> : Super { constructor(...) properties methods }` | a class with properties and methods |
 | `interface Name : Super { properties methods }` | an interface |
+| `value interface Name : Super { properties }` | an interface that only value types implement (see [Value interfaces](#value-interfaces)) |
 | `union Name = A \| B` | a name for the union type `A \| B` (see [Union types](#union-types)) |
 | `association { end val a: A  end var b: B }` | a two-way link between two types |
 
@@ -124,7 +125,8 @@ alternative) holds the singleton without owning it: it has no owner and is not c
 
 The properties of a `value` type hold only values: each property type is built from primitives, enums, value types, and collections, tuples or
 `Pair`s of them (`?` allowed). A `cmp` or `ref` mark, a `Reference`, a marked tuple field, or a data, interface or singleton type, `Any` or a type
-parameter anywhere in it is an error ([TYP-037](../issues/types.md#typ-037)). So comparing two values never follows a reference.
+parameter anywhere in it is an error ([TYP-037](../issues/types.md#typ-037)); a value interface counts as a value (see [Value interfaces](#value-interfaces)).
+So comparing two values never follows a reference.
 A property whose type can hold anything, `Any` or a type parameter (or a collection of those, e.g. `Map<String, Any>`), may hold values or objects,
 so whether it owns or refers to them can't be checked: writing `cmp` or `ref` on it is an error, it is left unmarked and treated as `cmp`.
 
@@ -207,12 +209,87 @@ so a type of a language hides a `std` type with the same name (e.g. KerML `Type`
 A type named in the types definition of a language (a property, constructor parameter, supertype, union alternative or type argument) that is not found this way, once the types from the grammar are added, is an error.
 A name with `$` (for example the property names `$value`, `$list` or the type name `Rule$1`) is generated, e.g. by the default transform created from a grammar. Such a name can't be defined by a user: it is an error, unless the semantic analysis option `AglTypes.OPTIONS_KEY_ALLOW_GENERATED_NAMES` is set, which allows the text written by `asString()` for generated types to be parsed back.
 
+### Lookup properties
+
+A value type may have a body that declares lookup properties, and nothing else:
+
+```
+data Item { val name: String }
+value Key(val context: String, val name: String) {
+  drv item: Item? = lookup(context, name)
+}
+```
+
+A lookup property is found, not stored: `item` is the object that a reference to an `Item` with the text `name` would find, standing in
+the object that `context` names, in the domain the reading expression works in (the domain of the step, or of the m2m template). Its type
+is `T?` for a data or interface type `T` ([TYP-057](../issues/types.md#typ-057)), and `lookup` takes two stored properties of the value type
+([TYP-056](../issues/types.md#typ-056)). Because nothing is stored, the value still holds only values: it is never owned, it may be held at
+several places, and two values are equal when their stored properties are equal (lookup properties are not compared).
+Reading a lookup property gives `$nothing` before the references of the step are resolved, and afterwards when nothing is found;
+at the end of each step every lookup of a value held in the domain that finds nothing is an error, once per place
+([REF-058](../issues/references.md#ref-058)). Finding several objects is an error of the read ([REF-059](../issues/references.md#ref-059)).
+
+### Value interfaces
+
+An interface marked `value` is implemented only by value types (and other value interfaces), so every object it types is a value:
+
+```
+value interface TypeReference {
+  val isNullable: Boolean
+}
+value NamedTypeReference : TypeReference(val name: String, val typeArguments: List<TypeReference>, val isNullable: Boolean)
+value TupleTypeReference : TypeReference(val field: List<Pair<String, TypeReference>>, val isNullable: Boolean)
+```
+
+A value type may hold a value interface, as `typeArguments` does here, because whatever it holds is a value; a property of a plain interface
+type is not allowed there ([TYP-037](../issues/types.md#typ-037)), because a data type could implement the interface. Unlike a union, a value
+interface is open: another namespace may add a value type below it.
+
+- Only a value type or a value interface may have a value interface as a supertype, and a value interface has only value interfaces as
+  supertypes ([TYP-058](../issues/types.md#typ-058)).
+- A value type is never a supertype; put shared properties in a value interface instead ([TYP-059](../issues/types.md#typ-059)).
+- Its properties hold only values, as those of a value type do ([TYP-037](../issues/types.md#typ-037)). It declares only `val` properties,
+  which the value types below it set by their constructors, and lookup properties, which they inherit ([TYP-056](../issues/types.md#typ-056)).
+- A property of value interface type holds a value: `cmp` on it is an error in any type, and `ref` is allowed except in a value type or value interface.
+- A lookup property can't find a value interface, whose objects have no identity ([TYP-057](../issues/types.md#typ-057)), and a value interface
+  has no identity definition.
+- Values read through a value interface are compared like any values: by their type and their stored properties.
+
 ## Ownership
 
 A `cmp` property, a tuple field marked `cmp` and a `cmp` association end own the objects they hold (a stored property whose type can hold
 anything and is left unmarked counts as `cmp`). No object may own itself, directly or through other objects: with
 `data Node { cmp var child: List<Node> }`, `n.child := List(n)` is an error, and so is `b.child := List(a)` when `a` already owns `b`.
 Such a write is an error and sets nothing ([EXP-156](../issues/expressions.md#exp-156)).
+An object has at most one owner, and stands at most once in an owned place: with `a` owning `x`, `b.child := List(x)` is an error until `x`
+is taken out of `a` (`a.child := List()`), unless `a` is a temporary (see below), and `a.child := List(x, x)` is always an error. The object a
+constructor puts in a `cmp` property must not have another owner either. Such a write, or creation, is an error and sets nothing
+([EXP-158](../issues/expressions.md#exp-158)). Moving an object along a `cmp` end needs no such step: setting its opposite (`part.whole := w2`)
+takes it out of its previous owner. A write that builds a new object for the new place (instead of reusing one that is owned elsewhere) also
+avoids the error; an object that is only looked at from a second place is held there by a `ref` property.
+
+### Moving out of a temporary
+
+An object built during the current step (one transform of a sentence, or one m2m run) that is not part of the result is a *temporary*, for
+example an object built only to read something out of it. Placing a part of a temporary at another owned place moves it: the part is taken out
+of the temporary first, and then stands only at its new place. With `data Node { cmp var child: List<Node> }`, `t` built in this step and
+owning `x`, `b.child := List(x)` takes `x` out of `t.child`; `b.child := t.child` moves all of them.
+- A single place of the temporary is left unset, even a `val` or non-nullable one; from a collection the object is removed (found by object,
+  not by `==`); from a `Map` its entry goes; from a `ListSeparated` the item goes with the separator after it (or before it, if it is the last
+  item). A separator, or the last alternative of an `Ambiguity`, cannot be taken out: the write is then an error.
+- At a `cmp` association end the link is removed at both ends.
+- The object is not moved, and the write is the error [EXP-158](../issues/expressions.md#exp-158), when its owner was not built in this step
+  (it belongs to the model), when an identity of the owner reads that place (the identity is fixed once built), or when the owner is a Kotlin
+  object whose place cannot be unset. The message says which.
+- All parts that one write moves are taken out first, and the write is then tested once: it is made completely, or not at all. Placing an
+  object below itself ([EXP-156](../issues/expressions.md#exp-156)) or twice in one place is still an error, and the temporary keeps its part.
+- If a later error undoes the part of the evaluation that made the move, the part goes back to where it was.
+- In an m2m run a part moves only inside the one expression evaluation (of a binding, a condition or an argument) that built both the part and
+  its temporary owner, and only while no object that the evaluation did not build can reach either of them; otherwise the write is EXP-158.
+
+If the owner that lost a part turns out not to be a temporary, because it is part of the result at the end of the step, that is an error
+([EXP-159](../issues/expressions.md#exp-159)): in an asm-transform, `{ a := child[0]  b := child[0] }` leaves `a` without its part. There is
+no such error when the single place was given a value again later in the step, or when the collection holds the same object again.
 
 ## Associations
 
@@ -247,6 +324,9 @@ if its link would give a single-valued end two objects, counting the links alrea
 resolved ([REF-054](../issues/references.md#ref-054)), if it would change an end that the other object's key reads
 ([REF-055](../issues/references.md#ref-055)), or if an object would then have two owners or own itself ([REF-056](../issues/references.md#ref-056)).
 Names on both sides that agree (`person p c` and `car c owner p`) make one link. A `val` end may be linked by resolution.
+A single-valued end that is not nullable may be left empty for a while: moving an engine to another car empties the `engine` of the car it was in.
+Reading it then is the error of an unset property. At the end of the step (processing one sentence, including its resolution, or one m2m run),
+such an end is an error if the step emptied it or built its object and it is still empty ([EXP-157](../issues/expressions.md#exp-157)).
 For a Kotlin class bound to a type, its own code keeps the two ends in step (its setters update the opposite end).
 
 ## Union types

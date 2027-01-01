@@ -1507,7 +1507,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
     /**
      * For each written rule whose type is a union and whose grammar rule is a choice, map each option of the choice
      * to the union member that the value of the option has (rules made from the grammar have the map already).
-     * Where the rule's value is the value of the option ('child[0] as U'), an option whose type is known but is not a member is an ERROR.
+     * Where the rule's value is the value of the option ('child[0] as U'), an option whose type is known, is not a member and does not conform
+     * to U is an ERROR (David 1 Jan 2027: an option typed U itself, or a union of some members, gives values of U).
      */
     private fun setUnionMemberIndexByOption(trs: AsmTransformRuleSet) {
         val grammar = _grammarDomain.findDefinitionByQualifiedNameOrNull(trs.qualifiedName) ?: return
@@ -1534,7 +1535,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
             if (isChild0Cast(trr.expression)) {
                 map.forEachIndexed { i, m ->
                     val ot = optionType[i]
-                    if (-1 == m && null != ot) {
+                    // an option whose type is the union itself (or conforms to it in another way, e.g. a union of its members) is a value of the union
+                    if (-1 == m && null != ot && ot.conformsTo(trr.resolvedType).not()) {
                         _issues.error(
                             locationOfRuleName(trr), AsmTransformIssues.ATR_021_NOT_UNION_MEMBER,
                             "Option ${i} of rule '${trr.grammarRule.key.asGrammarRuleName.value}' has type '${displayName(ot)}', which is not a member of union '${union.qualifiedName.value}'"

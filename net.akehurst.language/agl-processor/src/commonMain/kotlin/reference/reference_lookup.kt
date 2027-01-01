@@ -158,7 +158,7 @@ fun DeclarationsForNamespace.resolveTypeReferences(
     }
 
     fun visit(list: List<ReferenceExpression>) {
-        list.forEach { re ->
+        list.withWhenOptions().forEach { re ->
             when (re) {
                 is ReferenceExpressionProperty -> re.refersTo.forEach { resolveTypeOrUnion(it) }
                 is ReferenceExpressionCollection -> {
@@ -395,7 +395,7 @@ class CrossReferenceLookup(
                 val byKey = linkedMapOf<String, MutableList<Candidate<ReferenceExpression>>>()
                 for (ref in _references) {
                     val d = distance(type, ref.type) ?: continue
-                    for (re in ref.definition.referenceExpressionList) {
+                    for (re in ref.definition.referenceExpressionList.withWhenOptions()) {
                         byKey.getOrPut(keyFor(re)) { mutableListOf() }.add(Candidate(listOf(d), re))
                     }
                 }
@@ -423,6 +423,7 @@ class CrossReferenceLookup(
 
     private fun addNameContext(re: ReferenceExpression, nameContext: NameContext) {
         _nameContext[ByIdentity(re)] = nameContext
+        if (re is ReferenceExpressionPropertyWhen) re.optionAsProperty.forEach { addNameContext(it, nameContext) }
         if (re is ReferenceExpressionCollection) re.referenceExpressionList.forEach { addNameContext(it, nameContext) }
     }
 

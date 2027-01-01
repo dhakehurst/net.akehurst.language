@@ -50,6 +50,7 @@ import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.reference.api.CrossReferenceDomain
 import net.akehurst.language.reference.api.ReferenceExpression
+import net.akehurst.language.reference.api.withWhenOptions
 import net.akehurst.language.reference.api.Identifiable
 import net.akehurst.language.reference.api.GlobalIdentifiable
 import net.akehurst.language.reference.asm.*
@@ -397,7 +398,7 @@ class ReferencesSemanticAnalyser(
 
     /** checks only the referred to type names ('refers-to'), e.g. when the type of the referring element is not known */
     private fun checkReferredToTypeNames(ref: ReferenceDefinitionDefault, list: List<ReferenceExpression>, importedNamespaces: List<TypesNamespace>) {
-        for (re in list) {
+        for (re in list.withWhenOptions()) {
             when (re) {
                 is ReferenceExpressionPropertyDefault -> checkReferredToTypeNames(ref, re, importedNamespaces)
                 is ReferenceExpressionCollectionDefault -> {
@@ -886,7 +887,7 @@ class ReferencesSemanticAnalyser(
      * a choice between targets is written with 'property p when { c -> refers-to ... else -> refers-to ... }'
      */
     private fun checkPropertyOnce(ref: ReferenceDefinitionDefault, list: List<ReferenceExpression>, where: String) {
-        list.filterIsInstance<ReferenceExpressionPropertyDefault>()
+        list.withWhenOptions().filterIsInstance<ReferenceExpressionPropertyDefault>()
             .filter { it.whenOptionIndex <= 0 } // one per line or per 'when { }' block
             .groupBy { it.referringPropertyPath.asString() }
             .filter { it.value.size > 1 }
@@ -912,7 +913,7 @@ class ReferencesSemanticAnalyser(
             else -> {
                 _inType = contextType
                 _previousType = null
-                for (refExpr in ref.referenceExpressionList) {
+                for (refExpr in ref.referenceExpressionList.withWhenOptions()) {
                     checkReferenceExpression(crossReferenceDomain, contextType, ref, refExpr, importedNamespaces)
                 }
             }
@@ -999,7 +1000,7 @@ class ReferencesSemanticAnalyser(
                     _previousType = outerPreviousType // the 'when' of the 'forall' is not inside it
                     checkNavigations(refExpr.condition, filteredLoopVarType, "For references in '${ref.inType.key.asString(".")}', forall '${refExpr.expression}', when", refExpr)
                     _previousType = filteredLoopVarTypes.singleOrNull() ?: loopVarType
-                    for (re in refExpr.referenceExpressionList) {
+                    for (re in refExpr.referenceExpressionList.withWhenOptions()) {
                         checkReferenceExpression(crossReferenceDomain, filteredLoopVarType, ref, re, importedNamespaces)
                     }
                 }

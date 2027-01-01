@@ -38,6 +38,9 @@ internal class EndOfAssociation(val association: TypesAssociation, val end: Asso
     val isOwnedByAssociation: Boolean get() = end.ownedByAssociation
     val isComposite: Boolean get() = PropertyCharacteristic.COMPOSITE in end.characteristics
 
+    /** a single-valued end that is not nullable: it must hold an object at the end of a step (DP78a) */
+    val isRequiredSingle: Boolean get() = isMany.not() && end.isNullable.not()
+
     /** the end seen from the objects at this end */
     val oppositeEnd: EndOfAssociation get() = EndOfAssociation(association, opposite, end)
 

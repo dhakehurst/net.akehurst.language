@@ -37,12 +37,6 @@ namespace net.akehurst.language.repository
     }
     modify ($result.definition) { d: TypeDefinition -> namespace := $result }
     modify ($result.association) { a: TypesAssociation -> namespace := $result }
-    modify (($result.definition.flatMap({ d -> d.supertypes + d.property.map({ p -> p.typeInstance }) + d.method.flatMap({ m -> List(m.returnType) + m.parameters.map({ q -> q.typeInstance }) }) })
-        + $result.definition.filter({ d -> d is UnionType }).flatMap({ d -> (d as UnionType).alternatives })
-        + $result.definition.filter({ d -> d is DataType }).flatMap({ d -> (d as DataType).constructors.flatMap({ c -> c.parameters.map({ q -> q.typeInstance }) }) })
-        + $result.definition.filter({ d -> d is ValueType }).flatMap({ d -> (d as ValueType).constructors.flatMap({ c -> c.parameters.map({ q -> q.typeInstance }) }) })
-      ).transitiveClosure({ t -> (t as TypeInstance).typeArguments.map({ a -> a.type })
-        + (when { t is UnionTypeInstance -> (t as UnionTypeInstance).writtenAlternatives else -> List() }) as List<TypeInstance> })) { t: TypeInstance -> namespace := $result }
     // the grammar overrides possiblyQualifiedName (items are 'name'), so the inherited rule does not apply
     possiblyQualifiedName: (when {
       children.size > 1 -> QualifiedName(value := children.join) { }
@@ -76,14 +70,15 @@ namespace net.akehurst.language.repository
     }
     enumLiterals: ((with(child[1]) children as ListSeparated<Any, String, String>).items) as List<String>
     valueDefinition: ({
-      cp := child[4] as ParameterDeclaration
+      cps := ((with(child[4]) children as ListSeparated<Any, ParameterDeclaration, String>).items) as List<ParameterDeclaration>
+      lookups := (with(child[6]) when { child[0] == $nothing -> List() else -> child[0] }) as List<PropertyDeclaration>
       in ValueType() {
         name := SimpleName(value := child[1]) { }
         options := OptionHolder() { ownOptions := Map() }
         supertypes := (with(child[2]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeInstance>
         typeParameters := List() as List<TypeParameter>
-        constructors := List(ConstructorDefinition() { parameters := List(cp) as List<ParameterDeclaration> }) as List<ConstructorDefinition>
-        property := (when { cp.property == $nothing -> List() else -> List(cp.property) }) as List<PropertyDeclaration>
+        constructors := List(ConstructorDefinition() { parameters := cps }) as List<ConstructorDefinition>
+        property := (cps.filter({ q -> q.property != $nothing }).map({ q -> q.property }) as List<PropertyDeclaration>) + lookups
         method := List() as List<MethodDefinition>
       }
     }) as ValueType
@@ -116,18 +111,20 @@ namespace net.akehurst.language.repository
       }) as List<TypeInstance>
     }
     interfaceDefinition: ({
-      body := (with(child[4]) when { child[0] == $nothing -> Pair(List(), List()) else -> child[0] }) as Pair<List<PropertyDeclaration>, List<MethodDefinition>>
+      body := (with(child[5]) when { child[0] == $nothing -> Pair(List(), List()) else -> child[0] }) as Pair<List<PropertyDeclaration>, List<MethodDefinition>>
       in InterfaceType() {
-        name := SimpleName(value := child[1]) { }
+        isValue := child[0] != $nothing
+        name := SimpleName(value := child[2]) { }
         options := OptionHolder() { ownOptions := Map() }
-        typeParameters := (with(child[2]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeParameter>
-        supertypes := (with(child[3]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeInstance>
+        typeParameters := (with(child[3]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeParameter>
+        supertypes := (with(child[4]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeInstance>
         property := body.first
         method := body.second
       }
     }) as InterfaceType
     modify ($result.property) { p: PropertyDeclaration -> owner := $result }
     modify ($result.method) { m: MethodDefinition -> owner := $result }
+    valueBody: (with(child[1]) children as List<PropertyDeclaration>) as List<PropertyDeclaration>
     interfaceBody: Pair(with(child[1]) children as List<PropertyDeclaration>, with(child[2]) children as List<MethodDefinition>) as Pair<List<PropertyDeclaration>, List<MethodDefinition>>
     dataDefinition: ({
       cs := with(child[5]) children as List<ConstructorDefinition>
@@ -185,24 +182,24 @@ namespace net.akehurst.language.repository
     // a union of types when more than one (union types are structural)
     typeReference: (with((children as ListSeparated<Any, TypeInstance, String>).items) when {
       size == 1 -> first
-      else -> UnionTypeInstance() { writtenAlternatives := $self  writtenNullable := false }
+      else -> UnionTypeInstance(writtenAlternatives := $self, writtenNullable := false) { }
     }) as TypeInstance
     typeReferenceItem: child[0] as TypeInstance
     groupedTypeReference: (when {
       child[3] == $nothing -> child[1]
-      else -> UnionTypeInstance() { writtenAlternatives := List(child[1])  writtenNullable := true }
+      else -> UnionTypeInstance(writtenAlternatives := List(child[1]), writtenNullable := true) { }
     }) as TypeInstance
-    namedTypeReference: TypeInstanceSimple() {
-      qualifiedOrImportedTypeName := child[0] as PossiblyQualifiedName
-      typeArguments := (with(child[1]) when { child[0] == $nothing -> List() else -> child[0] }) as List<net.akehurst.language.types.api.TypeArgument>
+    namedTypeReference: TypeInstanceSimple(
+      qualifiedOrImportedTypeName := child[0] as PossiblyQualifiedName,
+      typeArguments := (with(child[1]) when { child[0] == $nothing -> List() else -> child[0] }) as List<net.akehurst.language.types.api.TypeArgument>,
       isNullable := (with(child[2]) child[0]) != $nothing
-    }
+    ) { }
     typeArgumentList: ((with(child[1]) children as ListSeparated<Any, net.akehurst.language.types.api.TypeArgument, String>).items) as List<net.akehurst.language.types.api.TypeArgument>
     typeArgument: ({
       n := (with(child[0]) child[0]) as Pair<String, Set<PropertyCharacteristic>>?
       in when {
-        n == $nothing -> net.akehurst.language.types.api.TypeArgument() { type := child[1] as TypeInstance }
-        else -> TypeArgumentNamed() { name := PropertyName(value := n.first) { }  characteristics := n.second  type := child[1] as TypeInstance }
+        n == $nothing -> TypeArgumentSimple(type := child[1] as TypeInstance) { }
+        else -> TypeArgumentNamedSimple(name := PropertyName(value := n.first) { }, characteristics := n.second, type := child[1] as TypeInstance) { }
       }
     }) as net.akehurst.language.types.api.TypeArgument
     typeArgumentName: Pair(child[1] as String, List(with(child[0]) child[0]).filter({ c -> c != $nothing }).toSet() as Set<PropertyCharacteristic>) as Pair<String, Set<PropertyCharacteristic>>
@@ -211,10 +208,14 @@ namespace net.akehurst.language.repository
     association: TypesAssociation() { end := List(child[2], child[3]) as List<AssociationEnd> }
     associationEnd: ({
       ti := child[5] as TypeInstance
+      // a union type instance has no type arguments; its nullability is the written one
+      targs := (when { ti is TypeInstanceSimple -> (ti as TypeInstanceSimple).typeArguments else -> List() }) as List<net.akehurst.language.types.api.TypeArgument>
+      a := (when { targs.size == 1 -> targs.first else -> $nothing }) as net.akehurst.language.types.api.TypeArgument?
+      t := (when { a is TypeArgumentSimple -> (a as TypeArgumentSimple).type  a is TypeArgumentNamedSimple -> (a as TypeArgumentNamedSimple).type  else -> ti }) as TypeInstance
       in AssociationEnd() {
         endName := PropertyName(value := child[3]) { }
-        isNullable := (when { ti.typeArguments.size == 1 -> ti.typeArguments.first.type.isNullable else -> ti.isNullable }) as Boolean
-        collectionTypeName := (when { ti.typeArguments.size == 1 -> (ti as TypeInstanceSimple).qualifiedOrImportedTypeName else -> $nothing }) as PossiblyQualifiedName?
+        isNullable := (when { t is TypeInstanceSimple -> (t as TypeInstanceSimple).isNullable else -> (t as UnionTypeInstance).writtenNullable }) as Boolean
+        collectionTypeName := (when { targs.size == 1 -> (ti as TypeInstanceSimple).qualifiedOrImportedTypeName else -> $nothing }) as PossiblyQualifiedName?
         characteristics := child[2] as Set<PropertyCharacteristic>
         navigable := true
         ownedByAssociation := (with(child[1]) child[0]) != $nothing

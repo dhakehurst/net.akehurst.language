@@ -118,4 +118,47 @@ class test_AsmTransformSemanticAnalyser_unionMembers {
             res.allIssues.toString()
         )
     }
+
+    @Test
+    fun written_union_rule_option_conforming_to_the_union_is_not_an_error() {
+        // option 3 has the union GP of some members, option 4 has the union V itself: both give values of V
+        val grammar = """
+            namespace test
+            grammar Test {
+                skip leaf WS = "\s+" ;
+                statement = 'x' value ;
+                value = NAME | NUM | STR | compound | nested ;
+                compound = group | pair ;
+                nested = '<' value '>' ;
+                group = '[' value ']' ;
+                pair = '(' NAME ',' NAME ')' ;
+                leaf NAME = "[a-z]+" ;
+                leaf NUM = "[0-9]+" ;
+                leaf STR = "'[^']*'" ;
+            }
+        """.trimIndent()
+        val types = """
+            #override-default-types
+            namespace test.Test
+              import std
+              union V = String | Group | Pair
+              union GP = Group | Pair
+        """.trimIndent()
+        val transform = """
+            #override-default-transform
+            namespace test
+            asm-transform Test {
+                value: child[0] as V
+                compound: child[0] as GP
+                nested: child[1] as V
+            }
+        """.trimIndent()
+        val pr = Agl.processorFromStringSimple(GrammarString(grammar), typeStr = TypesString(types), transformStr = AsmTransformString(transform))
+        assertTrue(pr.issues.errors.isEmpty(), pr.issues.toString())
+        val proc = pr.processor!!
+        listOf("x a", "x 1", "x [a]", "x (a, b)", "x <a>", "x <(a, b)>").forEach { sentence ->
+            val res = proc.process(sentence)
+            assertTrue(res.allIssues.errors.isEmpty(), "$sentence: ${res.allIssues}")
+        }
+    }
 }

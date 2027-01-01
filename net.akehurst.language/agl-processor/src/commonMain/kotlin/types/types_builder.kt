@@ -755,6 +755,11 @@ class InterfaceTypeBuilder(
         (_type.typeParameters as MutableList).addAll(parameters.map { TypeParameterSimple(SimpleName(it)) })
     }
 
+    /** W17: make it a value interface ('value interface N') */
+    fun isValue(value: Boolean = true) {
+        _type.isValue = value
+    }
+
     /*
         fun supertypes(vararg superTypes: String) {
             superTypes.forEach {
