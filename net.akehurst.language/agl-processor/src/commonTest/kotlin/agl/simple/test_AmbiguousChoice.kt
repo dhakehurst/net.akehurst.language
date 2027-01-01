@@ -150,6 +150,9 @@ class test_AmbiguousChoice {
         """.trimIndent()
         val proc = processor("S = E ; E = X || Y ; X = 'a' ; Y = 'a' ;", transform)
         assertTrue(proc.allIssues.errors.isEmpty(), proc.allIssues.toString())
+        // Part IV: '\$ambiguity[k][i]' has the type of item i of alternative k, nullable; S.e has the written rule's type (N1)
+        val types = proc.typesDomain.asString()
+        assertTrue(types.contains("e: TupleType<first:Boolean, cmp x:X?, cmp y:Y?>"), types)
         val res = proc.process("a")
         assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
         val e = (res.asm!!.root.single() as AsmStructure).prop("e") as AsmStructure
