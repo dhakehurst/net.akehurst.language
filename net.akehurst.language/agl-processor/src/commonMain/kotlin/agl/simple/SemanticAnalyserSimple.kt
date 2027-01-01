@@ -52,6 +52,11 @@ import net.akehurst.language.reference.api.CrossReferenceDomain
 import net.akehurst.language.reference.asm.CrossReferenceDomainDefault
 import net.akehurst.language.reference.asm.CrossReferenceLookup
 import net.akehurst.language.reference.asm.ObjectIdentities
+import net.akehurst.language.reference.asm.IdentityIndex
+import net.akehurst.language.reference.asm.IdentityDefinition
+import net.akehurst.language.reference.asm.IdentityDefinitionKind
+import net.akehurst.language.reference.asm.QualifiedIdentity
+import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.reference.asm.ObjectIdentity
 import net.akehurst.language.asm.simple.AsmStructureSimple
 import net.akehurst.language.types.api.TypesDomain
@@ -295,6 +300,111 @@ class SemanticAnalyserSimple(
     /** true once the identities of this step were computed at its end (rule 10 (ii)) */
     private var _identitiesAtEndDone = false
 
+    /** the structures of the sentence, found by the last [computeIdentities], in the order of the sentence (owner before contents) */
+    private var _sentenceElements: List<AsmStructureSimple> = emptyList()
+
+    private val identityLookup: CrossReferenceLookup by lazy { CrossReferenceLookup(crossReferenceDomain, typesDomain) }
+
+    /** an accessor whose issues are dropped, for identities computed on the way */
+    private val _quietAccessor by lazy { _accessor.withIssues(IssueHolder(LanguageProcessorPhase.ALL)) }
+
+    /** rule 1: true if the runtime type of [obj] has an identity definition */
+    private fun hasIdentityDefinition(obj: Any): Boolean = null != ObjectIdentities(identityLookup.identityDefinitions, _quietAccessor).definitionOf(obj)
+
+    /**
+     * Part D: the entries of the sentence in the identity index of the domain are replaced by the identities now known (all old removed first,
+     * then all new added); objects without a known identity (none, or still waiting) are not in the index
+     */
+    private fun indexSentence(index: IdentityIndex, sentenceId: Any?) {
+        val entries = _sentenceElements.mapNotNull { e -> (e.objectIdentity as? ObjectIdentity.Known)?.let { Pair<Any, QualifiedIdentity>(e, it.qualified) } }
+        index.setSentence(sentenceId ?: NULL_SENTENCE_IDENTIFIER, entries)
+    }
+
+    /**
+     * rule 9, Part D: the objects whose 'globally-identify' identity is [name], of one of [types] or a subtype: for each identity definition searched
+     * (that of each type and of its subtypes), the objects the index has for the key that are instances of one of [types] (more than one: duplicates,
+     * several matches); only [IdentityIndex.FOUND_WRONG_TYPE] if there are objects for the key but none is such an instance
+     */
+    private fun lookupByIdentityIndex(index: IdentityIndex, types: List<TypeDefinition>, name: List<String>): List<Any> {
+        val defs = types.flatMap { t -> identityLookup.typesConformingTo(t).ifEmpty { listOf(t) } }
+            .mapNotNull { identityLookup.identityDefinitions.definitionFor(it) }
+            .filter { it.kind == IdentityDefinitionKind.GLOBAL }
+            .fold(mutableListOf<IdentityDefinition>()) { acc, d -> if (acc.none { it === d }) acc.add(d); acc }
+        val isInstance = { o: Any ->
+            val ot = _quietAccessor.typeFor(o, StdLibDefault.AnyType).resolvedDefinitionOrNull
+            null != ot && types.any { ot === it || ot.conformsTo(it) }
+        }
+        val shared = identityLookup.identityDefinitions
+        val typeOf = { o: Any -> _quietAccessor.typeFor(o, StdLibDefault.AnyType).resolvedDefinitionOrNull }
+        var wrongType = false
+        val objects = mutableListOf<Any>()
+        for (d in defs) {
+            val key = QualifiedIdentity(null, d, name)
+            // the first object is the one the store keeps (by declaring type); the others are duplicates (several matches, rule 9),
+            // except further parts of a shared object (rule 8: a reference finds the first part)
+            val all = index.objectsFor(key)
+            val candidates = mutableListOf<Any>()
+            for (o in all) {
+                val t = typeOf(o)
+                val furtherPart = null != t && shared.isShared(t) && candidates.any { typeOf(it) === t }
+                if (furtherPart.not()) candidates.add(o)
+            }
+            for (o in candidates) {
+                when {
+                    isInstance(o) -> if (objects.none { it === o }) objects.add(o)
+                    else -> wrongType = true
+                }
+            }
+        }
+        return if (objects.isEmpty() && wrongType) listOf(IdentityIndex.FOUND_WRONG_TYPE) else objects
+    }
+
+    /**
+     * rule 7 (rule 10 (iii)): two different objects of the domain that have an identity and equal qualified identities are duplicates, an ERROR,
+     * unless they have the same runtime type and it is shared (rule 8: parts of one object). Read off the index; only the outermost pair is reported
+     * (a key whose uniqueness parent chain holds a key with duplicates is not); reported at the later objects of this sentence.
+     */
+    private fun reportDuplicates(index: IdentityIndex, sentenceId: Any?) {
+        val thisSentence = IdentitySet<Any>().also { set -> _sentenceElements.forEach { set.add(it) } }
+        val defs = identityLookup.identityDefinitions
+        val typeOf = { o: Any -> _quietAccessor.typeFor(o, StdLibDefault.AnyType).resolvedDefinitionOrNull }
+        val duplicated = index.keysWithSeveralObjects.mapNotNull { (key, objects) ->
+            // rule 8: objects of one shared runtime type are one object (its parts)
+            val distinct = mutableListOf<Any>()
+            for (o in objects) {
+                val t = typeOf(o)
+                val partOfEarlier = null != t && defs.isShared(t) && distinct.any { typeOf(it) === t }
+                if (partOfEarlier.not()) distinct.add(o)
+            }
+            if (distinct.size > 1) Pair(key, distinct) else null
+        }
+        if (duplicated.isEmpty()) return
+        val duplicateKeys = duplicated.map { it.first }.toSet()
+        fun hasDuplicatedParent(k: QualifiedIdentity): Boolean {
+            var p = k.parent
+            while (p is QualifiedIdentity) {
+                if (p in duplicateKeys) return true
+                p = p.parent
+            }
+            return false
+        }
+        for ((key, objects) in duplicated) {
+            if (hasDuplicatedParent(key)) continue
+            val path = key.path { o -> typeOf(o)?.name?.value ?: (o::class.simpleName ?: "?") }.joinToString("::")
+            // reported at each later object (sentence order, then the order in the sentence) of this sentence; at the first one only if no
+            // later one is in this sentence, so that the step that makes the duplicate always reports it
+            val here = objects.filter { thisSentence.contains(it) }
+            val at = here.filter { it !== objects.first() }.ifEmpty { here }
+            at.forEach { o ->
+                val tn = typeOf(o)?.qualifiedName?.value ?: (o::class.simpleName ?: "?")
+                _issues.error(
+                    _locationMap[o], ReferencesIssues.REF_077_DUPLICATE_IDENTITY,
+                    "The identity '$path' of this '$tn' is also the identity of ${objects.size - 1} other object(s) in the domain (a duplicate)"
+                )
+            }
+        }
+    }
+
     /**
      * identity design v5.1 rules 2, 3, 6 (Part I 'Keys', rule 10 (ii)): computes the identity of every structure of the sentence and keeps it with it.
      * At [ObjectIdentities.Moment.CONSTRUCTION] an identity that reads a reference or holds an object with an identity waits; at
@@ -320,8 +430,9 @@ class SemanticAnalyserSimple(
             }
         }
         asm.root.forEach { walk(it, null) }
+        _sentenceElements = elements
         if (elements.isEmpty()) return
-        val lookup = CrossReferenceLookup(crossReferenceDomain, typesDomain)
+        val lookup = identityLookup
         val identities = ObjectIdentities(
             lookup.identityDefinitions, _accessor.withIssues(IssueHolder(LanguageProcessorPhase.ALL)),
             ownerOf = { owner[it] },
@@ -351,6 +462,22 @@ class SemanticAnalyserSimple(
         }
     }
 
+    /**
+     * identity design v5.1 rule 10, after resolution (i) and the links: (ii) the identities computed again (those that wait, and all others, see
+     * [computeIdentities]) and the index re-keyed (all old entries of the sentence removed, then all new added); [the types thread's report of
+     * lookups that find nothing comes here, after (ii)]; (iii) duplicates (rule 7, by the index); (iv) stored Sets holding clashing elements
+     * that were not read (Set ends: the types thread)
+     */
+    private fun endOfStep(asm: Asm, index: IdentityIndex, sentenceId: Any?, resolver: ReferenceResolverSimple?) {
+        _accessor.withTypeCache { computeIdentities(asm, ObjectIdentities.Moment.END_OF_STEP) }
+        indexSentence(index, sentenceId)
+        _accessor.withTypeCache { reportDuplicates(index, sentenceId) }
+        if (null != resolver) {
+            val acc = _accessor as? ObjectGraphAccessorMutatorByReflection
+            _accessor.withTypeCache { resolver.reportClashingSets(asm.root) { o, p -> true == acc?.clashReportedOnRead(o, p) } }
+        }
+    }
+
     /** the elements for the special values ('\$owner', '\$container', '\$root') in identifying expressions, set by the phase that is running (scope creation or reference resolution) */
     private var _specialValuesFor: (Any) -> Map<String, Any?> = NO_SPECIAL_VALUES
 
@@ -368,17 +495,22 @@ class SemanticAnalyserSimple(
     ): SemanticAnalysisResult {
         val context = options.sentenceContext
         this._locationMap = locationMap ?: LocationMapDefault()
+        (_accessor as? ObjectGraphAccessorMutatorByReflection)?.clearClashesReportedOnRead()
         // identity design v5.1 (Part I 'Keys'): identities known when the objects are built, before the scopes and references
         computeIdentities(asm, ObjectIdentities.Moment.CONSTRUCTION)
+        // Part D: the identity index of the domain; without a context the sentence is a domain on its own
+        val index = context?.identityIndex ?: IdentityIndex()
         when {
             null == context -> _issues.info(null, ReferencesIssues.REF_026_NO_CONTEXT, "No context provided, references not built, checked or resolved, switch off semanticAnalysis or provide a context.")
             else -> {
                 buildScope(options, sentenceIdentity, asm, context)
+                // Part D: filled before resolution with the identities known at construction (the sentence's old entries are replaced)
+                indexSentence(index, sentenceIdentity)
                 checkAndResolveReferences(options, sentenceIdentity, asm, _locationMap, context)
             }
         }
-        // rule 10 (ii) (so far without the index): identities that wait for resolution or for held objects (only if no resolution ran)
-        if (_identitiesAtEndDone.not()) computeIdentities(asm, ObjectIdentities.Moment.END_OF_STEP)
+        // rule 10 (ii)-(iv), when no resolution ran: identities that wait for held objects, then the index, duplicates and stored Sets
+        if (_identitiesAtEndDone.not()) endOfStep(asm, index, sentenceIdentity, null)
         checkObjectsOutsideTheDomain(asm)
         return SemanticAnalysisResultDefault(_resolvedReferences, _issues, semanticTags(asm))
     }
@@ -520,7 +652,7 @@ class SemanticAnalyserSimple(
                 { scopeType: QualifiedName, el: Any -> identifyingValueInFor(scopeType, el) },
                 resFunc,
                 locationMap, _accessor,
-                { el -> globalIdentityForLookup(el) },
+                { types, name -> lookupByIdentityIndex(context.identityIndex, types, name) },
                 resolvedReferenceHandling
             )
             _specialValuesFor = resolver::specialValuesFor
@@ -528,11 +660,10 @@ class SemanticAnalyserSimple(
             _accessor.withTypeCache { resolver.walk(asm.root) }
             // DP75a: the opposite ends of the names resolved at association ends are linked together, after every lookup
             _accessor.withTypeCache { resolver.linkAssociationEnds() }
-            // rule 10 (ii): identities that read references, or hold objects, are computed once the references are resolved and linked
-            _accessor.withTypeCache { computeIdentities(asm, ObjectIdentities.Moment.END_OF_STEP) }
             resolver.reportUncoveredTupleFieldReferences(asm.root)
             _accessor.withTypeCache { resolver.reportKeysNotSet(asm.root) }
-            _accessor.withTypeCache { resolver.reportClashingSets(asm.root) }
+            // rule 10 (ii)-(iv): identities, index, duplicates, stored Sets
+            endOfStep(asm, context.identityIndex, sentenceId, resolver)
             // GI4: the declared global identities are evaluated after the references are resolved, so they may use them
             _accessor.withTypeCache { setGlobalIdentities(asm) }
             _specialValuesFor = NO_SPECIAL_VALUES
@@ -544,20 +675,9 @@ class SemanticAnalyserSimple(
     }
 
     /**
-     * the declared global identity of 'el', for a lookup 'refers-to T by global-identifier' (I10: evaluated before the references are resolved,
-     * its expression reads no reference, checked statically); null if it has none (no or an ambiguous 'globally-identify', or no value)
-     */
-    private fun globalIdentityForLookup(el: AsmStructure): List<String>? {
-        val gid = crossReferenceDomain.globalIdentifyingExpressionFor(typesDomain, el.qualifiedTypeName).singleOrNull ?: return null
-        val evaluated = runCatching { identifyingValueOf(_interpreter, gid.identifiedBy, el, _specialValuesFor) }
-        return (evaluated.getOrNull() as? List<*>)?.takeIf { it.isNotEmpty() }?.map { it as String }
-    }
-
-    /**
      * 'globally-identify T by e' (GI1-GI6): the identity (semanticQualifiedPath) of each element whose type has one is the value of 'e' (a List<String>),
      * instead of the identity deduced from the scopes. No value: not an error by itself, the element keeps the deduced identity (I11, replaces GI5).
-     * An element whose declared identity is the same as the identity of another element of the sentence is an error (GI6);
-     * two deduced identities that are the same are duplicate definitions in a scope, already reported when the scope is built.
+     * Two elements with the same declared identity are duplicates (identity rule 7, reported from the identity index, REF-077; replaces GI6).
      */
     private fun setGlobalIdentities(asm: Asm) {
         if (crossReferenceDomain.declarationsForNamespace.all { it.globalIdentifiable.isEmpty() }) return
@@ -576,7 +696,6 @@ class SemanticAnalyserSimple(
             }
         }
         asm.root.forEach { walk(it) }
-        val declared = mutableSetOf<AsmStructure>()
         for (el in elements) {
             val match = crossReferenceDomain.globalIdentifyingExpressionFor(typesDomain, el.qualifiedTypeName)
             when {
@@ -595,23 +714,12 @@ class SemanticAnalyserSimple(
                         null -> Unit
                         else -> {
                             el.semanticQualifiedPath = path
-                            declared.add(el)
                         }
                     }
                 }
             }
         }
-        // GI6: a declared identity must not be the identity of another element (declared or deduced)
-        if (declared.isNotEmpty()) {
-            val byPath = elements.filter { null != it.semanticQualifiedPath }.groupBy { it.semanticQualifiedPath!! }
-            for ((path, els) in byPath) {
-                if (els.size > 1 && els.any { it in declared }) {
-                    els.forEach { el ->
-                        _issues.error(_locationMap[el], ReferencesIssues.REF_034_DUPLICATE_GLOBAL_IDENTITY, "The global identity '${path.joinToString("/")}' of this '${el.qualifiedTypeName.value}' is also the identity of ${els.size - 1} other element(s)")
-                    }
-                }
-            }
-        }
+        // GI6 is replaced by identity rule 7: two objects with equal 'globally-identify' identities are duplicates, reported from the index (REF-077)
     }
 
     private  fun buildScope(options: SemanticAnalysisOptions<SentenceContext>, sentenceIdentity: Any?, asm: Asm, context: SentenceContext) {
@@ -630,7 +738,8 @@ class SemanticAnalyserSimple(
                     { scopeType: QualifiedName, el: Any -> identifyingValuesInFor(_interpreter, crossReferenceDomain, scopeType, el, _specialValuesFor).drop(1) },
                     { el: Any, name: String -> _declared.add(Pair(el, name)) },
                     { scopeType: QualifiedName, el: Any -> inScopePathFor(_interpreter, crossReferenceDomain, scopeType, el, _specialValuesFor) },
-                    _accessor
+                    _accessor,
+                    hasIdentity = { el -> hasIdentityDefinition(el) }
                 )
                 _specialValuesFor = scopeCreator::specialValuesFor
                 // the types do not change while the scopes are built, so lookups on types are cached (the identifying expressions are evaluated very often)

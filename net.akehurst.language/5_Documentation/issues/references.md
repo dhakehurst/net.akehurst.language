@@ -291,7 +291,8 @@ and its parent.
 **An element is identified with a name that already exists in the scope (error).**
 Hint: Give the elements different names.
 
-`circle c circle c` (two circles named `c` in the same scope).
+`circle c circle c` (two circles named `c` in the same scope), where `Circle` has only a lookup name (`refer-to Circle by name`).
+When both elements have an identity (`identify Circle by name`), two with equal identities are duplicates, [REF-077](#ref-077), instead.
 
 ### REF-033
 
@@ -578,4 +579,18 @@ With a `Set<Link>` built when the sentence is read, two links to the same `Cls` 
 Once the references are resolved, both have the identity `['A']`. The Set is not changed: it keeps both links, and reading it is the error EXP-161.
 At the end of the semantic analysis each such Set is reported, naming the property that holds it. See [Identity](../dsl/references.md#identity).
 
+### REF-077
 
+**Two different objects have the same identity (error).**
+Hint: Make the identity or its parent distinguish them (see 'Identity' in the references documentation).
+
+```
+identify State by name
+```
+
+Two states `X` in the same parent are duplicates. The parent is the nearest owner whose type has an identity; owners whose type has none do not count,
+so two states `X` in two regions of one state are duplicates too, unless the region gets an identity (`identify Region by name`).
+A type with a `globally-identify` line is unique in the whole domain: two files that each declare the same one are duplicates.
+Only the outermost pair is reported: when two parents are duplicates, their children with equal identities are not reported again.
+Objects of a `shared` type (rule 8) with the same runtime type are parts of one object, not duplicates.
+This error replaces REF-032 for types that have an identity. See [Identity](../dsl/references.md#identity).

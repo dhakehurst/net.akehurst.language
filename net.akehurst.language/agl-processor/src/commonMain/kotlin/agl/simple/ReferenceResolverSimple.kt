@@ -61,6 +61,7 @@ import net.akehurst.language.reference.api.ReferenceExpression
 import net.akehurst.language.reference.api.ReferenceExpressionProperty
 import net.akehurst.language.reference.api.ScopeImport
 import net.akehurst.language.reference.api.ScopeImportKind
+import net.akehurst.language.reference.asm.IdentityIndex
 import net.akehurst.language.reference.asm.CrossReferenceDomainDefault
 import net.akehurst.language.reference.asm.ReferenceExpressionCollectionDefault
 import net.akehurst.language.reference.asm.ReferenceExpressionPropertyDefault
@@ -102,10 +103,11 @@ class ReferenceResolverSimple(
     private val _locationMap: LocationMap,
     private val _accessor: ObjectGraphAccessorMutator,
     /**
-     * the declared global identity ('globally-identify') of an element, used to look up 'refers-to T by global-identifier' (I5, I10);
-     * null if it has none
+     * identity design v5.1 rule 9, Part D: looks up, through the identity index of the domain, the objects whose 'globally-identify' identity
+     * is the name (as a List of Strings) and whose type is one of the types (or a subtype): one object per identity definition searched;
+     * [net.akehurst.language.reference.asm.IdentityIndex.FOUND_WRONG_TYPE] stands for an object found that is not of the types
      */
-    private val globalIdentityForLookup: (AsmStructure) -> List<String>? = { null },
+    private val lookupByIdentityIndex: (types: List<TypeDefinition>, name: List<String>) -> List<Any> = { _, _ -> emptyList() },
     /** what is done with a reference that is already resolved (CN8) */
     private val resolvedReferenceHandling: ResolvedReferenceHandling = ResolvedReferenceHandling.RESOLVE_AGAIN
 ) : AsmTreeWalker, ElementWalker {
@@ -206,10 +208,11 @@ class ReferenceResolverSimple(
      * Identity rule 10 (iv), DP98a, DP104a: a stored Set or OrderedSet is never merged or rebuilt at resolution or at the end of a step; it keeps
      * every element as built or written, and reading it merges (see the accessor). Here, at the end of the step, a stored Set held in an
      * AsmStructure (directly, or inside a List, a tuple or another Set) whose elements clash (two different '==' objects, e.g. once the
-     * identities have been computed or the references resolved) is reported, naming the property; nothing is changed.
+     * identities have been computed or the references resolved) is reported, naming the property, unless reading it in this step already
+     * gave that ERROR ([alreadyReported]); nothing is changed.
      * Objects other than AsmStructures hold Kotlin collections, which agl checks when it reads them (K3, R1).
      */
-    fun reportClashingSets(roots: List<Any>) {
+    fun reportClashingSets(roots: List<Any>, alreadyReported: (element: Any, property: String) -> Boolean = { _, _ -> false }) {
         _elements.traverseDepthFirst(roots, object : ElementWalker {
             override fun beforeRoot(root: Any) {}
             override fun afterRoot(root: Any) {}
@@ -217,6 +220,8 @@ class ReferenceResolverSimple(
             override fun beforeElement(element: Any) {
                 if (element !is AsmStructure) return
                 element.propertyOrdered.forEach { p ->
+                    // reported once: not again if reading it in this step already gave the ERROR (EXP-161)
+                    if (alreadyReported.invoke(element, p.name.value)) return@forEach
                     clashIn(p.value)?.let { msg ->
                         raiseError(element, ReferencesIssues.REF_076_STORED_SET_CLASH, "Property '${p.name.value}' of '${element.typeName.value}': $msg")
                     }
@@ -958,40 +963,28 @@ class ReferenceResolverSimple(
 
     // ---- lookup by global identity ----
 
-    /** declared global identity -> the elements (of every sentence in the context) that have it, built when first needed */
-    private val _byGlobalIdentity: Map<List<String>, List<Any>> by lazy {
-        val map = mutableMapOf<List<String>, MutableList<Any>>()
-        val visited = IdentitySet<Any>()
-        // only an AsmStructure stores a declared global identity; the elements of other objects (e.g. Kotlin objects) are walked for theirs
-        fun walk(el: Any) {
-            if (!visited.add(el)) return
-            if (el is AsmStructure) globalIdentityForLookup.invoke(el)?.let { map.getOrPut(it) { mutableListOf() }.add(el) }
-            _elements.containedElementsOf(el).forEach { walk(it) }
-        }
-        val roots = sentenceContext.scopeForSentence.values.flatMap { sentenceRootsOf(it) } + _containersRecordedFor
-        roots.forEach { walk(it) }
-        map
-    }
-
     /**
-     * 'refers-to T by global-identifier' (I5, I10): the referring value is the declared global identity of the target,
-     * found among the elements of the sentences in the context, not in the scopes
+     * identity design v5.1 rule 9 (I5, I10): the referring value is the 'globally-identify' identity of the target (a List of Strings),
+     * found through the identity index of the domain (Part D: by declaring type, then by instance), not in the scopes
      */
     private fun handleCreateReferenceByGlobalIdentity(self: Any, type: TypeInstance, refExpr: ReferenceExpressionPropertyDefault, qName: List<String>, index: Int? = null) {
         val referredToTypes = refExpr.refersToTypeDefinition
-        val targets = (_byGlobalIdentity[qName] ?: emptyList()).filter { el ->
-            val itemType = _elements.typeOf(el).resolvedDefinitionOrNull ?: StdLibDefault.NothingType.resolvedDefinition
-            referredToTypes.any { td -> itemType.conformsTo(td) }
-        }
+        val answers = lookupByIdentityIndex.invoke(referredToTypes, qName)
+        val wrongType = answers.any { it === IdentityIndex.FOUND_WRONG_TYPE }
+        val targets = answers.filterNot { it === IdentityIndex.FOUND_WRONG_TYPE }
         val referringProperty = refExpr.referringPropertyPath.propertyFor(self, type, index)
         when {
             targets.isEmpty() -> {
-                raiseError(self, ReferencesIssues.REF_037_NOT_RESOLVED, "Reference '${qName.joinToString("/")}' not resolved, no element of type(s) ${refExpr.refersToTypeDefinition.map { it.name }} has that global identity")
+                val why = if (wrongType) " (an object has that global identity, but it is not of those types)" else ""
+                raiseError(self, ReferencesIssues.REF_037_NOT_RESOLVED, "Reference '${qName.joinToString("/")}' not resolved, no element of type(s) ${refExpr.refersToTypeDefinition.map { it.name }} has that global identity$why")
                 createReference(self, referringProperty, null, qName)
             }
 
             1 < targets.size -> {
-                raiseError(self, ReferencesIssues.REF_038_AMBIGUOUS_REFERENCE, "Reference '${qName.joinToString("/")}' is ambiguous, ${targets.size} elements of type(s) ${refExpr.refersToTypeDefinition.map { it.name }} have that global identity")
+                raiseError(
+                    self, ReferencesIssues.REF_038_AMBIGUOUS_REFERENCE,
+                    "Reference '${qName.joinToString("/")}' is ambiguous, ${targets.size} elements of type(s) ${refExpr.refersToTypeDefinition.map { it.name }} have that global identity"
+                )
                 createReference(self, referringProperty, null, qName)
             }
 

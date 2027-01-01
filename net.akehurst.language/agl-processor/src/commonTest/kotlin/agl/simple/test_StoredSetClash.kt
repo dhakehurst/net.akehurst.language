@@ -120,7 +120,8 @@ class test_StoredSetClash {
     @Test
     fun same_target__set_keeps_both__reported_at_end_of_step__reading_is_the_error() {
         val res = processor.process("class A group link l -> A link m -> A", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
-        assertEquals(listOf("REF-076"), res.allIssues.errors.map { it.code?.value }, res.allIssues.toString())
+        // the two links are also duplicates (identity rule 7, REF-077, reported first, rule 10 (iii) before (iv))
+        assertEquals(listOf("REF-077", "REF-076"), res.allIssues.errors.map { it.code?.value }, res.allIssues.toString())
         val unit = res.asm!!.root.first() as AsmStructure
         // the stored Set keeps both links
         assertEquals(2, (unit.getProperty(PropertyValueName("link")) as Collection<*>).size)

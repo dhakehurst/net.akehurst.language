@@ -155,18 +155,18 @@ class test_SemanticAnalyserSimple_globalIdentity {
 
     @Test
     fun duplicate_declared_identities__error() {
-        // GI6
+        // GI6 replaced by identity rule 7: equal 'globally-identify' identities are duplicates (REF-077), reported at the later object
         val e = process("def a global x.y def b global x.y def c global z").allIssues.errors.map { it.message }
-        assertEquals(2, e.size, e.toString())
-        assertTrue(e.all { it.startsWith("The global identity 'x/y'") }, e.toString())
+        assertEquals(1, e.size, e.toString())
+        assertTrue(e.all { it.startsWith("The identity 'x::y' of this 'test.Test.Def' is also the identity of 1 other object(s)") }, e.toString())
     }
 
     @Test
-    fun declared_identity_same_as_a_deduced_identity__error() {
-        // GI6: declared and deduced identities are compared together
+    fun declared_identity_same_as_the_name_path_of_another_type__no_error() {
+        // identity design v5.1: there is no deduced identity any more; a 'globally-identify' identity and the scope names of an object of another
+        // type (another identity definition) are not duplicates (rule 7 compares qualified identities of one definition)
         val e = process("package P { } def d global P").allIssues.errors.map { it.message }
-        assertEquals(2, e.size, e.toString())
-        assertTrue(e.all { it.startsWith("The global identity 'P'") }, e.toString())
+        assertEquals(emptyList(), e, e.toString())
     }
 
     @Test

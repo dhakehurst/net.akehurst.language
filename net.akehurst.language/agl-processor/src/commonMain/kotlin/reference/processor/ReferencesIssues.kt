@@ -251,4 +251,7 @@ object ReferencesIssues {
 
     /** identity rule 5, rule 10 (iv) (DP98a, DP104a): at the end of a step a stored Set or OrderedSet holds two different objects that are '=='; it keeps both, reading it is an error. */
     val REF_076_STORED_SET_CLASH = LanguageIssueDefinition("REF-076", "Two different objects in the Set are '==' (equal identity): hold them in a List, give them a distinguishing identity, or use a 'value' type (see 'Identity' in the references documentation).")
+
+    /** identity rule 7 (Part D): two different objects of one domain have equal qualified identities (only the outermost pair is reported), unless their type is shared (rule 8). */
+    val REF_077_DUPLICATE_IDENTITY = LanguageIssueDefinition("REF-077", "Make the identity or its parent distinguish them (see 'Identity' in the references documentation).")
 }

@@ -72,13 +72,13 @@ class test_ObjectIdentity {
             }
 
         /**
-         * REF-032 (a name twice in one scope) is today's duplicate check by scopes; stage D replaces it by rule 7 (duplicates by qualified identity),
-         * under which two classes of one name under two packages with an identity are no duplicates
+         * duplicates are allowed here: these tests make equal objects on purpose; rule 7 reports them (REF-077, which replaces REF-032 for types
+         * with an identity; REF-032 stays for lookup names); two classes of one name under two packages with an identity are no duplicates
          */
         fun process(sentence: String, body: String, errorsAllowed: Boolean = false): Pair<LanguageProcessor<Asm, *>, ProcessResult<Asm>> {
             val p = processor(body)
             val result = p.process(sentence, Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
-            if (errorsAllowed.not()) assertTrue(result.allIssues.errors.none { it.code?.value != "REF-032" }, result.allIssues.toString())
+            if (errorsAllowed.not()) assertTrue(result.allIssues.errors.none { it.code?.value !in setOf("REF-032", "REF-077") }, result.allIssues.toString())
             return Pair(p, result)
         }
 

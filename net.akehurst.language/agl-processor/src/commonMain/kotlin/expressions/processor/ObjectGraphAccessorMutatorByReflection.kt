@@ -1337,9 +1337,20 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
 
     /** BT2: reading [propertyName] of [obj] threw [e]: an ERROR, the value is \$nothing */
     /** BT2: an exception from a bound accessor is an ERROR, the read gives \$nothing; the exception is the issue's data (A4) */
+    /**
+     * identity rule 10 (iv): the (object, property) pairs whose reading through this accessor gave the clash ERROR EXP-161, so that the end of the
+     * step reports a stored Set only once; cleared by the one that owns the step ([clearClashesReportedOnRead])
+     */
+    private val _clashesReportedOnRead = net.akehurst.language.agl.simple.IdentityMap<Any, MutableSet<String>>()
+
+    fun clashReportedOnRead(obj: Any, propertyName: String): Boolean = true == _clashesReportedOnRead[obj]?.contains(propertyName)
+    fun clearClashesReportedOnRead() = _clashesReportedOnRead.clear()
+
     private fun accessorFailed(obj: Any, propertyName: String, e: Throwable): TypedObject =
-        if (e is AglValueClashException) issueErrorReturnNothing(null, ExpressionsIssues.EXP_161_EQUAL_OBJECTS_MERGED, "Reading property '$propertyName': ${e.message}.")
-        else issueErrorReturnNothing(null, ExpressionsIssues.EXP_137_PROPERTY_READ_FAILED, readingPropertyFailedMessage(obj, propertyName, e), e)
+        if (e is AglValueClashException) {
+            _clashesReportedOnRead.getOrPut(obj) { mutableSetOf() }.add(propertyName)
+            issueErrorReturnNothing(null, ExpressionsIssues.EXP_161_EQUAL_OBJECTS_MERGED, "Reading property '$propertyName': ${e.message}.")
+        } else issueErrorReturnNothing(null, ExpressionsIssues.EXP_137_PROPERTY_READ_FAILED, readingPropertyFailedMessage(obj, propertyName, e), e)
 
     /** EP14: neither the type nor the object has property [propertyName]: a type error, without data, the value is \$nothing */
     private fun propertyNotFound(obj: Any, propertyName: String): TypedObject =
