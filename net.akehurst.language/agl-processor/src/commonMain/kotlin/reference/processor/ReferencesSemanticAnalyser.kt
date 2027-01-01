@@ -527,6 +527,21 @@ class ReferencesSemanticAnalyser(
             val owner = pd.owner as? StructuredType ?: return@forEach
             allSubtypesOf(owner).forEach { sub -> (sub as? StructuredType)?.property?.firstOrNull { it.name == pd.name && isDerivedFromGrammar(it) }?.let { change(it) } }
         }
+        // a supertype made from the same grammar (a choice) that has the property pulled up: it becomes 'val' too (A14), transitively
+        var grew = true
+        while (grew) {
+            grew = false
+            changed.toList().forEach { pd ->
+                val owner = pd.owner as? StructuredType ?: return@forEach
+                owner.supertypes.mapNotNull { it.resolvedDefinitionOrNull as? StructuredType }.forEach { sup ->
+                    val inherited = sup.findAllPropertyOrNull(pd.name)?.let { TypesDefiningExpressions.declarationOf(it) }
+                    if (null != inherited && inherited.isReadWrite && inherited !in changed && isDerivedFromGrammar(inherited) && inherited.owner.namespace == owner.namespace) {
+                        change(inherited)
+                        grew = true
+                    }
+                }
+            }
+        }
         changed.forEach { pd ->
             val owner = pd.owner as? StructuredType ?: return@forEach
             owner.supertypes.mapNotNull { it.resolvedDefinitionOrNull as? StructuredType }.forEach { sup ->
