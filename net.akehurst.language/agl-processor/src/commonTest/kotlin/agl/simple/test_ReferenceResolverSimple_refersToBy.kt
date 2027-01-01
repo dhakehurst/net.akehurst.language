@@ -193,4 +193,18 @@ class test_ReferenceResolverSimple_refersToBy {
         assertEquals(emptyList(), e)
         assertTrue(w.any { it.contains("'State' is identified by 'List(id, short)', which is not exactly one String") }, w.toString())
     }
+
+    @Test
+    fun REF_073__subtype_identity_reads_a_reference() {
+        val body = """
+            identify State by id
+            identify Trans by target.id
+            references {
+                in Trans { property target refers-to State by short }
+                in Use { property target refers-to Element }
+            }
+        """.trimIndent()
+        val (e, _) = definitionIssues(body)
+        assertTrue(e.any { it.contains("'Trans' is identified by 'target.id', which reads the reference 'target'") }, e.toString())
+    }
 }

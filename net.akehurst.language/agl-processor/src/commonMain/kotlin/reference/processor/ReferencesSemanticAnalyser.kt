@@ -1083,7 +1083,7 @@ class ReferencesSemanticAnalyser(
      * - 'refers-to T by e': 'e', evaluated on a T, must give a String (ERROR REF-075)
      * - 'refers-to T' (no 'by', no 'refer-to' line for T): T is looked up by its identity, which must be exactly one String (a 'globally-identify':
      *   also a List of Strings) and read no reference (ERROR REF-073; a 'globally-identify' reading a reference REF-024);
-     *   a subtype's own identity that is not exactly one String is a WARNING (REF-074)
+     *   a subtype's own identity that is not exactly one String is a WARNING (REF-074), one that reads a reference an ERROR (REF-073)
      * - looked up through the identity index: 'from' and 'refers-to entry' do not apply (REF-022, REF-018)
      */
     private fun checkLookup(refExpr: ReferenceExpressionPropertyDefault, what: String) {
@@ -1159,8 +1159,9 @@ class ReferencesSemanticAnalyser(
             if (isError) raiseError(refExpr, ReferencesIssues.REF_073_REFERS_TO_IDENTITY_NOT_A_NAME, msg)
             else raiseWarning(refExpr, ReferencesIssues.REF_074_REFERS_TO_SUBTYPE_IDENTITY_NOT_A_NAME, msg)
         }
+        // Part C (1 January 2027): an identity that reads a reference is an ERROR also for a subtype searched with T
         val reads = d.expression?.let { referencesReadBy(it, d.declaringType) } ?: emptyList()
-        if (isError) reads.forEach { p ->
+        reads.forEach { p ->
             when (d.kind) {
                 IdentityDefinitionKind.GLOBAL -> raiseError(
                     refExpr, ReferencesIssues.REF_024_GLOBAL_IDENTITY_READS_REFERENCE,
