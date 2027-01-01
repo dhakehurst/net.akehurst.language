@@ -590,6 +590,11 @@ class M2mTransformExecution(
 
     val usedWhens = mutableListOf<UsedWhen>()
 
+    /** DP65a, enforce: a binding applied for one combination of the partners of its rule's binding 'when' calls (variable to partner) */
+    class WhenPartnerBinding(val rule: M2mTransformRule, val matched: Map<String, TypedObject>, val partners: Map<String, TypedObject>)
+
+    val whenPartnerBindings = mutableListOf<WhenPartnerBinding>()
+
     /** enforce, B5: true while the used 'when's are evaluated again */
     var recheck = false
 

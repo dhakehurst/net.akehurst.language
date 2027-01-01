@@ -3337,6 +3337,8 @@ class M2mTransformInterpreterCombined(
                 val (holds, after) = executeWhen(m2mExecution, u.rule, u.whenExpression, u.evc)
                 val bound = after.allVisibleNamedValues().filterKeys { null == u.evc.getOrInParent(it) }
                 val sameBound = holds.not() || (bound.keys == u.bound.keys && bound.all { (k, v) -> M2mTraceKey.same(v, u.bound[k]!!) })
+                // DP65a: a 'when' whose binding calls had no partner yet is not a final 'false': a partner that appeared later gave a further binding
+                if (u.holds.not() && holds && appliedAsFurtherBinding(m2mExecution, u, after)) continue
                 if (holds != u.holds || sameBound.not()) {
                     val what = when {
                         holds != u.holds -> "it ${if (u.holds) "held" else "did not hold"} when enforce used it, but ${if (holds) "holds" else "does not hold"} on the final models"
@@ -3347,6 +3349,19 @@ class M2mTransformInterpreterCombined(
             }
         } finally {
             m2mExecution.recheck = false
+        }
+    }
+
+    /** DP65a: a binding of [u]'s rule with the source values of [u] and the partners its binding calls bind on the final models ([after]) was applied */
+    private fun appliedAsFurtherBinding(m2mExecution: M2mTransformExecution, u: M2mTransformExecution.UsedWhen, after: EvaluationContext): Boolean {
+        val sites = bindingCallSites(m2mExecution, u.rule)
+        if (sites.isEmpty()) return false
+        val partners = sites.map { (_, v) -> Pair(v, after.getOrInParent(v) ?: return false) }
+        val values = u.evc.allVisibleNamedValues()
+        return m2mExecution.whenPartnerBindings.any { b ->
+            b.rule === u.rule &&
+                b.matched.all { (k, v) -> values[k]?.let { M2mTraceKey.same(it, v) } ?: true } &&
+                partners.all { (v, o) -> b.partners[v]?.let { M2mTraceKey.same(it, o) } ?: false }
         }
     }
 
@@ -3766,6 +3781,9 @@ class M2mTransformInterpreterCombined(
                                 val keyVars = sites.fold(allVars) { acc, (_, v) -> whenResult.second.getOrInParent(v)?.let { acc.withVariable("§when $v", it) } ?: acc }
                                 if (sites.isEmpty() || isAlreadyApplied(m2mExecution, rule, keyVars, parameterArguments(rule) { ruleArguments[it] }).not()) {
                                     markApplied(m2mExecution, rule, keyVars, parameterArguments(rule) { ruleArguments[it] })
+                                    if (sites.isNotEmpty()) m2mExecution.whenPartnerBindings.add(
+                                        M2mTransformExecution.WhenPartnerBinding(rule, allVars.matchedVariables, sites.mapNotNull { (_, v) -> whenResult.second.getOrInParent(v)?.let { Pair(v, it) } }.toMap())
+                                    )
                                     val whereClauseSteps = compileRelationWhereClause(m2mExecution, rule, whenResult.second)
                                     enterUnitBinding(m2mExecution, rule, unitKey)
                                     try {
@@ -4210,8 +4228,13 @@ class M2mTransformInterpreterCombined(
 
                 is WhenNode.And -> when (f.phase) {
                     0 -> { f.phase = 1; stack.add(WhenFrame(n.left, f.evcIn)) }
-                    1 -> when (result) {
-                        WhenValue.FALSE, WhenValue.ERROR -> { resultEvc = f.evcIn; stack.removeLast() }
+                    1 -> when {
+                        WhenValue.FALSE == result || WhenValue.ERROR == result -> { resultEvc = f.evcIn; stack.removeLast() }
+                        // A7: the right operand reads a variable that the left one has not bound yet (it waits): its value is not known, so it is not
+                        // evaluated (before, it was, with the variable missing: a false 'false' and a warning) and the 'and' keeps the left's value
+                        WhenValue.TRUE != result && M2mWhenCalls.readsUnbound(n.right, M2mWhenCalls.callVariables(n.left).filter { null == f.evcIn.getOrInParent(it) }.toSet()) -> {
+                            resultEvc = f.evcIn; stack.removeLast()
+                        }
                         else -> { f.phase = 2; f.left = result; stack.add(WhenFrame(n.right, if (WhenValue.TRUE == result) resultEvc else f.evcIn)) }
                     }
                     else -> {

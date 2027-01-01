@@ -895,6 +895,34 @@ class test_m2mTransform_updateTargets {
         assertEquals(listOf("aa", "ab", "ba", "bb"), plains, text(res).toString())
     }
 
+    // DP65a (David 30 Dec 2026): a binding call whose partner a later top rule builds gives a further binding once the partner is there, in either
+    // rule order; the first answer (no partner yet) is not a final 'false', so the end re-check (B5) reports nothing (before: M2M-112 when Ask came first)
+    @Test
+    fun binding_call_partner_built_by_a_later_rule_gives_a_further_binding_in_either_order() {
+        val ask = """
+            top relation Ask {
+              domain s c: Circle { name == n }
+              domain d p: Plain { label == n }
+              when { related AnyDisc { s := c  d := x } and x.size == '9' }
+            }
+        """
+        val rest = """
+            relation AnyDisc {
+              domain s c: Circle { name == n }
+              domain d t: Disc { label == n }
+            }
+            top relation Later {
+              domain s c: Circle { name == n }
+              domain d t: Disc { label == n  size == '9' }
+            }
+        """
+        for (rules in listOf(ask + rest, rest + ask)) {
+            val res = run(targetGraph(discByLabel), rules, "circle c r 5")
+            assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+            assertEquals(1, res.targets.count { it.type.typeName.value == "Plain" }, text(res).toString())
+        }
+    }
+
     // DP65a (David 31 Dec 2026): a partner that appears later gives a further binding for a called rule too. CopyTo is called by the Drawing's rule, before
     // the Disc b exists; when Disc b is there, CopyTo gets a further binding, which sets the tag of the same Drawing (the application it belongs to)
     @Test
