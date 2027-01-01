@@ -358,6 +358,13 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
      */
     fun <T> withValueLookupDomain(roots: List<Any>, body: () -> T): T = body()
 
+    /**
+     * Value lookups (DP106a): how many times a lookup property has been read through this accessor-mutator (and its fronts), found or not, with or
+     * without a search installed; an m2m partner search compares it before and after computing an identity, to know whether the identity reads a
+     * lookup of the target. By default 0 (no lookups are read).
+     */
+    val lookupReadCount: Long get() = 0
+
     /** type.allResolvedProperty, cached while in a run (see [beginTypeCache]) */
     fun allResolvedPropertyOf(type: TypeInstance): List<PropertyDeclarationResolved> = type.allResolvedProperty
 

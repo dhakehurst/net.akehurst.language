@@ -48,7 +48,8 @@ import net.akehurst.language.types.api.TypeInstance
  *    same definition and a qualified identity equal to the one the object the template would build has at its place (so in the partner of its
  *    uniqueness parent, or in the whole target if it has none), objects built earlier in the run included (Q17), all judged on the target as it is now
  *    (DP102a). Two candidates are an ERROR (parts of a shared type count as one); a partner of another runtime type than the template's type or a
- *    subtype is an ERROR with the deletion switch off, and is replaced with it on (DP99a); an identity that reads a name not resolved yet is DP97a:
+ *    subtype is an ERROR with the deletion switch off, and is replaced with it on (DP99a); an identity that reads a name not resolved yet, or a
+ *    lookup property that searches the target (R14, DP106a), is DP97a:
  *    a candidate from before the run at the place that already matches, else the object is built;
  * 2. if the type has no identity definition, or the object would have no identity: the relation's pivots, for the root object of a relation: the object
  *    of the template's type whose pivot properties have the pivot values.
@@ -243,7 +244,10 @@ internal class M2mTargetPartners(
         /** the object would have no identity (a value, or a part of it, is \$nothing): as [NoDefinition] (#93 step 3, DP97a) */
         object NoIdentity : Wanted()
 
-        /** the identity reads a name (or holds an object whose identity reads one) that is resolved only at the end of the run: DP97a */
+        /**
+         * the identity reads a name (or holds an object whose identity reads one) that is resolved only at the end of the run, or a lookup property
+         * that searches the target (R14, DP106a): DP97a
+         */
         object Waiting : Wanted()
 
         /** the identity cannot be computed without building the object (the target's objects are not AsmStructures) */
@@ -270,11 +274,17 @@ internal class M2mTargetPartners(
         }
         _scratch = scratch
         _scratchOwner = owner
+        val lookupsBefore = og.lookupReadCount
         return try {
-            when (val id = ids.computeWith(scratch, def, ObjectIdentities.Moment.END_OF_STEP)) {
-                is ObjectIdentity.Known -> Wanted.Known(def, id.qualified)
-                ObjectIdentity.Waiting -> Wanted.Waiting
-                ObjectIdentity.None -> Wanted.NoIdentity
+            val id = ids.computeWith(scratch, def, ObjectIdentities.Moment.END_OF_STEP)
+            when {
+                // R14, DP106a (David 1 Jan 2027): an identity that reads a lookup property searching the target is treated as DP97a with DP103a
+                og.lookupReadCount != lookupsBefore -> Wanted.Waiting
+                else -> when (id) {
+                    is ObjectIdentity.Known -> Wanted.Known(def, id.qualified)
+                    ObjectIdentity.Waiting -> Wanted.Waiting
+                    ObjectIdentity.None -> Wanted.NoIdentity
+                }
             }
         } finally {
             _scratch = null
@@ -296,7 +306,10 @@ internal class M2mTargetPartners(
         val ids = _ids ?: return
         fun indexOne(o: TypedObject) {
             val k = key(o)
-            when (val id = ids.compute(k.obj, ObjectIdentities.Moment.END_OF_STEP)) {
+            val lookupsBefore = og.lookupReadCount
+            val computed = ids.compute(k.obj, ObjectIdentities.Moment.END_OF_STEP)
+            // R14, DP106a: an identity that reads a lookup of the target is known only at DP94a: it waits, as one that reads an unresolved name
+            when (val id = if (og.lookupReadCount != lookupsBefore) ObjectIdentity.Waiting else computed) {
                 is ObjectIdentity.Known -> {
                     _qid[k] = id.qualified
                     _byQid.getOrPut(id.qualified) { mutableListOf() }.add(o)
@@ -418,9 +431,95 @@ internal class M2mTargetPartners(
         }
         if (back) {
             // the replacing objects are not in the model (a top-level one is left out of the result), the old ones are not replaced
-            _withdrawn.addAll(_replaced.values.map { it.second })
+            val news = _replaced.values.map { it.second }
+            _withdrawn.addAll(news)
             _replaced.clear()
+            releaseHoldingsOf(news)
         }
+    }
+
+    /**
+     * DP114a (David 1 Jan 2027, Part III after DP99a): the objects [gone] built to replace others, with everything under them, are held by no object
+     * of the result; every holding of them by an object of the result is released as in Part I's release of old objects: a name that found one is
+     * made unresolved again; a holding with no text is removed: unlinked at an association end, taken out of a collection, \$nothing in a nullable
+     * single property, a failed reference in a non-nullable one (recheck K9, K13)
+     */
+    private fun releaseHoldingsOf(gone: List<TypedObject>) {
+        val goneSet = IdentitySet<Any>()
+        fun close(o: TypedObject) {
+            if (og.isNothing(o) || goneSet.add(og.untyped(o)).not()) return
+            val type = typeOf(o)
+            if (type.resolvedDefinitionOrNull !is StructuredType) return
+            AssociationEnds.allProperty(type).filter { it.isComposite && it.isStored }.forEach { p ->
+                val v = quietGet(o, p.name.value)
+                when {
+                    og.isNothing(v) -> Unit
+                    v.type.isCollection -> og.forEachIndexed(v) { _, el -> close(el) }
+                    else -> close(v)
+                }
+            }
+        }
+        gone.forEach { close(it) }
+        if (gone.isEmpty()) return
+        fun isGone(x: Any?): Boolean = null != x && goneSet.contains(x)
+        val byReflection = og as? net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByReflection
+        val visited = IdentitySet<Any>()
+        fun visit(o: TypedObject) {
+            if (og.isNothing(o) || isGone(og.untyped(o)) || visited.add(og.untyped(o)).not()) return
+            val type = typeOf(o)
+            if (type.resolvedDefinitionOrNull !is StructuredType) return
+            AssociationEnds.allProperty(type).filter { it.isStored }.forEach { p ->
+                val name = p.name.value
+                if (p.isComposite) {
+                    val v = quietGet(o, name)
+                    when {
+                        og.isNothing(v) -> Unit
+                        v.type.isCollection -> og.forEachIndexed(v) { _, el -> visit(el) }
+                        else -> visit(v)
+                    }
+                    return@forEach
+                }
+                if (p.isPrimitive) return@forEach
+                byReflection?.linksAt(o, name)?.let { links ->
+                    links.filter { isGone(it.first) }.forEach { (target, _) -> byReflection.unlink(o, name, target) }
+                    return@forEach
+                }
+                val u = og.untyped(o)
+                val raw = (u as? net.akehurst.language.asm.api.AsmStructure)?.getPropertyOrNull(PropertyValueName(name))
+                fun released(el: Any?): Boolean = when (el) {
+                    is net.akehurst.language.asm.api.AsmReference -> {
+                        if (isGone(el.value)) el.resetResolution()
+                        false
+                    }
+                    else -> isGone(el)
+                }
+                when {
+                    null != raw && raw is List<*> -> {
+                        val kept = raw.filterNot { released(it) }
+                        if (kept.size != raw.size) og.setProperty(o, name, og.createCollection(quietGet(o, name).type, kept.map { og.toTypedObject(it!!, StdLibDefault.AnyType) }))
+                    }
+                    null != raw -> if (released(raw)) when {
+                        p.typeInstance.isNullable -> og.setProperty(o, name, og.nothing())
+                        else -> (u as? AsmStructureSimple)?.setProperty(PropertyValueName(name), net.akehurst.language.asm.simple.AsmReferenceSimple("", null).also { it.resolutionFailed() })
+                    }
+                    else -> {
+                        val v = quietGet(o, name)
+                        when {
+                            og.isNothing(v) -> Unit
+                            v.type.isCollection -> {
+                                val els = mutableListOf<TypedObject>()
+                                var changed = false
+                                og.forEachIndexed(v) { _, el -> if (isGone(og.untyped(el))) changed = true else els.add(el) }
+                                if (changed) og.setProperty(o, name, og.createCollection(v.type, els))
+                            }
+                            isGone(og.untyped(v)) && p.typeInstance.isNullable -> og.setProperty(o, name, og.nothing())
+                            else -> Unit
+                        }
+                    }
+                }
+            }
+        }
+        currentRoots().filterNot { isGone(og.untyped(it)) }.forEach { visit(it) }
     }
 
     private val _withdrawn = mutableListOf<TypedObject>()

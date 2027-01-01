@@ -185,7 +185,9 @@ With the deletion switch on, an object found by identity whose type is not the t
 object is built at once and stands at the old object's place (in a `List` or `OrderedSet` at its position); from then on the old object is not
 there for identities, partner searches, duplicates and matching, and no name finds it. After all bindings, the old object is deleted as an object
 with no source is (with what it contains, its links with no written name unlinked), if no other binding relates to it and no kept object refers to
-it or to anything in it. Otherwise the binding gets an error (M2M-141), nothing is deleted, and the old object stands at its place as before. An
+it or to anything in it. Otherwise the binding gets an error (M2M-141), nothing is deleted, and the old object stands at its place as before. The
+same happens when nothing is deleted because the run has an error, or because the end re-check undoes the deletions: the new object, with what
+it holds, is not in the result, and what referred to it lets go (a name is unresolved again, a link or collection entry is removed). An
 old object held by its owner in a `val` or non-nullable single-valued property, or linked at an association end that unlinking would change, is
 not replaced: the binding gets an error at once (M2M-140).
 
