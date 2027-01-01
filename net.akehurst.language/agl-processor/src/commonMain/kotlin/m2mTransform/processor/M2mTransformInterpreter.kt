@@ -670,6 +670,21 @@ class M2mTransformExecution(
 
     /** counts the entries added; [targetModelObjects] is built again when it changed */
     private var _recordsVersion = 0
+
+    /** changes whenever an entry is added, so whenever [targetModelObjects] may give other objects */
+    val targetModelVersion: Int get() = _recordsVersion
+
+    /**
+     * the index of 'related' questions ([M2mRelatedIndex]): for a target type and a String constructor 'val' property, the positions of the
+     * candidate objects by the value of that property, with the version of the candidates it was built for
+     */
+    internal val relatedIndex = mutableMapOf<Pair<String, String>, Triple<Int, List<TypedObject>, Map<String, List<Int>>>>()
+
+    /** for [relatedIndex]: the value of a String constructor 'val' of an object, by property name and object (it never changes) */
+    internal val relatedIndexValue = mutableMapOf<String, net.akehurst.language.agl.simple.IdentityMap<Any, Any>>()
+
+    /** 'related' questions: the target model objects of a type, with the [targetModelVersion] they were listed for */
+    internal val relatedCandidates = mutableMapOf<String, Pair<Int, List<TypedObject>>>()
     private var _targetModelObjectsVersion = -1
     private var _targetModelObjects: List<TypedObject> = emptyList()
 
