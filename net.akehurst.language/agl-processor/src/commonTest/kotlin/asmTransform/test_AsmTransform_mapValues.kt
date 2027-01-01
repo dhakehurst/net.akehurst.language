@@ -137,9 +137,10 @@ class test_AsmTransform_mapValues {
     @Test
     fun map_getOrNothing_by_key() {
         // EP63, C11 (David 28 Dec 2026): m.getOrNothing(k) gives the value for the key, $nothing when absent (m[k] fails for a missing key)
+        // ('used' stays 'ref': the Decl is owned by the Map in 'declaration', a 'cmp' 'used' would own it twice, EXP-158/EXP-159)
         val proc = Agl.processorFromStringSimple(
             GrammarString(GRAMMAR),
-            typeStr = TypesString(TYPES.replace("ref var used: Decl?", "cmp var used: Decl?")),
+            typeStr = TypesString(TYPES),
             transformStr = AsmTransformString(
                 """
                 namespace test
@@ -158,7 +159,8 @@ class test_AsmTransform_mapValues {
         ).also { assertTrue(it.issues.errors.isEmpty(), it.issues.toString()) }.processor!!
         val res1 = proc.process("b { a : x ; b : y ; }")
         assertTrue(res1.allIssues.errors.isEmpty(), res1.allIssues.toString())
-        val used = (res1.asm!!.root.first() as AsmStructure).getProperty(PropertyValueName("used")) as AsmStructure
+        val usedValue = (res1.asm!!.root.first() as AsmStructure).getProperty(PropertyValueName("used"))
+        val used = ((usedValue as? AsmReference)?.value ?: usedValue) as AsmStructure
         assertEquals("y", used.getProperty(PropertyValueName("value")))
         val res2 = proc.process("c { a : x ; }")
         assertTrue(res2.allIssues.errors.isEmpty(), res2.allIssues.toString())
