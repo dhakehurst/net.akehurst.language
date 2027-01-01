@@ -277,6 +277,24 @@ class test_m2mTransform_deletionSwitch {
         assertEquals("5", props(res.targets[0].untyped, "size").toString())
     }
 
+    // Q23 (David 31 Dec 2026): an extending rule may add 'unique' (it only narrows the extending rule); dropping it is a static ERROR (M2M-138)
+    @Test
+    fun an_extending_rule_may_add_unique() {
+        val rules = """
+            relation CircleToDiscBase {
+              domain s c: Circle { name == n  radius == Radius { number == r } }
+              domain d t: Disc { label == n  size == r }
+            }
+            top relation CircleToDisc : CircleToDiscBase {
+              unique domain s c: Circle { name == n  radius == Radius { number == r } }
+              domain d t: Disc { label == n  size == r }
+            }
+        """
+        val res = run(targetGraph(discByLabel), rules, "circle a r 5 circle a r 5")
+        assertTrue(codes(res).contains("M2M-138").not(), res.issues.toString())
+        assertTrue(codes(res).contains("M2M-132"), res.issues.toString())
+    }
+
     // 'unique domain' on a mapping (its target written as a construction finds its partner as a relation's does): tested by enforce and check alike
     private val UNIQUE_CIRCLE_MAPPING = """
         top mapping CircleToDisc {
@@ -342,7 +360,7 @@ class test_m2mTransform_deletionSwitch {
     }
 
     // enforce's choice of P (i) (recheck3 E1, recheck4 A1): a choice that check accepts on the target before the run is taken. Circle a fits the
-    // discs x and y, circle b only x, and the circle side is 'unique' for both rules (they extend one rule); call by call, a would take x first and
+    // discs x and y, circle b only x, and the circle side is 'unique' for both rules (they extend one rule and keep its marker, Q23); call by call, a would take x first and
     // b would then be the 'unique' ERROR; the choice that check accepts gives a y and b x
     private val CHOICE_BY_RULES = """
         abstract top rule CircleToDisc {
@@ -350,11 +368,11 @@ class test_m2mTransform_deletionSwitch {
           domain d t: Disc
         }
         relation AToDisc : CircleToDisc {
-          domain s c: Circle { name == 'a'  radius == Radius { number == r } }
+          unique domain s c: Circle { name == 'a'  radius == Radius { number == r } }
           domain d t: Disc { size == r }
         }
         relation BToX : CircleToDisc {
-          domain s c: Circle { name == 'b' }
+          unique domain s c: Circle { name == 'b' }
           domain d t: Disc { label == 'x' }
         }
     """
@@ -407,7 +425,7 @@ class test_m2mTransform_deletionSwitch {
     }
 
     // enforce's choice of P (i) for a collection call (David 31 Dec 2026, 16:56 CET): the pairs of a 'relate all' come from the choice that check
-    // accepts on the target before the run. Point 1 fits the discs 7 and 8, point 3 only 7, and the point side is 'unique' (both rules extend one);
+    // accepts on the target before the run. Point 1 fits the discs 7 and 8, point 3 only 7, and the point side is 'unique' (both rules extend one and keep its marker, Q23);
     // element by element, point 1 would take 7 and point 3 would then be the 'unique' ERROR; the choice that check accepts gives 1 -> 8, 3 -> 7
     private val COLLECTION_CHOICE_RULES = """
         top relation SquareToBoard {
@@ -420,11 +438,11 @@ class test_m2mTransform_deletionSwitch {
           domain d t: Disc
         }
         relation OneToDisc : PointToDisc {
-          domain s p: Point { number == '1'  number2 == y }
+          unique domain s p: Point { number == '1'  number2 == y }
           domain d t: Disc { size == y }
         }
         relation ThreeToSeven : PointToDisc {
-          domain s p: Point { number == '3' }
+          unique domain s p: Point { number == '3' }
           domain d t: Disc { label == '7' }
         }
     """
@@ -447,9 +465,8 @@ class test_m2mTransform_deletionSwitch {
         val model = run(ogD, BUILD_BOARD, "square z { 7 2, 8 2 }")
         assertTrue(model.issues.errors.isEmpty(), model.issues.toString())
         assertEquals(1, model.targets.size)
-        // the discs as a Set (the property's kind); enforce stores the List of the 'relate all' variable as it is (found 31 Dec 2026, reported)
-        val board = model.targets[0].untyped as AsmStructure
-        board.setProperty(PropertyValueName("disc"), LinkedHashSet(props(board, "disc") as List<*>))
+        // the discs are held as a Set, the property's kind (not the List of the 'relate all' variable)
+        assertTrue(props(model.targets[0].untyped, "disc") is Set<*>, props(model.targets[0].untyped, "disc").toString())
         val chk = check(ogD, COLLECTION_CHOICE_RULES, "square z { 1 2, 3 4 }", model.targets, delete = false)
         assertTrue(chk.holds, chk.asString())
         val res = run(ogD, COLLECTION_CHOICE_RULES, "square z { 1 2, 3 4 }", model.targets)
