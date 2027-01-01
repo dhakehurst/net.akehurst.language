@@ -247,6 +247,9 @@ if its link would give a single-valued end two objects, counting the links alrea
 resolved ([REF-054](../issues/references.md#ref-054)), if it would change an end that the other object's key reads
 ([REF-055](../issues/references.md#ref-055)), or if an object would then have two owners or own itself ([REF-056](../issues/references.md#ref-056)).
 Names on both sides that agree (`person p c` and `car c owner p`) make one link. A `val` end may be linked by resolution.
+A single-valued end that is not nullable may be left empty for a while: moving an engine to another car empties the `engine` of the car it was in.
+Reading it then is the error of an unset property. At the end of the step (processing one sentence, including its resolution, or one m2m run),
+such an end is an error if the step emptied it or built its object and it is still empty ([EXP-157](../issues/expressions.md#exp-157)).
 For a Kotlin class bound to a type, its own code keeps the two ends in step (its setters update the opposite end).
 
 ## Union types

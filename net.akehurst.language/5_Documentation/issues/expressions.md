@@ -897,3 +897,19 @@ data Node { cmp var child: List<Node> }
 With `a` owning `b` (`a.child := List(b)`), `b.child := List(a)` would make `a` own itself through `b`. Nothing is set.
 The same holds for a `cmp` association end, also when it is set as the opposite of the end written.
 See [Ownership](../dsl/types.md#ownership).
+
+### EXP-157
+
+**A non-nullable single-valued association end holds no object at the end of the step (error).**
+Hint: Give the end an object before the step ends, or make the end nullable (see 'Associations' in the types documentation).
+
+```
+data Car { }
+data Engine { }
+association { end ref var engine: Engine  end ref var car: Car? }
+```
+
+With `e` in `c1` (`c1.engine := e`), `c2.engine := e` moves `e` to `c2` and empties `c1.engine`. If nothing gives `c1` another engine before
+the step ends (processing one sentence, including its resolution, or one m2m run), that is this error. It is reported for an end that the step
+emptied, or that is on an object the step built. A name at the end that is not resolved is reported by the resolution instead.
+See [Associations](../dsl/types.md#associations).

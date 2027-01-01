@@ -325,4 +325,7 @@ object ExpressionsIssues {
     /** A write would change an association end that a key reads, after the object's constructor has ended (W16 c). */
     val EXP_155_END_READ_BY_KEY = LanguageIssueDefinition("EXP-155", "Set the end when the object is created, or let the key read something else (see 'Associations' in the types documentation).")
     val EXP_156_OWNS_ITSELF = LanguageIssueDefinition("EXP-156", "An object cannot own itself: take it out of its owner first, or hold it by a 'ref' property (see 'Ownership' in the types documentation).")
+
+    /** DP78a: a non-nullable single-valued association end that the step emptied, or on an object the step built, is empty at the end of the step. */
+    val EXP_157_REQUIRED_END_EMPTY = LanguageIssueDefinition("EXP-157", "Give the end an object before the step ends, or make the end nullable (see 'Associations' in the types documentation).")
 }

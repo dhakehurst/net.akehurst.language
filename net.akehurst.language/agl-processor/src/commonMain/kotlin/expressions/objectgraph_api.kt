@@ -329,6 +329,14 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
     /** end of a part started by [beginEndWriteJournal] with [mark]; if [undo], the end writes made since [mark] are undone */
     fun endEndWriteJournal(mark: Int, undo: Boolean) {}
 
+    /**
+     * End of a step (Part I, Def. Domains; GL10: processing one sentence, or one m2m check or enforce run), after resolution and m2m deletion:
+     * the tests of the end of a step are made on what this accessor-mutator wrote during the step (DP78a: a non-nullable single-valued
+     * association end that the step emptied, or that is on an object the step built, and that is still empty, is an ERROR), and the step's
+     * record is dropped. The ERRORs go to [issues]. By default nothing is done.
+     */
+    fun endOfStep(issues: IssueHolder) {}
+
     /** type.allResolvedProperty, cached while in a run (see [beginTypeCache]) */
     fun allResolvedPropertyOf(type: TypeInstance): List<PropertyDeclarationResolved> = type.allResolvedProperty
 

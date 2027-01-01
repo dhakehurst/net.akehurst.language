@@ -2979,6 +2979,8 @@ class M2mTransformInterpreterCombined(
                 }
             }
         }
+        // end of the step (Part I, order at the end of a step): after the deletions, DP78a's test of emptied ends
+        m2mExecution.targetAccessorMutator.endOfStep(m2mExecution.issues)
         // ID1: the created objects are complete, so what depends on the whole target graph is finished (e.g. identities given by scopes)
         // the deletion switch on: deleted top-level objects are not in the result
         val given = (domainGraphs[targetDomainRef] ?: emptyList()).filter { g -> deletedTop.none { it === g } }

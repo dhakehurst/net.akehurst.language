@@ -50,6 +50,7 @@ import net.akehurst.language.expressions.api.FunctionDefinitionFloating
 import net.akehurst.language.expressions.api.TypeReference
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
+import net.akehurst.language.agl.simple.IdentityMap
 import net.akehurst.language.objectgraph.api.*
 import net.akehurst.language.reference.api.CrossReferenceDomain
 import net.akehurst.language.types.api.*
@@ -168,6 +169,9 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         /** association-owned ends not handled by a mapping (R7) */
         internal val links = AssociationLinkStore()
         internal val builderBindingMapping = BuilderBindingMapping()
+
+        /** DP78a: the required single ends emptied in the current step, or on objects built in it, tested by [endOfStep] */
+        internal val stepRequiredEnds = mutableListOf<Pair<Any, EndOfAssociation>>()
     }
 
     constructor(
@@ -720,6 +724,32 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             }
         }
         AssociationTwoWay.apply(associationEndStore, writes, _endWriteJournal)
+        // DP78a: a required single end that this write emptied is tested at the end of the step
+        writes.forEach { w -> if (w.end.isRequiredSingle && AssociationTwoWay.objectsIn(w.value).isEmpty()) core.stepRequiredEnds.add(Pair(w.holder, w.end)) }
+    }
+
+    override fun clearCreatedStructures() {
+        super<ObjectGraphAccessorMutatorCommonByReflectionAbstract>.clearCreatedStructures()
+        core.stepRequiredEnds.clear()
+    }
+
+    override fun endOfStep(issues: IssueHolder) {
+        val tested = IdentityMap<Any, MutableList<String>>()
+        core.stepRequiredEnds.forEach { (holder, end) ->
+            val done = tested.getOrPut(holder) { mutableListOf() }
+            if (done.contains(end.name).not()) {
+                done.add(end.name)
+                // a name that is not resolved is reported by the resolution (V4), so it counts as holding
+                val (objects, holdsName) = objectsAtEnd(holder, end)
+                if (objects.isEmpty() && holdsName.not()) {
+                    issues.error(
+                        locationMap[holder], ExpressionsIssues.EXP_157_REQUIRED_END_EMPTY,
+                        "The association end '${end.name}' of the '${typeFor(holder, StdLibDefault.AnyType).typeName.value}' holds no object at the end of the step, but it is not nullable"
+                    )
+                }
+            }
+        }
+        core.stepRequiredEnds.clear()
     }
 
     /** W16 (c): true if the key of [holder] reads its property [endName] */
@@ -831,6 +861,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
 
     /** E-New: a new object's ends were set without their opposites; writes the opposites (Part II, E-New) */
     internal fun writeOppositesOfNew(td: StructuredType, obj: Any) {
+        // DP78a: the required single ends of a built object are tested at the end of the step
+        classOwnedEndsOf(td).forEach { end -> if (end.isRequiredSingle) core.stepRequiredEnds.add(Pair(obj, end)) }
         classOwnedEndsOf(td).forEach { end ->
             val stored = associationEndStore.read(obj, end)
             if (AssociationTwoWay.objectsIn(stored).isNotEmpty()) {

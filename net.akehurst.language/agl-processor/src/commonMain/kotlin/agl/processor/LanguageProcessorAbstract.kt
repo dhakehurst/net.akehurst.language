@@ -534,7 +534,7 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
         issues: IssueHolder
     ): ProcessResult<AsmType> {
         val asm = synxResult.asm
-        return if (null == asm || opts.semanticAnalysis.enabled.not() || null == this.semanticAnalyser) {
+        val result = if (null == asm || opts.semanticAnalysis.enabled.not() || null == this.semanticAnalyser) {
             if (null == this.semanticAnalyser) issues.info(null, AglIssues.AGL_034_NO_SEMANTIC_ANALYSER, "There is no SemanticAnalyser configured")
             if (null == synxResult.asm) issues.info(null, AglIssues.AGL_035_NO_ASM, "There was no ASM returned by the SyntaxAnalyser")
             if (opts.semanticAnalysis.enabled.not()) issues.info(null, AglIssues.AGL_036_SEMANTIC_ANALYSIS_OFF, "Semantic Analysis is inactive (switched off) in the options")
@@ -544,6 +544,9 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
             val result = this.semanticAnalysis(asm, opts)
             ProcessResultDefault(synxResult.asm, parseResult, synxResult, result, issues)
         }
+        // end of the step (Part I, Def. Domains): the tests on what the syntax analysis wrote, after the resolution (DP78a)
+        (this.syntaxAnalyser as? SyntaxAnalyserFromAsmTransformAbstract<*, *>)?.objectGraph?.endOfStep(issues)
+        return result
     }
 
     /** sends every parse event to [first], then to [second] */

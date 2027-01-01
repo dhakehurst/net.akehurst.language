@@ -45,11 +45,14 @@ class test_AssociationTwoWay {
               data Part { }
               data Node { cmp var child: List<Node> }
               data Folder { }
+              data Vehicle { }
+              data Engine { }
               association { end ref var car: List<Car>  end ref var owner: Person? }
               association { end ref var passport: Passport?  end ref var holder: Person? }
               association { end cmp var part: List<Part>  end ref var whole: Whole? }
               association { end ref var item: Item?  end ref var tag: Tag? }
               association { end cmp var sub: List<Folder>  end ref var parent: Folder? }
+              association { end ref var engine: Engine  end ref var vehicle: Vehicle? }
               association { end owned ref var friend: List<Person>  end owned ref var friendOf: List<Car> }
         """.trimIndent()
 
@@ -256,6 +259,57 @@ class test_AssociationTwoWay {
         assertTrue(issues.errors.isNotEmpty())
         assertEquals(listOf(untypedOf(am, p1)), am.objects(c, "owner"))
         assertEquals(listOf(untypedOf(am, c)), am.objects(p1, "car"))
+    }
+
+    @Test
+    fun an_emptied_required_end_is_reported_at_the_end_of_the_step__DP78a() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        val v1 = am.new("Vehicle")
+        val v2 = am.new("Vehicle")
+        val e = am.new("Engine")
+        am.setProperty(v1, "engine", e)
+        am.setProperty(v2, "engine", e) // moves e: v1.engine is emptied
+        assertEquals(emptyList(), am.objects(v1, "engine"))
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+        val stepIssues = IssueHolder()
+        am.endOfStep(stepIssues)
+        assertEquals(listOf("EXP-157"), stepIssues.errors.map { it.code?.value }, stepIssues.toString())
+    }
+
+    @Test
+    fun a_built_object_with_an_empty_required_end_is_reported__DP78a() {
+        val am = am()
+        am.new("Vehicle")
+        val stepIssues = IssueHolder()
+        am.endOfStep(stepIssues)
+        assertEquals(listOf("EXP-157"), stepIssues.errors.map { it.code?.value }, stepIssues.toString())
+    }
+
+    @Test
+    fun a_required_end_filled_before_the_end_of_the_step_is_fine__DP78a() {
+        val am = am()
+        val v1 = am.new("Vehicle")
+        val v2 = am.new("Vehicle")
+        val e1 = am.new("Engine")
+        val e2 = am.new("Engine")
+        am.setProperty(v1, "engine", e1)
+        am.setProperty(v2, "engine", e1) // empties v1.engine
+        am.setProperty(v1, "engine", e2) // fills it again
+        val stepIssues = IssueHolder()
+        am.endOfStep(stepIssues)
+        assertTrue(stepIssues.errors.isEmpty(), stepIssues.toString())
+    }
+
+    @Test
+    fun the_end_of_a_step_tests_only_that_step__DP78a() {
+        val am = am()
+        am.new("Vehicle")
+        am.endOfStep(IssueHolder())
+        // the next step neither built nor emptied anything
+        val stepIssues = IssueHolder()
+        am.endOfStep(stepIssues)
+        assertTrue(stepIssues.errors.isEmpty(), stepIssues.toString())
     }
 
     private fun untypedOf(am: ObjectGraphAccessorMutator, o: TypedObject): Any = am.untyped(o)
