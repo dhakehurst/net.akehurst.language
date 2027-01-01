@@ -448,6 +448,14 @@ again on the final models; if its answer, or a value it bound, has changed, that
 When the semantic analysis sees that a `when` reached through `where` may ask about another binding of its own unit,
 it gives a warning (M2M-056).
 
+A lookup property (a `drv` property defined by `lookup(..)` in the types) that a target template reads searches the target, which the run is still
+building. Only the property whose value reads it waits: in `Link { name == a  toLabel == (DiscKey(context := 'x', name := b) {}).disc.label }`
+the `Link` is built at once, and `toLabel` is set once no rule that has not run yet could still build or change a `Disc` (judged by type). Until
+then `toLabel` is not yet known: a `when` of another binding that reads it waits for it, and another binding that gives it a value has that value
+set with it (different values are an error, M2M-118). A constructor value of the rule's own target object that reads such a lookup makes the whole
+binding wait, as a `when` does. If the values wait for each other, e.g. the `Disc` is built by a rule whose `when` reads `toLabel`, that is an
+error (M2M-142): copy the value (`type == t`) instead of reading the lookup in the template.
+
 ## table
 
 A `table` is a rule given as a list of values, one column per domain. Call it from `where`:

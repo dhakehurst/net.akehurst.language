@@ -571,6 +571,34 @@ class M2mTransformExecution(
 
     val postponedUnits = mutableListOf<PostponedUnit>()
 
+    /** DP110a: a binding's value for a property that waits for a lookup: how to compute it again and how to set it */
+    class LookupWish(
+        val evaluate: () -> Pair<TypedObject, net.akehurst.language.agl.m2mTransform.processor.interpreter.LookupReads>,
+        val apply: (TypedObject) -> Unit,
+        val bindingText: String
+    )
+
+    /**
+     * DP109a, DP110a (David 1 January 2027): a property of [obj] whose value reads a lookup of the target: set when its own wait ends;
+     * [unit] is the top unit that set it (its deferred questions about an ancestor read it as it is); [wishes] the values bindings want for it, first its own
+     */
+    class PendingLookup(val obj: TypedObject, val property: String, val unit: Pair<M2mTransformRule, Map<DomainReference, TypedObject>>?, val wishes: MutableList<LookupWish>) {
+        /** what the values read when last computed: the lookup types, and whether a property that waits */
+        var types: List<net.akehurst.language.types.api.TypeInstance> = emptyList()
+        var readPending: Boolean = false
+        /** [lookupSettled] when the values were last computed */
+        var computedAt: Int = -1
+    }
+
+    /** DP110a: how many properties that waited have been set so far */
+    var lookupSettled = 0
+
+    /** DP110a: the properties that wait for a lookup, in the order they began to wait */
+    val pendingLookups = mutableListOf<PendingLookup>()
+
+    /** DP109a: the root constructor value of the binding just applied read a lookup that may still change: the binding waits */
+    var bodyWaitedForLookup = false
+
     /** enforce: B2 point 4, the bindings left wait only for each other; a wait not under 'not' is false, under 'not' an ERROR */
     var finalRound = false
 

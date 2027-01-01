@@ -220,6 +220,15 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         /** DP106a: the number of lookup property reads so far ([lookupReadCount]) */
         internal var lookupReads: Long = 0
 
+        /** DP109a: the types of the lookup properties read while [recordingLookupReads] runs, null outside it */
+        internal var lookupReadLog: MutableList<TypeInstance>? = null
+
+        /** DP110a, S10: the properties whose value waits for a lookup ([markPendingProperty]), by object (identity) */
+        internal val pendingProperties = net.akehurst.language.agl.simple.IdentityMap<Any, MutableSet<String>>()
+
+        /** DP110a, S10: the number of reads of pending properties so far ([pendingReadCount]) */
+        internal var pendingReads: Long = 0
+
         /** DP113a: the take-outs of implicit moves made in the current step, tested by [endOfStep]; an undo (DP81a) removes its own */
         internal val stepTakeOuts = mutableListOf<TakeOut>()
 
@@ -920,7 +929,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
     override fun beginStep(roots: List<Any>, movesOnlyWithinEvaluation: Boolean) {
         core.currentStep = ++lastStep
         core.movesOnlyWithinEvaluation = movesOnlyWithinEvaluation
-        core.stepRoots = roots.map { if (it is TypedObject) untyped(it) else it }
+        core.stepRoots = roots as? net.akehurst.language.objectgraph.api.UntypedDomainRoots ?: roots.map { if (it is TypedObject) untyped(it) else it }
         markInDomain(roots)
     }
 
@@ -986,12 +995,36 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
 
     override val lookupReadCount: Long get() = core.lookupReads
 
+    override fun <T> recordingLookupReads(body: () -> T): Pair<T, List<TypeInstance>> {
+        val outer = core.lookupReadLog
+        val log = mutableListOf<TypeInstance>()
+        core.lookupReadLog = log
+        try {
+            val r = body()
+            return Pair(r, log)
+        } finally {
+            outer?.addAll(log)
+            core.lookupReadLog = outer
+        }
+    }
+
+    override fun markPendingProperty(obj: TypedObject, propertyName: String, pending: Boolean) {
+        val o = untyped(obj)
+        if (pending) {
+            (core.pendingProperties[o] ?: mutableSetOf<String>().also { core.pendingProperties[o] = it }).add(propertyName)
+        } else {
+            core.pendingProperties[o]?.let { s -> s.remove(propertyName); if (s.isEmpty()) core.pendingProperties.remove(o) }
+        }
+    }
+
+    override val pendingReadCount: Long get() = core.pendingReads
+
     override fun installValueLookupSearch(search: net.akehurst.language.objectgraph.api.ValueLookupSearch?) {
         core.valueLookupSearch = search
     }
 
     override fun <T> withValueLookupDomain(roots: List<Any>, body: () -> T): T {
-        core.lookupDomains.add(roots.map { if (it is TypedObject) untyped(it) else it })
+        core.lookupDomains.add(roots as? net.akehurst.language.objectgraph.api.UntypedDomainRoots ?: roots.map { if (it is TypedObject) untyped(it) else it })
         try {
             return body()
         } finally {
@@ -1023,6 +1056,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
     private fun lookupRead(tobj: TypedObject, property: PropertyDeclaration, propertyName: String): TypedObject {
         val value = untyped(tobj)
         core.lookupReads++
+        core.lookupReadLog?.add(property.typeInstance.notNullable())
         val what = "lookup '$propertyName' of '${tobj.type.typeName.value}'"
         if (core.lookupsBeingRead.any { it.second == propertyName && it.first == value }) return issueErrorReturnNothing(
             null, ExpressionsIssues.EXP_153_MEMBER_REENTERED, "Reading $what leads back to reading it again on the same value"
@@ -1811,6 +1845,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         linkEndAccessor: (association: TypesAssociation, end: AssociationEnd, obj: Any) -> Any?,
         get: (obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String) -> Mapped<Any?>
     ): TypedObject {
+        // DP110a, S10: a property whose value waits for a lookup is not yet known; the read is counted so that the reader can wait
+        if (core.pendingProperties.size > 0 && core.pendingProperties[untyped(tobj)]?.contains(propertyName) == true) core.pendingReads++
         return when {
             StdLibDefault.TupleType == resolvedDefinitionOf(tobj.type) -> {
                 val obj = untyped(tobj)

@@ -591,7 +591,11 @@ internal class M2mTargetPartners(
             .filter { b -> before.none { og.untyped(it) === og.untyped(b) } }
         // Z2 (1): a candidate that already matches the whole template; several (DP57a): one whose 'where' calls already hold, judged before
         // the run, else the first in the order of the input list
-        val matching = before.filter { matchesBefore(it) }.ifEmpty { built.filter { matchesNow(it) } }
+        // speed only: a built object that matches the whole template has the template's constructor values, so those that differ in a primitive
+        // constructor value are not matched (their template match would read every value of the template again, lookups included)
+        val primitiveArgs = constructorArgs.filterValues { v -> og.untyped(v).let { it is net.akehurst.language.asm.api.AsmPrimitive || it is String || it is Number || it is Boolean } }
+        fun argsAgree(o: TypedObject) = primitiveArgs.all { (n, v) -> AglValueEquality.equalIn(og, og.untyped(quietGet(o, n)), og.untyped(v)) }
+        val matching = before.filter { matchesBefore(it) }.ifEmpty { built.filter { argsAgree(it) && matchesNow(it) } }
         val chosen = when {
             matching.size > 1 && null != whereHoldsBefore -> matching.firstOrNull { whereHoldsBefore(it) } ?: matching.first()
             else -> matching.firstOrNull()
@@ -681,6 +685,9 @@ internal class M2mTargetPartners(
 
     /** the objects built in this run without a container (top-level objects of the target model, or not placed yet) */
     fun builtTop(): List<TypedObject> = _builtTop.toList()
+
+    /** DP105a, DP109a: the objects built top-level so far, as the list that grows (see [M2mLiveRoots]) */
+    val builtTopLive: List<TypedObject> get() = _builtTop
 
     /** the deletion switch: an object that a binding matched (partner of an object template), or that was built in this run, is never an extra */
     fun isMatchedOrBuilt(obj: TypedObject): Boolean = key(obj).let { k -> k in _matched || k !in _existing }
@@ -885,4 +892,14 @@ internal class M2mTargetPartners(
             override fun toString(): String = "<m2m run target>"
         }
     }
+}
+
+/**
+ * DP105a, DP109a: the target domain of an m2m run as a lookup searches it: the given roots and the objects built top-level so far ([built]), untyped,
+ * read as they are at each lookup (not copied)
+ */
+internal class M2mLiveRoots(private val og: ObjectGraphAccessorMutator, private val given: List<TypedObject>) : AbstractList<Any>(), net.akehurst.language.objectgraph.api.UntypedDomainRoots {
+    var built: List<TypedObject> = emptyList()
+    override val size: Int get() = given.size + built.size
+    override fun get(index: Int): Any = og.untyped(if (index < given.size) given[index] else built[index - given.size])
 }

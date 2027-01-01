@@ -1007,6 +1007,16 @@ identity), or a kept object refers to it or to something it contains, or it cont
 the old object stands at its place as before, and the new object is not in the result.
 See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets).
 
+### M2M-142
+
+**Values read from a lookup of the target in a target template wait for each other in a circle (error).**
+Hint: Copy the value, type == t, instead of reading the lookup in the template (see 'Waiting' in the m2m documentation).
+
+A property whose value reads a lookup property of the target waits until no rule that has not run yet could still change what the lookup finds.
+If the rule that would build or change that object waits itself for the property (e.g. its `when` reads it), neither can go on. The `when` is an error,
+and the property is set at the end with what the lookup finds then.
+See [Waiting](../dsl/m2m-transform.md#waiting).
+
 ### M2M-133
 
 **Several input objects could be the partner of a `top` binding, each by its identity at its own place (error).**

@@ -334,5 +334,11 @@ object M2mTransformIssues {
     /** DP99a, deletion switch on: the replaced partner of another type cannot be deleted at the end of the run (related by another binding, or referred to) */
     val M2M_141_REPLACED_PARTNER_KEPT = LanguageIssueDefinition("M2M-141", "Let the special rule extend the general one, or remove the reference to the replaced object (see 'Updating existing targets' in the m2m documentation).")
 
+    /**
+     * DP109a, DP110a (David 1 January 2027): a value read from a lookup of the target, in a target template, waits in a circle: the units that wait
+     * can still change what the lookup searches, or each reads a property the other still has to set
+     */
+    val M2M_142_LOOKUP_WAIT_CIRCLE = LanguageIssueDefinition("M2M-142", "Copy the value, type == t, instead of reading the lookup in the template (see 'Waiting' in the m2m documentation).")
+
     val M2M_133_TOP_PARTNER_AMBIGUOUS = LanguageIssueDefinition("M2M-133", "Give the owner of the object in the rule's target template, so that only the objects in that owner are candidates (see 'Updating existing targets' in the m2m documentation).")
 }
