@@ -48,9 +48,9 @@ internal class GrowingNodeIndex(
     val numNonSkipChildren: Int, //for use with MULTI and SEPARATED_LIST
     val childrenPriorities: List<List<Int>>,
     /**
-     * Only for a node in a recording state of the preference filter (ParserState.isPreferenceRecording), else null:
-     * the state of its previous nodes, which are then all in this state (formal definition Def admissible, Def fpref, C1).
-     * Part of the identity, so the filter, which reads it, sees the same state for every stack through this node.
+     * Only for a node in a context-tagged state (ParserState.isContextTagged), else null:
+     * the state of its previous nodes, which are then all in this state (formal definition Def contextual forest).
+     * Part of the identity, so the drops, which read it, see the same state for every stack through this node.
      */
     val stateBelowPrevious: ParserState? = null,
     /**
