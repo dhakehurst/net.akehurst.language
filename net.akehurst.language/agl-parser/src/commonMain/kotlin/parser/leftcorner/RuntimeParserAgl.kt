@@ -21,10 +21,8 @@ import net.akehurst.language.parsermessages.ParserIssues
 import net.akehurst.kotlinx.collections.lazyMutableMapNotNull
 import net.akehurst.language.agl.runtime.graph.GrowingNodeIndex
 import net.akehurst.language.agl.runtime.graph.PrevClass
-import net.akehurst.language.agl.runtime.graph.RuntimeState
 import net.akehurst.language.agl.runtime.graph.ParseGraph
 import net.akehurst.language.agl.runtime.structure.*
-import net.akehurst.language.agl.runtime.structure.RuntimePreferenceRule.RuntimePreferenceOption
 import net.akehurst.language.agl.util.AutomatonBuildLock
 import net.akehurst.language.agl.util.Debug
 import kotlin.concurrent.Volatile
@@ -36,7 +34,6 @@ import net.akehurst.kotlinx.collections.clone
 import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
-import net.akehurst.language.parser.api.Assoc
 import net.akehurst.language.parser.api.ParseInterrupt
 import net.akehurst.language.parser.api.OptionNum
 import net.akehurst.language.parser.api.RulePosition
@@ -120,14 +117,11 @@ internal class RuntimeParserAgl(
     val graph = ParseGraph(
         sentence, scanner, this.stateSet.number, this.stateSet.runtimeRuleSet.family?.let { Pair(this.stateSet.runtimeRuleSet.number, it.canonical.number) },
         this.stateSet.core.checksRepetitionFree,
-        if (PreferenceMarks.enabled && this.stateSet.core.preference.active) { r, o -> this.stateSet.core.preference.choiceOptionRank(r, o) } else null
+        if (this.stateSet.core.preference.active) { r, o -> this.stateSet.core.preference.choiceOptionRank(r, o) } else null
     ).also { it.checkInterrupt = { this.checkForTerminationRequest() } }
 
     // the preference rules on finished subtrees (formal definition, Def marks, Prop markcheck)
     private val prefMarks = PreferenceMarks(this.stateSet)
-
-    /** the earlier next-token filter decides the preference rules (only when switched back to it, see [PreferenceMarks.enabled]) */
-    private val usesPreferenceFilter: Boolean get() = PreferenceMarks.enabled.not()
 
     /** the preference rules of a rule named in some line: the drops (N1)-(N3) never target such a rule (formal definition, sec:pref) */
     private fun namedInPreference(rule: RuntimeRule): Boolean = this.stateSet.core.preference.isNamed(rule)
@@ -874,10 +868,8 @@ internal class RuntimeParserAgl(
             else -> false
         }
         if (unbounded.not()) return false
-        // not for a head with a preference rule (formal definition: the drops need a head without one, as (N1) and (N2); break-it B3);
-        // with the preference rules on finished subtrees: not when a line names the target rule (formal definition, sec:pref)
-        if (usesPreferenceFilter && null != this.stateSet.precedenceRulesFor(head.state)) return false
-        if (usesPreferenceFilter.not() && namedInPreference(list)) return false
+        // not when a preference line names the target rule (formal definition, sec:pref)
+        if (namedInPreference(list)) return false
         // not for an empty head (formal definition (N3), W8): an empty first item can be needed, e.g. S = 'b' 'b' 'a' | [S / 'a']* on 'a'
         if (head.startPosition == head.nextInputPositionBeforeSkip) return false
         return head.state.rulePosition.all { rp ->
@@ -1030,9 +1022,8 @@ internal class RuntimeParserAgl(
         val r = rules.singleOrNull() ?: return false
         return when {
             trgs.isEmpty() || trhs.isEmpty() -> false
-            usesPreferenceFilter && null != this.stateSet.precedenceRulesFor(head.state) -> false
             // a drop never targets a rule named in a preference line (formal definition, sec:pref)
-            usesPreferenceFilter.not() && namedInPreference(r) -> false
+            namedInPreference(r) -> false
             else -> {
                 val nestItem = selfNestingListItem(rules)
                 when {
@@ -1061,7 +1052,6 @@ internal class RuntimeParserAgl(
      * the height makes stands for them only). Static: no guard and no runtime lookahead is read (G2), so the drops are a local filter.
      */
     private fun heightDrops(head: GrowingNodeIndex, previousState: ParserState, candidates: List<Transition>, withPreference: Boolean): HeightDrops {
-        if (usesPreferenceFilter && null != this.stateSet.precedenceRulesFor(head.state)) return HeightDrops.NONE
         if (candidates.none { it.action == ParseAction.HEIGHT }) return HeightDrops.NONE
         val candidateFor = HashMap<Transition, MutableList<RulePositionRuntime?>>()
         val keptFor = HashMap<Transition, MutableList<RulePositionRuntime?>>()
@@ -1124,18 +1114,9 @@ internal class RuntimeParserAgl(
                 else -> error("Internal Error: should only have GOAL, HEIGHT or GRAFT transitions here")
             }
         }
-        // Preference rules compare the alternatives of all rule positions of a merged previous together
-        // (as resolvePrecedence does with sibling stacks when states are not merged).
-        // Without preference rules, choose separately for each rule position, as if previous were not merged.
-        val resolvedPerPrevRp = when {
-            usesPreferenceFilter && parseArgs.noPreference.not() && null != this.stateSet.precedenceRulesFor(head.state) -> {
-                val resolved = resolveTransitionAmbiguity(runtimeContext, transitions, possibleEndOfText, parseArgs)
-                transitionsByPreviousRulePosition(previous.state, resolved)
-            }
-
-            else -> transitionsByPreviousRulePosition(previous.state, transitions).map {
-                resolveTransitionAmbiguity(runtimeContext, it, possibleEndOfText, parseArgs)
-            }
+        // choose separately for each rule position, as if previous were not merged
+        val resolvedPerPrevRp = transitionsByPreviousRulePosition(previous.state, transitions).map {
+            resolveTransitionAmbiguity(runtimeContext, it, possibleEndOfText, parseArgs)
         }
         for (trans2 in resolvedPerPrevRp) {
             if (Debug.OUTPUT_RUNTIME) Debug.debug(Debug.IndentDelta.NONE) { "Choices:\n${trans2.joinToString(separator = "\n") { "  $it" }}" }
@@ -1312,23 +1293,9 @@ internal class RuntimeParserAgl(
                 if (null == runtimeContext.prev) {
                     error("previous must have a value if head is incomplete")
                 }
-                // formal proof Def 55: the preference filter is a side condition on all transitions of (head state, context) (Cand),
-                // using only the static guards and the input (C0 by ĝ ∩ N); the guard check with the runtime lookahead is applied
-                // separately, to what the filter keeps. So the filter never reads the runtime lookahead (C1, Thm 47/52).
-                val atEnd = parseArgs.allowEOTAfterSkip && this.graph.scanner.isEnd(sentence, runtimeContext.head.nextInputPositionAfterSkip)
-                val kept = when {
-                    // at the end of the text (e.g. the position given to expectedAt) every continuation is still possible,
-                    // so preference rules (which choose by the next token) must not drop any
-                    atEnd -> transitions
-                    // the preference rules on finished subtrees are checked on the marks when a step is taken (see PreferenceMarks)
-                    usesPreferenceFilter.not() -> transitions
-                    // no preference rule for the head: the filter keeps every candidate (Def 55), so no static guard is needed
-                    null == this.stateSet.precedenceRulesFor(runtimeContext.head.state) -> transitions
-                    // error recovery viability run: the core rules, no filter (formal proof Def relaxed)
-                    parseArgs.noPreference -> transitions
-                    else -> resolvePrecedence(transitions.map { Pair(it, staticGuard(it, runtimeContext)) }, runtimeContext)
-                }
-                val transWithValidLookahead = transitionsWithValidLookahead(runtimeContext, kept, possibleEndOfText, parseArgs)
+                // the preference rules on finished subtrees are checked on the marks when a step is taken (see PreferenceMarks),
+                // so only the guards with the runtime lookahead are checked here
+                val transWithValidLookahead = transitionsWithValidLookahead(runtimeContext, transitions, possibleEndOfText, parseArgs)
                 transitions.minus(transWithValidLookahead.map { it.first }).forEach {
                     when (it.action) {
                         ParseAction.HEIGHT -> recordFailedHeightLh(parseArgs, runtimeContext.head, it, runtimeContext.prev.runtimeState.runtimeLookaheadSet, possibleEndOfText)
@@ -1348,58 +1315,8 @@ internal class RuntimeParserAgl(
         return trans2
     }
 
-    /**
-     * Choices that consume different tokens at the next position (e.g. '-' and '->', both found by the on-demand scanner)
-     * are not alternatives for the same input: the following input decides between them, so all are kept.
-     * Only choices for the same token are resolved against each other (preference rules, else GRAFT over HEIGHT and the left-most GRAFT).
-     * A token is identified by the length of its match; a choice whose lookahead matches several tokens is a choice for each of them.
-     * Exception: if one preference rule has options that match choices for different tokens, that rule decides between all the choices.
-     */
-    private fun resolvePrecedenceByToken(
-        transitions: List<Pair<Transition, LookaheadSetPart>>,
-        runtimeContext: RuntimeContext,
-        possibleEndOfText: Set<LookaheadSet>,
-        parseArgs: GrowArgs
-    ): List<Transition> {
-        if (2 > transitions.size || parseArgs.noLookahead) return resolvePrecedence(transitions, runtimeContext)
-        val position = runtimeContext.head.nextInputPositionAfterSkip
-        // for each choice, the tokens (by match length) found at the position that its lookahead allows; null = any token
-        val tokensOf = transitions.map { (_, lh) -> tokensFoundAt(lh, position) }
-        val allTokens = tokensOf.filterNotNull().flatten().toSet()
-        val forEveryToken = tokensOf.all { null == it || it == allTokens }
-        return when {
-            allTokens.size < 2 || forEveryToken -> resolvePrecedence(transitions, runtimeContext)
-            preferenceRuleCoversDifferentTokens(transitions, tokensOf, runtimeContext) -> resolvePrecedence(transitions, runtimeContext)
-            else -> allTokens.flatMap { tk ->
-                val forToken = transitions.filterIndexed { i, _ -> tokensOf[i]?.contains(tk) ?: true }
-                resolvePrecedence(forToken, runtimeContext)
-            }.distinct()
-        }
-    }
 
-    /** the lengths of the tokens allowed by 'lh' that are found at 'position' (-1 for end of text); null if 'lh' allows any token */
-    private fun tokensFoundAt(lh: LookaheadSetPart, position: Int): Set<Int>? = when {
-        lh.matchANY -> null
-        else -> {
-            val lengths = lh.content.mapNotNull { t ->
-                this.graph.scanner.findOrTryCreateLeaf(sentence, position, t)?.let { it.nextInputPosition - position }
-            }.toMutableSet()
-            if (lh.includesEOT && this.graph.scanner.isEnd(sentence, position)) lengths.add(-1)
-            lengths
-        }
-    }
 
-    /** true if one preference option matches a choice for one token and another option of the same rule matches a choice for a different token */
-    private fun preferenceRuleCoversDifferentTokens(transitions: List<Pair<Transition, LookaheadSetPart>>, tokensOf: List<Set<Int>?>, runtimeContext: RuntimeContext): Boolean {
-        val precRules = this.stateSet.precedenceRulesFor(runtimeContext.head.state) ?: return false
-        val matched = transitions.mapIndexedNotNull { i, (tr, lh) ->
-            when {
-                precedenceFor(precRules, tr.target.rulePosition, lh, runtimeContext, tr.action, tr, longestTokensAt(runtimeContext.head.nextInputPositionAfterSkip, transitions.map { staticGuard(it.first, runtimeContext) })).isEmpty() -> null
-                else -> tokensOf[i]
-            }
-        }
-        return matched.any { a -> matched.any { b -> null != a && null != b && a.intersect(b).isEmpty() } }
-    }
 
     private fun transitionsWithValidLookahead(
         runtimeContext: RuntimeContext,
@@ -1423,225 +1340,16 @@ internal class RuntimeParserAgl(
         }
     }
 
-    /**
-     * The transitions the same complete head could take if 'previous' were another member of its prefix-merged state
-     * (formal proof §11.6, sec:merged): a rule position that has consumed the same symbols X0..X(p-1) over the same input
-     * in the same context. The members are computed from the automaton only (see [staticMembers]), never from the GSS,
-     * so the set does not depend on the order in which heads are processed. Only the own transitions are applied;
-     * those of the members only compete with them in the preference rules (Def 55).
-     */
-    private fun siblingTransitions(
-        runtimeContext: RuntimeContext
-    ): List<Triple<Transition, LookaheadSetPart, RuntimeContext>> {
-        val head = runtimeContext.head
-        val previous = runtimeContext.prev ?: return emptyList()
-        // the model has one context per node: the members are those of this context only (its pp), never of other
-        // previous nodes of 'previous', which arrive in processing order (C1)
-        val pp = runtimeContext.prevPrevState ?: return emptyList()
-        return staticMembers(previous.state, pp).flatMap { memberState ->
-            val member = GrowingNodeIndex(
-                RuntimeState(memberState, previous.runtimeState.runtimeLookaheadSet),
-                previous.startPosition, previous.nextInputPositionBeforeSkip, previous.nextInputPositionAfterSkip,
-                previous.numNonSkipChildren, previous.childrenPriorities, previous.stateBelowPrevious, previous.listEmpty, previous.listLastEmpty,
-                previous.pathText, previous.pathVersion
-            )
-            val ctx = RuntimeContext(head, member, runtimeContext.prevClass)
-            val trs = head.runtimeState.transitionsComplete(memberState, pp)
-            // a member is a candidate when it is statically possible: its static lookahead ĝ (fixed by the context below, RT read as
-            // any token, Def fpref) looks at the next token. Not the transition's own guard: a pre-built automaton may have resolved
-            // its RT already (allowed for a guard, not for ĝ), which would make the candidates depend on how the automaton was built
-            trs.mapNotNull { tr ->
-                val g = staticGuard(tr, ctx)
-                if (this.graph.isLookingAtResolved(g, head.nextInputPositionAfterSkip)) Triple(tr, g, ctx) else null
-            }
-        }
-    }
 
-    private val _staticMembers = hashMapOf<Pair<ParserState, ParserState>, List<ParserState>>()
 
-    /**
-     * The other members of the prefix-merged state of [pState] in the context [ppState] (formal proof §11.6):
-     * M1 = { (C,o,1) | body(C,o) starts with X0, C is left-corner reachable from an item expected in [ppState], |o| > 1 },
-     * M(k+1) = { (A,o,k+1) | (A,o,k) in Mk, body(A,o)[k] = Xk, k+1 < |o| }; the members are Mp,
-     * for each rule position of [pState] with consumed symbols X0..X(p-1). A list position is only a member of itself (c)(i).
-     * A member is a member whether or not a GSS node exists for it; its own guards are checked with its transitions (C0).
-     * Each member is given a state holding exactly its rule position; members already in [pState] are left out.
-     */
-    private fun staticMembers(pState: ParserState, ppState: ParserState): List<ParserState> = _staticMembers.getOrPut(Pair(pState, ppState)) {
-        AutomatonBuildLock.withLock {
-            // rules left-corner reachable from the items expected in ppState (reflexive)
-            val lc = mutableSetOf<RuntimeRule>()
-            val work = ArrayDeque<RuntimeRule>()
-            ppState.rulePosition.forEach { q -> q.items.filter { it.isNonTerminal }.forEach { if (lc.add(it)) work.add(it) } }
-            while (work.isNotEmpty()) {
-                val r = work.removeFirst()
-                r.rulePositionsAtStart.forEach { rp0 -> rp0.items.filter { it.isNonTerminal }.forEach { if (lc.add(it)) work.add(it) } }
-            }
-            val own = pState.rulePosition.toSet()
-            val memberRps = pState.rulePosition.flatMap { rpP ->
-                val rule = rpP.rule
-                when {
-                    rule.isListSimple || rule.isListSeparated || rule.isTerminal || rpP.isAtStart || rpP.isAtEnd -> emptyList()
-                    else -> {
-                        val x = bodyOf(rpP).subList(0, rpP.position)
-                        lc.filter { it.isListSimple.not() && it.isListSeparated.not() }.flatMap { c ->
-                            c.rulePositionsAtStart.mapNotNull { rp0 ->
-                                val body = bodyOf(rp0)
-                                when {
-                                    body.size > x.size && body.subList(0, x.size) == x -> RulePositionRuntime(c, rp0.option, x.size)
-                                    else -> null
-                                }
-                            }
-                        }
-                    }
-                }
-            }.filter { it !in own }.toSet()
-            // a state holding exactly the member rule position (a function of the rule position alone, the same pre-built and on-demand),
-            // not an ELR-merged state, so no rule position outside Mp takes part in the comparison
-            memberRps.map { this.stateSet.fetchState(listOf(it)) ?: this.stateSet.createState(listOf(it)) }.filter { it != pState }.distinct()
-        }
-    }
 
-    private fun bodyOf(rp: RulePositionRuntime): List<RuntimeRule> {
-        val rule = rp.rule
-        return when {
-            rule.isChoice -> (rule.rhs as RuntimeRuleRhsChoice).options[rp.option.asIndex].rhsItems[0]
-            else -> rule.rhsItems[0]
-        }.map { it as RuntimeRule }
-    }
 
-    private val _consumedPrefixes = hashMapOf<net.akehurst.language.automaton.leftcorner.ParserState, Set<List<Any>>>()
 
-    /**
-     * The symbols each rule position of [state] has consumed (static, fixed by the automaton).
-     * For a list the position inside the list rule is used, so positions of different list rules never compare equal.
-     */
-    private fun consumedPrefixes(state: net.akehurst.language.automaton.leftcorner.ParserState): Set<List<Any>> = _consumedPrefixes.getOrPut(state) {
-        state.rulePosition.map { rp ->
-            val rule = rp.rule
-            when {
-                rule.isListSimple || rule.isListSeparated || rule.isTerminal -> listOf(rule, rp.option, rp.position)
-                else -> {
-                    val items = when {
-                        rule.isChoice -> (rule.rhs as RuntimeRuleRhsChoice).options[rp.option.asIndex].rhsItems[0]
-                        else -> rule.rhsItems[0]
-                    }
-                    val pos = if (rp.isAtEnd) items.size else rp.position
-                    items.subList(0, pos)
-                }
-            }
-        }.toSet()
-    }
 
-    private fun precedenceSpineMatches(prOpt: RuntimePreferenceRule.RuntimePreferenceOption, to: RulePositionRuntime, runtimeContext: RuntimeContext): Boolean {
-        val optSpineRev = prOpt.spine.reversed()
-        return when {
-            // W17d: a grammar is rejected statically (GRM-026); only a hand-built rule set reaches this
-            optSpineRev.size > 2 -> error("A preference option spine of more than 2 rules is not supported: ${prOpt.spine.joinToString(separator = " <- ") { it.tag }}")
-            to.option != prOpt.option -> false
-            to.rule != optSpineRev.first() -> false
-            optSpineRev.size > 1 && optSpineRev[1] != runtimeContext.prev!!.state.firstRule -> false
-            else -> true
-        }
-    }
 
-    /**
-     * The preference options that apply to the transition [tr] (formal proof Def 55).
-     * The transition is a candidate only when its static guard in this context (see [staticGuard]) meets the token at the position
-     * (N = what the scanner finds in the input there, never the runtime lookahead, which depends on what was parsed before).
-     * An option applies when its spine matches and
-     *  (B) one of its operators is the token at the position and in the static guard, or
-     *  (A) the transition is a GRAFT that completes the option's rule and the rule's body contains one of its operators.
-     */
-    /**
-     * N of Def 55: the terminals that the scanner finds at [pos] by longest match, taken over the terminals the candidates can read
-     * there (the union of their static [guards]; a guard that reads any token stands for every terminal of the grammar).
-     * All terminals of the longest length are kept. It depends only on the input and the static guards, never on the runtime
-     * lookahead or earlier parses. A terminal that is only the start of a longer token there (e.g. 'or' at the start of the
-     * IDENTIFIER originalType, or '-' at the start of '->') is not in N.
-     */
-    private fun longestTokensAt(pos: Int, guards: List<LookaheadSetPart>): Set<RuntimeRule> {
-        val terminals: Collection<RuntimeRule> = when {
-            guards.any { it.matchANY } -> this.stateSet.usedTerminalRules
-            else -> guards.flatMap { it.content }.toSet()
-        }
-        val lengths = terminals.mapNotNull { t ->
-            when {
-                t.isEmptyTerminal || t.isEmptyListTerminal || t.isEndOfText || t.rhs !is RuntimeRuleRhsTerminal -> null
-                else -> this.graph.scanner.matchedLength(sentence, pos, t).let { if (it > 0) Pair(t, it) else null }
-            }
-        }
-        val max = lengths.maxOfOrNull { it.second } ?: return emptySet()
-        return lengths.filter { it.second == max }.map { it.first }.toSet()
-    }
 
-    private fun precedenceFor(precRules: RuntimePreferenceRule, to: List<RulePositionRuntime>, lh: LookaheadSetPart, runtimeContext: RuntimeContext, action: ParseAction, tr: Transition, n: Set<RuntimeRule>): List<RuntimePreferenceOption> {
-        val pos = runtimeContext.head.nextInputPositionAfterSkip
-        val g = staticGuard(tr, runtimeContext)
-        val isCandidate = g.matchANY || (g.includesEOT && this.graph.scanner.isEnd(sentence, pos)) || g.content.any { n.contains(it) }
-        if (isCandidate.not()) return emptyList()
-        return precRules.options.filter { prOpt ->
-            val matching = to.filter { precedenceSpineMatches(prOpt, it, runtimeContext) }
-            when {
-                matching.isEmpty() -> false
-                prOpt.operators.any { (g.matchANY || g.content.contains(it)) && n.contains(it) } -> true // (B)
-                ParseAction.GRAFT == action -> matching.any { rp -> rp.isAtEnd && prOpt.operators.any { op -> bodyTerminals(rp, precRules.contextRule).contains(op) } } // (A)
-                else -> false
-            }
-        }
-    }
 
-    /**
-     * The static guard of [tr] in the context of [ctx] (formal proof Def 55, the canonical guard with RT read as any token):
-     * for a target that is not at its end, FIRST of the rest of the target;
-     * for a target at its end, the follow of its rule where it is expected in the closure of the state below
-     * (the previous for a HEIGHT, the previous of the previous for a GRAFT); what is above that is read as any token.
-     * It depends only on the automaton states, not on the runtime lookahead, so it is the same for a pre-built and an on-demand automaton.
-     */
-    private val _staticGuard = hashMapOf<Triple<Transition, Any?, Any?>, LookaheadSetPart>()
 
-    private fun staticGuard(tr: Transition, ctx: RuntimeContext): LookaheadSetPart {
-        val q = ctx.prev?.state
-        val p = ctx.prevPrevState
-        return _staticGuard.getOrPut(Triple(tr, q, p)) {
-            fun anyIfRT(l: LookaheadSetPart) = if (l.includesRT) LookaheadSetPart.ANY else l
-            fun followIn(state: net.akehurst.language.automaton.leftcorner.ParserState?, rule: RuntimeRule): LookaheadSetPart {
-                // [state] is null only for the previous of the start node, which a transition never grafts into (that is the GOAL action);
-                // reading it as any token is the conservative (over-approximating) guard
-                if (null == state) return LookaheadSetPart.ANY
-                // follow of [rule] where it is expected in the closure of [state]; what is above [state] is read as any token
-                val fol = hashMapOf<RulePositionRuntime, LookaheadSetPart>()
-                val work = ArrayDeque<RulePositionRuntime>()
-                state.rulePosition.forEach { fol[it] = LookaheadSetPart.ANY; work.add(it) }
-                var result = LookaheadSetPart.EMPTY
-                while (work.isNotEmpty()) {
-                    val rp = work.removeFirst()
-                    val f = fol[rp]!!
-                    val followOfItem = rp.next().map { n -> AutomatonBuildLock.withLock { this.stateSet.firstOf.expectedAt(n, f) } }.fold(LookaheadSetPart.EMPTY) { x, y -> x.union(y) }
-                    if (rp.items.contains(rule)) result = result.union(followOfItem)
-                    rp.items.filter { it.isNonTerminal }.forEach { x ->
-                        x.rulePositionsAtStart.forEach { rp0 ->
-                            val old = fol[rp0]
-                            val nw = old?.union(followOfItem) ?: followOfItem
-                            if (old != nw) { fol[rp0] = nw; work.add(rp0) }
-                        }
-                    }
-                }
-                // the transition exists, so [rule] is expected in the closure of [state] and the result is not empty
-                if (Debug.CHECK) check(result.isEmpty.not()) { "static guard: ${rule.tag} not expected in the closure of $state" }
-                return if (result.isEmpty) LookaheadSetPart.ANY else result
-            }
-            tr.target.rulePosition.map { rpT ->
-                when {
-                    // the GOAL action ends the parse (end of text, or the end of an embedded text): no preference applies to it
-                    ParseAction.GOAL == tr.action -> LookaheadSetPart.ANY
-                    rpT.isAtEnd.not() -> anyIfRT(AutomatonBuildLock.withLock { this.stateSet.firstOf.expectedAt(rpT, LookaheadSetPart.RT) })
-                    ParseAction.GRAFT == tr.action -> followIn(p, rpT.rule)
-                    else -> followIn(q, rpT.rule)
-                }
-            }.fold(LookaheadSetPart.EMPTY) { a, b -> a.union(b) }
-        }
-    }
 
 
     /**
@@ -1679,147 +1387,11 @@ internal class RuntimeParserAgl(
         return result
     }
 
-    private val _bodyTerminals = hashMapOf<Pair<RulePositionRuntime, RuntimeRule>, Set<RuntimeRule>>()
 
-    private fun bodyTerminals(rp: RulePositionRuntime, contextRule: RuntimeRule): Set<RuntimeRule> = _bodyTerminals.getOrPut(Pair(rp, contextRule)) { bodyTerminalsCalc(rp, contextRule) }
 
-    private fun bodyTerminalsCalc(rp: RulePositionRuntime, contextRule: RuntimeRule): Set<RuntimeRule> {
-        // ops(A,o) of formal proof Def 55: the terminals reachable from the option's body through non-terminals other than
-        // the operands (the preference's context rule), e.g. EqualityOperator = '==' | '!=' (SysML), or the operator rules of AnsiC expressions.
-        // The visited set makes the walk terminate; there is no depth bound.
-        val rule = rp.rule
-        val items: List<RuntimeRule> = when {
-            rule.isChoice && rp.option.isChoiceOption -> (rule.rhsItems.getOrNull(rp.option.asIndex) ?: rule.rhsItems.flatten()).map { it as RuntimeRule }
-            else -> rule.rhsItems.flatten().map { it as RuntimeRule }
-        }
-        val result = mutableSetOf<RuntimeRule>()
-        val visited = mutableSetOf(rule, contextRule)
-        fun walk(rs: List<RuntimeRule>) {
-            for (r in rs) when {
-                r.isTerminal -> result.add(r)
-                visited.add(r) -> walk(r.rhsItems.flatten().map { it as RuntimeRule })
-            }
-        }
-        walk(items)
-        return result
-    }
 
-    private fun resolvePrecedence(
-        transitions: List<Pair<Transition, LookaheadSetPart>>,
-        runtimeContext: RuntimeContext
-    ): List<Transition> {
-        val precRules = this.stateSet.precedenceRulesFor(runtimeContext.head.state)
-        return when {
-            null == precRules -> when {
-                // no preference rule: all transitions are kept, the tree is chosen when the alternatives meet (merge decision).
-                // (Before 2026-11-21 GRAFT was preferred over HEIGHT here, which could drop a needed HEIGHT.)
-                else -> transitions.map { it.first }
-            }
 
-            else -> {
-                // include the transitions of sibling stacks, so the result does not depend on whether parser states are merged
-                val own = transitions.map { Triple(it.first, it.second, runtimeContext) }
-                val all = when {
-                    transitions.isEmpty() -> own
-                    else -> own + siblingTransitions(runtimeContext)
-                }
-                when {
-                    2 > all.size -> transitions.map { it.first }
-                    else -> {
-                        // transitions that would go to the same state if parser states were merged act as one transition
-                        val groups = all.groupBy { mergedTargetKey(it) }
-                        val merged = groups.values.map { grp -> Triple(grp.first().first, grp.map { it.second }.reduce { acc, it -> acc.union(it) }, grp.first().third) to grp }
-                        val keptMerged = resolvePrecedenceWith(precRules, merged.map { it.first }, merged.associate { it.first to it.second.flatMap { g -> g.first.target.rulePosition } }, merged.associate { it.first to it.second })
-                        val kept = merged.filter { m -> keptMerged.any { it === m.first } }.flatMap { it.second }
-                        kept.filter { it.third === runtimeContext }.map { it.first }
-                    }
-                }
-            }
-        }
-    }
 
-    /**
-     * Key that is the same for transitions that would go to the same parser state if states were merged
-     * (same action, same target position, same expected items; a target at the end of a rule is never merged).
-     */
-    private fun mergedTargetKey(t: Triple<Transition, LookaheadSetPart, RuntimeContext>): Any {
-        val tgt = t.first.target.rulePosition
-        return when {
-            tgt.any { it.isAtEnd } -> t
-            else -> Triple(t.first.action, tgt.map { it.position }.toSet(), tgt.flatMap { it.items }.toSet())
-        }
-    }
-
-    private fun resolvePrecedenceWith(
-        precRules: RuntimePreferenceRule,
-        transitions: List<Triple<Transition, LookaheadSetPart, RuntimeContext>>,
-        targetsOf: Map<Triple<Transition, LookaheadSetPart, RuntimeContext>, List<RulePositionRuntime>>,
-        membersOf: Map<Triple<Transition, LookaheadSetPart, RuntimeContext>, List<Triple<Transition, LookaheadSetPart, RuntimeContext>>>
-    ): List<Triple<Transition, LookaheadSetPart, RuntimeContext>> {
-        // a group of transitions that would be one transition if the states were merged is matched by the union over
-        // all its members (each with its own transition and context), so the result does not depend on the order in the group (C1)
-        // N (Def 55): the tokens found at the position by longest match over what the candidates (with all their group members) can read there
-        val allMembers = transitions.flatMap { t -> membersOf[t] ?: listOf(t) }
-        val n = when {
-            allMembers.isEmpty() -> emptySet()
-            else -> longestTokensAt(allMembers.first().third.head.nextInputPositionAfterSkip, allMembers.map { (tr, _, ctx) -> staticGuard(tr, ctx) })
-        }
-        val precedence = transitions.flatMap { t ->
-            val targets = targetsOf[t] ?: t.first.target.rulePosition
-            val prec = (membersOf[t] ?: listOf(t)).flatMap { (tr, lh, ctx) -> precedenceFor(precRules, targets, lh, ctx, tr.action, tr, n) }.distinct()
-            prec.map { Pair(t, it) }
-        }
-        return when {
-            precedence.isEmpty() -> transitions
-            else -> {
-                val max = precedence.map { it.second.precedence }.maxOrNull() ?: 0
-                val maxPrec = precedence.filter { max == it.second.precedence }
-                val byTarget = maxPrec.groupBy { Pair(it.first.first.target.runtimeRules, it.second.associativity) }
-                val assoc = byTarget.flatMap {
-                    when (it.key.second) {
-                        Assoc.NONE -> it.value
-                        Assoc.LEFT -> when {
-                            it.key.first[0].isList -> {
-                                val grafts = it.value.filter { it.first.first.action == ParseAction.GRAFT }
-                                val left = grafts.filter { it.first.first.target.rulePosition[0].isAtEnd.not() }
-                                when (left.isEmpty()) {
-                                    true -> grafts
-                                    false -> left
-                                }
-                            }
-
-                            else -> it.value.filter { it.first.first.action == ParseAction.GRAFT }
-                        }
-
-                        Assoc.RIGHT -> when {
-                            it.key.first[0].isList -> {
-                                val heights = it.value.filter { it.first.first.action == ParseAction.HEIGHT }
-                                val right = heights.filter { it.first.first.target.rulePosition[0].isAtEnd.not() }
-                                when (right.isEmpty()) {
-                                    true -> heights
-                                    false -> right
-                                }
-                            }
-
-                            else -> it.value.filter { it.first.first.action == ParseAction.HEIGHT }
-                        }
-                    }
-                }
-                val sel = when (assoc.size) {
-                    0 -> maxPrec.map { it.first }
-                    else -> assoc.map { it.first }
-                }
-                // formal proof Def 55 (3): Sel together with every candidate that the preference rule does not cover,
-                // i.e. whose target is a rule position of no option of the rule (with spine match); the rule decides only
-                // among transitions into the options it names (for a list option: the positions of the list rule)
-                val notCovered = transitions.filter { t ->
-                    val targets = targetsOf[t] ?: t.first.target.rulePosition
-                    precRules.options.none { prOpt -> (membersOf[t] ?: listOf(t)).any { m -> targets.any { rp -> precedenceSpineMatches(prOpt, rp, m.third) } } }
-                }
-                sel + notCovered.filter { u -> sel.none { it === u } }
-            }
-        }
-    }
 
     fun growNonEmptyWidthForError(possibleEndOfText: Set<LookaheadSet>, growArgs: GrowArgs): Set<GrowingNodeIndex> {
         val lg = mutableSetOf<GrowingNodeIndex>()

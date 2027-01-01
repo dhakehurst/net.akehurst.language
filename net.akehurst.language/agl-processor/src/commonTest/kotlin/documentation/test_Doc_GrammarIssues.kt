@@ -199,6 +199,25 @@ class test_Doc_GrammarIssues {
     }
 
     @Test
+    fun GRM_046_not_for_later_line_wins() {
+        // the tuple line decides that (a) is a tuple, so it has an effect; the group line has none: without it (a) is still a tuple
+        val issues = issuesOf(
+            "E = v | group | tuple ;\ngroup = '(' E ')' ;\ntuple = '(' [E / ',']* ')' ;\nleaf v = \"[a-z]+\" ;\n" +
+                    "preference E {\n    group on '(' left\n    tuple on '(' left\n}"
+        )
+        val found = issues.filter { it.code in prefCodes }
+        assertEquals(1, found.size, issues.joinToString("\n"))
+        assertEquals(AglGrammarIssues.GRM_046_PREFERENCE_LINE_NO_EFFECT.code, found[0].code)
+        assertTrue(found[0].message.contains("group on"), found[0].message)
+        // without the group line, nothing is reported
+        val issues2 = issuesOf(
+            "E = v | group | tuple ;\ngroup = '(' E ')' ;\ntuple = '(' [E / ',']* ')' ;\nleaf v = \"[a-z]+\" ;\n" +
+                    "preference E {\n    tuple on '(' left\n}"
+        )
+        assertTrue(issues2.none { it.code in prefCodes }, issues2.joinToString("\n"))
+    }
+
+    @Test
     fun GRM_027() = assertRaises(AglGrammarIssues.GRM_027_EMBEDDING_CYCLE, "S = Test::S 'x' | 'b' ;")
 
     @Test
