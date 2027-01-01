@@ -129,6 +129,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         super.register(this::unionDefinition)
         super.register(this::interfaceDefinition)
         super.register(this::interfaceBody)
+        super.register(this::valueBody)
         super.register(this::dataDefinition)
         super.register(this::typeParameterList)
         super.register(this::supertypes)
@@ -252,6 +253,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         val supertypes = children[2] as List<TypeRefInfo>? ?: emptyList()
         // Part I W10 (value lookups, 1 January 2027): a value type may have any number (one or more) of constructor parameters
         val cParams = (children[4] as List<Any>).toSeparatedList<Any, (TypeDefinition) -> ParameterDeclaration, String>().items
+        val body = children[6] as List<(StructuredType) -> PropertyDeclaration>? ?: emptyList()
         return newType(name, nodeInfo, sentence) { namespace: TypesNamespace ->
             ValueTypeSimple(namespace, name).also { vt ->
                 setLocationFor(vt, nodeInfo, sentence)
@@ -260,6 +262,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
                     vt.addSupertype(ti)
                 }
                 vt.addConstructor(cParams.map { it.invoke(vt) })
+                body.forEach { it.invoke(vt).also { p -> setResolvers(p.typeInstance, vt) } }
             }
         }
     }
@@ -324,6 +327,10 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
             }.also { setLocationFor(it, nodeInfo, sentence) }
         }
     }
+
+    // valueBody = '{' property* '}' ;
+    private fun valueBody(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<(StructuredType) -> PropertyDeclaration> =
+        children[1] as List<(StructuredType) -> PropertyDeclaration>
 
     // interfaceBody = '{' property* method* '}' ;
     private fun interfaceBody(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Pair<List<((InterfaceType) -> PropertyDeclaration)>, List<(StructuredType) -> MethodDefinition?>> =

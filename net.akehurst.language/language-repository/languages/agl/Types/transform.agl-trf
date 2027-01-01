@@ -77,13 +77,14 @@ namespace net.akehurst.language.repository
     enumLiterals: ((with(child[1]) children as ListSeparated<Any, String, String>).items) as List<String>
     valueDefinition: ({
       cps := ((with(child[4]) children as ListSeparated<Any, ParameterDeclaration, String>).items) as List<ParameterDeclaration>
+      lookups := (with(child[6]) when { child[0] == $nothing -> List() else -> child[0] }) as List<PropertyDeclaration>
       in ValueType() {
         name := SimpleName(value := child[1]) { }
         options := OptionHolder() { ownOptions := Map() }
         supertypes := (with(child[2]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeInstance>
         typeParameters := List() as List<TypeParameter>
         constructors := List(ConstructorDefinition() { parameters := cps }) as List<ConstructorDefinition>
-        property := (cps.filter({ q -> q.property != $nothing }).map({ q -> q.property })) as List<PropertyDeclaration>
+        property := (cps.filter({ q -> q.property != $nothing }).map({ q -> q.property }) as List<PropertyDeclaration>) + lookups
         method := List() as List<MethodDefinition>
       }
     }) as ValueType
@@ -128,6 +129,7 @@ namespace net.akehurst.language.repository
     }) as InterfaceType
     modify ($result.property) { p: PropertyDeclaration -> owner := $result }
     modify ($result.method) { m: MethodDefinition -> owner := $result }
+    valueBody: (with(child[1]) children as List<PropertyDeclaration>) as List<PropertyDeclaration>
     interfaceBody: Pair(with(child[1]) children as List<PropertyDeclaration>, with(child[2]) children as List<MethodDefinition>) as Pair<List<PropertyDeclaration>, List<MethodDefinition>>
     dataDefinition: ({
       cs := with(child[5]) children as List<ConstructorDefinition>

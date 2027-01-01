@@ -444,3 +444,23 @@ data S { ref var other: T?  cmp var own: T? }
 The transform rule `s: S() { other := T() { name := child[0] } }` makes a `T` that only `other` refers to: nothing owns it, so it is not in
 the domain. `s: S() { own := T() { name := child[0] } } modify ($result) { x: S -> other := x.own }` is fine.
 See [Domains](../dsl/references.md#domains).
+
+### REF-058
+
+**A lookup property of a value in the domain finds nothing at the end of a step (error).**
+Hint: Check the name and its context, or add the object it should find (see 'Lookup properties' in the types documentation).
+
+```
+value Key(val context: String, val name: String) { drv item: Item? = lookup(context, name) }
+```
+
+A `Key` held by an object of the domain whose `name` finds no `Item` is reported once for each place that holds it (object, property, index).
+See [Lookup properties](../dsl/types.md#lookup-properties).
+
+### REF-059
+
+**A lookup property finds several objects, or its context names several objects (error).**
+Hint: Make the names distinct, or use a 'scope' block so that only one can be seen (see 'Lookup properties' in the types documentation).
+
+Reading the lookup gives `$nothing` with this error. See [Lookup properties](../dsl/types.md#lookup-properties).
+

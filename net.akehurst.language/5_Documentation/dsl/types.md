@@ -207,6 +207,26 @@ so a type of a language hides a `std` type with the same name (e.g. KerML `Type`
 A type named in the types definition of a language (a property, constructor parameter, supertype, union alternative or type argument) that is not found this way, once the types from the grammar are added, is an error.
 A name with `$` (for example the property names `$value`, `$list` or the type name `Rule$1`) is generated, e.g. by the default transform created from a grammar. Such a name can't be defined by a user: it is an error, unless the semantic analysis option `AglTypes.OPTIONS_KEY_ALLOW_GENERATED_NAMES` is set, which allows the text written by `asString()` for generated types to be parsed back.
 
+### Lookup properties
+
+A value type may have a body that declares lookup properties, and nothing else:
+
+```
+data Item { val name: String }
+value Key(val context: String, val name: String) {
+  drv item: Item? = lookup(context, name)
+}
+```
+
+A lookup property is found, not stored: `item` is the object that a reference to an `Item` with the text `name` would find, standing in
+the object that `context` names, in the domain the reading expression works in (the domain of the step, or of the m2m template). Its type
+is `T?` for a data or interface type `T` ([TYP-057](../issues/types.md#typ-057)), and `lookup` takes two stored properties of the value type
+([TYP-056](../issues/types.md#typ-056)). Because nothing is stored, the value still holds only values: it is never owned, it may be held at
+several places, and two values are equal when their stored properties are equal (lookup properties are not compared).
+Reading a lookup property gives `$nothing` before the references of the step are resolved, and afterwards when nothing is found;
+at the end of each step every lookup of a value held in the domain that finds nothing is an error, once per place
+([REF-058](../issues/references.md#ref-058)). Finding several objects is an error of the read ([REF-059](../issues/references.md#ref-059)).
+
 ## Ownership
 
 A `cmp` property, a tuple field marked `cmp` and a `cmp` association end own the objects they hold (a stored property whose type can hold

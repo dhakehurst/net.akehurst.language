@@ -1296,7 +1296,8 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
             val issues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
             definition.namespace.filter { it !is StdLibDefault }.forEach { ns ->
                 ns.ownedTypes.filterIsInstance<ValueType>().forEach { td ->
-                    td.property.forEach { p ->
+                    // a lookup property (W14) finds an object, it holds nothing: its type is checked by TYP-057
+                    td.property.filter { ValueLookup.isLookupProperty(it).not() }.forEach { p ->
                         val ti = p.typeInstance
                         val sig = ti.signature(ns, 0)
                         val why = when {

@@ -344,6 +344,19 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
      */
     fun beginStep(roots: List<Any> = emptyList()) {}
 
+    /**
+     * Value lookups (Part I W14, David 1 January 2027): the search that reading a lookup property ('drv q: T? = lookup(c, n)') uses.
+     * Resolution installs it when it starts (the search then runs on the model as it is before this step's links) and it stays for later reads;
+     * [search] null removes it. Without a search (before resolution) a lookup property reads as \$nothing. By default nothing is done.
+     */
+    fun installValueLookupSearch(search: ValueLookupSearch?) {}
+
+    /**
+     * Value lookups (DP105a): the domain that lookups read within [body] search, given by its roots, e.g. the domain of an m2m template.
+     * Outside any such call a lookup searches the domain of the step ([beginStep]'s roots). By default [body] is run as it is.
+     */
+    fun <T> withValueLookupDomain(roots: List<Any>, body: () -> T): T = body()
+
     /** type.allResolvedProperty, cached while in a run (see [beginTypeCache]) */
     fun allResolvedPropertyOf(type: TypeInstance): List<PropertyDeclarationResolved> = type.allResolvedProperty
 
@@ -453,3 +466,25 @@ inline fun <T> Collection<ObjectGraphAccessorMutator>.withTypeCache(block: () ->
         ams.forEach { it.endTypeCache() }
     }
 }
+
+/**
+ * Value lookups (Part I W14, value lookups, David 1 January 2027): the search of a lookup property 'drv q: T? = lookup(c, n)'.
+ * It gives the objects of type [type] that a reference with text [name] would find, standing in the object that [context] names,
+ * in the domain given by [domainRoots] (identity rule 9).
+ */
+fun interface ValueLookupSearch {
+    fun search(context: Any, name: Any, type: TypeInstance, domainRoots: List<Any>): ValueLookupResult
+}
+
+/**
+ * The answer of a [ValueLookupSearch]:
+ * [found] every object that matches (empty: nothing found; several: the rule 9 ERROR), [contextObjects] every object that the context names,
+ * [domainRoots] the domain searched, [problem] an error of the search itself (e.g. in a refers-to expression it evaluates), which is the error of the read.
+ */
+class ValueLookupResult(
+    val found: List<Any>,
+    val contextObjects: List<Any>,
+    val domainRoots: List<Any>,
+    val problem: String? = null
+)
+

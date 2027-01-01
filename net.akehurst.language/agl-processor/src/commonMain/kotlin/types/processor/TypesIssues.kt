@@ -176,4 +176,10 @@ object TypesIssues {
 
     /** A redefinition of an association end changes its type, is derived, or changes val/var or cmp/ref (N7, G3). */
     val TYP_055_END_REDEFINITION = LanguageIssueDefinition("TYP-055", "Redefine the end with the same type and the same characteristics, as a stored property (see 'Associations' in the types documentation).")
+
+    /** A value type's body declares something other than a lookup property, or a lookup is written where it is not allowed or not as 'lookup(c, n)' (W14). */
+    val TYP_056_LOOKUP_FORM = LanguageIssueDefinition("TYP-056", "A value type's body declares only lookup properties, 'drv q: T? = lookup(c, n)', where c and n are stored properties of the value type; 'lookup' is not allowed anywhere else (see 'Lookup properties' in the types documentation).")
+
+    /** The declared type of a lookup property is not a nullable data or interface type (W14). */
+    val TYP_057_LOOKUP_TYPE = LanguageIssueDefinition("TYP-057", "Declare the lookup property as 'T?', where T is a data or interface type (see 'Lookup properties' in the types documentation).")
 }

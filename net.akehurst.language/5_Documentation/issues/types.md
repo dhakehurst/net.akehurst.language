@@ -693,3 +693,28 @@ association { end ref var pet: Animal?  end ref var owner: Person? }
 
 The end is set from the other side (`animal.owner := child`) without seeing the redefinition, so `Child.pet` could get a cat.
 See [Associations](../dsl/types.md#associations).
+
+### TYP-056
+
+**A value type's body declares something other than a lookup property, or 'lookup' is written in the wrong place (error).**
+Hint: A value type's body declares only lookup properties, 'drv q: T? = lookup(c, n)', where c and n are stored properties of the value type; 'lookup' is not allowed anywhere else (see 'Lookup properties' in the types documentation).
+
+```
+value Key(val name: String) { val other: String }
+```
+
+A value holds only its constructor parameters; its body may only find objects. See [Lookup properties](../dsl/types.md#lookup-properties).
+
+### TYP-057
+
+**The type of a lookup property is not a nullable data or interface type (error).**
+Hint: Declare the lookup property as 'T?', where T is a data or interface type (see 'Lookup properties' in the types documentation).
+
+```
+data Item { val name: String }
+value Key(val context: String, val name: String) { drv item: Item = lookup(context, name) }
+```
+
+A lookup may find nothing (before resolution, or when no object has that name), so its type is `Item?`.
+See [Lookup properties](../dsl/types.md#lookup-properties).
+

@@ -2286,7 +2286,12 @@ class ValueTypeSimple(
                 }
                 "$chrs ${it.name}:$psig"
             }
-        return "value ${name.value.asTypesName()}${sups} ( $cargs )"
+        // the lookup properties (W14), the only properties a value type declares besides its constructor parameters
+        val cparamNames = this.constructors.firstOrNull()?.parameters?.map { it.name.value }?.toSet() ?: emptySet()
+        val lookups = this.property.filter { it.isDerived && it.name.value !in cparamNames }
+            .map { asTypesString(it.characteristics, "${it.name.value.asTypesName()}:${it.typeInstance.signature(context, 0)}") + it.definingExpressionAsTypesString() }
+        val body = if (lookups.isEmpty()) "" else " {\n    ${lookups.joinToString(separator = "\n    ")}\n  }"
+        return "value ${name.value.asTypesName()}${sups} ( $cargs )$body"
     }
 
     override fun hashCode(): Int = qualifiedName.hashCode()

@@ -182,6 +182,18 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         /** for objects that are not AsmStructures: the step that built them, and those found in a domain */
         internal val builtInStep = net.akehurst.language.agl.simple.IdentityMap<Any, Long>()
         internal val inDomain = net.akehurst.language.agl.simple.IdentitySet<Any>()
+
+        /** value lookups (W14): the search installed by resolution, null before it */
+        internal var valueLookupSearch: net.akehurst.language.objectgraph.api.ValueLookupSearch? = null
+
+        /** the roots of the current step's domain ([beginStep]); the domain a lookup searches outside [withValueLookupDomain] */
+        internal var stepRoots: List<Any> = emptyList()
+
+        /** DP105a: the domains given by [withValueLookupDomain], innermost last */
+        internal val lookupDomains = mutableListOf<List<Any>>()
+
+        /** E-PropD's set R for lookups: the (value, lookup property) pairs being read, re-entry tested by == (value equality) */
+        internal val lookupsBeingRead = mutableListOf<Pair<Any, String>>()
     }
 
     private companion object {
@@ -756,6 +768,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
 
     override fun beginStep(roots: List<Any>) {
         core.currentStep = ++lastStep
+        core.stepRoots = roots.map { if (it is TypedObject) untyped(it) else it }
         markInDomain(roots)
     }
 
@@ -807,6 +820,124 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             }
         }
         core.stepRequiredEnds.clear()
+        reportLookupsFindingNothing(issues, roots.ifEmpty { core.stepRoots })
+    }
+
+    // --- value lookups (Part I W14 "Lookup properties", David 1 January 2027) ---
+
+    override fun installValueLookupSearch(search: net.akehurst.language.objectgraph.api.ValueLookupSearch?) {
+        core.valueLookupSearch = search
+    }
+
+    override fun <T> withValueLookupDomain(roots: List<Any>, body: () -> T): T {
+        core.lookupDomains.add(roots.map { if (it is TypedObject) untyped(it) else it })
+        try {
+            return body()
+        } finally {
+            core.lookupDomains.removeAt(core.lookupDomains.lastIndex)
+        }
+    }
+
+    /** DP105a: the domain a lookup read now searches: the innermost one given by [withValueLookupDomain], else the step's */
+    private val lookupDomainRoots: List<Any> get() = core.lookupDomains.lastOrNull() ?: core.stepRoots
+
+    /**
+     * the answer of lookup property [property] of value [value] in the domain [domainRoots], null if it cannot be looked up:
+     * no search is installed (before resolution), or the context or the name is $nothing
+     */
+    internal fun lookupOf(value: TypedObject, property: PropertyDeclaration, domainRoots: List<Any>): net.akehurst.language.objectgraph.api.ValueLookupResult? {
+        val search = core.valueLookupSearch ?: return null
+        val form = net.akehurst.language.types.processor.ValueLookup.formOf(property) ?: return null
+        val c = untyped(getProperty(value, form.contextProperty))
+        val n = untyped(getProperty(value, form.nameProperty))
+        if (Unit == c || Unit == n) return null
+        return search.search(c, n, property.typeInstance.notNullable(), domainRoots)
+    }
+
+    /**
+     * Part II, reading lookup property [property] of value [tobj]: the object found; $nothing before resolution or when nothing is found
+     * (rule 10 reports that at the end of the step); several found, the context naming several, or an error of the search, is an ERROR of the read.
+     * The read runs with (value, property) in R: reading it again during its own search is an error (EXP-153).
+     */
+    private fun lookupRead(tobj: TypedObject, property: PropertyDeclaration, propertyName: String): TypedObject {
+        val value = untyped(tobj)
+        val what = "lookup '$propertyName' of '${tobj.type.typeName.value}'"
+        if (core.lookupsBeingRead.any { it.second == propertyName && it.first == value }) return issueErrorReturnNothing(
+            null, ExpressionsIssues.EXP_153_MEMBER_REENTERED, "Reading $what leads back to reading it again on the same value"
+        )
+        core.lookupsBeingRead.add(Pair(value, propertyName))
+        try {
+            val r = lookupOf(tobj, property, lookupDomainRoots) ?: return nothing()
+            val several = net.akehurst.language.reference.processor.ReferencesIssues.REF_059_LOOKUP_FINDS_SEVERAL
+            return when {
+                null != r.problem -> issueErrorReturnNothing(null, several, "The search of $what fails: ${r.problem}")
+                r.contextObjects.size > 1 -> issueErrorReturnNothing(null, several, "The context of $what names ${r.contextObjects.size} objects")
+                r.found.size > 1 -> issueErrorReturnNothing(null, several, "The $what finds ${r.found.size} objects")
+                r.found.isEmpty() -> nothing()
+                else -> toTypedObject(r.found[0], property.typeInstance)
+            }
+        } finally {
+            core.lookupsBeingRead.removeAt(core.lookupsBeingRead.lastIndex)
+        }
+    }
+
+    private fun isPlainValue(x: Any?) = null == x || Unit == x || x is AsmPrimitive || x is String || x is Number || x is Boolean || x is net.akehurst.language.asm.api.AsmNothing
+
+    /**
+     * Identity rule 10 (i), value lookups: at the end of a step every lookup property of a value held in the domain is looked up;
+     * one that finds nothing is an ERROR (REF-058), once per place (holding object, property, index). Only once a search is installed.
+     */
+    private fun reportLookupsFindingNothing(issues: IssueHolder, roots: List<Any>) {
+        if (null == core.valueLookupSearch || roots.isEmpty()) return
+        val domainRoots = roots.map { if (it is TypedObject) untyped(it) else it }
+        val visited = net.akehurst.language.agl.simple.IdentitySet<Any>()
+        val todo = ArrayDeque<Any>().also { q -> domainRoots.forEach { q.add(it) } }
+        // the values held at [place] of [holder] (directly, or in a collection with the index), and the values they hold
+        fun valuesAt(holder: Any, place: String, v: Any?, index: Int?) {
+            when {
+                isPlainValue(v) -> Unit
+                v is Map<*, *> -> v.entries.forEachIndexed { i, e -> valuesAt(holder, place, e.key, i); valuesAt(holder, place, e.value, i) }
+                v is Collection<*> -> v.forEachIndexed { i, e -> valuesAt(holder, place, e, i) }
+                v is net.akehurst.language.asm.api.AsmCollection -> v.elements.forEachIndexed { i, e -> valuesAt(holder, place, e, i) }
+                v is net.akehurst.language.asm.api.AsmReference || v is net.akehurst.language.asm.api.AsmEnumLiteral -> Unit
+                else -> {
+                    val type = typeFor(v!!, StdLibDefault.AnyType)
+                    val vt = type.resolvedDefinitionOrNull as? ValueType ?: return
+                    val tv = toTypedObject(v, type)
+                    vt.allProperty.filter { it.isDerived && net.akehurst.language.types.processor.ValueLookup.isLookupProperty(it) }.forEach { lp ->
+                        val r = lookupOf(tv, lp, domainRoots)
+                        if (null != r && r.found.isEmpty() && null == r.problem) {
+                            val at = if (null == index) "'$place'" else "'$place' [$index]"
+                            issues.error(
+                                locationMap[holder], net.akehurst.language.reference.processor.ReferencesIssues.REF_058_LOOKUP_FINDS_NOTHING,
+                                "Lookup '${lp.name.value}' of the '${vt.name.value}' at $at of the '${typeFor(holder, StdLibDefault.AnyType).typeName.value}' finds nothing"
+                            )
+                        }
+                    }
+                    storedValuesOf(v).forEach { (n, x) -> valuesAt(holder, "$place.$n", x, null) }
+                }
+            }
+        }
+        while (todo.isNotEmpty()) {
+            val x = todo.removeFirst()
+            if (isPlainValue(x) || visited.add(x).not()) continue
+            storedValuesOf(x).forEach { (name, v) -> valuesAt(x, name, v, null) }
+            todo.addAll(ownedChildrenOf(x))
+        }
+    }
+
+    /** the stored properties of [obj] with their values (none for an object without a structured type, or a tuple) */
+    private fun storedValuesOf(obj: Any): List<Pair<String, Any?>> {
+        val type = typeFor(obj, StdLibDefault.AnyType)
+        val td = type.resolvedDefinitionOrNull as? StructuredType ?: return emptyList()
+        if (td is TupleType) return emptyList()
+        return td.allProperty.filter { it.isStored }.map { p ->
+            val v = when (obj) {
+                is AsmStructure -> obj.getPropertyOrNull(PropertyValueName(p.name.value))
+                else -> (ask(obj) { it.getProperty(obj, td, findAllResolvedPropertyOrNull(type, p.name), p.name.value) } as? Mapped.Handled)?.value
+            }
+            Pair(p.name.value, v)
+        }
     }
 
     /** W16 (c): true if the key of [holder] reads its property [endName] */
@@ -1207,6 +1338,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                 // a property owned by an association is a link end; its value is not held by the object
                 val linkEnd = if (null == typeProp) typesDomain.findAssociationOwnedEndOrNull(tobj.type, PropertyName(propertyName)) else null
                 val propRes = typeProp ?: linkEnd?.property
+                // W14: a lookup property is found, not read (also on a Kotlin-bound value type, whose getter must agree, TE7)
+                if (null != propRes && propRes.isDerived && net.akehurst.language.types.processor.ValueLookup.isLookupProperty(propRes)) return lookupRead(tobj, propRes, propertyName)
                 when {
                     null != linkEnd -> {
                         val value = linkEndAccessor(linkEnd.association, linkEnd.end, untyped(tobj))

@@ -51,6 +51,7 @@ object TypesDefiningExpressionsCheck {
             ns.ownedTypes.filterIsInstance<StructuredType>().forEach { dtd ->
                 val td = (complete.findTypeByQualifiedNameOrNull(dtd.qualifiedName) as? StructuredType) ?: dtd
                 val loc = locationMap?.get(dtd)
+                checkLookups(td, loc, { locationMap?.get(it) }, issues)
                 // a type in a supertype cycle (TYP-016) or with a supertype that is not found (TYP-007), both reported elsewhere, is not checked:
                 // its inherited members are not defined; nor is a type that has no defining expression, own or inherited
                 if (supertypesBroken(td) || hasNoDefiningExpression(td)) return@forEach
@@ -149,6 +150,8 @@ object TypesDefiningExpressionsCheck {
         // W15 (i): derivations and method bodies, typed with '$self' (and the method's parameters)
         td.property.forEach { p ->
             val text = E.derivationOf(p) ?: return@forEach
+            // a lookup is not an expression to type: checkLookups checks it (W14)
+            if (ValueLookup.callsLookup(text)) return@forEach
             val what = "The derivation of '$tn.${p.name.value}'"
             val e = parsed(text, what, locOf(p) ?: loc) ?: return@forEach
             resolver.checkMemberExpression(e, what, self, emptyMap(), p.typeInstance, locOf(p) ?: loc)
@@ -168,6 +171,43 @@ object TypesDefiningExpressionsCheck {
         checkDerivedCycles(td, loc, issues)
         checkInheritedExpressions(td, loc, issues)
         checkDerivedIdentity(listOf(definition, complete), td, loc, locOf, issues)
+    }
+
+    /**
+     * W14 lookup properties (value lookups, David 1 January 2027): a value type's body declares only lookup properties 'drv q: T? = lookup(c, n)',
+     * c and n stored properties of the value type, T a data or interface type (TYP-056, TYP-057); 'lookup' in any other derivation is TYP-056.
+     */
+    private fun checkLookups(td: StructuredType, loc: InputLocation?, locOf: (Any) -> InputLocation?, issues: IssueHolder) {
+        val tn = td.name.value
+        val own = when (td) {
+            is ValueType -> ValueLookup.bodyPropertiesOf(td)
+            else -> td.property
+        }
+        own.forEach { p ->
+            val l = locOf(p) ?: loc
+            val text = E.derivationOf(p)
+            val pn = "'$tn.${p.name.value}'"
+            when {
+                td !is ValueType -> if (null != text && ValueLookup.callsLookup(text)) {
+                    issues.error(l, TypesIssues.TYP_056_LOOKUP_FORM, "$pn: 'lookup' is allowed only in a derived property of a value type")
+                }
+
+                p.isDerived.not() || null == text -> issues.error(l, TypesIssues.TYP_056_LOOKUP_FORM, "$pn: a value type declares only lookup properties ('drv q: T? = lookup(c, n)') besides its constructor parameters")
+                else -> {
+                    val form = ValueLookup.formOfText(text)
+                    val stored = ValueLookup.constructorPropertiesOf(td).filter { it.isStored }.map { it.name.value }.toSet()
+                    when {
+                        null == form -> issues.error(l, TypesIssues.TYP_056_LOOKUP_FORM, "$pn: the derivation of a property of a value type is 'lookup(c, n)', not '$text'")
+                        form.contextProperty !in stored -> issues.error(l, TypesIssues.TYP_056_LOOKUP_FORM, "$pn: the context '${form.contextProperty}' of the lookup is not a stored property of '$tn'")
+                        form.nameProperty !in stored -> issues.error(l, TypesIssues.TYP_056_LOOKUP_FORM, "$pn: the name '${form.nameProperty}' of the lookup is not a stored property of '$tn'")
+                    }
+                    val ti = p.typeInstance
+                    if (ti.isNullable.not() || ValueLookup.canBeFound(ti.resolvedDefinitionOrNull).not()) {
+                        issues.error(l, TypesIssues.TYP_057_LOOKUP_TYPE, "$pn: a lookup property has type 'T?' for a data or interface type T, not '${ti.signature(td.namespace, 0)}'")
+                    }
+                }
+            }
+        }
     }
 
     private fun hasNoDefiningExpression(td: TypeDefinition): Boolean {

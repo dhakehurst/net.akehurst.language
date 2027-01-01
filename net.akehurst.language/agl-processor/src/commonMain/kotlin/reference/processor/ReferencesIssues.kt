@@ -198,5 +198,11 @@ object ReferencesIssues {
     /** DP85a, DP87a: at the end of a step, an object of the domain holds (by a reference made from an object, or a link) an object with no owner in the domain */
     val REF_057_HELD_OUTSIDE_DOMAIN = LanguageIssueDefinition("REF-057", "Give the object an owner in the sentence (a 'cmp' property), or refer to it by name (see 'Domains' in the references documentation).")
 
+    /** A lookup property of a value held in the domain finds nothing at the end of a step (identity rule 10 (i), value lookups). Reported once per place. */
+    val REF_058_LOOKUP_FINDS_NOTHING = LanguageIssueDefinition("REF-058", "Check the name and its context, or add the object it should find (see 'Lookup properties' in the types documentation).")
+
+    /** A lookup property finds several objects, or its context names several objects (identity rule 9, value lookups). */
+    val REF_059_LOOKUP_FINDS_SEVERAL = LanguageIssueDefinition("REF-059", "Make the names distinct, or use a 'scope' block so that only one can be seen (see 'Lookup properties' in the types documentation).")
+
     val REF_056_END_OWNERSHIP = LanguageIssueDefinition("REF-056", "An object has at most one owner and never owns itself: take it out of its other owner, or hold it by 'ref' at both ends (see 'Ownership' in the types documentation).")
 }
