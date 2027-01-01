@@ -282,9 +282,47 @@ internal class M2mTargetPartners(
         }
     }
 
+    /**
+     * the qualified identities of the objects of [_objects], computed once each: an object's identity reads only values fixed at its construction
+     * (rule 3) and its owners, and an object's place in [_place] is recorded once, when it is added (a write that would move an owned object is the Z5
+     * ERROR); an identity that waits (it reads a reference not resolved yet) is computed again at the next search
+     */
+    private val _qid = mutableMapOf<Key, QualifiedIdentity?>()
+    private val _byQid = mutableMapOf<QualifiedIdentity, MutableList<TypedObject>>()
+    private var _indexed = 0
+    private val _waitingIdentity = mutableListOf<TypedObject>()
+
+    private fun syncIdentities() {
+        val ids = _ids ?: return
+        fun indexOne(o: TypedObject) {
+            val k = key(o)
+            when (val id = ids.compute(k.obj, ObjectIdentities.Moment.END_OF_STEP)) {
+                is ObjectIdentity.Known -> {
+                    _qid[k] = id.qualified
+                    _byQid.getOrPut(id.qualified) { mutableListOf() }.add(o)
+                }
+
+                ObjectIdentity.Waiting -> _waitingIdentity.add(o)
+                ObjectIdentity.None -> _qid[k] = null
+            }
+        }
+        while (_indexed < _objects.size) indexOne(_objects[_indexed++])
+        if (_waitingIdentity.isNotEmpty()) {
+            val l = _waitingIdentity.toList()
+            _waitingIdentity.clear()
+            l.forEach { indexOne(it) }
+        }
+    }
+
     /** the qualified identity of the target object [obj] now, null if it has none (or it is not known yet) */
-    private fun qualifiedIdentityOf(obj: TypedObject): QualifiedIdentity? =
-        (_ids?.compute(og.untyped(obj), ObjectIdentities.Moment.END_OF_STEP) as? ObjectIdentity.Known)?.qualified
+    private fun qualifiedIdentityOf(obj: TypedObject): QualifiedIdentity? {
+        syncIdentities()
+        val k = key(obj)
+        return when {
+            _qid.containsKey(k) -> _qid[k]
+            else -> (_ids?.compute(k.obj, ObjectIdentities.Moment.END_OF_STEP) as? ObjectIdentity.Known)?.qualified
+        }
+    }
 
     private fun hasDefinition(obj: TypedObject, def: IdentityDefinition): Boolean =
         _ids?.definitionOf(og.untyped(obj))?.let { it.sameAs(def) } == true
@@ -318,8 +356,14 @@ internal class M2mTargetPartners(
     )
 
     /** the candidates with [wanted]'s definition and qualified identity, among [among] (the target as it is now, objects built in this run included, Q17) */
-    private fun withIdentity(wanted: Wanted.Known, among: List<TypedObject>): List<TypedObject> =
-        among.filter { o -> hasDefinition(o, wanted.definition) && qualifiedIdentityOf(o) == wanted.qualified }
+    private fun withIdentity(wanted: Wanted.Known, among: List<TypedObject>): List<TypedObject> = when {
+        among === _objects -> {
+            syncIdentities()
+            _byQid[wanted.qualified]?.filter { o -> hasDefinition(o, wanted.definition) } ?: emptyList()
+        }
+
+        else -> among.filter { o -> hasDefinition(o, wanted.definition) && qualifiedIdentityOf(o) == wanted.qualified }
+    }
 
     override fun findTop(
         type: TypeInstance, constructorArgs: Map<String, TypedObject>, owner: TypedObject?, ownerProperty: String?, pivotValues: Map<String, TypedObject>,
@@ -358,9 +402,11 @@ internal class M2mTargetPartners(
         val candidates = before + built
         var anyIdentity = wanted is Wanted.Known
         val others = if (null == def) emptyList() else _objects.filter { o -> typeOf(o).conformsTo(type).not() && hasDefinition(o, def) && (null == ownerU || containerBefore(o) === ownerU) }
+        // the identity the new object would have at a place, once per place
+        val wantedByPlace = mutableMapOf<Key?, Wanted>()
         val byId = if (null == def) emptyList() else (candidates + others).filter { c ->
             val at = _place[key(c)]?.container
-            val idAt = if (global || at === ownerU) wanted else wantedAt(type, constructorArgs, at)
+            val idAt = if (global || at === ownerU) wanted else wantedByPlace.getOrPut(at?.let { Key(it) }) { wantedAt(type, constructorArgs, at) }
             if (idAt is Wanted.Known) anyIdentity = true
             idAt is Wanted.Known && hasDefinition(c, idAt.definition) && qualifiedIdentityOf(c) == idAt.qualified
         }.let { sharedPartsAsOne(it, matchesNow) }
