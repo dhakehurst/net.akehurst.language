@@ -20,6 +20,7 @@ import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator
 import net.akehurst.language.objectgraph.api.TypedObject
 import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.agl.simple.identityHashCodeOf
+import net.akehurst.language.agl.simple.IdentityMap
 import net.akehurst.language.types.api.StructuredType
 import net.akehurst.language.types.api.ValueType
 import net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByReflection
@@ -181,27 +182,47 @@ internal class M2mUnmatchedTargets(
         return result
     }
 
+    /** each collection (by sameness) held by a stored property of one of [_objects] -> that object and property, the first found */
+    private val _collectionOwner: IdentityMap<Any, Pair<TypedObject, String>> by lazy {
+        val m = IdentityMap<Any, Pair<TypedObject, String>>()
+        forEachHeldCollection { o, name, v -> og.untyped(v).let { u -> if (null == m[u]) m[u] = Pair(o, name) } }
+        m
+    }
+
     /** the object and property whose value is the collection [collection] (by sameness), if any */
     fun ownerOf(collection: TypedObject): Pair<TypedObject, String>? {
         val c = og.untyped(collection)
-        fun elements(v: TypedObject): List<Any> = mutableListOf<Any>().also { l -> og.forEachIndexed(v) { _, el -> l.add(og.untyped(el)) } }
-        val wanted by lazy { elements(collection) }
-        var byElements: Pair<TypedObject, String>? = null
+        // the collections the objects hold, found once (a scan per extra made check and deletion quadratic)
+        _collectionOwner[c]?.let { return it }
+        // a collection read again may be another collection object with the same elements: the first (in the order of the objects) that has them
+        val wanted = elementsOf(collection)
+        if (wanted.isEmpty()) return null
+        return _collectionsByFirstElement[wanted[0]]?.firstOrNull { (els, _) -> els.size == wanted.size && els.indices.all { els[it] === wanted[it] } }?.second
+    }
+
+    private fun elementsOf(v: TypedObject): List<Any> = mutableListOf<Any>().also { l -> og.forEachIndexed(v) { _, el -> l.add(og.untyped(el)) } }
+
+    /** each collection held by a stored property of one of [_objects], as its elements with that object and property, in order, by its first element */
+    private val _collectionsByFirstElement: IdentityMap<Any, MutableList<Pair<List<Any>, Pair<TypedObject, String>>>> by lazy {
+        val m = IdentityMap<Any, MutableList<Pair<List<Any>, Pair<TypedObject, String>>>>()
+        forEachHeldCollection { o, name, v ->
+            val els = elementsOf(v)
+            if (els.isNotEmpty()) (m[els[0]] ?: mutableListOf<Pair<List<Any>, Pair<TypedObject, String>>>().also { m[els[0]] = it }).add(Pair(els, Pair(o, name)))
+        }
+        m
+    }
+
+    /** [action] for each collection held by a stored property of one of [_objects], in the order of the objects and their properties */
+    private fun forEachHeldCollection(action: (owner: TypedObject, property: String, collection: TypedObject) -> Unit) {
         for (o in _objects) {
             val type = og.typeFor(og.untyped(o), o.type)
             for (p in AssociationEnds.allProperty(type)) {
                 if (p.isStored.not()) continue
                 val v = quietGet(o, p.name.value)
                 if (og.isNothing(v) || v.type.isCollection.not()) continue
-                if (og.untyped(v) === c) return Pair(o, p.name.value)
-                // a collection read again may be another collection object with the same elements
-                if (null == byElements) {
-                    val els = elements(v)
-                    if (els.size == wanted.size && els.indices.all { els[it] === wanted[it] } && wanted.isNotEmpty()) byElements = Pair(o, p.name.value)
-                }
+                action(o, p.name.value, v)
             }
         }
-        return byElements
     }
 
     /**

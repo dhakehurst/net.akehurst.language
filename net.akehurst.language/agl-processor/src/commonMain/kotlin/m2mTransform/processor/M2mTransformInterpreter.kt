@@ -832,6 +832,9 @@ class M2mTransformExecution(
     /** DP114a (W3): the reports of identity rule 10 made at the end of the run, withdrawn where they no longer hold after an undo */
     var rule10Reports: List<net.akehurst.language.issues.api.LanguageIssue> = emptyList()
 
+    /** DP94a, DP114a (A8, W3): the reports of the resolution of names made at the end of the run, withdrawn where they no longer hold after an undo */
+    var resolutionReports: List<net.akehurst.language.issues.api.LanguageIssue> = emptyList()
+
     /** a new entry for 'rule'; 'arguments' are the values of the rule's parameters the rule was applied with */
     /**
      * 'unique domain' (David 30 Dec 2026, conditions (3) and (4)): the pairs chosen so far, for each rule that marks a domain 'unique';

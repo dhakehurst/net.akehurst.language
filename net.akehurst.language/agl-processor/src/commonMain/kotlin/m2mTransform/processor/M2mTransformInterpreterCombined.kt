@@ -87,6 +87,9 @@ import net.akehurst.language.types.api.EnumType
 import net.akehurst.language.types.api.TupleType
 import net.akehurst.language.types.api.CollectionType
 import net.akehurst.language.types.asm.StdLibDefault
+import net.akehurst.language.agl.simple.SemanticAnalyserSimple
+import net.akehurst.language.reference.asm.IdentityIndex
+import net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByReflection
 
 /**
  * One m2m interpreter with both a non-suspending and a suspending API (transform / transformSuspend).
@@ -2859,6 +2862,13 @@ class M2mTransformInterpreterCombined(
         m2mExecution.removeEntriesWithTargetIn(gone)
         val withdrawn = partners.withdrawn()
         fun isWithdrawn(o: TypedObject) = withdrawn.any { it.untyped === o.untyped }
+        // DP114 review A8: names made unresolved by the release are resolved again on the undone model (those held by what left are not reached);
+        // an earlier report of a name stays, even if the name is resolved now: it is an ERROR of the run, the reason for the undo
+        val namesAgain = resolveWrittenNames(m2mExecution, partners, unowned.filterNot { isWithdrawn(it) })
+        val namesEarlier = m2mExecution.resolutionReports
+        fun sameReport(a: net.akehurst.language.issues.api.LanguageIssue, b: net.akehurst.language.issues.api.LanguageIssue) = a.code == b.code && a.message == b.message
+        m2mExecution.issues.addAll(namesAgain.filter { a -> namesEarlier.none { sameReport(it, a) } })
+        m2mExecution.resolutionReports = emptyList()
         val again = mutableListOf<Pair<net.akehurst.language.issues.api.LanguageIssueDefinition, String>>()
         partners.identitiesAtEndOfRun((partners.existingRoots + partners.builtTop() + unowned).filterNot { isWithdrawn(it) }) { code, message -> again.add(Pair(code, message)) }
         val earlier = m2mExecution.rule10Reports
@@ -2866,6 +2876,25 @@ class M2mTransformInterpreterCombined(
         again.filter { (c, msg) -> earlier.none { e -> c.code == e.code && msg == e.message } }.forEach { (c, msg) -> m2mExecution.issues.error(null, c, msg) }
         m2mExecution.rule10Reports = emptyList()
         m2mExecution.evaluationTrace("replacements undone (DP114a): ${gone.size} object(s) left the result")
+    }
+
+    /**
+     * DP94a (David 31 December 2026; Part I rule 10 (i) with the retries of unresolved names, V4): the names held by the target, the run's own and
+     * older ones not resolved yet, are resolved with the target's references definition, in a context of the target alone (the given model with what
+     * the run built, as it stands after the replacements, DP99a; a replaced object and what is under it are not found, DP114 review A9), before the
+     * end re-check, rule 10 (ii)-(iv) and deletion, so that a name on a kept object that finds an object keeps it. A name that finds nothing is an
+     * ERROR and stays unresolved (so the run deletes nothing). Returns the issues, which the caller reports. Nothing is done without a references
+     * definition.
+     */
+    private fun resolveWrittenNames(m2mExecution: M2mTransformExecution, partners: M2mTargetPartners, unowned: List<TypedObject>): List<net.akehurst.language.issues.api.LanguageIssue> {
+        val og = m2mExecution.targetAccessorMutator as? ObjectGraphAccessorMutatorByReflection ?: return emptyList()
+        val crd = og.crossReferenceDomain ?: return emptyList()
+        if (crd.isEmpty) return emptyList()
+        val roots = (partners.existingRoots + partners.builtTop() + unowned).filterNot { partners.isHidden(it) }
+        // identity rule 9: names of 'globally-identify' types are found through the index of the identities the objects have now (not kept)
+        val index by lazy { M2mTargetPartners.identitiesAndDuplicates(og, roots, keep = false, skip = { partners.isHidden(it) }) { _, _ -> } ?: IdentityIndex() }
+        val analyser = SemanticAnalyserSimple(og.typesDomain, crd, null, og)
+        return analyser.resolveUnresolvedNames(roots.map { og.untyped(it) }, { index }, og.locationMap).all.toList()
     }
 
     /** DP71a: a value has no identity of its own: a primitive, an enum, a value type, a tuple or a collection of values */
@@ -3089,9 +3118,11 @@ class M2mTransformInterpreterCombined(
                         }
                         // DP99a: the objects that replace partners of another type stand at their places (the replaced ones are not there)
                         partners.placeReplacements()
+                        unowned = unownedCalledTargets(m2mExecution, domainGraphs[targetDomainRef] ?: emptyList())
+                        // DP94a: the names the run wrote (and older unresolved ones) are resolved before the end re-check, rule 10 and deletion
+                        m2mExecution.resolutionReports = resolveWrittenNames(m2mExecution, partners, unowned).also { m2mExecution.issues.addAll(it) }
                         recheckUsedWhens(m2mExecution)
                         recheckAppliedTargets(m2mExecution, partners)
-                        unowned = unownedCalledTargets(m2mExecution, domainGraphs[targetDomainRef] ?: emptyList())
                         // identity design v5.1 Part D, rule 10 (ii), (iii): the target's identities with their owners, its index, duplicates (before deletion)
                         val rule10Mark = m2mExecution.issues.mark()
                         partners.identitiesAtEndOfRun(partners.existingRoots + partners.builtTop() + unowned) { code, message ->

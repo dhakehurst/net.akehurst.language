@@ -82,6 +82,10 @@ class test_m2mTransform_replacementUndo {
                 ref var r: Base?
                 ref var tg: Tag?
               }
+              data K2 {
+                constructor(val name: String)
+                ref var a: A?
+              }
               data Box {
                 constructor(val name: String)
                 cmp var item: Base?
@@ -120,6 +124,8 @@ class test_m2mTransform_replacementUndo {
                     identify("Box", "name")
                     identify("Person", "name")
                     identify("Vehicle", "name")
+                    identify("K2", "name")
+                    reference("K2") { property("a", listOf("A"), null) }
                 }
             }
         }
@@ -349,5 +355,31 @@ class test_m2mTransform_replacementUndo {
         assertTrue(targets.any { it === og.untyped(r) }, targets.toString())
         assertTrue(targets.any { it === og.untyped(o1) }, targets.toString())
         assertTrue(targets.none { typeName(it) == "B" }, targets.toString())
+    }
+
+    // DP94a with A8, A9: the name 'o1' that the run writes on k2 does not find the replaced o1 (A9), and the new B is not an A (k2.a admits only an
+    // A), so the name is not resolved: an ERROR, and the replacement is undone; after the undo the name is resolved again and finds o1, and the
+    // ERROR stays, as the reason for the undo
+    @Test
+    fun name_written_by_the_run_is_resolved_again_after_the_undo() {
+        val og = targetGraph()
+        val o1 = og.new("A", "o1")
+        val rules = """
+            top relation ReplaceRoot {
+              domain s c: Circle { name == n }
+              domain d b: B { name == 'o1' }
+            }
+            top relation NameO1 {
+              domain s c: Circle { name == n }
+              domain d k: K2 { name == 'k2'  &a == 'o1' }
+            }
+        """
+        val res = run(og, rules, listOf(o1))
+        assertEquals(listOf("REF-037"), codes(res), res.issues.toString())
+        val targets = res.targets.map { it.untyped }
+        assertTrue(targets.none { typeName(it) == "B" }, targets.toString())
+        assertSame(og.untyped(o1), targets.first { typeName(it) == "A" })
+        val k2 = res.targets.map { it.untyped }.first { typeName(it) == "K2" }
+        assertSame(og.untyped(o1), prop(k2, "a"), res.issues.toString())
     }
 }
