@@ -580,23 +580,89 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
     }
 
     /**
-     * An end type 'List<A>' (one type argument) is a collection of A, as AssociationEnd.collectionTypeName,
-     * any other end type must be a DataType.
+     * An end type is a data type without type parameters, possibly nullable, or a List, Set, OrderedSet, Bag or Collection of one (TYP-013);
+     * at most one end is 'cmp' (TYP-052) and the opposite of a 'cmp' end is single-valued (TYP-053, DP79a); an end's name does not clash with
+     * a property or association-owned end of the type that gets it, its supertypes or its subtypes (TYP-054, W16 a). A subtype's property with
+     * the name of a class-owned end redefines that end (checked by TYP-055). If any of these fails the association is not created.
      */
     private fun createAssociation(domain: TypesDomain, ns: TypesNamespace, info: AssociationInfo) {
         val ends = info.ends.map { e ->
             val (elementRef, collectionTypeName) = when (e.typeRef.args.size) {
+                0 -> Pair(e.typeRef, null)
                 1 -> Pair(e.typeRef.args[0], e.typeRef.name)
-                else -> Pair(e.typeRef, null)
+                else -> {
+                    issues.error(info.location, TypesIssues.TYP_013_ASSOCIATION_END_TYPE, "Association end '${e.name}': type '${e.typeRef.name.value}' is not a data type or a collection of one")
+                    return
+                }
+            }
+            if (null != collectionTypeName && collectionTypeName.simpleName.value !in ASSOCIATION_END_COLLECTIONS) {
+                issues.error(info.location, TypesIssues.TYP_013_ASSOCIATION_END_TYPE, "Association end '${e.name}': '${collectionTypeName.value}' is not one of ${ASSOCIATION_END_COLLECTIONS.joinToString { "'$it'" }}")
+                return
             }
             val endType = domain.findTypeDefinitionOrNull(ns, elementRef.name) as? DataType
-            if (null == endType) {
+            if (null == endType || elementRef.args.isNotEmpty() || elementRef.unionAlternatives.isNotEmpty()) {
                 issues.error(info.location, TypesIssues.TYP_013_ASSOCIATION_END_TYPE, "Association end '${e.name}': type '${elementRef.name.value}' is not found or is not a data type")
+                return
+            }
+            if (endType.typeParameters.isNotEmpty()) {
+                issues.error(info.location, TypesIssues.TYP_013_ASSOCIATION_END_TYPE, "Association end '${e.name}': type '${elementRef.name.value}' has type parameters, an end type may not have any")
                 return
             }
             AssociationEnd(PropertyName(e.name), endType, elementRef.isNullable, collectionTypeName, e.characteristics, true, e.ownedByAssociation)
         }
+        val cmpEnds = ends.filter { PropertyCharacteristic.COMPOSITE in it.characteristics }
+        if (cmpEnds.size > 1) {
+            issues.error(info.location, TypesIssues.TYP_052_TWO_CMP_ENDS, "Association ends '${ends[0].endName.value}' and '${ends[1].endName.value}' are both 'cmp': each object would own the other")
+            return
+        }
+        cmpEnds.firstOrNull()?.let { c ->
+            val opposite = ends.first { it !== c }
+            if (null != opposite.collectionTypeName) {
+                issues.error(
+                    info.location, TypesIssues.TYP_053_CMP_OPPOSITE_NOT_SINGLE,
+                    "Association end '${opposite.endName.value}' is the opposite of the 'cmp' end '${c.endName.value}' and must hold one object, it is a '${opposite.collectionTypeName.value}': a '${c.endType.name.value}' would have several owners"
+                )
+                return
+            }
+        }
+        val clashes = endNameClashes(domain, ends)
+        if (clashes.isNotEmpty()) {
+            clashes.forEach { issues.error(info.location, TypesIssues.TYP_054_END_NAME_CLASH, it) }
+            return
+        }
         ns.findOwnedAssociationForEndOrCreate(ends)
+    }
+
+    /** W16 (a): the name of each end against the type at the other end, its supertypes and subtypes, and against the other end */
+    private fun endNameClashes(domain: TypesDomain, ends: List<AssociationEnd>): List<String> {
+        val result = mutableListOf<String>()
+        val allTypes = domain.namespace.flatMap { it.ownedTypes }.filterIsInstance<StructuredType>()
+        fun related(a: TypeDefinition, b: TypeDefinition) = a == b || a.conformsTo(b) || b.conformsTo(a)
+        ends.forEachIndexed { i, end ->
+            val gets = ends[1 - i].endType
+            val name = end.endName
+            val what = "Association end '${name.value}'"
+            val inherited = gets.findAllPropertyOrNull(name)
+            when {
+                null != inherited -> result.add("$what clashes with property '${name.value}' of '${inherited.owner.qualifiedName.value}', which '${gets.qualifiedName.value}' has")
+                else -> {
+                    val sub = allTypes.firstOrNull { it != gets && it.conformsTo(gets) && null != it.findOwnedPropertyOrNull(name) }
+                    // a subtype's property of that name redefines a class-owned end (TYP-055); an association-owned end cannot be redefined
+                    if (null != sub && end.ownedByAssociation) result.add("$what clashes with property '${name.value}' of '${sub.qualifiedName.value}', a subtype of '${gets.qualifiedName.value}'")
+                    val ownedClash = domain.namespace.flatMap { it.association }.flatMap { it.ownedProperty }
+                        .firstOrNull { it.name == name && related(it.owner, gets) }
+                    if (null != ownedClash) result.add("$what clashes with the association-owned end '${name.value}' of '${ownedClash.owner.qualifiedName.value}'")
+                }
+            }
+        }
+        if (ends[0].endName == ends[1].endName && related(ends[0].endType, ends[1].endType)) {
+            result.add("The two ends of the association are both named '${ends[0].endName.value}', on related types '${ends[1].endType.qualifiedName.value}' and '${ends[0].endType.qualifiedName.value}'")
+        }
+        return result
+    }
+
+    private companion object {
+        val ASSOCIATION_END_COLLECTIONS = listOf("List", "Set", "OrderedSet", "Bag", "Collection")
     }
 
 }

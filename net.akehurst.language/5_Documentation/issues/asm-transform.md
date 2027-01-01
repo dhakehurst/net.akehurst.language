@@ -505,6 +505,34 @@ asm-transform Calls {
 
 `expr` has two alternatives, `$ambiguity[0]` and `$ambiguity[1]`. The index must be written as a number, e.g. not `$ambiguity[i]` or `$ambiguity.size`.
 
+### ATR-031
+
+**A creation block, modify rule or modify clause sets an `idn` property or a property of a `value` type (error).**
+Hint: Give it as a constructor argument when the object is created, 'T(p := e)'; a modify rule or clause cannot set it (see 'Setting properties' in the expressions documentation).
+
+With the types
+
+```
+namespace example.model
+  import std
+  data Disc {
+    constructor(val idn name: String)
+  }
+```
+
+```agl
+#override-default-transform
+namespace example
+asm-transform Shapes {
+    import-types example.model
+    circle: Disc(name := child[1]) { }
+        modify ($result) { d: Disc -> name := 'other' }
+}
+```
+
+Only the constructor sets an `idn` property, and every property of a `value` type, so the key of the object is fixed when the
+constructor ends (see [Setting properties](../dsl/expressions.md#setting-properties)).
+
 ## Issues found when the asm-transform runs
 
 These are found by the syntax analysis of a sentence, which runs the asm-transform on its parse tree.

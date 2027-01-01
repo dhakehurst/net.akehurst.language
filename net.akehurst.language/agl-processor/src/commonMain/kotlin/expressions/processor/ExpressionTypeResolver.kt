@@ -1842,6 +1842,11 @@ class ExpressionTypeResolver(
                         _location, ExpressionsIssues.EXP_154_INITIALISED_VAL_SET,
                         "Property '$name' of '${created.signature(contextNamespace, 0)}' is a 'val' with an initialiser, so it cannot be set here"
                     )
+                    // B25-E check A1 (F6): an 'idn' property and every property of a value type are set by the constructor only
+                    pd.isIdentity || created.resolvedDefinitionOrNull is ValueType -> issues.error(
+                        _location, ExpressionsIssues.EXP_043_CONSTRUCTOR_ONLY_PROPERTY,
+                        "Property '$name' of '${created.signature(contextNamespace, 0)}' is ${if (pd.isIdentity) "'idn'" else "a property of a value type"}, only the constructor sets it"
+                    )
                     // the value could not be typed, already reported
                     issues.hasIssuesRaisedSince(LanguageIssueKind.ERROR, before) -> Unit
                     // an unresolved property type is a problem of the types definition, the value cannot be checked against it (as EP45)

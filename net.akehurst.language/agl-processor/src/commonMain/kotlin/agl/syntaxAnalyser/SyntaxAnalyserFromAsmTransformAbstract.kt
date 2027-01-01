@@ -190,7 +190,10 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
                 if (skipDepth > 0) return // the embedded tree of a skipped embedded node (EC6)
                 val root = stack.pop()
                 // a root value that is a list (e.g. goal rule 'unit = decl*', A33) is held as a plain list of its (untyped) elements
-                syntaxAnalyserStack.peek().addAsmRoot(asm, syntaxAnalyserStack.peek().objectGraph.untyped(root.value!!) as AsmValueType)
+                val og = syntaxAnalyserStack.peek().objectGraph
+                // a root whose rule failed with no catch point is \$nothing (one error per failure, Part IV)
+                val rootValue = root.value!!.let { if (it.self === net.akehurst.language.expressions.processor.EvaluationFailure) og.nothing() else it }
+                syntaxAnalyserStack.peek().addAsmRoot(asm, og.untyped(rootValue) as AsmValueType)
                 //do not pop the asm, leave it here, so it can be retrieved when wanted.
                 // embedded ASMs are popped in endEmbedded
             }

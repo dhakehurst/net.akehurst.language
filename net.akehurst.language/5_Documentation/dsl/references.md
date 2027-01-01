@@ -231,3 +231,11 @@ A complete worked example (packages, imports, specialization, redefinition, alia
 `agl-processor/src/commonTest/kotlin/agl/simple/test_ReferenceResolverSimple_imports.kt`;
 `inherit named`, `when` on imports and inheritance, and `$owner` are in `test_ReferenceResolverSimple_inheritNamed.kt`; `inherit by-position` in `test_ReferenceResolverSimple_inheritByPosition.kt`;
 `import-into-scope` is in `test_ReferenceResolverSimple_importIntoScope.kt`; method calls at the end of a referring navigation are in `test_ReferenceResolverSimple_referringValue.kt`.
+
+## Domains
+
+The objects loaded together in one sentence context form a *domain*: the root objects of its sentences and everything they own (through `cmp`
+properties), transitively. A name is resolved only to an object in the domain. When a sentence has been processed, every object that its objects
+hold by a reference made from the object itself (for example `other := T() { ... }` in a transform, on a `ref` property) must be owned in the
+sentence too; an object that nothing owns but is referred to is an error ([REF-057](../issues/references.md#ref-057)). Give it an owner
+(`own := T() { ... }`, then `other := own`), or refer to it by name.

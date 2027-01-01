@@ -10,6 +10,7 @@ import net.akehurst.language.types.api.TypesDomain
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 
 class test_AssociationLinks {
@@ -97,13 +98,15 @@ class test_AssociationLinks {
     }
 
     @Test
-    fun keyed_by_equals() {
+    fun keyed_by_identity() {
         val am = am()
         val p = Part("p")
-        am.setProperty(am.obj(p), "key", am.obj(Key("k1")))
+        val k1 = Key("k1")
+        am.setProperty(am.obj(p), "key", am.obj(k1))
 
-        // an equal Key is the same object at the link end
-        assertSame(p, am.getProperty(am.obj(Key("k1")), "keyed").self)
+        // DP74a (David 30 Dec 2026): a link end is the object itself; an equal Key is another object, with no link
+        assertSame(p, am.getProperty(am.obj(k1), "keyed").self)
+        assertNotSame(p, am.getProperty(am.obj(Key("k1")), "keyed").self)
     }
 
     @Test

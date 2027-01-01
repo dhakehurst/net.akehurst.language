@@ -158,8 +158,8 @@ The first declaration is kept.
 
 ### TYP-013
 
-**An association end has a type that is not found or is not a data type (error).**
-Hint: Give each end a data type, or List<T> of a data type T.
+**An association end has a type that is not found, is not a data type, or is not an allowed collection of one (error).**
+Hint: Give each end a data type without type parameters, or a List, Set, OrderedSet, Bag or Collection of one (see 'Associations' in the types documentation).
 
 ```
 data Person { }
@@ -167,6 +167,8 @@ association { end owner: Person  end name: String }
 ```
 
 An association links objects, so each end is a data type (or a list of one). The association is not created.
+
+See [Associations](../dsl/types.md#associations).
 
 ### TYP-014
 
@@ -636,3 +638,58 @@ data Package {
 
 Every package needs a parent whose key is known first, so no package could ever get a key. With `ref val parent: Package?` the chain ends at a package
 without a parent. See [Keys](../dsl/types.md#keys).
+
+### TYP-052
+
+**Both ends of an association are `cmp` (error).**
+Hint: Make one of the ends 'ref' (see 'Associations' in the types documentation).
+
+```
+data Whole { }
+data Part { }
+association { end cmp var part: Part?  end cmp var whole: Whole? }
+```
+
+Each object would own the other. See [Associations](../dsl/types.md#associations).
+
+### TYP-053
+
+**The opposite of a `cmp` association end holds several objects (error).**
+Hint: Give the opposite end a single type, such as 'Whole?' instead of 'List<Whole>' (see 'Associations' in the types documentation).
+
+```
+data Whole { }
+data Part { }
+association { end cmp var part: List<Part>  end ref var whole: List<Whole> }
+```
+
+A part could then have several owners. See [Associations](../dsl/types.md#associations).
+
+### TYP-054
+
+**The name of an association end is already used by the type that gets it, a supertype or a subtype (error).**
+Hint: Give the end a name that the type, its supertypes and its subtypes do not use (see 'Associations' in the types documentation).
+
+```
+data Person { var name: String }
+data Car { }
+association { end ref var name: Car?  end ref var owner: Person? }
+```
+
+`Person` already has `name`, and a name must say which property or end is meant. See [Associations](../dsl/types.md#associations).
+
+### TYP-055
+
+**A redefinition of an association end changes it (error).**
+Hint: Redefine the end with the same type and the same characteristics, as a stored property (see 'Associations' in the types documentation).
+
+```
+data Animal { }
+data Dog : Animal { }
+data Person { }
+data Child : Person { ref var pet: Dog? }
+association { end ref var pet: Animal?  end ref var owner: Person? }
+```
+
+The end is set from the other side (`animal.owner := child`) without seeing the redefinition, so `Child.pet` could get a cat.
+See [Associations](../dsl/types.md#associations).

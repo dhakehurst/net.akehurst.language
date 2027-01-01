@@ -2294,6 +2294,8 @@ class test_m2mTransformInterpreter {
                                             referenceByLocator("owner", "scope:/pkg1/Cls1")
                                             propertyString("name", "_id")
                                             propertyString("type", "NUMBER")
+                                            // the opposite of Key.column, set by the association's two-way write (DP69a)
+                                            listOfReferencesByLocator("key", "rdbms.Key", "scope:/pkg1/Cls1/_pk")
                                         }
                                     }
                                     propertyElementExplicitType("key", "Key") {
@@ -2333,6 +2335,8 @@ class test_m2mTransformInterpreter {
                                             referenceByLocator("owner", "scope:/pkg1/Cls1")
                                             propertyString("name", "_id")
                                             propertyString("type", "NUMBER")
+                                            // the opposite of Key.column, set by the association's two-way write (DP69a)
+                                            listOfReferencesByLocator("key", "rdbms.Key", "scope:/pkg1/Cls1/_pk")
                                         }
                                     }
                                     propertyElementExplicitType("key", "Key") {

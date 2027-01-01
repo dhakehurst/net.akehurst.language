@@ -92,4 +92,35 @@ class test_FormatDefinitionErrors {
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         assertEquals("T", res.sentence)
     }
+    @Test
+    fun function_with_template_body_formats() {
+        // a format function whose body is a template is checked where it is defined (DP19a), as a rule's template is
+        val res = format(
+            $$"""
+            namespace net.akehurst.language.format.processor.test_FormatDefinitionErrors
+            fun stars(str: String) = "** $str **"
+            format T {
+              TestObject -> "${stars('T')}"
+            }
+            """
+        )
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertEquals("** T **", res.sentence)
+    }
+
+    @Test
+    fun function_with_template_body_reading_a_property__error() {
+        // DP19a: a function has no '$self', so a name in its template that is not a parameter is an error, not a crash
+        val res = format(
+            $$"""
+            namespace net.akehurst.language.format.processor.test_FormatDefinitionErrors
+            fun stars(str: String) = "** $name **"
+            format T {
+              TestObject -> "${stars('T')}"
+            }
+            """
+        )
+        assertNull(res.sentence)
+        assertEquals(listOf("EXP-036"), res.issues.errors.map { it.code?.value }, res.issues.toString())
+    }
 }

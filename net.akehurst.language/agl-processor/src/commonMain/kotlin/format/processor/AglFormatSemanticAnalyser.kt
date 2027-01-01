@@ -147,6 +147,9 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
             domain, ns, exprIssues, strict = true,
             specialValueTypes = mapOf(FormatterOverTypedObject.EOL_NAME to StdLibDefault.String),
             typeLookup = { name -> domain.findFirstDefinitionByPossiblyQualifiedNameOrNull(name) },
+            // a function body may be a template (or another format expression), typed as in a rule; a 'via' in a function is not checked
+            // against the format set's parameters, because a function belongs to no format set
+            otherExpressionType = { r, e, self -> formatExpressionType(r, e, self, location, mutableListOf()) },
             functionLib = object : FunctionLib {
                 override val declaration: List<FunctionDefinitionFloating> get() = formatDomain.namespace.flatMap { it.function }
                 override fun findOwnedDeclarationOrNull(functionName: String) = formatDomain.findFirstFunctionOrNull(SimpleName(functionName))

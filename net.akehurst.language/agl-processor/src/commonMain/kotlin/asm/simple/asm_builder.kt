@@ -316,6 +316,15 @@ class AsmElementSimpleBuilder(
         _element.setProperty(PropertyValueName(name), ref)
     }
 
+    /** a list of references to objects of type [targetQualifiedTypeName] with the given locators, e.g. an opposite end set by an association's two-way write */
+    fun listOfReferencesByLocator(name: String, targetQualifiedTypeName: String, vararg locators: String) {
+        val refs = locators.map {
+            AsmReferenceSimple.fromLocator(net.akehurst.language.asm.api.ReferenceLocator.parse(it).getOrThrow())
+                .also { r -> r.targetTypeName = net.akehurst.language.base.api.QualifiedName(targetQualifiedTypeName) }
+        }
+        _element.setProperty(PropertyValueName(name), AsmListSimple(refs))
+    }
+
     fun build(): AsmStructure {
         return _element
     }

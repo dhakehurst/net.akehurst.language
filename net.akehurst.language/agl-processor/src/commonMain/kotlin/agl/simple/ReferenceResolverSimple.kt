@@ -2034,6 +2034,117 @@ class ReferenceResolverSimple(
      */
     private class ReferringProperty(val owner: Any, val propertyName: String, val asmProperty: AsmStructureProperty?, val index: Int? = null)
 
+    // --- resolution with association ends (DP75a, DP91a; Part I, Def. Associations) ---
+
+    private class PendingEndLink(val holder: Any, val end: EndOfAssociation, val target: Any, val ref: ResolvableReference<*, *>)
+
+    /** the names resolved at association ends in this resolution, by reference, in the order of the model */
+    private val _pendingEndLinks = LinkedHashMap<IdentityKey<Any>, PendingEndLink>()
+
+    private val _hasAssociations: Boolean by lazy { typesDomain.namespace.any { it.association.isNotEmpty() } }
+    private val _endCache = mutableMapOf<Pair<QualifiedName, String>, EndOfAssociation?>()
+
+    /** the association end (not owned by the association) that property [propertyName] of [source] is for, or null */
+    private fun endOfAssociationOrNull(source: Any, propertyName: String): EndOfAssociation? {
+        if (_hasAssociations.not()) return null
+        val td = _elements.typeOf(source).resolvedDefinitionOrNull as? StructuredType ?: return null
+        val key = Pair(td.qualifiedName, propertyName)
+        return if (_endCache.containsKey(key)) _endCache[key] else {
+            val e = EndOfAssociation.findOrNull(typesDomain, td, propertyName)?.takeIf { it.isOwnedByAssociation.not() }
+            _endCache[key] = e
+            e
+        }
+    }
+
+    /**
+     * DP75a: links the opposite ends of the names resolved at association ends, all together, after every target was looked up on the model
+     * as it was before (scopes and containment unchanged by these links). A name fails, with an ERROR and nothing linked for it, if its link,
+     * counted with the links already there and those of all the names resolved now, would give a single-valued end two different objects
+     * (an end holding a name that is not resolved counts as holding it), if it would change an end that the other object's key reads (W16 c;
+     * a 'val' end may be linked, DP91a), or if an object would then have two owners or own itself (G1). Links demanded from both sides that agree,
+     * or already there, are one link.
+     */
+    fun linkAssociationEnds() {
+        if (_pendingEndLinks.isEmpty()) return
+        val am = _accessor as? ObjectGraphAccessorMutatorByReflection ?: return
+        val links = _pendingEndLinks.values.toList()
+        val failed = LinkedHashMap<IdentityKey<Any>, Pair<LanguageIssueDefinition, String>>()
+        fun fail(l: PendingEndLink, definition: LanguageIssueDefinition, message: String) {
+            if (failed.containsKey(IdentityKey(l))) return
+            failed[IdentityKey(l)] = Pair(definition, message)
+        }
+        fun nameOf(l: PendingEndLink) = "'${referenceNameOf(l.ref)}' at '${l.end.name}' of '${_elements.typeOf(l.holder).typeName.value}'"
+
+        // single-valued ends: the objects each would hold
+        val demanded = LinkedHashMap<Pair<IdentityKey<Any>, EndOfAssociation>, MutableList<Pair<Any, PendingEndLink>>>()
+        links.forEach { l ->
+            demanded.getOrPut(Pair(IdentityKey(l.holder), l.end)) { mutableListOf() }.add(Pair(l.target, l))
+            demanded.getOrPut(Pair(IdentityKey(l.target), l.end.oppositeEnd)) { mutableListOf() }.add(Pair(l.holder, l))
+        }
+        demanded.forEach { (slot, ds) ->
+            val end = slot.second
+            if (end.isMany.not()) {
+                val obj = slot.first.obj
+                val (existing, holdsName) = am.objectsAtEnd(obj, end)
+                val all = mutableListOf<Any>()
+                (ds.map { it.first } + existing).forEach { o -> if (all.none { it === o }) all.add(o) }
+                if (all.size > 1 || (holdsName && ds.any { d -> existing.none { it === d.first } })) {
+                    val names = ds.map { nameOf(it.second) }.distinct()
+                    ds.forEach { (_, l) ->
+                        fail(
+                            l, ReferencesIssues.REF_054_END_CONFLICT,
+                            "Reference ${nameOf(l)} not linked: the single-valued end '${end.name}' of '${_elements.typeOf(obj).typeName.value}' would hold more than one object" +
+                                    (if (names.size > 1) ", with ${names.filter { it != nameOf(l) }.joinToString()}" else "") +
+                                    (if (existing.isNotEmpty() || holdsName) ", besides what it holds already" else "")
+                        )
+                    }
+                }
+            }
+        }
+        // W16 (c): an end read by a key is not changed by the other side (resolving an end's own reference is no change, R1)
+        links.forEach { l ->
+            val opp = l.end.oppositeEnd
+            if (am.isReadByKey(l.target, opp.name) && am.objectsAtEnd(l.target, opp).first.none { it === l.holder }) {
+                fail(l, ReferencesIssues.REF_055_END_READ_BY_KEY, "Reference ${nameOf(l)} not linked: it would change '${opp.name}' of '${_elements.typeOf(l.target).typeName.value}', which its key reads")
+            }
+        }
+        // G1: no object gets a second owner or owns itself (computed on the links that pass the tests above)
+        val newOwner = IdentityMap<Any, Any>()
+        val owning = links.filter { failed.containsKey(IdentityKey(it)).not() && it.end.oppositeEnd.isComposite }
+        owning.forEach { l -> newOwner[l.holder] = l.target }
+        owning.forEach { l ->
+            recordContainersFor(l.holder)
+            val c = containerOf(l.holder)
+            if (null != c && c !== l.target) {
+                fail(l, ReferencesIssues.REF_056_END_OWNERSHIP, "Reference ${nameOf(l)} not linked: '${l.end.oppositeEnd.name}' would own the object, which already has an owner")
+            } else {
+                val visited = IdentityMap<Any, Unit>()
+                var x: Any? = l.target
+                while (null != x && null == visited[x]) {
+                    if (x === l.holder) {
+                        fail(l, ReferencesIssues.REF_056_END_OWNERSHIP, "Reference ${nameOf(l)} not linked: the object would own itself")
+                        break
+                    }
+                    visited[x] = Unit
+                    recordContainersFor(x)
+                    x = newOwner[x] ?: containerOf(x)
+                }
+            }
+        }
+        links.forEach { l ->
+            val f = failed[IdentityKey(l)]
+            when (f) {
+                null -> am.linkOppositeByResolution(l.holder, l.end, l.target)
+                else -> {
+                    raiseError(l.holder, f.first, f.second)
+                    l.ref.resolutionFailed()
+                    resolvedReferences.removeAll { it.source === l.holder && it.target === l.target }
+                }
+            }
+        }
+        _pendingEndLinks.clear()
+    }
+
     /** [referringProperty] null: the referring property could not be found, the error is already reported, nothing is created (EC5) */
     private fun createReference(source: Any, referringProperty: ReferringProperty?, found: Any?, lookedUpName: List<String>, dependsOnFailed: Boolean = false) {
         if (null == referringProperty) return
@@ -2063,6 +2174,10 @@ class ReferenceResolverSimple(
             if (null == refersTo) _createdUnresolved.add(Pair(it, dependsOnFailed))
         }
         if (null != refersTo) {
+            // DP75a: a name at an association end; its opposite is linked when the resolution ends (linkAssociationEnds)
+            if (null != ref) endOfAssociationOrNull(source, referringProperty.propertyName)?.let { end ->
+                _pendingEndLinks[IdentityKey<Any>(ref)] = PendingEndLink(source, end, refersTo, ref)
+            }
             ref?.let { _resolvedInThisRun.add(identityOfReference(it)) }
             _stateChanges++
             val srcLocation = _locationMap[source]
