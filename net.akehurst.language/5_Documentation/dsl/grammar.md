@@ -195,8 +195,8 @@ An alternative with a spine line may have no other line, not even for other oper
 
 Several blocks (for different rules) may name the same alternative. It must then have the same lines, with the same terminals after `on`,
 in every block (GRM-042), each line with the same associativity (GRM-044), and the blocks must not order two lines in opposite ways (GRM-045).
-A line that never compares two nodes has no effect and gets a warning (GRM-046), for example a block for a terminal,
-or a line whose alternative cannot be an operand of the block's rule.
+A line that never compares two nodes, and does not make an alternative win by "later lines win", has no effect and gets a warning (GRM-046),
+for example a block for a terminal, or a line whose alternative cannot be an operand of the block's rule and cannot read the same text as another alternative.
 
 A grammar inherits the preference blocks of the grammars it extends. A preference block of its own for a rule replaces the inherited one for that rule
 (write the whole block again, with the options it should keep); an empty block, `preference E { }`, removes the inherited block and

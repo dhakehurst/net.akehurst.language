@@ -329,4 +329,13 @@ object ExpressionsIssues {
     /** identity design v5.1 rule 5: a Set, OrderedSet, Map key, groupBy or distinct meets two different objects that are '==' (a clash). */
     val EXP_161_EQUAL_OBJECTS_MERGED = LanguageIssueDefinition("EXP-161", "Two different objects are '==' (equal identity), so agl would have to drop one: collect them in a List, give them a distinguishing identity, or use a 'value' type (see 'Identity' in the references documentation).")
     val EXP_156_OWNS_ITSELF = LanguageIssueDefinition("EXP-156", "An object cannot own itself: take it out of its owner first, or hold it by a 'ref' property (see 'Ownership' in the types documentation).")
+
+    /** DP78a: a non-nullable single-valued association end that the step emptied, or on an object the step built, is empty at the end of the step. */
+    val EXP_157_REQUIRED_END_EMPTY = LanguageIssueDefinition("EXP-157", "Give the end an object before the step ends, or make the end nullable (see 'Associations' in the types documentation).")
+
+    /** Owned at most once (Part I, Def. Domains): an object would stand at two owned places ('cmp' properties or 'cmp' ends), or twice at one. */
+    val EXP_158_OWNED_TWICE = LanguageIssueDefinition("EXP-158", "An object has one owner: take it out of its other owner first, create a new object for this place, or hold it by a 'ref' property (see 'Ownership' in the types documentation).")
+
+    /** DP113a: at the end of a step, an object that stays in the result lost a part to an implicit move out of a temporary. */
+    val EXP_159_PART_MOVED_AWAY = LanguageIssueDefinition("EXP-159", "A part was taken out of an object that is kept: build a new object for the second place, or hold the part there by a 'ref' property (see 'Moving out of a temporary' in the types documentation).")
 }

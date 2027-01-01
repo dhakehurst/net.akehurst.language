@@ -361,6 +361,9 @@ asm-transform Shapes {
 
 The options of `item` are a `Shape` and a `Connection`, neither is a member of `Figure`.
 
+An option whose type conforms to the union is not an error, even when it is not one member: for example, with `union Figure = Circle | Square | Label`
+and `union Geometric = Circle | Square`, an option of type `Geometric` (or of type `Figure` itself) gives a value of `Figure`.
+
 ### ATR-022
 
 **An overriding namespace has the name of no namespace of the default transform (error).**

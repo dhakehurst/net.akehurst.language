@@ -226,7 +226,9 @@ interface GlobalIdentifiable : Formatable {
 
 interface Identifiable  : Formatable {
     val typeDefinition: ResolvableReference<ReferenceKey, TypeDefinition>
-    val identifiedBy: Expression
+
+    /** the first of [identifiedByAlternatives], derived: only the list holds it (David 1 January 2027) */
+    val identifiedBy: Expression get() = identifiedByAlternatives.first()
 
     /**
      * identity design v5.1 (decided 31 December 2026; Q1, David 1 January 2027): true for a 'refer-to T by e1 | e2 ...' line, which gives
@@ -244,7 +246,7 @@ interface Identifiable  : Formatable {
      * The first that has a value for an element is its name (for its scope and path),
      * the values of the others are further names by which the element is found in the same scope.
      */
-    val identifiedByAlternatives: List<Expression> get() = listOf(identifiedBy)
+    val identifiedByAlternatives: List<Expression>
 
     /**
      * evaluated on the identified element, gives 'public', 'protected' or 'private', anything else is 'public'
@@ -394,13 +396,52 @@ interface ReferenceExpressionProperty : ReferenceExpression {
 
     /**
      * if not null, this reference expression applies only when the condition (evaluated on the referring element) is true.
-     * The options of a 'property p when { c -> ... else -> ... }' are reference expressions for the same property, the first that applies is used.
+     * The options of a 'property p when { c -> ... else -> ... }' are seen as reference expressions for the same property
+     * ([ReferenceExpressionPropertyWhen.optionAsProperty]), the first that applies is used.
      */
     val condition: Expression? get() = null
 
-    /** the position of this reference expression in the options of a 'property p when { ... }', -1 if it is not an option of one */
+    /** the position of this reference expression in the options of a 'property p when { ... }' (one of [ReferenceExpressionPropertyWhen.optionAsProperty]), -1 if it is not an option of one */
     val whenOptionIndex: Int get() = -1
 }
+
+/**
+ * 'property p when { c1 -> refers-to A  else -> refers-to B }': the navigation 'p' is written once and owned once, by this object,
+ * which holds the options in order (David 1 January 2027: one object per 'when', so that the navigation has one owner)
+ */
+interface ReferenceExpressionPropertyWhen : ReferenceExpression {
+    val referringPropertyNavigation: NavigationExpression
+
+    /** the options, in order; 'else' (no condition) may only be the last */
+    val option: List<ReferenceWhenOption>
+
+    /**
+     * each option seen as a reference expression for the property, in order, with its condition and its position (derived: these views share
+     * the navigation of this object and the parts of the options, they are not part of the model)
+     */
+    val optionAsProperty: List<ReferenceExpressionProperty>
+}
+
+/** one option of a 'property p when { ... }': 'c -> refers-to ...', or 'else -> refers-to ...' (no condition) */
+interface ReferenceWhenOption : Formatable {
+    /** the condition, evaluated on the referring element; null for 'else' */
+    val condition: Expression?
+
+    /** as [ReferenceExpressionProperty.refersTo] */
+    val refersTo: List<ResolvableReference<ReferenceKey, TypeDefinition>>
+
+    /** as [ReferenceExpressionProperty.refersToTypeDefinition] */
+    val refersToTypeDefinition: List<TypeDefinition>
+    val fromNavigation: NavigationExpression?
+    val fromElseNavigation: NavigationExpression?
+    val fromInherited: Boolean
+    val refersToEntry: Boolean
+    val identifiedBy: Expression?
+}
+
+/** [this] with each 'property p when { ... }' replaced by its options seen as reference expressions for the property ([ReferenceExpressionPropertyWhen.optionAsProperty]) */
+fun List<ReferenceExpression>.withWhenOptions(): List<ReferenceExpression> =
+    this.flatMap { if (it is ReferenceExpressionPropertyWhen) it.optionAsProperty else listOf(it) }
 
 interface ReferenceExpressionCollection : ReferenceExpression {
     val expression: Expression

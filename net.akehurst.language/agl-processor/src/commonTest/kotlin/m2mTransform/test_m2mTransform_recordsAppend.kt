@@ -53,7 +53,7 @@ class test_m2mTransform_recordsAppend {
         val DRAWING_TYPES = """
             namespace drawing
               import std
-              data Drawing { cmp val discs: List<Disc> }
+              data Drawing { cmp val discs: List<Disc>  ref val again: List<Disc> }
               data Disc { constructor(val label: String)  val size: String? }
         """.trimIndent()
 
@@ -124,7 +124,7 @@ class test_m2mTransform_recordsAppend {
         const val WHERE_RULES = """
             top mapping UnitToDrawing {
                 domain s u:Unit { itemList == items }
-                domain d dr:Drawing := Drawing() { discs := a + b }
+                domain d dr:Drawing := Drawing() { discs := a  again := b }
                 where {
                     map all CircleToDisc { s := items  d := a }
                     map all CircleToDisc { s := items  d := b }
@@ -165,9 +165,18 @@ class test_m2mTransform_recordsAppend {
         val res = transformRootSuspend(sentence(n), header(WHERE_RULES))
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         assertEquals(1, res.targets.size, res.targets.toString())
-        val discs = (res.targets[0].self as AsmStructure).getProperty(PropertyValueName("discs")).asString()
+        // the two calls give the same Disc objects: the owned 'discs' holds each once (an object is owned at most once), the 'ref' 'again' refers to them
+        val drawing = res.targets[0].self as AsmStructure
+        fun elements(v: Any?): List<Any?> = when (v) {
+            is net.akehurst.language.asm.api.AsmList -> v.elements
+            else -> v as List<*>
+        }
+        val discs = elements(drawing.getProperty(PropertyValueName("discs")))
+        val again = elements(drawing.getProperty(PropertyValueName("again"))).map { (it as? net.akehurst.language.asm.api.AsmReference)?.value ?: it }
         val circles = (0 until n).filter { 0 == it % 2 }.map { "'c${nm(it)}'" }
-        assertEquals(circles + circles, Regex("label := ('[^']*')").findAll(discs).map { it.groupValues[1] }.toList(), discs)
+        assertEquals(circles, discs.map { (it as AsmStructure).getProperty(PropertyValueName("label")).asString().trim() })
+        assertEquals(discs.size, again.size)
+        discs.indices.forEach { i -> assertTrue(discs[i] === again[i], "element $i of 'again' is not the Disc of 'discs'") }
         val rec = res.record.entries.first { it.key.name.value == "CircleToDisc" }.value
         assertEquals(n / 2, rec.alternatives.size)
         assertEquals(n / 2, rec.arguments.size)

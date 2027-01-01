@@ -29,6 +29,7 @@ import net.akehurst.language.reference.api.CrossReferenceDomain
 import net.akehurst.language.reference.api.ReferenceExpression
 import net.akehurst.language.reference.api.ReferenceExpressionCollection
 import net.akehurst.language.reference.api.ReferenceExpressionProperty
+import net.akehurst.language.reference.api.ReferenceExpressionPropertyWhen
 import net.akehurst.language.sentence.api.InputLocation
 import net.akehurst.language.types.api.TupleTypeInstance
 import net.akehurst.language.types.api.TypeDefinition
@@ -50,6 +51,7 @@ internal object TupleFieldCoverage {
 
     private fun pathsOf(re: ReferenceExpression, prefix: String): List<String> = when (re) {
         is ReferenceExpressionProperty -> listOf(prefix + re.referringPropertyPath.asString(Indent(), emptyList()))
+        is ReferenceExpressionPropertyWhen -> re.optionAsProperty.flatMap { pathsOf(it, prefix) }
         is ReferenceExpressionCollection -> re.referenceExpressionList.flatMap { pathsOf(it, prefix + re.expression.asString(Indent(), emptyList()) + ".") }
         else -> emptyList()
     }

@@ -693,3 +693,56 @@ association { end ref var pet: Animal?  end ref var owner: Person? }
 
 The end is set from the other side (`animal.owner := child`) without seeing the redefinition, so `Child.pet` could get a cat.
 See [Associations](../dsl/types.md#associations).
+
+### TYP-056
+
+**A value type's body declares something other than a lookup property, or 'lookup' is written in the wrong place (error).**
+Hint: A value type's body declares only lookup properties, 'drv q: T? = lookup(c, n)', where c and n are stored properties of the value type, and a value interface only 'val' properties and lookup properties; 'lookup' is not allowed anywhere else (see 'Lookup properties' in the types documentation).
+
+```
+value Key(val name: String) { val other: String }
+```
+
+A value holds only its constructor parameters; its body may only find objects. A value interface declares only `val` properties and lookup
+properties (`value interface K { var n: String }` is also this error). See [Lookup properties](../dsl/types.md#lookup-properties) and
+[Value interfaces](../dsl/types.md#value-interfaces).
+
+### TYP-057
+
+**The type of a lookup property is not a nullable data or interface type (error).**
+Hint: Declare the lookup property as 'T?', where T is a data or interface type, not a value interface (see 'Lookup properties' in the types documentation).
+
+```
+data Item { val name: String }
+value Key(val context: String, val name: String) { drv item: Item = lookup(context, name) }
+```
+
+A lookup may find nothing (before resolution, or when no object has that name), so its type is `Item?`. It finds objects with identity,
+so `T` is never a value interface. See [Lookup properties](../dsl/types.md#lookup-properties).
+
+### TYP-058
+
+**A value interface has a supertype or subtype of the wrong kind (error).**
+Hint: Only value types and value interfaces may extend a value interface, and a value interface extends only value interfaces: make the type a value type or value interface, or use a plain interface (see 'Value interfaces' in the types documentation).
+
+```
+value interface Key { }
+data Thing : Key { }
+```
+
+Every object of a value interface must be a value, so a data type, singleton or plain interface can't be below one, and a value interface can't
+be below a plain interface. See [Value interfaces](../dsl/types.md#value-interfaces).
+
+### TYP-059
+
+**A value type is a supertype (error).**
+Hint: A value type is never a supertype: put the shared properties in a value interface and extend that (see 'Value interfaces' in the types documentation).
+
+```
+value K(val n: String)
+value L : K(val n: String)
+```
+
+A value is compared by its type and its stored properties, so a value type has no subtypes; shared properties go in a value interface.
+See [Value interfaces](../dsl/types.md#value-interfaces).
+

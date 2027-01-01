@@ -920,7 +920,7 @@ internal class ParseGraph(
             numNonSkipChildren = listSize,
             // only a recording state records the state below (formal definition C1): HEIGHT and WIDTH make the node for the state of
             // their previous node, GRAFT keeps it (the state of the class of previous nodes it shares)
-            stateBelowPrevious = if (state.isPreferenceRecording || state.isContextTagged) stateOfPrevious else null,
+            stateBelowPrevious = if (state.isContextTagged) stateOfPrevious else null,
             listEmpty = listEmpty,
             listLastEmpty = listLastEmpty,
             pathText = path?.first ?: 0,
@@ -1225,7 +1225,7 @@ internal class ParseGraph(
             RuntimeState(st, previous.runtimeState.runtimeLookaheadSet),
             previous.startPosition, previous.nextInputPositionBeforeSkip, previous.nextInputPositionAfterSkip,
             previous.numNonSkipChildren,
-            if (st.isPreferenceRecording || st.isContextTagged) previous.stateBelowPrevious else null,
+            if (st.isContextTagged) previous.stateBelowPrevious else null,
             previous.listEmpty,
             previous.listLastEmpty,
             previous.pathText,
