@@ -185,6 +185,18 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             }
         }
 
+        /**
+         * Part I, moving out of a temporary (review A8): the properties that any identity definition of the domain reads, by declaration,
+         * through any path (the definition thread, 1 Jan 2027: not only the owner's own identity definition)
+         */
+        internal val identityReadPlaces: net.akehurst.language.reference.asm.IdentityReadPlaces by lazy {
+            val defs = mutableListOf<net.akehurst.language.reference.asm.IdentityDefinition>()
+            sharedState.typesDomain.allDefinitions.forEach { td ->
+                if (td is StructuredType) identityDefinitions.definitionFor(td)?.let { d -> if (defs.none { it === d }) defs.add(d) }
+            }
+            net.akehurst.language.reference.asm.IdentityReadPlaces(defs)
+        }
+
         /** computes identities (rules 2, 3, 6), made by the first front that asks, reading quietly (a failure gives no identity) */
         internal var objectIdentities: ObjectIdentities? = null
 
@@ -1155,6 +1167,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         val undone = mutableListOf<TakeOut>()
         while (_takeOutJournal.size > mark) {
             val t = _takeOutJournal.removeAt(_takeOutJournal.lastIndex)
+            t.undoWrite?.invoke()
             if (t.byEnd.not()) t.restore()
             core.stepTakeOuts.removeAll { it === t }
             undone.add(t)
@@ -1320,6 +1333,12 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         return result
     }
 
+    /** A8: true if any identity definition of the domain reads [place] of [owner] (by declaration, through any path, subtypes included) */
+    private fun identityReadsPlace(owner: Any, place: String): Boolean {
+        val td = typeFor(owner, StdLibDefault.AnyType).resolvedDefinitionOrNull ?: return false
+        return core.identityReadPlaces.isRead(td, place)
+    }
+
     /** the number of the expression evaluation that a write made now belongs to (DP112b), 0 if none */
     private fun evaluationOfWrite(): Long = if (0 < _journalDepth || _evaluationResultPending) _currentEvaluation else 0
 
@@ -1338,7 +1357,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         val ownerType = typeFor(owner, StdLibDefault.AnyType).typeName.value
         return when {
             0L == core.currentStep || builtInStepOf(owner) != core.currentStep -> "the '$ownerType' is not a temporary built in this step, so it keeps its part"
-            place in identityReadPropertiesOf(owner) -> "an identity of the '$ownerType' reads '$place', so it cannot give up its part"
+            place in identityReadPropertiesOf(owner) || identityReadsPlace(owner, place) -> "an identity reads '$place' of the '$ownerType', so it cannot give up its part"
             core.movesOnlyWithinEvaluation && movesWithinEvaluation(owner, child).not() ->
                 "in an m2m run an object moves out of a temporary only inside the expression evaluation that built both"
             else -> null
@@ -2184,12 +2203,16 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                                 return
                             }
                         }
+                        // DP81a: a write that made take-outs is undone with them, also in an object built before the caught part
+                        val sTd = typeDef as? StructuredType
+                        val before = if (takeOuts.isNotEmpty() && null != sTd) storedValueAt(obj, sTd, propertyName)?.let { sameKindOrSelf(it) } else null
                         val written = set(obj, typeDef, propRes, propertyName, r, uv)
                         writeMade()
                         if (written !is Mapped.Handled) {
                             restoreTakeOuts(takeOuts)
                             return
                         }
+                        if (takeOuts.isNotEmpty() && null != sTd) takeOuts.last().undoWrite = { writeOwnedPlace(obj, sTd, propertyName, before) }
                         noteReach(obj, AssociationTwoWay.objectsIn(uv))
                         if (isOwnedPlace) {
                             keepTakeOuts(takeOuts)
@@ -2409,4 +2432,10 @@ internal class TakeOut(
     val byEnd: Boolean,
     /** puts the place back as it was before the take-out */
     val restore: () -> Unit
-)
+) {
+    /**
+     * DP81a (the definition thread, 1 Jan 2027): the take-out is part of the write, all or nothing, so an undo also puts back the written place
+     * P (whoever owns P, older objects included); set on the last take-out of a property write, so that it runs before the take-outs are restored
+     */
+    var undoWrite: (() -> Unit)? = null
+}

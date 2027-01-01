@@ -279,11 +279,13 @@ owning `x`, `b.child := List(x)` takes `x` out of `t.child`; `b.child := t.child
   item). A separator, or the last alternative of an `Ambiguity`, cannot be taken out: the write is then an error.
 - At a `cmp` association end the link is removed at both ends.
 - The object is not moved, and the write is the error [EXP-158](../issues/expressions.md#exp-158), when its owner was not built in this step
-  (it belongs to the model), when an identity of the owner reads that place (the identity is fixed once built), or when the owner is a Kotlin
-  object whose place cannot be unset. The message says which.
+  (it belongs to the model), when any identity definition reads that place (an identity is fixed once built; this is decided by the
+  declarations: an identity of another type that reads the place through a path counts too, as in `drv idn k: Part? = tag.label`, which keeps
+  parts in `label` of every `Tag`), or when the owner is a Kotlin object whose place cannot be unset. The message says which.
 - All parts that one write moves are taken out first, and the write is then tested once: it is made completely, or not at all. Placing an
   object below itself ([EXP-156](../issues/expressions.md#exp-156)) or twice in one place is still an error, and the temporary keeps its part.
-- If a later error undoes the part of the evaluation that made the move, the part goes back to where it was.
+- If a later error undoes the part of the evaluation that made the move, the part goes back to where it was, and the write that moved it is
+  undone too, also in an object built before that part of the evaluation.
 - In an m2m run a part moves only inside the one expression evaluation (of a binding, a condition or an argument) that built both the part and
   its temporary owner, and only while no object that the evaluation did not build can reach either of them; otherwise the write is EXP-158.
 

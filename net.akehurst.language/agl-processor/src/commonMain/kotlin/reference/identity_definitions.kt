@@ -253,3 +253,107 @@ class IdentityDefinitions(
         }
     }
 }
+
+/**
+ * Part I, moving out of a temporary (DP90a as changed, review A8): an implicit move out of the place Q.p is refused when an identity definition
+ * reads p of Q, decided by declaration: through any path, redefinitions in subtypes included, whether or not the key is computed yet (W9).
+ * This is the static set of (type, property) pairs that the identity definitions of [definitions] read: their expressions, their 'idn' properties
+ * and what the derivations of these read, followed through navigations. Where the type of a navigation is not known statically (after a method
+ * call, on a lambda parameter, through an index into a non-collection) the property counts for every type ([readOnAnyType]).
+ */
+class IdentityReadPlaces(definitions: Iterable<IdentityDefinition>) {
+
+    private val _read = mutableMapOf<String, MutableList<TypeDefinition>>()
+    private val _readOnAnyType = mutableSetOf<String>()
+    private val _visitedDerived = mutableSetOf<Pair<TypeDefinition, String>>()
+
+    /** the names read where the type is not known: such a property is taken as read for every type */
+    val readOnAnyType: Set<String> get() = _readOnAnyType
+
+    init {
+        definitions.forEach { d ->
+            val t = d.declaringType as? StructuredType
+            d.idnProperties.forEach { p -> readProperty(t, p.name.value) }
+            d.expression?.let { walk(t, it, emptyMap()) }
+        }
+    }
+
+    /** true if an identity definition reads property [name] of an object whose type is [type] (by declaration, subtypes included) */
+    fun isRead(type: TypeDefinition, name: String): Boolean =
+        name in _readOnAnyType || (_read[name]?.any { it === type || type.conformsTo(it) } ?: false)
+
+    private fun readProperty(t: StructuredType?, name: String): StructuredType? {
+        if (null == t) {
+            _readOnAnyType.add(name)
+            return null
+        }
+        val list = _read.getOrPut(name) { mutableListOf() }
+        if (list.none { it === t }) list.add(t)
+        val p = t.findAllPropertyOrNull(net.akehurst.language.types.api.PropertyName(name)) ?: return null
+        if (p.isDerived && _visitedDerived.add(Pair(t, name))) {
+            net.akehurst.language.types.processor.TypesDefiningExpressions.derivationOf(p)
+                ?.let { net.akehurst.language.types.processor.TypesDefiningExpressions.parse(it) }
+                ?.let { walk(t, it, emptyMap()) }
+        }
+        return nextTypeOf(p.typeInstance)
+    }
+
+    /** the structured type that a read of a value of [ti] leads to: the element type of a collection, the type itself otherwise */
+    private fun nextTypeOf(ti: net.akehurst.language.types.api.TypeInstance): StructuredType? {
+        val def = ti.resolvedDefinitionOrNull
+        return when (def) {
+            is net.akehurst.language.types.api.CollectionType -> ti.typeArguments.lastOrNull()?.type?.let { nextTypeOf(it) }
+            is StructuredType -> def
+            else -> null
+        }
+    }
+
+    /** walks [e] evaluated on an object of type [self] (null: not known), with the variables [bound] and their types; gives the type of [e] */
+    private fun walk(self: StructuredType?, e: Expression, bound: Map<String, StructuredType?>): StructuredType? = when (e) {
+        is RootExpression -> when {
+            e.isSelf -> self
+            e.isNothing || e.name.startsWith("$") -> null
+            bound.containsKey(e.name) -> bound[e.name]
+            else -> readProperty(self, e.name)
+        }
+
+        is net.akehurst.language.expressions.api.NavigationExpression -> {
+            var t = walk(self, e.start, bound)
+            e.parts.forEach { p ->
+                t = when (p) {
+                    is net.akehurst.language.expressions.api.PropertyCall -> if (p.propertyName.startsWith("$")) null else readProperty(t, p.propertyName)
+                    is net.akehurst.language.expressions.api.MethodCall -> {
+                        p.arguments.forEach { a -> walk(self, a, bound) }
+                        null
+                    }
+
+                    is net.akehurst.language.expressions.api.IndexOperation -> {
+                        p.indices.forEach { i -> walk(self, i, bound) }
+                        t
+                    }
+
+                    else -> null
+                }
+            }
+            t
+        }
+
+        is net.akehurst.language.expressions.api.LambdaExpression -> {
+            walk(self, e.expression, bound + e.variables.ifEmpty { listOf("it") }.associateWith { null })
+            null
+        }
+
+        is net.akehurst.language.expressions.api.StatementBlockExpression -> {
+            var b = bound
+            e.assignment.forEach { a -> b = b + (a.variable.name to walk(self, a.rhs, b)) }
+            walk(self, e.expression, b)
+        }
+
+        is net.akehurst.language.expressions.api.WithExpression -> walk(walk(self, e.withContext, bound), e.expression, bound)
+
+        else -> {
+            net.akehurst.language.types.processor.TypesDefiningExpressions.subExpressions(e).forEach { walk(self, it, bound) }
+            null
+        }
+    }
+}
