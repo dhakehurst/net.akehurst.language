@@ -34,8 +34,8 @@ class test_ParserWontStop {
     fun list_of_optional__parses() {
         // S = A* ; A = 'a'? ;  -- used to make the parser loop on empty A,
         // capping the list count in the node identity (GrowingNodeIndex.listSize) makes it stop.
-        // The grammar has infinitely many trees for "aa" (a grammar warning reports a nullable item in an unbounded list),
-        // so only success is asserted, not the tree.
+        // An item is empty only where the minimum needs it (formal definition Def minempty), so "aa" has one tree;
+        // this test only asserts that the parse stops and succeeds.
         val rrs = runtimeRuleSet {
             multi("S", 0, -1, "A")
             optional("A", "'a'")

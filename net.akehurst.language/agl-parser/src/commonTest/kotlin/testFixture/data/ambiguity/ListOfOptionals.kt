@@ -21,7 +21,8 @@ object ListOfOptionals : TestDataProviderAbstract() {
                 TestDataParserSentencePass(
                     "",
                     1,
-                    listOf("S { as { ao { <EMPTY> } } }")
+                    // an empty item only where min needs it (formal definition Def minempty, C16): ao* on empty text has no item
+                    listOf("S { as { <EMPTY_LIST> } }")
                 ),
                 TestDataParserSentencePass(
                     "a",

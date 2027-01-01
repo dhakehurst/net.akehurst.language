@@ -79,10 +79,19 @@ class test_Doc_GrammarIssues {
     fun GRM_008() = assertRaises(AglGrammarIssues.GRM_008_UNREACHABLE_AFTER_LIST, "S = v* oa ;\noa = 'a'? ;\nleaf v = \"[a-z]\" ;")
 
     @Test
-    fun GRM_009() = assertRaises(AglGrammarIssues.GRM_009_SEPARATED_LIST_INFINITE_TREES, "S = [A / C]* ;\nA = 'a'? ;\nC = ','? ;")
+    fun GRM_009_withdrawn() {
+        val g = "S = [A / C]* ;\nA = 'a'? ;\nC = ','? ;"
+        val issues = issuesOf(g)
+        assertTrue(issues.none { it.code == AglGrammarIssues.GRM_009_SEPARATED_LIST_INFINITE_TREES.code }, issues.joinToString("\n"))
+        assertEquals("S { <EMPTY_LIST> }", tree(g, "").replace(Regex("\\s+"), " "))
+    }
 
     @Test
-    fun GRM_010() = assertRaises(AglGrammarIssues.GRM_010_LIST_INFINITE_TREES, "S = A* ;\nA = 'a'? ;")
+    fun GRM_010_withdrawn() {
+        val issues = issuesOf("S = A* ;\nA = 'a'? ;")
+        assertTrue(issues.none { it.code == AglGrammarIssues.GRM_010_LIST_INFINITE_TREES.code }, issues.joinToString("\n"))
+        assertEquals("S { <EMPTY_LIST> }", tree("S = A* ;\nA = 'a'? ;", "").replace(Regex("\\s+"), " "))
+    }
 
     @Test
     fun GRM_011() = assertRaises(AglGrammarIssues.GRM_011_UNIT_CYCLE, "A = B | 'a' ;\nB = A ;")
@@ -119,6 +128,78 @@ class test_Doc_GrammarIssues {
 
     @Test
     fun GRM_022() = assertRaises(AglGrammarIssues.GRM_022_PREFERENCE_OPTION_INDICATOR, "E = v | add ;\nadd = [E / '+']2+ ;\nleaf v = \"[a-z]+\" ;\npreference E {\n    add on '+' left\n}")
+
+    @Test
+    fun GRM_026() = assertRaises(
+        AglGrammarIssues.GRM_026_PREFERENCE_SPINE_TOO_LONG,
+        "E = v | infix | prefix | grp ;\ninfix = E '+' E ;\nprefix = '-' E ;\ngrp = '(' E ')' ;\nleaf v = \"[a-z]+\" ;\npreference E {\n    grp <- infix <- prefix on '-' right\n}"
+    )
+
+    private val prefCodes = listOf(
+        AglGrammarIssues.GRM_042_PREFERENCE_LINES_DIFFER, AglGrammarIssues.GRM_043_PREFERENCE_SPINE_WITH_OTHER_LINE, AglGrammarIssues.GRM_044_PREFERENCE_ASSOCIATIVITY_DIFFERS,
+        AglGrammarIssues.GRM_045_PREFERENCE_ORDER_CYCLE, AglGrammarIssues.GRM_046_PREFERENCE_LINE_NO_EFFECT
+    ).map { it.code }
+
+    @Test
+    fun GRM_042() = assertRaises(
+        AglGrammarIssues.GRM_042_PREFERENCE_LINES_DIFFER,
+        "S = E ;\nE = T ;\nT = v | bin ;\nbin = E OP T ;\nOP = '+' | '^' ;\nleaf v = \"[a-z]+\" ;\n" +
+                "preference E {\n    bin on '+' left\n    bin on '^' right\n}\npreference T {\n    bin on '+', '^' left\n}"
+    )
+
+    @Test
+    fun GRM_043() = assertRaises(
+        AglGrammarIssues.GRM_043_PREFERENCE_SPINE_WITH_OTHER_LINE,
+        "E = v | post | neg ;\npost = E '!' ;\nneg = '-' E ;\nleaf v = \"[a-z]+\" ;\n" +
+                "preference E {\n    post <- neg on '-' left\n    post on '!' left\n    neg on '-' left\n}"
+    )
+
+    @Test
+    fun GRM_043_same_parent_is_fine() {
+        val issues = issuesOf(
+            "E = v | post | neg | inv ;\npost = E '!' ;\nneg = '-' E ;\ninv = '~' E ;\nleaf v = \"[a-z]+\" ;\n" +
+                    "preference E {\n    post <- neg on '-' left\n    post <- inv on '~' left\n    post on '!' left\n}"
+        )
+        assertTrue(issues.none { it.code == AglGrammarIssues.GRM_043_PREFERENCE_SPINE_WITH_OTHER_LINE.code }, issues.joinToString("\n"))
+    }
+
+    @Test
+    fun GRM_044() = assertRaises(
+        AglGrammarIssues.GRM_044_PREFERENCE_ASSOCIATIVITY_DIFFERS,
+        "S = E ;\nE = T ;\nT = v | add ;\nadd = E '+' T ;\nleaf v = \"[a-z]+\" ;\n" +
+                "preference E {\n    add on '+' left\n}\npreference T {\n    add on '+' right\n}"
+    )
+
+    @Test
+    fun GRM_045() = assertRaises(
+        AglGrammarIssues.GRM_045_PREFERENCE_ORDER_CYCLE,
+        "S = E ;\nE = T ;\nT = v | add | mul ;\nadd = E '+' T ;\nmul = T '*' T ;\nleaf v = \"[a-z]+\" ;\n" +
+                "preference E {\n    mul on '*' left\n    add on '+' left\n}\npreference T {\n    add on '+' left\n    mul on '*' left\n}"
+    )
+
+    @Test
+    fun GRM_046() {
+        val issues = issuesOf(
+            "E = v | add | grp ;\nadd = E '+' E ;\ngrp = '(' E ')' ;\nleaf v = \"[a-z]+\" ;\n" +
+                    "preference E {\n    grp on '(' left\n    add on '+' left\n}"
+        )
+        val found = issues.filter { it.code == AglGrammarIssues.GRM_046_PREFERENCE_LINE_NO_EFFECT.code }
+        assertEquals(1, found.size, issues.joinToString("\n"))
+        assertTrue(found[0].message.contains("grp"), found[0].message)
+        assertEquals(AglGrammarIssues.GRM_046_PREFERENCE_LINE_NO_EFFECT.hint, found[0].hint)
+    }
+
+    @Test
+    fun GRM_046_not_for_dangling_else() {
+        val issues = issuesOf(
+            "S = v | ifThen | ifThenElse ;\nifThen = 'if' S 'then' S ;\nifThenElse = 'if' S 'then' S 'else' S ;\nleaf v = \"[a-z]+\" ;\n" +
+                    "preference S {\n    ifThen on 'then' right\n    ifThenElse on 'else' right\n}"
+        )
+        assertTrue(issues.none { it.code in prefCodes }, issues.joinToString("\n"))
+    }
+
+    @Test
+    fun GRM_027() = assertRaises(AglGrammarIssues.GRM_027_EMBEDDING_CYCLE, "S = Test::S 'x' | 'b' ;")
 
     @Test
     fun GRM_024() {

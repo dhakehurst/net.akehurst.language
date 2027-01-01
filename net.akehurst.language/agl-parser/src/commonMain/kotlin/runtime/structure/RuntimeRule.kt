@@ -37,6 +37,39 @@ class RuntimeRule(
 
     val rhs get() = this._rhs
 
+    internal val hasRhs: Boolean get() = this::_rhs.isInitialized
+
+    /** set by the RuntimeRuleSet that holds the rule; computed on first use, when the rules of all grammars are complete */
+    internal var productivity: RuntimeRuleSet.Productivity? = null
+
+    /**
+     * false when the rule derives no string of terminals (it can never match any text, GRM-012).
+     * The formal definition removes such rules, and the options that use them, before the parser and its automaton are built (W17b),
+     * so the rule positions at start leave them out: they give no transitions, expected terminals, recovery or completion.
+     */
+    internal val isProductive: Boolean get() = productivity?.isProductive(this) ?: true
+
+    /** indices of the options of a choice that use a rule that is not productive (see isProductive) */
+    internal val nonProductiveOptions: Set<Int> get() = productivity?.nonProductiveOptions(this) ?: emptySet()
+
+    /** set by the rule set (see [RuntimeRuleSet.SameSpanCycles]) */
+    internal var sameSpanCycles: RuntimeRuleSet.SameSpanCycles? = null
+
+    /** true if a node of this rule can lie on a same-span cycle of a forest (formal definition Def treeorder, F4) */
+    internal val isOnSameSpanCycle: Boolean get() = sameSpanCycles?.contains(this) ?: false
+
+    /** set by the rule set (see [RuntimeRuleSet.SelfNestPaths]) */
+    internal var selfNestPaths: RuntimeRuleSet.SelfNestPaths? = null
+
+    /** the lists L for which this rule is on a path from the item of L down to L (it has versions under L's items), null if none */
+    internal val pathLists: Set<RuntimeRule>? get() = selfNestPaths?.pathListsOf(this)
+
+    /** true for a list whose items have versions (self-nested or not, formal definition Def treeorder 1 (a)) */
+    internal val listHasVersions: Boolean get() = selfNestPaths?.hasVersions(this) ?: false
+
+    /** true if a rule of the rule set of this rule can lie on a same-span cycle */
+    internal val ruleSetHasSameSpanCycles: Boolean get() = sameSpanCycles?.isEmpty?.not() ?: false
+
     //TODO: needs properties- maybe:
     // isUnnamedLiteral - so we can eliminate from AsmSimple
     // isGenerated - also w.r.t. AsmSimple so we know if we should try and get a property name from the elements

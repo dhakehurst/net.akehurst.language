@@ -156,9 +156,10 @@ class test_AglGrammar_asString {
         namespace test
           grammar Test {
             skip leaf WS = "\s+" ;
-            expression = ID | infix | prefix | list ;
+            expression = ID | infix | prefix | list | neg ;
             infix = expression OP expression ;
             prefix = '-' expression ;
+            neg = '~' expression ;
             list = [expression / OP] 2+ ;
             leaf OP = '+' | '*' ;
             leaf ID = "[a-z]+" ;
@@ -167,7 +168,7 @@ class test_AglGrammar_asString {
               prefix on '-' right
               expression 1 on OP, '-' left
               list ITEM on OP right
-              infix <- prefix on '-' right
+              infix <- neg on '~' right
             }
           }
         """

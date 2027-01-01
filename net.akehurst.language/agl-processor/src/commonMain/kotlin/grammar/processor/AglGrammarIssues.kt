@@ -48,10 +48,16 @@ object AglGrammarIssues {
     /** An item after a list can never match, because the greedy list before it matches everything the item can. */
     val GRM_008_UNREACHABLE_AFTER_LIST = LanguageIssueDefinition("GRM-008", "Change the list item so that it cannot match what the following item matches, or give the list a maximum.")
 
-    /** A separated list with no maximum whose item and separator can both be empty: infinitely many trees. */
+    /**
+     * Withdrawn, no longer raised: a separated list with no maximum whose item and separator can both be empty is fully supported
+     * (an empty item and separator next to each other only where the minimum needs them). The number is not reused.
+     */
     val GRM_009_SEPARATED_LIST_INFINITE_TREES = LanguageIssueDefinition("GRM-009", "Make the item or the separator match non-empty text, or give the list a maximum.")
 
-    /** A list with no maximum whose item can be empty: infinitely many trees. */
+    /**
+     * Withdrawn, no longer raised: a list with no maximum whose item can be empty is fully supported
+     * (an item may be empty only where the minimum needs it). The number is not reused.
+     */
     val GRM_010_LIST_INFINITE_TREES = LanguageIssueDefinition("GRM-010", "Make the item match non-empty text, or give the list a maximum.")
 
     /** A rule derives itself through rules of one item each, without consuming input: infinitely many trees. */
@@ -99,6 +105,18 @@ object AglGrammarIssues {
     /** A namespace defines two grammars of the same name. */
     val GRM_025_DUPLICATE_GRAMMAR = LanguageIssueDefinition("GRM-025", "Rename one of them, or remove the duplicate.")
 
+    /**
+     * A preference option names more than two rules in its spine (`a <- b <- c`).
+     * The formal definition covers a spine of the alternative and, optionally, the rule it is directly in; longer spines are future work.
+     */
+    val GRM_026_PREFERENCE_SPINE_TOO_LONG = LanguageIssueDefinition("GRM-026", "Name the alternative, and at most the one rule it is directly in (e.g. `infix <- prefix`).")
+
+    /**
+     * An embedded rule leads back, at the same position (without reading any text), to the rule that embeds it.
+     * The formal definition does not cover such a cycle through an embedding (future work), and the parser cannot build it.
+     */
+    val GRM_027_EMBEDDING_CYCLE = LanguageIssueDefinition("GRM-027", "Make the embedded rule read some text before it leads back, or refer to the rule without embedding it.")
+
     /** '+=|' appends to a rule that two extended grammars define differently, so it is not known which to append to (C14). */
     val GRM_028_APPEND_TO_CONFLICT = LanguageIssueDefinition("GRM-028", "Choose one version with 'override R == B.R ;', or write the whole rule with 'override R = ... ;'.")
 
@@ -143,4 +161,25 @@ object AglGrammarIssues {
 
     /** A list, simple or separated, has a minimum greater than its maximum, e.g. 'X{3..2}'. */
     val GRM_041_LIST_MIN_ABOVE_MAX = LanguageIssueDefinition("GRM-041", "The minimum must not exceed the maximum: write e.g. 'X{2..3}'.")
+
+    /**
+     * A rule (with option) is named with other lines (other operator sets) in another preference block.
+     * The formal definition (consistent blocks) needs the same lines in every block, or a sentence could lose all its trees.
+     */
+    val GRM_042_PREFERENCE_LINES_DIFFER = LanguageIssueDefinition("GRM-042", "Name the rule with the same lines (the same operators after 'on') in every preference block that names it.")
+
+    /**
+     * A rule that has a preference line with a spine (`A <- B`) has another line, or a spine with another parent.
+     * A spine only switches pairs off; with a second line the rank of a node could change when the tree is rotated.
+     */
+    val GRM_043_PREFERENCE_SPINE_WITH_OTHER_LINE = LanguageIssueDefinition("GRM-043", "Give the alternative of a spine line no other line, and the same parent everywhere (`A <- B` with `A <- C` is fine, `A <- B` with `D <- B` or with `B` is not).")
+
+    /** A preference line has another associativity in another preference block. */
+    val GRM_044_PREFERENCE_ASSOCIATIVITY_DIFFERS = LanguageIssueDefinition("GRM-044", "Give the line the same associativity in every preference block that names it.")
+
+    /** The orders of the preference blocks, taken together, form a cycle: one line binds tighter than another in one block and looser in another. */
+    val GRM_045_PREFERENCE_ORDER_CYCLE = LanguageIssueDefinition("GRM-045", "Order these lines the same way in every preference block that names them.")
+
+    /** A preference line is never part of a pair of nodes that the block can compare, so it has no effect. */
+    val GRM_046_PREFERENCE_LINE_NO_EFFECT = LanguageIssueDefinition("GRM-046", "Remove the line, or put it in the block of a rule that the alternative can be an operand of.")
 }

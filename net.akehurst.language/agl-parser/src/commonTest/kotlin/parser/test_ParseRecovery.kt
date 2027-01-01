@@ -307,4 +307,35 @@ class test_ParseRecovery {
         assertEquals(listOf("insert 'b' 'x'"), fix(""))
         assertEquals(listOf("insert 'x'"), fix("b x y"))
     }
+
+    @Test
+    fun end_of_text_completion_reads_links_that_arrive_after_a_head_was_collected() {
+        // S = A | 'a' ; A = 'a' 'b' A | [A]0..1 'b' | ['a' / B]0..2 B 'b' ; B = S 'a' | <empty> | <empty>
+        // on 'aaaaa' the shortest completion is 'a' 'b'; it needs previous links that arrive after a head was collected (P8)
+        val rrs = runtimeRuleSet {
+            choice("S", RuntimeRuleChoiceKind.LONGEST_PRIORITY) {
+                ref("A")
+                literal("a")
+            }
+            choice("A", RuntimeRuleChoiceKind.LONGEST_PRIORITY) {
+                concatenation { literal("a"); literal("b"); ref("A") }
+                concatenation { ref("Aopt"); literal("b") }
+                concatenation { ref("L"); ref("B"); literal("b") }
+            }
+            multi("Aopt", 0, 1, "A")
+            sList("L", 0, 2, "'a'", "B")
+            choice("B", RuntimeRuleChoiceKind.LONGEST_PRIORITY) {
+                concatenation { ref("S"); literal("a") }
+                concatenation { empty() }
+                concatenation { empty() }
+            }
+            literal("'a'", "a")
+        }
+        for (prebuilt in listOf(false, true)) {
+            val p = LeftCornerParser(onDemand(rrs), rrs)
+            if (prebuilt) p.buildFor("S")
+            val errs = p.parse("aaaaa", ParseOptionsDefault(goalRuleName = "S", errorRecoveryMaxRepairs = 1)).issues.errors
+            assertEquals(listOf("Possible fix: insert 'a' 'b'"), errs.map { it.hint }, "prebuilt=$prebuilt " + errs.summary().joinToString("\n"))
+        }
+    }
 }

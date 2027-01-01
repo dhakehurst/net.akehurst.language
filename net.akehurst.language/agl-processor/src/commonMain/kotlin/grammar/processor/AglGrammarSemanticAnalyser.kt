@@ -16,7 +16,8 @@
 
 package net.akehurst.language.grammar.processor
 
-import net.akehurst.language.regex.agl.regexMatcher
+import net.akehurst.language.agl.runtime.structure.PreferenceLineRef
+import net.akehurst.language.agl.runtime.structure.PreferenceRuleIssue
 import net.akehurst.language.grammar.asm.OverrideRuleDefault
 import net.akehurst.language.base.api.ReferenceKeyExt.asPossiblyQualifiedName
 import net.akehurst.language.base.api.asPossiblyQualifiedName
@@ -129,14 +130,146 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                     this.checkLeafChoices(grammar)
                     this.checkTerminalsMatchingEmpty(grammar)
                     this.checkOptionalsCoveredByList(grammar)
-                    this.checkNullableItemInUnboundedList(grammar)
                     this.checkUnitCycles(grammar)
                     this.checkProductiveRules(grammar)
                 }
                 this.checkOptions(grammar)
+                if (this@AglGrammarSemanticAnalyser._issues.errors.isEmpty() && allRhsResolvable(grammar)) {
+                    this.checkPreferenceConsistency(grammar)
+                }
                 if (this@AglGrammarSemanticAnalyser._issues.errors.isEmpty() && _analyseAmbiguities) {
                     this.checkForAmbiguities(grammar, automatonKind)
                 }
+            }
+        }
+        // after every grammar's references are resolved, because a cycle can go through several grammars
+        val checkedHere = grammarList.namespace.flatMap { it.definition }.toSet()
+        grammarList.namespace.forEach { ns ->
+            ns.definition.forEach { grammar ->
+                if (allRhsResolvable(grammar)) this.checkEmbeddingCycles(grammar, checkedHere)
+            }
+        }
+    }
+
+    /**
+     * GRM-027 (W17c, formal definition DP32.14): an embedding cycle at one position, where an embedded rule leads back to the rule
+     * that embeds it without reading any text, e.g. grammar G { S = G::S 'x' | 'b' ; }. The parser cannot build it, so it is an error.
+     * A cycle without an embedding (left recursion, unit cycles) is fine.
+     * An embedded rule starts a parse of its grammar with that grammar's own skip rules, so a skip rule of the embedded grammar can close
+     * the cycle too. The condition holds for this grammar and for every grammar it reaches by embedding: a cycle in a reached grammar that
+     * is not defined with this grammar is reported at the embedding of this grammar that reaches it.
+     */
+    private fun checkEmbeddingCycles(grammar: Grammar, checkedHere: Set<Grammar>) {
+        fun embeddedRule(e: Embedded): GrammarRule? = runCatching { e.embeddedGrammarReference.resolved?.let { e.referencedRule(it) } }.getOrNull()
+        fun ruleOf(item: RuleItem): GrammarRule? = when (item) {
+            is NonTerminal -> referencedRuleOrNull(item)?.takeIf { it.isLeaf.not() }
+            is Embedded -> embeddedRule(item)?.takeIf { it.isLeaf.not() }
+            else -> null
+        }
+        // the skip rules an embedded parse can start with: the non-leaf skip rules of the embedded grammar
+        val skipRules = mutableMapOf<Grammar, List<GrammarRule>>()
+        fun skipRulesOf(e: Embedded): List<GrammarRule> {
+            val g = runCatching { e.embeddedGrammarReference.resolved }.getOrNull() ?: return emptyList()
+            return skipRules.getOrPut(g) { runCatching { g.allResolvedGrammarRule.filter { it.isSkip && it.isLeaf.not() } }.getOrDefault(emptyList()) }
+        }
+        // what an item leads to at the position it starts: its rule, and for an embedding also the skip rules of the embedded grammar
+        fun targetsOf(item: RuleItem): List<GrammarRule> = when (item) {
+            is Embedded -> listOfNotNull(ruleOf(item)) + skipRulesOf(item)
+            else -> listOfNotNull(ruleOf(item))
+        }
+        // the non-leaf rules reachable from this grammar's rules, through references and embeddings
+        val rules = mutableSetOf<GrammarRule>()
+        fun reach(from: Collection<GrammarRule>): Set<GrammarRule> {
+            val seen = mutableSetOf<GrammarRule>()
+            val todo = ArrayDeque(from)
+            while (todo.isNotEmpty()) {
+                val r = todo.removeFirst()
+                if (seen.add(r)) {
+                    val rhs = rhsOrNull(r) ?: continue
+                    (rhs.allNonTerminal + rhs.allEmbedded).forEach { item -> targetsOf(item).forEach { n -> if (seen.contains(n).not()) todo.addLast(n) } }
+                }
+            }
+            return seen
+        }
+        rules.addAll(reach(grammar.grammarRule.filter { it.isLeaf.not() }))
+        // the rules that can match nothing; an embedded rule as its own rule
+        val nullable = mutableSetOf<GrammarRule>()
+        fun isNullableItem(item: RuleItem): Boolean = when (item) {
+            is EmptyRule, is OptionalItem -> true
+            is SeparatedList -> 0 == item.min || isNullableItem(item.item)
+            is ListOfItems -> 0 == item.min || isNullableItem(item.item)
+            is Concatenation -> item.items.all { isNullableItem(it) }
+            is Choice -> item.alternative.any { isNullableItem(it) }
+            is Group -> isNullableItem(item.groupedContent)
+            is NonTerminal, is Embedded -> ruleOf(item)?.let { nullable.contains(it) } ?: false
+            else -> false
+        }
+        var changed = true
+        while (changed) {
+            changed = false
+            rules.forEach { r -> if (nullable.contains(r).not() && rhsOrNull(r)?.let { isNullableItem(it) } == true) { nullable.add(r); changed = true } }
+        }
+        // the references and embeddings that can start where their rule starts
+        fun atStart(item: RuleItem, acc: MutableList<RuleItem>) {
+            when (item) {
+                is NonTerminal, is Embedded -> acc.add(item)
+                is Concatenation -> for (it in item.items) { atStart(it, acc); if (isNullableItem(it).not()) break }
+                is Choice -> item.alternative.forEach { atStart(it, acc) }
+                is Group -> atStart(item.groupedContent, acc)
+                is OptionalItem -> atStart(item.item, acc)
+                is SeparatedList -> { atStart(item.item, acc); if (isNullableItem(item.item)) atStart(item.separator, acc) }
+                is ListOfItems -> atStart(item.item, acc)
+                else -> Unit
+            }
+        }
+        val starts = mutableMapOf<GrammarRule, List<RuleItem>>()
+        fun startsOf(r: GrammarRule) = starts.getOrPut(r) { mutableListOf<RuleItem>().also { acc -> rhsOrNull(r)?.let { atStart(it, acc) } } }
+        // the first embedding cycle through an embedding e at the start of rule, as the rules on it; null if there is none
+        fun cycleThrough(rule: GrammarRule, e: Embedded): List<GrammarRule>? {
+            val parent = mutableMapOf<GrammarRule, GrammarRule>()
+            val queue = ArrayDeque<GrammarRule>()
+            for (t in targetsOf(e)) {
+                if (t == rule) return listOf(rule, rule)
+                if (parent.containsKey(t).not()) { parent[t] = rule; queue.addLast(t) }
+            }
+            while (queue.isNotEmpty()) {
+                val r = queue.removeFirst()
+                for (n in startsOf(r).flatMap { targetsOf(it) }) {
+                    if (n == rule) {
+                        val path = mutableListOf(rule)
+                        var c = r
+                        while (c != rule) { path.add(0, c); c = parent[c]!! }
+                        return listOf(rule) + path
+                    }
+                    if (parent.containsKey(n).not()) { parent[n] = r; queue.addLast(n) }
+                }
+            }
+            return null
+        }
+        fun names(path: List<GrammarRule>) = path.joinToString(" -> ") { "${it.grammar.name}::${it.name}" }
+        fun firstCycleAtStartOf(rule: GrammarRule): List<GrammarRule>? =
+            startsOf(rule).filterIsInstance<Embedded>().firstNotNullOfOrNull { cycleThrough(rule, it) }
+        grammar.grammarRule.filter { it.isLeaf.not() }.forEach { rule ->
+            startsOf(rule).filterIsInstance<Embedded>().forEach { e ->
+                cycleThrough(rule, e)?.let { path ->
+                    issueError(
+                        e, AglGrammarIssues.GRM_027_EMBEDDING_CYCLE,
+                        "In rule '${rule.name}', the embedded rule '$e' leads back to '${rule.name}' without reading any text (${names(path)})"
+                    )
+                }
+            }
+        }
+        // grammars reached by embedding that are not checked with this grammar
+        val reported = mutableSetOf<GrammarRule>()
+        grammar.grammarRule.filter { it.isLeaf.not() }.forEach { rule ->
+            rhsOrNull(rule)?.allEmbedded?.forEach { e ->
+                val foreign = reach(targetsOf(e)).filter { r -> checkedHere.contains(r.grammar).not() && reported.contains(r).not() }
+                val path = foreign.firstNotNullOfOrNull { r -> firstCycleAtStartOf(r) } ?: return@forEach
+                reported.addAll(path)
+                issueError(
+                    e, AglGrammarIssues.GRM_027_EMBEDDING_CYCLE,
+                    "In rule '${rule.name}', the embedded rule '$e' reaches a grammar with an embedded rule that leads back without reading any text (${names(path)})"
+                )
             }
         }
     }
@@ -378,51 +511,6 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                     }
                 }
             }
-        }
-    }
-
-    /**
-     * A list with no maximum whose item can match nothing (is nullable) has infinitely many trees for a sentence:
-     * any number of empty items can be added. The parser only builds some of them, so warn.
-     * For a separated list this is only so when the separator can be empty too (otherwise the separators bound the number of items).
-     */
-    private fun checkNullableItemInUnboundedList(grammar: Grammar) {
-        val nullableRules = nullableRules(grammar)
-        fun nullable(item: RuleItem) = isNullable(item, nullableRules)
-        fun check(rule: GrammarRule, item: RuleItem, visiting: Set<RuleItem>) {
-            if (visiting.contains(item)) return
-            val v = visiting + item
-            when (item) {
-                is SeparatedList -> {
-                    if (-1 == item.max && nullable(item.item) && nullable(item.separator)) {
-                        issueWarn(
-                            item, AglGrammarIssues.GRM_009_SEPARATED_LIST_INFINITE_TREES,
-                            "In rule '${rule.name}', the separated list of '${itemText(item.item)}' has no maximum and both its item and separator can be empty: a sentence has infinitely many trees."
-                        )
-                    }
-                    check(rule, item.item, v)
-                    check(rule, item.separator, v)
-                }
-
-                is ListOfItems -> {
-                    if (-1 == item.max && nullable(item.item)) {
-                        issueWarn(
-                            item, AglGrammarIssues.GRM_010_LIST_INFINITE_TREES,
-                            "In rule '${rule.name}', the list of '${itemText(item.item)}' has no maximum and its item can be empty: a sentence has infinitely many trees."
-                        )
-                    }
-                    check(rule, item.item, v)
-                }
-
-                is Concatenation -> item.items.forEach { check(rule, it, v) }
-                is Choice -> item.alternative.forEach { check(rule, it, v) }
-                is Group -> check(rule, item.groupedContent, v)
-                is OptionalItem -> check(rule, item.item, v)
-                else -> Unit
-            }
-        }
-        grammar.grammarRule.forEach { rule ->
-            if (rule.isLeaf.not()) check(rule, rule.rhs, emptySet())
         }
     }
 
@@ -985,9 +1073,21 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
     }
 
     private fun checkPreferenceRule(grammar: Grammar, pr: PreferenceRule) {
+        val forItem = pr.forItem
+        if (forItem is NonTerminal && null == grammar.findAllGrammarRuleOrNull(forItem.ruleReference)) {
+            // break-it B13: the builder needs the rule, so a name that is not found is reported here
+            issueError(pr, AglGrammarIssues.GRM_017_RULE_NOT_FOUND, "Preference rule: rule '${forItem.ruleReference.value}' after 'preference' is not found in grammar '${grammar.name}'")
+        }
         run {
             for (po in pr.optionList) {
                 checkPreferenceOnTerminals(grammar, po)
+                if (po.spine.parts.size > 2) {
+                    // W17d: the formal definition (and the parser) cover a spine of at most two rules
+                    issueError(
+                        po, AglGrammarIssues.GRM_026_PREFERENCE_SPINE_TOO_LONG,
+                        "Preference option '${po.spine.parts.joinToString(separator = " <- ") { it.ruleReference.value }}' names ${po.spine.parts.size} rules, at most 2 are supported"
+                    )
+                }
                 // DP37a: an inherited spine of two rules cannot reach the hidden rule of an appended non-choice rule
                 if (po.spine.parts.size > 1) {
                     val last = grammar.findAllGrammarRuleOrNull(po.spine.parts.last().ruleReference)
@@ -1042,6 +1142,62 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * The checks of the preference rules that need the grammar's derivations (formal definition, Def prefrule and Def prefblocks):
+     * the same lines in every block (GRM-042), the spine limit (GRM-043), the same associativity (GRM-044), no cycle in the orders
+     * of the blocks (GRM-045), and a warning for a line that has no effect (GRM-046).
+     * A finding is reported at a line of this grammar's own preference rules; one that involves only inherited lines is reported
+     * when the grammar that has them is checked.
+     */
+    private fun checkPreferenceConsistency(grammar: Grammar) {
+        // the same blocks, in the same order, as the runtime rule set has them (ConverterToRuntimeRules: empty blocks give no preference)
+        val prefRules = grammar.allResolvedPreferenceRuleRule.filter { it.optionList.isNotEmpty() }
+        if (prefRules.isEmpty()) return
+        val rrs = ConverterToRuntimeRules(grammar).runtimeRuleSet
+        val own = grammar.preferenceRule.toSet()
+        fun ruleOf(ref: PreferenceLineRef) = prefRules[ref.block]
+        fun optionOf(ref: PreferenceLineRef) = prefRules[ref.block].optionList[ref.line]
+        fun forText(ref: PreferenceLineRef) = when (val fi = ruleOf(ref).forItem) {
+            is NonTerminal -> fi.ruleReference.value
+            is Terminal -> fi.id
+            else -> fi.toString()
+        }
+        fun describe(ref: PreferenceLineRef) = "'${optionOf(ref).asString().trim()}' in 'preference ${forText(ref)}'"
+        for (issue in rrs.preferenceRuleIssues()) {
+            val refs = listOf(issue.at) + issue.related
+            val at = refs.firstOrNull { own.contains(ruleOf(it)) } ?: continue
+            val others = refs.filter { it != at }
+            val po = optionOf(at)
+            val line = describe(at)
+            when (issue.kind) {
+                PreferenceRuleIssue.Kind.INCONSISTENT_LINES -> issueError(
+                    po, AglGrammarIssues.GRM_042_PREFERENCE_LINES_DIFFER,
+                    "Preference option $line: the rule is named with other lines than in ${others.joinToString { describe(it) }}"
+                )
+
+                PreferenceRuleIssue.Kind.SPINE_WITH_OTHER_LINE -> issueError(
+                    po, AglGrammarIssues.GRM_043_PREFERENCE_SPINE_WITH_OTHER_LINE,
+                    "Preference option $line: the alternative has a spine line, so it may have no other line: ${others.joinToString { describe(it) }}"
+                )
+
+                PreferenceRuleIssue.Kind.INCONSISTENT_ASSOCIATIVITY -> issueError(
+                    po, AglGrammarIssues.GRM_044_PREFERENCE_ASSOCIATIVITY_DIFFERS,
+                    "Preference option $line has another associativity than ${others.joinToString { describe(it) }}"
+                )
+
+                PreferenceRuleIssue.Kind.ORDER_CYCLE -> issueError(
+                    po, AglGrammarIssues.GRM_045_PREFERENCE_ORDER_CYCLE,
+                    "Preference option $line: the preference blocks order these lines in a cycle: ${(listOf(at) + others).joinToString { describe(it) }}"
+                )
+
+                PreferenceRuleIssue.Kind.NO_EFFECT -> issueWarn(
+                    po, AglGrammarIssues.GRM_046_PREFERENCE_LINE_NO_EFFECT,
+                    "Preference option $line has no effect: a node of the alternative is never compared with another node in this block"
+                )
             }
         }
     }

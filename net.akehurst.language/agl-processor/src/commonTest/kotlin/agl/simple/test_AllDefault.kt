@@ -18,7 +18,6 @@
 package net.akehurst.language.agl.simple
 
 import net.akehurst.language.agl.Agl
-import net.akehurst.language.grammar.processor.AglGrammarIssues
 import net.akehurst.language.agl.grammarTypeModel.GrammarTypeModelTest
 import net.akehurst.language.agl.processor.LanguageProcessorAbstract
 import net.akehurst.language.agl.processor.contextFromRegistryGrammars
@@ -38,14 +37,10 @@ import net.akehurst.language.asmTransform.test.AsmTransformDomainTest
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.grammarTypemodel.builder.grammarTypeNamespace
 import net.akehurst.language.issues.api.LanguageIssue
-import net.akehurst.language.issues.api.LanguageIssueKind
-import net.akehurst.language.issues.api.LanguageProcessorPhase
-import net.akehurst.language.sentence.api.InputLocation
 import net.akehurst.language.parser.api.RuleSet
 import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.builder.typesDomain
-import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -2573,8 +2568,6 @@ class test_AllDefault {
         )
     }
 
-    // TODO: the parser adds extra empty 'ao' items for this list of optionals (see agl-parser test_ListOfOptionals); David 2026-12-25: ignore until the parser picks these trees
-    @Ignore
     @Test //S = as ; as = ao* ; ao= a? ;
     fun _509_nonTerm_list_literal_leaf() {
         //TODO: use test-data ListOfOptionals when testFixtures work
@@ -2593,105 +2586,56 @@ class test_AllDefault {
             optional("ao", "a")
             literal("a", "a")
         }
-        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
-            grammarTypeNamespace("test.Test") {
-                dataFor("S", "S") {
-                    propertyListTypeOf("as", "Ao", false)
-                }
-                dataFor("as", "As") {
-                    propertyListTypeOf("ao", "Ao", false)
-                }
-                dataFor("ao", "Ao") {
-                    propertyPrimitiveType("a", "String", true)
-                }
-                stringTypeFor("a")
-            }
-        }
-        val expectedTr = asmGrammarTransform(
-            "Test",
-            "test.Test",
-            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
-                grammarTypeNamespace("test.Test") {}
-            }.also { it.resolveImports() },
-            true
-        ) {
-            createObject("S", "S") {
-                assignment("as", "child[0].ao")
-            }
-            createObject("as", "As") {
-                assignment("ao", "children")
-            }
-            createObject("ao", "Ao") {
-                assignment("a", "child[0]")
-            }
-            leafStringRule("a")
-        }
-        test(
+        // the optional rule 'ao' and the list rule 'as' have no data type of their own, they hand the value on
+        testAsString(
             grammarStr = grammarStr,
             expectedRrs = expectedRrs,
-            expectedTm = expectedTm,
-            expectedTr = expectedTr,
-            expectedProcessorIssues = setOf(
-                LanguageIssue(
-                    LanguageIssueKind.WARNING, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(52, 10, 4, 3, null), AglGrammarIssues.GRM_010_LIST_INFINITE_TREES.code,
-                    "In rule 'as', the list of 'ao' has no maximum and its item can be empty: a sentence has infinitely many trees.", AglGrammarIssues.GRM_010_LIST_INFINITE_TREES.hint
-                )
+            expectedTypes = """
+                |namespace test.Test
+                |  import std
+                |  data S {
+                |    var str as: List<String?>
+                |  }
+                """.trimMargin(),
+            expectedTransform = """
+                |namespace test
+                |  asm-transform Test {
+                |    import-types test.Test
+                |    S: S() {
+                |      as := child[0]
+                |    }
+                |    a: ${'$'}self
+                |    ao: with(child[0]) ${'$'}self
+                |    as: children
+                |  }
+                """.trimMargin(),
+            sentences = listOf(
+                // an empty item only where min needs it (formal definition Def minempty, C16): ao* on empty text has no item
+                Triple("", "S { as { <EMPTY_LIST> } }",
+                    """
+                |test.Test.S() { as := List() }
+                """.trimMargin()),
+                Triple("a", "S { as { ao { a:'a' } } }",
+                    """
+                |test.Test.S() { as := List('a') }
+                """.trimMargin()),
+                Triple("aa", "S { as { ao { a:'a' } ao { a:'a' } } }",
+                    """
+                |test.Test.S() { as := List(
+                |  'a',
+                |  'a'
+                |) }
+                """.trimMargin()),
+                Triple("aaa", "S { as { ao { a:'a' } ao { a:'a' } ao { a:'a' } } }",
+                    """
+                |test.Test.S() { as := List(
+                |  'a',
+                |  'a',
+                |  'a'
+                |) }
+                """.trimMargin())
             )
-        ) {
-            define(sentence = "", sppt = "S { as { ao { <EMPTY> } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("as") {
-                            element("Ao") {
-                                propertyNothing("a")
-                            }
-                        }
-                    }
-                }
-            }
-            define(sentence = "a", sppt = "S { as { ao { a:'a' } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("as") {
-                            element("Ao") {
-                                propertyString("a", "a")
-                            }
-                        }
-                    }
-                }
-            }
-            define(sentence = "aa", sppt = "S { as { ao { a:'a' } ao { a:'a' } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("as") {
-                            element("Ao") {
-                                propertyString("a", "a")
-                            }
-                            element("Ao") {
-                                propertyString("a", "a")
-                            }
-                        }
-                    }
-                }
-            }
-            define(sentence = "aaa", sppt = "S { as { ao { a:'a' } ao { a:'a' } ao { a:'a' } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("as") {
-                            element("Ao") {
-                                propertyString("a", "a")
-                            }
-                            element("Ao") {
-                                propertyString("a", "a")
-                            }
-                            element("Ao") {
-                                propertyString("a", "a")
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        )
     }
 
     @Test //S = abs; abs = ab*; ab = A | B;
@@ -3438,9 +3382,10 @@ class test_AllDefault {
                 |  }
                 """.trimMargin(),
             sentences = listOf(
-                Triple("", "S { ass { as { <EMPTY_LIST> } } }",
+                // a lone empty item of a separated list is removable: empty text gives the empty list (Def minempty, C16b, Def treeorder)
+                Triple("", "S { ass { <EMPTY_LIST> } }",
                     """
-                |test.Test.S() { ass := List(List()) }
+                |test.Test.S() { ass := List() }
                 """.trimMargin()),
                 Triple("a", "S { ass { as { a { 'a' } } } }",
                     """

@@ -35,7 +35,7 @@ class TreeDataComplete2(
 ) : TreeData {
     companion object {
         //private val CompleteKey.preferred get() = PreferredNode(this.rule, this.startPosition)
-        private val SpptDataNode.preferred get() = PreferredNode(this.rule, this.startPosition)
+        private val SpptDataNode.preferred get() = PreferredNode(this.rule, this.startPosition, this.contextTag)
         //private val SpptDataNode.completeKey get() = CompleteKey(this.rule, this.startPosition, this.nextInputPosition)
     }
 
@@ -112,6 +112,7 @@ class TreeDataComplete2(
         this._preferred.clear()
         this._skipDataAfter.clear()
         this._embeddedFor.clear()
+        this._sent.clear()
     }
 
     override fun preferred(node: SpptDataNode): SpptDataNode? = this._preferred[node.preferred]
@@ -131,12 +132,19 @@ class TreeDataComplete2(
         this._skipDataAfter.remove(node)
     }
 
+    // the nodes sent to the listener when streaming (see removeSent)
+    private val _sent = hashSetOf<SpptDataNode>()
+
+    /** true if [node] was sent to the listener when streaming: its tree was chosen when it was sent */
+    fun isSent(node: SpptDataNode): Boolean = _sent.contains(node)
+
     /**
      * Used when streaming: drop what is stored for a node that has been sent to the listener.
      * Only called for a node that ends before the committed frontier, so no later parse can produce
      * the same rule at the same start position, and the preferred entry is not needed any more.
      */
     fun removeSent(node: SpptDataNode) {
+        this._sent.add(node)
         this._complete.remove(node)
         if (this._preferred[node.preferred] == node) this._preferred.remove(node.preferred)
         this._skipDataAfter.remove(node)
@@ -156,6 +164,15 @@ class TreeDataComplete2(
         this._complete.remove(node)
         this._complete[preferredInstance ?: node] = alts
         if (null != preferredInstance && this._preferred[node.preferred] == node) this._preferred[node.preferred] = preferredInstance
+    }
+
+    /**
+     * The first tree of a version of a node under the items of a list (formal definition: self-nested items and versions);
+     * a version is never the preferred node of its rule and start, its other trees are chosen when the tree is read out.
+     */
+    fun setVersionTree(node: SpptDataNode, option: OptionNum, children: List<SpptDataNode>) {
+        if (this._complete.containsKey(node)) return
+        this._complete[node] = mutableMapOf(option to children)
     }
 
     private fun setEmbeddedChild(parent: SpptDataNode, child: SpptDataNode) {
