@@ -2267,7 +2267,7 @@ class ValueTypeSimple(
 
     override fun asStringInContext(context: TypesNamespace): String {
         val sups = if (this.supertypes.isEmpty()) "" else " : " + this.supertypes.sortedBy { it.signature(context, 0) }.joinToString { it.signature(context, 0) }
-        // a value type has one constructor with a single parameter
+        // a value type has one constructor, with one or more parameters (W10)
         val cargs = this.constructors.firstOrNull()?.parameters?.joinToString(separator = ", ") { constructorParameterAsString(context, it, ":") }
             ?: this.property.joinToString(separator = ", ") { asTypesString(it.characteristics, "${it.name.value.asTypesName()}:${it.typeInstance.signature(context, 0)}") }
 

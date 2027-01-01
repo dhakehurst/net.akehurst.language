@@ -166,7 +166,7 @@ namespace net.akehurst.language.repository
     primitiveDefinition = 'primitive' name ;
     enumDefinition = 'enum' name enumLiterals? ;
     enumLiterals = '{' [IDENTIFIER / ',']+ '}' ;
-    valueDefinition = 'value' name supertypes? '(' constructorParameter ')' ;
+    valueDefinition = 'value' name supertypes? '(' [constructorParameter / ',']+ ')' ;
     collectionDefinition = 'collection' name typeParameterList supertypes? interfaceBody? ;
     dataDefinition =
       'data' name typeParameterList? supertypes? '{'

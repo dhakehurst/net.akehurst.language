@@ -250,7 +250,8 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
     private fun valueDefinition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (namespace: TypesNamespace) -> ValueType? {
         val name = SimpleName(children[1] as String)
         val supertypes = children[2] as List<TypeRefInfo>? ?: emptyList()
-        val cParam = children[4] as (TypeDefinition) -> ParameterDeclaration
+        // Part I W10 (value lookups, 1 January 2027): a value type may have any number (one or more) of constructor parameters
+        val cParams = (children[4] as List<Any>).toSeparatedList<Any, (TypeDefinition) -> ParameterDeclaration, String>().items
         return newType(name, nodeInfo, sentence) { namespace: TypesNamespace ->
             ValueTypeSimple(namespace, name).also { vt ->
                 setLocationFor(vt, nodeInfo, sentence)
@@ -258,7 +259,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
                     val ti = createTypeInstance(namespace, vt, st)
                     vt.addSupertype(ti)
                 }
-                vt.addConstructor(listOf(cParam.invoke(vt)))
+                vt.addConstructor(cParams.map { it.invoke(vt) })
             }
         }
     }

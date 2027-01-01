@@ -87,7 +87,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             primitiveDefinition = 'primitive' name ;
             enumDefinition = 'enum' name enumLiterals? ;
             enumLiterals = '{' [IDENTIFIER / ',']+ '}' ;
-            valueDefinition = 'value' name supertypes? '(' constructorParameter ')' ;
+            valueDefinition = 'value' name supertypes? '(' [constructorParameter / ',']+ ')' ;
             collectionDefinition = 'collection' name typeParameterList supertypes? interfaceBody? ;
             dataDefinition =
               'data' name typeParameterList? supertypes? '{'
@@ -470,7 +470,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                     concatenation("primitiveDefinition") { lit("primitive"); ref("name") }
                     concatenation("enumDefinition") { lit("enum"); ref("name"); opt { ref("enumLiterals") } }
                     concatenation("enumLiterals") { lit("{"); spLst(1, -1) { ref("IDENTIFIER"); lit(",") }; lit("}") }
-                    concatenation("valueDefinition") { lit("value"); ref("name"); opt { ref("supertypes") }; lit("("); ref("constructorParameter"); lit(")") }
+                    concatenation("valueDefinition") { lit("value"); ref("name"); opt { ref("supertypes") }; lit("("); spLst(1, -1) { ref("constructorParameter"); lit(",") }; lit(")") }
                     concatenation("collectionDefinition") { lit("collection"); ref("name"); ref("typeParameterList"); opt { ref("supertypes") }; opt { ref("interfaceBody") } }
                     concatenation("dataDefinition") {
                         lit("data"); ref("name"); opt { ref("typeParameterList") }; opt { ref("supertypes") }; lit("{");

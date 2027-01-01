@@ -76,14 +76,14 @@ namespace net.akehurst.language.repository
     }
     enumLiterals: ((with(child[1]) children as ListSeparated<Any, String, String>).items) as List<String>
     valueDefinition: ({
-      cp := child[4] as ParameterDeclaration
+      cps := ((with(child[4]) children as ListSeparated<Any, ParameterDeclaration, String>).items) as List<ParameterDeclaration>
       in ValueType() {
         name := SimpleName(value := child[1]) { }
         options := OptionHolder() { ownOptions := Map() }
         supertypes := (with(child[2]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeInstance>
         typeParameters := List() as List<TypeParameter>
-        constructors := List(ConstructorDefinition() { parameters := List(cp) as List<ParameterDeclaration> }) as List<ConstructorDefinition>
-        property := (when { cp.property == $nothing -> List() else -> List(cp.property) }) as List<PropertyDeclaration>
+        constructors := List(ConstructorDefinition() { parameters := cps }) as List<ConstructorDefinition>
+        property := (cps.filter({ q -> q.property != $nothing }).map({ q -> q.property })) as List<PropertyDeclaration>
         method := List() as List<MethodDefinition>
       }
     }) as ValueType
