@@ -205,6 +205,19 @@ class test_treeChoice_faults {
         "S(E#2(r(N#1() E#1(neg('-' E#0('v'))) N#0('n'))))"
     )
 
+    // ---- C2-2: an ambiguous choice shows every option that the preference allows (the rest of the reference tree fixed)
+    @Test
+    fun ambiguous_choice_shows_options_with_other_marks() = check(
+        "S = E ; E = 'v' || neg || add ; neg = '-' E ; add = E '+' E ; PREF E { add on '+' left }", "-v+v",
+        "S(E#1(neg('-' E#2(add(E#0('v') '+' E#0('v'))))) E#2(add(E#1(neg('-' E#0('v'))) '+' E#0('v'))))"
+    )
+
+    @Test
+    fun ambiguous_choice_without_preference() = check(
+        "S = E ; E = 'v' || neg || add ; neg = '-' E ; add = E '+' E", "-v+v",
+        "S(E#1(neg('-' E#2(add(E#0('v') '+' E#0('v'))))) E#2(add(E#1(neg('-' E#0('v'))) '+' E#0('v'))))"
+    )
+
     // ---- must stay as they are (a too wide early drop of nested lists changes them)
     @Test
     fun nested_list_inside_postfix_with_spine_line() = check(
