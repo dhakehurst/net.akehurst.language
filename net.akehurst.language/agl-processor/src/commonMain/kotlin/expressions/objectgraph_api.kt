@@ -346,6 +346,16 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
     fun endStoringResultOf(mark: Long) {}
 
     /**
+     * DP80a, Q27 (Part II 'Asking does not change the model'): an expression that only asks begins (a derivation, a key, a condition, a predicate,
+     * an m2m source template or check); until [endAsking] with the returned mark, an association-end write that would change an object which
+     * existed before the outermost asking began is an ERROR, with nothing changed. Nested calls keep the outermost beginning.
+     */
+    fun beginAsking(): Long = -1L
+
+    /** DP80a: ends the asking begun by the [beginAsking] that returned [mark] */
+    fun endAsking(mark: Long) {}
+
+    /**
      * End of a step (Part I, Def. Domains; GL10: processing one sentence, or one m2m check or enforce run), after resolution and m2m deletion:
      * the tests of the end of a step are made on what this accessor-mutator wrote during the step (DP78a: a non-nullable single-valued
      * association end that the step emptied, or that is on an object the step built, and that is still empty, is an ERROR), and the step's
@@ -577,3 +587,12 @@ class ValueLookupResult(
     val problem: String? = null
 )
 
+/** DP80a: [body] evaluated as an expression that only asks (see [ObjectGraphAccessorMutator.beginAsking]) */
+inline fun <T> ObjectGraphAccessorMutator.whileAsking(body: () -> T): T {
+    val mark = beginAsking()
+    try {
+        return body()
+    } finally {
+        endAsking(mark)
+    }
+}

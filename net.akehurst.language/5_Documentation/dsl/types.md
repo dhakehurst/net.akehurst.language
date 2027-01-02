@@ -96,6 +96,16 @@ and leaves out only `depth`. The check counts every creation and call in a defau
 A method is `fun name(p1: T1, p2: T2): ReturnType`. It declares only the method; its implementation comes from the Kotlin mapping of the type, given in code.
 A method must not change the state of its object or of its arguments: it computes a result (see [Type parameters and variance](#type-parameters-and-variance)).
 
+### Which constructor
+
+A type may declare several constructors. A creation `Thing(a := .., b := ..) { }` uses the one constructor whose parameter names include every
+argument name written, and whose parameters without a default are all written. The choice is made when the expression is checked, from the names
+alone: it does not depend on the types or values of the arguments, nor on the order in which the constructors are declared. If no constructor fits,
+or more than one does, it is an error naming the declared constructors ([EXP-123](../issues/expressions.md#exp-123)); two constructors with the same
+parameter names can never be told apart, which is an error in the types definition ([TYP-060](../issues/types.md#typ-060)).
+With `data Shape { constructor(val w: Integer, val h: Integer = 1)  constructor(val r: Integer, val label: String = '') }`,
+`Shape(w := 2) { }` uses the first, `Shape(r := 3) { }` the second, and `Shape(w := 2, r := 3) { }` is an error.
+
 ### Method defaults
 
 A method parameter may have a default, `fun f(x: Integer = 0): Integer`, used when a call leaves the argument out. Only a first declaration

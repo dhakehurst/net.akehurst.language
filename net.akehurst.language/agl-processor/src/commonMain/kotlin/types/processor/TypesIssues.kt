@@ -188,4 +188,7 @@ object TypesIssues {
 
     /** DP111a: a value type is a supertype of another type. */
     val TYP_059_VALUE_TYPE_AS_SUPERTYPE = LanguageIssueDefinition("TYP-059", "A value type is never a supertype: put the shared properties in a value interface and extend that (see 'Value interfaces' in the types documentation).")
+
+    /** Q26: two constructors of a type have the same set of parameter names, so a creation (which chooses by the argument names) cannot tell them apart. */
+    val TYP_060_SAME_CONSTRUCTOR_NAMES = LanguageIssueDefinition("TYP-060", "Rename a parameter of one of the constructors, or remove one of them: a creation chooses its constructor by the names of its arguments (see 'Which constructor' in the types documentation).")
 }

@@ -413,17 +413,18 @@ class test_TypesAsStringRoundTrip {
                         parameter(setOf(), "label", "String")
                         parameter(setOf(VAL), "size", "Integer")
                     }
+                    // Q26 (David 2 January 2027): two constructors may not have the same parameter names (TYP-060)
                     constructor_ {
                         parameter(setOf(VAL), "label", "String")
-                        parameter(setOf(VAL), "size", "Integer")
+                        parameter(setOf(VAL), "weight", "Integer")
                     }
                 }
             }
         }
         val node = types.findFirstDefinitionByPossiblyQualifiedNameOrNull("test.Node".asPossiblyQualifiedName) as StructuredType
-        assertEquals(listOf("label", "size"), node.property.map { it.name.value })
+        assertEquals(listOf("label", "size", "weight"), node.property.map { it.name.value })
         val actual = assertRoundTrip(types)
-        assertTrue(actual.contains("constructor(val str label: String)\n    constructor(label: String, val str size: Integer)\n    constructor(val str label: String, val str size: Integer)"), actual)
+        assertTrue(actual.contains("constructor(val str label: String)\n    constructor(label: String, val str size: Integer)\n    constructor(val str label: String, val str weight: Integer)"), actual)
     }
 
     @Test

@@ -17,6 +17,8 @@
 
 package net.akehurst.language.agl.simple
 
+import net.akehurst.language.objectgraph.api.ValueLookupSearch
+import net.akehurst.language.objectgraph.api.whileAsking
 import net.akehurst.language.reference.processor.ReferencesIssues
 import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.base.api.key
@@ -198,7 +200,7 @@ class SemanticAnalyserSimple(
 
         /** as [globalIdentityOf], for any object (e.g. a Kotlin object, ID2) */
         fun globalIdentityOfObject(interpreter: ExpressionsInterpreterOverTypedObjectCombined, gid: GlobalIdentifiable, self: TypedObject): Result<List<String>?> =
-            runCatching { identifyingValueFrom(interpreter.evaluateExpression(EvaluationContext.ofSelf(self), gid.identifiedBy).self) }
+            runCatching { identifyingValueFrom(interpreter.objectGraph.whileAsking { interpreter.evaluateExpression(EvaluationContext.ofSelf(self), gid.identifiedBy) }.self) }
                 .mapCatching { v -> (v as? List<*>)?.takeIf { it.isNotEmpty() }?.map { it as String } }
 
         /**
@@ -235,7 +237,7 @@ class SemanticAnalyserSimple(
                         else -> interpreter.objectGraph.typedAs(el, typeOfElement(interpreter.typesDomain, interpreter.objectGraph, el))
                     }
                 }
-                val value = interpreter.evaluateExpression(EvaluationContext.ofSelf(interpreter.objectGraph.typedAs(self, elType), specials), exp).self
+                val value = interpreter.objectGraph.whileAsking { interpreter.evaluateExpression(EvaluationContext.ofSelf(interpreter.objectGraph.typedAs(self, elType), specials), exp) }.self
                 identifyingValueFrom(value)
             }
         }
@@ -274,7 +276,7 @@ class SemanticAnalyserSimple(
                         null -> null
                         else -> {
                             val elType = typeOfElement(interpreter.typesDomain, interpreter.objectGraph, self)
-                            val value = interpreter.evaluateExpression(EvaluationContext.ofSelf(interpreter.objectGraph.typedAs(self, elType)), exp).self
+                            val value = interpreter.objectGraph.whileAsking { interpreter.evaluateExpression(EvaluationContext.ofSelf(interpreter.objectGraph.typedAs(self, elType)), exp) }.self
                             identifyingValueFrom(value)
                         }
                     }
@@ -300,6 +302,14 @@ class SemanticAnalyserSimple(
             // Q4 (David 26 Dec 2026): references are being resolved, an unresolved reference reads as \$nothing with no issue
             // (one that is still unresolved at the end is reported by the resolution)
             override val unresolvedReferenceReadFails: Boolean get() = false
+        }
+    }
+
+    /** W14: true if a value type or value interface of the language declares a lookup property (otherwise there is no lookup to report) */
+    private val _hasLookupProperty: Boolean by lazy {
+        typesDomain.namespace.flatMap { it.ownedTypes }.any { td ->
+            (td is net.akehurst.language.types.api.ValueType || (td is net.akehurst.language.types.api.InterfaceType && td.isValue)) &&
+                td.property.any { net.akehurst.language.types.processor.ValueLookup.isLookupProperty(it) }
         }
     }
 
@@ -458,6 +468,12 @@ class SemanticAnalyserSimple(
                 // give the same value again (an implementation may skip those whose inputs did not change, TODO: timing on large models)
                 elements.forEach { it.objectIdentity = null }
                 elements.forEach { identities.identityOf(it, moment) }
+                identities.objectsHoldingContained.forEach { (o, held) ->
+                    _issues.error(
+                        _locationMap[o], ReferencesIssues.REF_068_IDENTITY_HOLDS_CONTAINED,
+                        "The identity of this '${(o as? AsmStructure)?.qualifiedTypeName?.value ?: o::class.simpleName}' holds a '${(held as? AsmStructure)?.qualifiedTypeName?.value ?: held::class.simpleName}' that the object itself contains (found through a lookup), so it has no identity"
+                    )
+                }
                 identities.objectsInCircles.forEach { o ->
                     _issues.error(
                         _locationMap[o], ReferencesIssues.REF_048_IDENTITY_CYCLE,
@@ -477,6 +493,9 @@ class SemanticAnalyserSimple(
     private fun endOfStep(asm: Asm, index: IdentityIndex, sentenceId: Any?, resolver: ReferenceResolverSimple?) {
         _accessor.withTypeCache { computeIdentities(asm, ObjectIdentities.Moment.END_OF_STEP) }
         indexSentence(index, sentenceId)
+        // rule 10 (i), value lookups (W14): a lookup of a value held in the domain that finds nothing, once per place (REF-058), after (ii);
+        // only when this step's resolution installed the search
+        if (null != resolver && _hasLookupProperty) (_accessor as? ObjectGraphAccessorMutatorByReflection)?.let { acc -> _accessor.withTypeCache { acc.reportLookupsFindingNothingIn(_issues, asm.root) } }
         _accessor.withTypeCache { reportDuplicates(index, sentenceId) }
         if (null != resolver) {
             val acc = _accessor as? ObjectGraphAccessorMutatorByReflection
@@ -502,6 +521,8 @@ class SemanticAnalyserSimple(
         val context = options.sentenceContext
         this._locationMap = locationMap ?: LocationMapDefault()
         (_accessor as? ObjectGraphAccessorMutatorByReflection)?.clearClashesReportedOnRead()
+        // W14: no value lookup before this step's resolution (a lookup property reads as \$nothing, an identity reading one waits)
+        _accessor.installValueLookupSearch(null)
         // identity design v5.1 (Part I 'Keys'): identities known when the objects are built, before the scopes and references
         computeIdentities(asm, ObjectIdentities.Moment.CONSTRUCTION)
         // Part D: the identity index of the domain; without a context the sentence is a domain on its own
@@ -712,10 +733,19 @@ class SemanticAnalyserSimple(
                 resolvedReferenceHandling
             )
             _specialValuesFor = resolver::specialValuesFor
+            // W14, DP105a: value lookups search the domain of this step from now on (on the scopes as they are before this step's links);
+            // the search stays installed for later reads, until the next analysis
+            _accessor.installValueLookupSearch(ValueLookupSearch { c, n, t, roots -> resolver.searchValueLookup(c, n, t, roots) })
             // the types do not change while the references are resolved, so lookups on types are cached (the identifying and import expressions are evaluated very often)
             _accessor.withTypeCache { resolver.walk(asm.root) }
+            // V4, rule 10 (i): the names of other sentences that found nothing in their own step are tried again, before the links are made
+            val sid = sentenceId ?: NULL_SENTENCE_IDENTIFIER
+            if (resolve) _accessor.withTypeCache {
+                resolver.retryUnresolved(context.unresolvedNames.otherSentences(sid)).forEach { (s, still) -> context.unresolvedNames.setSentence(s, still) }
+            }
             // DP75a: the opposite ends of the names resolved at association ends are linked together, after every lookup
             _accessor.withTypeCache { resolver.linkAssociationEnds() }
+            if (resolve) context.unresolvedNames.setSentence(sid, resolver.unresolvedNames)
             resolver.reportUncoveredTupleFieldReferences(asm.root)
             _accessor.withTypeCache { resolver.reportKeysNotSet(asm.root) }
             // rule 10 (ii)-(iv): identities, index, duplicates, stored Sets

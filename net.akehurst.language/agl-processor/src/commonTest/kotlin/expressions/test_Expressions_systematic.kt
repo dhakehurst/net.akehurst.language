@@ -116,6 +116,10 @@ class test_Expressions_systematic {
         }
     }
 
+    /** the simple names of the alternatives of a union type */
+    private fun alternativeNamesOf(t: TypeInstance): Set<String> =
+        t.signature(null, 0).removeSuffix("?").trim('(', ')').split("|").map { it.trim().removeSuffix("?").substringAfterLast('.') }.toSet()
+
     private fun typeOf(expression: String): TypeInstance {
         val issues = IssueHolder(LanguageProcessorPhase.ALL)
         val ns = tm.findNamespaceOrNull(QualifiedName("ns"))!!
@@ -873,14 +877,15 @@ class test_Expressions_systematic {
         // x % 1 and x % -1 are 0 for every Integer x, not for every Real x (2.5 % 1 is 0.5)
         assertTypedValue(0L, int, "{ x: Integer? := \$nothing in x % 1 }")
         assertTypedValue(0L, int, "{ x: Integer? := \$nothing in x % -1 }")
-        assertTypedValue(0.0, real, "{ x: Integer? := \$nothing in x % 1.0 }")
+        // Q31 (David 2 January 2027): 'the same' means the same value, and -3 % 1.0 is -0.0, so this is \$nothing
+        assertTypedValue(Unit, nothing, "{ x: Integer? := \$nothing in x % 1.0 }")
         assertTypedValue(Unit, nothing, "{ x: Real? := \$nothing in x % 1 }")
         assertTypedValue(Unit, nothing, "{ x: Integer? := \$nothing in x % 2 }")
-        // 0 * x is 0 for every Integer x, and 0.0 for every Real x (a Real is finite)
+        // 0 * x is 0 for every Integer x; an absent Real? operand gives \$nothing (Q31: 0.0 and -0.0 differ as values)
         assertTypedValue(0L, int, "{ x: Integer? := \$nothing in x * 0 }")
         assertTypedValue(0L, int, "{ x: Integer? := \$nothing in 0 * x }")
-        assertTypedValue(0.0, real, "{ x: Real? := \$nothing in x * 0 }")
-        assertTypedValue(0.0, real, "{ x: Integer? := \$nothing in x * 0.0 }")
+        assertTypedValue(Unit, nothing, "{ x: Real? := \$nothing in x * 0 }")
+        assertTypedValue(Unit, nothing, "{ x: Integer? := \$nothing in x * 0.0 }")
         assertTypedValue(Unit, nothing, "{ x: Integer? := \$nothing in x * 2 }")
         // a literal \$nothing is typed Nothing: it could have had any value
         assertTypedValue(Unit, nothing, "\$nothing % 1")
@@ -908,8 +913,10 @@ class test_Expressions_systematic {
     @Test
     fun ep7_type_with_nothing() {
         // Q4 (David 25 Dec 2026): an operand that can be \$nothing makes the result nullable (the type does not look at the value 0)
-        assertEquals(StdLibDefault.Integer.nullable(), typeOf("0 * \$nothing"))
-        assertEquals(StdLibDefault.Integer.nullable(), typeOf("\$nothing * 0"))
+        // Q29, B18 (David 2 January 2027): a Nothing operand selects the signatures the other operand fixes, the result is their join
+        assertEquals(StdLibDefault.Integer.nullable(), typeOf("{ x: Integer? := \$nothing in 0 * x }"))
+        assertEquals(setOf("Integer", "Real"), typeOf("0 * \$nothing").let { t -> assertTrue(t.isNullable, t.toString()); alternativeNamesOf(t) })
+        assertEquals(setOf("Integer", "Real"), typeOf("\$nothing * 0").let { t -> assertTrue(t.isNullable, t.toString()); alternativeNamesOf(t) })
     }
 
     // ---------------- EP10: String a - b is the x with x + b == a ----------------
