@@ -567,10 +567,10 @@ Hint: Remove the line, or put it in the block of a rule that the alternative can
 A block `preference E` compares a node with the nodes at an operand `E` of it (or with an alternative that begins the same way,
 as for a dangling `else`). A line whose alternative is never part of such a pair does nothing, for example every line of a block
 for a terminal (`preference 'a' { ... }`), or a line for an alternative that cannot stand where an `E` is.
-A line that makes an alternative of `E` win over another alternative that may read the same text ("later lines win", for example
-`group` then `tuple` for `(a)`) has an effect and gets no warning; the earliest such line (`group` here) wins over no other alternative,
-so without a pair it still gets the warning. Whether two alternatives may read the same text is judged by their
-first characters, so a line can escape the warning when the two never actually read the same text.
+A line for an alternative of `E` that may read the same text as another alternative of `E` can decide between them ("later lines
+win", for example `group` then `tuple` for `(a)`), so it gets no warning. Whether two alternatives may read the same text is judged
+by their first characters, and the ranks of the lines are not compared, so a line can escape the warning although it changes
+nothing (the `group` line here: without it `(a)` is still a tuple).
 See [Preference rules](../dsl/grammar.md#preference-rules).
 
 ### GRM-047
