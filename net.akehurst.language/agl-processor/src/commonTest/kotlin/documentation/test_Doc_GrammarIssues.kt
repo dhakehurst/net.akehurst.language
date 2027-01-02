@@ -164,6 +164,25 @@ class test_Doc_GrammarIssues {
     }
 
     @Test
+    fun GRM_043_same_line_without_spine_in_another_block_is_fine() {
+        // the same rule and operators without the spine in another block is the same line (Def prefrule)
+        val base = "S = E ;\nE = T ;\nT = v | post | neg ;\npost = E '!' ;\nneg = '-' T ;\nleaf v = \"[a-z]+\" ;\n"
+        val issues = issuesOf(
+            base + "preference T {\n    post <- neg on '-' left\n    post on '!' left\n}\npreference E {\n    neg on '-' left\n    post on '!' left\n}"
+        )
+        assertTrue(issues.none { it.code == AglGrammarIssues.GRM_043_PREFERENCE_SPINE_WITH_OTHER_LINE.code }, issues.joinToString("\n"))
+        // but not in the block of the spine line, nor with other operators in another block
+        assertRaises(
+            AglGrammarIssues.GRM_043_PREFERENCE_SPINE_WITH_OTHER_LINE,
+            base + "preference T {\n    post <- neg on '-' left\n    neg on '-' left\n    post on '!' left\n}"
+        )
+        assertRaises(
+            AglGrammarIssues.GRM_043_PREFERENCE_SPINE_WITH_OTHER_LINE,
+            base + "preference T {\n    post <- neg on '-' left\n    post on '!' left\n}\npreference E {\n    neg on '!' left\n    post on '!' left\n}"
+        )
+    }
+
+    @Test
     fun GRM_044() = assertRaises(
         AglGrammarIssues.GRM_044_PREFERENCE_ASSOCIATIVITY_DIFFERS,
         "S = E ;\nE = T ;\nT = v | add ;\nadd = E '+' T ;\nleaf v = \"[a-z]+\" ;\n" +

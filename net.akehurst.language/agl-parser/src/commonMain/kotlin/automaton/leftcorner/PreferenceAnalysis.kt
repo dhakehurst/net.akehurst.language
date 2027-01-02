@@ -660,8 +660,10 @@ internal class PreferenceAnalysis(val runtimeRuleSet: RuntimeRuleSet) {
         for ((_, os) in occs.groupBy { it.bl.line.rule }) {
             if (os.none { null != it.bl.spineParent }) continue
             val lineIds = os.map { it.bl.line.id }.toSet()
-            val parents = os.map { it.bl.spineParent }.toSet()
-            if (lineIds.size > 1 || parents.size > 1) {
+            // the same line without its spine is allowed in another block, not in a block that has the spine line (Def prefrule)
+            val parents = os.mapNotNull { it.bl.spineParent }.toSet()
+            val plainBesideSpine = os.any { o -> null == o.bl.spineParent && os.any { it.ref.block == o.ref.block && null != it.bl.spineParent } }
+            if (lineIds.size > 1 || parents.size > 1 || plainBesideSpine) {
                 val at = os.firstOrNull { o -> o.bl.line.id != os.first().bl.line.id || o.bl.spineParent != os.first().bl.spineParent } ?: os.first()
                 res.add(PreferenceRuleIssue(PreferenceRuleIssue.Kind.SPINE_WITH_OTHER_LINE, at.ref, os.filter { it !== at }.map { it.ref }))
             }

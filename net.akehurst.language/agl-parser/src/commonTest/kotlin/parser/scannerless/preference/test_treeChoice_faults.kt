@@ -218,6 +218,52 @@ class test_treeChoice_faults {
         "S(E#1(neg('-' E#2(add(E#0('v') '+' E#0('v'))))) E#2(add(E#1(neg('-' E#0('v'))) '+' E#0('v'))))"
     )
 
+    // hand-made from the definition (selected forest): at a node of an ambiguous choice, the best tree of each option that the
+    // preference allows there, with the rest of the reference tree fixed
+    @Test
+    fun ambiguous_choice_preference_refuses_one_option_1() = check(
+        // add binds tighter: (-v)+v has neg below add at add's first operand, refused; -(v+v) is shown alone
+        "S = E ; E = 'v' || neg || add ; neg = '-' E ; add = E '+' E ; PREF E { neg on '-' left , add on '+' left }", "-v+v",
+        "S(E#1(neg('-' E#2(add(E#0('v') '+' E#0('v'))))))"
+    )
+
+    @Test
+    fun ambiguous_choice_preference_refuses_one_option_2() = check(
+        // neg binds tighter: -(v+v) has add below neg at neg's operand, refused; (-v)+v is shown alone
+        "S = E ; E = 'v' || neg || add ; neg = '-' E ; add = E '+' E ; PREF E { add on '+' left , neg on '-' left }", "-v+v",
+        "S(E#2(add(E#1(neg('-' E#0('v'))) '+' E#0('v'))))"
+    )
+
+    @Test
+    fun ambiguous_choice_two_options_at_the_root() = check(
+        "S = E ; E = 'v' || neg || add ; neg = '-' E ; add = E '+' E", "-v+-v",
+        "S(E#1(neg('-' E#2(add(E#0('v') '+' E#1(neg('-' E#0('v'))))))) E#2(add(E#1(neg('-' E#0('v'))) '+' E#1(neg('-' E#0('v'))))))"
+    )
+
+    @Test
+    fun ambiguous_choice_line_for_one_option_only() = check(
+        // neg is not named, so no pair involves it: both options stay
+        "S = E ; E = 'v' || neg || add ; neg = '-' E ; add = E '+' E ; PREF E { add on '+' left }", "-v+-v",
+        "S(E#1(neg('-' E#2(add(E#0('v') '+' E#1(neg('-' E#0('v'))))))) E#2(add(E#1(neg('-' E#0('v'))) '+' E#1(neg('-' E#0('v'))))))"
+    )
+
+    @Test
+    fun ambiguous_choice_two_options_one_refused() = check(
+        // (-v)+(-v) has the first neg below add at add's first operand, refused; in -(v+-v) the inner neg is add's last operand,
+        // but neg is not open on the left (its first child is '-'), so no pair
+        "S = E ; E = 'v' || neg || add ; neg = '-' E ; add = E '+' E ; PREF E { neg on '-' left , add on '+' left }", "-v+-v",
+        "S(E#1(neg('-' E#2(add(E#0('v') '+' E#1(neg('-' E#0('v'))))))))"
+    )
+
+    @Test
+    fun ambiguous_choice_same_option_twice_shows_one() {
+        // v+v+v: both trees begin with the option add, so only the best one of that option is shown, the tree of the priority choice
+        val amb = GrammarNotation.parse("S = E ; E = 'v' || add ; add = E '+' E", "v+v+v", false)
+        val pri = GrammarNotation.parse("S = E ; E = 'v' | add ; add = E '+' E", "v+v+v", false)
+        assertEquals(pri, amb)
+        check("S = E ; E = 'v' || add ; add = E '+' E", "v+v+v", pri)
+    }
+
     // ---- must stay as they are (a too wide early drop of nested lists changes them)
     @Test
     fun nested_list_inside_postfix_with_spine_line() = check(

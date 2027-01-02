@@ -528,7 +528,7 @@ See [Preference rules](../dsl/grammar.md#preference-rules).
 ### GRM-043
 
 **A rule with a spine line has another line (error).**
-Hint: Give the alternative of a spine line no other line, and the same parent everywhere (`A <- B` with `A <- C` is fine, `A <- B` with `D <- B` or with `B` is not).
+Hint: Give the alternative of a spine line no other line, and the same parent everywhere (`A <- B` with `A <- C` is fine, `A <- B` with `D <- B`, or with `B` in the same block or on other operators, is not).
 
 ```agl
 preference E {
@@ -540,6 +540,8 @@ preference E {
 
 A spine line only switches pairs off where the parent is another rule. With a second line, the rank of a node could change
 when the tree is rotated, and a sentence could lose all its trees.
+The same line without its spine (the same alternative and operators, here `neg on '-' left`) may stand in another block; it is the
+same line, so it gives no second rank.
 See [Preference rules](../dsl/grammar.md#preference-rules).
 
 ### GRM-044
