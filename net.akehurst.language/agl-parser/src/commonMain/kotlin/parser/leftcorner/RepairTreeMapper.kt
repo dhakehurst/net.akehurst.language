@@ -65,7 +65,7 @@ internal class RepairTreeMapper(
             else -> maxOf(mns, input.toOriginal(nx))
         }
         val isRepair = n.rule.isTerminal && n.rule.isEmptyTerminal.not() && n.rule.isEmptyListTerminal.not() && ns == s + 1 && input.isPlaceholder(s)
-        return CompleteTreeDataNode(n.rule, ms, mnx, mns, n.option, n.dynamicPriority, isRepair)
+        return CompleteTreeDataNode(n.rule, ms, mnx, mns, n.option, isRepair)
     }
 
     private fun mapTreeData(td: TreeData, inSkip: Boolean): TreeDataComplete2 {
@@ -136,14 +136,14 @@ internal class RepairTreeMapper(
         val multiRule = oldMulti?.rule ?: skipMultiRule
         val choiceRule = oldChoices.firstOrNull()?.rule ?: skipChoiceRule
         val errorChoices = removed.map { (_, f, k) ->
-            val choice = CompleteTreeDataNode(choiceRule, f, k, k, RulePosition.OPTION_NONE, emptyList())
-            val leaf = CompleteTreeDataNode(RuntimeRuleSet.ERROR, f, k, k, RulePosition.OPTION_NONE, emptyList())
+            val choice = CompleteTreeDataNode(choiceRule, f, k, k, RulePosition.OPTION_NONE)
+            val leaf = CompleteTreeDataNode(RuntimeRuleSet.ERROR, f, k, k, RulePosition.OPTION_NONE)
             r.setChildren(choice, listOf(leaf), false)
             choice
         }
         val choices = (oldChoices + errorChoices).sortedBy { it.startPosition }
-        val multi = CompleteTreeDataNode(multiRule, from, to, to, oldMulti?.option ?: RulePosition.OPTION_MULTI_ITEM, oldMulti?.dynamicPriority ?: emptyList())
-        val goal = CompleteTreeDataNode(goalRule, from, to, to, oldGoal?.option ?: RulePosition.OPTION_NONE, oldGoal?.dynamicPriority ?: emptyList())
+        val multi = CompleteTreeDataNode(multiRule, from, to, to, oldMulti?.option ?: RulePosition.OPTION_MULTI_ITEM)
+        val goal = CompleteTreeDataNode(goalRule, from, to, to, oldGoal?.option ?: RulePosition.OPTION_NONE)
         r.setChildren(multi, choices, false)
         r.setChildren(goal, listOf(multi), false)
         r.setRootTo(goal)

@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.types.api.PropertyCharacteristic
 import net.akehurst.language.reference.asm.IdentityDefinitions
 import net.akehurst.language.reference.asm.CrossReferenceLookup
 import net.akehurst.language.reference.asm.ObjectIdentities
@@ -185,6 +186,18 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             }
         }
 
+        /**
+         * Part I, moving out of a temporary (review A8): the properties that any identity definition of the domain reads, by declaration,
+         * through any path (the definition thread, 1 Jan 2027: not only the owner's own identity definition)
+         */
+        internal val identityReadPlaces: net.akehurst.language.reference.asm.IdentityReadPlaces by lazy {
+            val defs = mutableListOf<net.akehurst.language.reference.asm.IdentityDefinition>()
+            sharedState.typesDomain.allDefinitions.forEach { td ->
+                if (td is StructuredType) identityDefinitions.definitionFor(td)?.let { d -> if (defs.none { it === d }) defs.add(d) }
+            }
+            net.akehurst.language.reference.asm.IdentityReadPlaces(defs)
+        }
+
         /** computes identities (rules 2, 3, 6), made by the first front that asks, reading quietly (a failure gives no identity) */
         internal var objectIdentities: ObjectIdentities? = null
 
@@ -220,11 +233,29 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         /** DP106a: the number of lookup property reads so far ([lookupReadCount]) */
         internal var lookupReads: Long = 0
 
+        /** DP109a: the types of the lookup properties read while [recordingLookupReads] runs, null outside it */
+        internal var lookupReadLog: MutableList<TypeInstance>? = null
+
+        /** DP110a, S10: the properties whose value waits for a lookup ([markPendingProperty]), by object (identity) */
+        internal val pendingProperties = net.akehurst.language.agl.simple.IdentityMap<Any, MutableSet<String>>()
+
+        /** DP115a, A9: the objects being replaced ([markReplaced]), each with the objects under it when it was marked (itself included) */
+        internal val replacedSubtrees = net.akehurst.language.agl.simple.IdentityMap<Any, List<Any>>()
+
+        /** DP115a, A9: all objects of [replacedSubtrees], each with the number of marked subtrees it is in */
+        internal val underReplaced = net.akehurst.language.agl.simple.IdentityMap<Any, Int>()
+
+        /** DP110a, S10: the number of reads of pending properties so far ([pendingReadCount]) */
+        internal var pendingReads: Long = 0
+
         /** DP113a: the take-outs of implicit moves made in the current step, tested by [endOfStep]; an undo (DP81a) removes its own */
         internal val stepTakeOuts = mutableListOf<TakeOut>()
 
         /** DP81a with implicit moves: the order in which the objects of the current step were built, to find those built in a caught part */
         internal var allocationCount: Long = 0
+
+        /** DP80a: while an expression only asks, the allocation count when the outermost asking expression began (objects up to it existed before), else -1 */
+        internal var askingSince: Long = -1
         internal val allocation = net.akehurst.language.agl.simple.IdentityMap<Any, Long>()
 
         /** DP112b: an m2m run, where an object moves only inside the expression evaluation that built it and its old owner ([beginStep]) */
@@ -232,6 +263,14 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
 
         /** DP112b: the expression evaluations of the current step are counted; an object built by one records its number (0: built by none) */
         internal var evaluationCount: Long = 0
+
+        /**
+         * DP112b: the outermost expression evaluation running, shared by all fronts (m2m writes may come through any front of the call;
+         * the units of an m2m run do not interleave), its depth, and the evaluation whose result the write being made stores ([beginStoringResultOf])
+         */
+        internal var currentEvaluation: Long = 0
+        internal var evaluationDepth: Int = 0
+        internal var storingEvaluation: Long = 0
         internal val builtInEvaluation = net.akehurst.language.agl.simple.IdentityMap<Any, Long>()
 
         /** DP112b: the objects built by an evaluation that an object it did not build can reach */
@@ -340,7 +379,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             null != derivation -> {
                 val e = net.akehurst.language.types.processor.TypesDefiningExpressions.parse(derivation)
                     ?: return issueErrorReturnNothing(null, ExpressionsIssues.EXP_152_DERIVED_WITHOUT_DERIVATION, "The derivation of '$propertyName' does not parse: '$derivation'")
-                withMemberRead(obj, propertyName) { _definingInterpreter.evaluateExpression(EvaluationContext.ofSelf(tobj), e) }
+                // DP80a: a derivation only asks
+                withMemberRead(obj, propertyName) { whileAsking { _definingInterpreter.evaluateExpression(EvaluationContext.ofSelf(tobj), e) } }
             }
             obj.property.containsKey(PropertyValueName(propertyName)) -> null
             else -> issueErrorReturnNothing(
@@ -830,6 +870,9 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             )
             return false
         }
+        // DP80a, Q27: while an expression only asks, no end write may change an object that existed before the asking began
+        // the ERROR is given; the asking evaluation fails (Part II: the result is an error), with nothing changed
+        if (refusedWhileAsking(writes, "Setting '${end.name}' of '${typeNameForIssue(tobj)}'")) throw EvaluationFailedException("end write refused while asking")
         // G1: no object may come to own itself; owned at most once
         val placements = writes.filter { it.end.isComposite }.map { w -> OwnedPlacement(w.holder, w.end.name, AssociationTwoWay.objectsIn(w.value)) }
         placements.forEach { pl ->
@@ -838,13 +881,17 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                 return false
             }
         }
+        // DP115a, Part III Z5: an object being replaced, or under one, is not given another owned place
+        placedWhileReplacedOrNull(placements)?.let { (child, pl) ->
+            issuePlacedWhileReplaced(child, pl)
+            return false
+        }
         // DP112b, Part III Z5: in an m2m run, a move through one association by the unlink also happens only inside one expression evaluation
         if (core.movesOnlyWithinEvaluation) writes.filter { it.end.isComposite }.forEach { w ->
             val after = AssociationTwoWay.objectsIn(w.value)
             AssociationTwoWay.objectsIn(associationEndStore.read(w.holder, w.end)).filter { b -> after.none { it === b } }.forEach { moved ->
                 val to = placements.firstOrNull { pl -> pl.owner !== w.holder && pl.children.any { it === moved } }
                 if (null != to && movesWithinEvaluation(w.holder, moved).not()) {
-                    writeMade()
                     issueOwnedTwice(to.owner, to.place, moved, Pair(w.holder, w.end.name), "in an m2m run an object moves only inside the expression evaluation that built it and its owner")
                     return false
                 }
@@ -853,7 +900,6 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         // Part I, moving out of a temporary: the objects placed are taken out of temporaries first, then the result is tested
         val takeOuts = when (val moves = takeOutFor(placements)) {
             is Moves.Refused -> {
-                writeMade()
                 val pl = placements.first { p -> p.children.any { it === moves.child } }
                 issueOwnedTwice(pl.owner, pl.place, moves.child, Pair(moves.owner, moves.place), moves.reason)
                 return false
@@ -863,13 +909,11 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         }
         ownedElsewhereOrNull(placements)?.let { (child, other) ->
             restoreTakeOuts(takeOuts)
-            writeMade()
             val pl = placements.first { p -> p.children.any { it === child } }
             issueOwnedTwiceFound(pl.owner, pl.place, child, other)
             return false
         }
         AssociationTwoWay.apply(associationEndStore, writes, _endWriteJournal)
-        writeMade()
         writes.forEach { w -> noteReach(w.holder, AssociationTwoWay.objectsIn(w.value)) }
         keepTakeOuts(takeOuts)
         placements.forEach { recordOwnerPlaces(it.owner, it.place, it.children) }
@@ -897,6 +941,52 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         }
     }
 
+    /**
+     * DP116a (m2m undo of a replacement): the elements the association end [propertyName] of [tobj] holds, in their stored form (a reference with
+     * its text, or the object), in order; null if it is not an end
+     */
+    internal fun endElementsAt(tobj: TypedObject, propertyName: String): List<Any?>? {
+        val end = associationEndOrNull(tobj, propertyName) ?: return null
+        return AssociationTwoWay.elementsOf(associationEndStore.read(untyped(tobj), end))
+    }
+
+    /** DP116a: true if [propertyName] of [tobj] is a single-valued association end, false if a many-valued one, null if it is not an end */
+    internal fun isSingleEnd(tobj: TypedObject, propertyName: String): Boolean? = associationEndOrNull(tobj, propertyName)?.isMany?.not()
+
+    /**
+     * DP116a (David 1 January 2027): gives back the link of [tobj] to [target] at the end [propertyName]: [element] (its stored form, a reference with
+     * its text or the object) is put back at [index] (at most the end; a single end holds it alone), and, by the two-way write, [tobj] at the opposite
+     * end of [target], there at [targetIndex] (at most the end). Made with the tests of a write (owned at most once, nothing owns itself, DP83a, an end
+     * read by a key); not made for a 'val' end. False if it is not made (the reason is then an issue of this accessor-mutator, or the 'val' end).
+     */
+    internal fun giveLinkBack(tobj: TypedObject, propertyName: String, element: Any, target: Any, index: Int, targetIndex: Int): Boolean {
+        val end = associationEndOrNull(tobj, propertyName) ?: return false
+        val holder = untyped(tobj)
+        if (PropertyCharacteristic.READ_ONLY in end.end.characteristics || PropertyCharacteristic.READ_ONLY in end.opposite.characteristics) return false
+        val els = AssociationTwoWay.elementsOf(associationEndStore.read(holder, end)).toMutableList()
+        val value: Any? = when {
+            end.isMany -> {
+                els.add(index.coerceIn(0, els.size), element)
+                AssociationTwoWay.ofKind(end, els)
+            }
+
+            else -> element
+        }
+        if (setAssociationEndStored(tobj, end, value).not()) return false
+        // the opposite end of [target]: [tobj] at its old position (same elements, order only)
+        val opp = end.oppositeEnd
+        if (opp.isMany) {
+            val oppEls = AssociationTwoWay.elementsOf(associationEndStore.read(target, opp)).toMutableList()
+            val at = oppEls.indexOfFirst { AssociationTwoWay.targetOf(it) === holder }
+            if (at >= 0) {
+                val e = oppEls.removeAt(at)
+                oppEls.add(targetIndex.coerceIn(0, oppEls.size), e)
+                associationEndStore.write(target, opp, AssociationTwoWay.ofKind(opp, oppEls))
+            }
+        }
+        return true
+    }
+
     /** DP89a: true if [propertyName] of [tobj] is an association end that its key reads (W16 (c)) */
     internal fun isEndReadByKey(tobj: TypedObject, propertyName: String): Boolean =
         null != associationEndOrNull(tobj, propertyName) && isReadByKey(untyped(tobj), propertyName)
@@ -920,7 +1010,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
     override fun beginStep(roots: List<Any>, movesOnlyWithinEvaluation: Boolean) {
         core.currentStep = ++lastStep
         core.movesOnlyWithinEvaluation = movesOnlyWithinEvaluation
-        core.stepRoots = roots.map { if (it is TypedObject) untyped(it) else it }
+        core.stepRoots = roots as? net.akehurst.language.objectgraph.api.UntypedDomainRoots ?: roots.map { if (it is TypedObject) untyped(it) else it }
         markInDomain(roots)
     }
 
@@ -986,12 +1076,108 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
 
     override val lookupReadCount: Long get() = core.lookupReads
 
+    override fun <T> recordingLookupReads(body: () -> T): Pair<T, List<TypeInstance>> {
+        val outer = core.lookupReadLog
+        val log = mutableListOf<TypeInstance>()
+        core.lookupReadLog = log
+        try {
+            val r = body()
+            return Pair(r, log)
+        } finally {
+            outer?.addAll(log)
+            core.lookupReadLog = outer
+        }
+    }
+
+    override fun beginRecordingLookupReads(): Any? {
+        val outer = core.lookupReadLog
+        core.lookupReadLog = mutableListOf()
+        return Pair(outer, core.lookupReadLog)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    override fun endRecordingLookupReads(mark: Any?): List<TypeInstance> {
+        val (outer, log) = mark as Pair<MutableList<TypeInstance>?, MutableList<TypeInstance>>
+        outer?.addAll(log)
+        core.lookupReadLog = outer
+        return log
+    }
+
+    override fun markPendingProperty(obj: TypedObject, propertyName: String, pending: Boolean) {
+        val o = untyped(obj)
+        if (pending) {
+            (core.pendingProperties[o] ?: mutableSetOf<String>().also { core.pendingProperties[o] = it }).add(propertyName)
+        } else {
+            core.pendingProperties[o]?.let { s -> s.remove(propertyName); if (s.isEmpty()) core.pendingProperties.remove(o) }
+        }
+    }
+
+    override val pendingReadCount: Long get() = core.pendingReads
+
+    override fun markReplaced(obj: TypedObject, replaced: Boolean) {
+        val o = untyped(obj)
+        if (replaced) {
+            val subtree = mutableListOf<Any>()
+            val seen = net.akehurst.language.agl.simple.IdentitySet<Any>()
+            val todo = ArrayDeque<Any>().also { it.add(o) }
+            while (todo.isNotEmpty()) {
+                val x = todo.removeFirst()
+                if (seen.add(x)) {
+                    subtree.add(x)
+                    todo.addAll(ownedChildrenOf(x))
+                }
+            }
+            core.replacedSubtrees.remove(o)?.forEach { x -> uncount(x) }
+            core.replacedSubtrees[o] = subtree
+            subtree.forEach { x -> core.underReplaced[x] = (core.underReplaced[x] ?: 0) + 1 }
+        } else {
+            core.replacedSubtrees.remove(o)?.forEach { x -> uncount(x) }
+        }
+    }
+
+    private fun uncount(x: Any) {
+        val n = (core.underReplaced[x] ?: 0) - 1
+        if (n <= 0) core.underReplaced.remove(x) else core.underReplaced[x] = n
+    }
+
+    override fun isUnderReplaced(obj: TypedObject): Boolean = core.underReplaced.size > 0 && null != core.underReplaced[untyped(obj)]
+
+    /**
+     * DP115a (Part III, Z5): of [placements], the first object that is being replaced, or was under one when it was marked, and that the write would
+     * put at an owned place that does not hold it now, with the placement; null if there is none
+     */
+    private fun placedWhileReplacedOrNull(placements: List<OwnedPlacement>): Pair<Any, OwnedPlacement>? {
+        if (core.underReplaced.size == 0) return null
+        placements.forEach { pl ->
+            pl.children.forEach { c -> if (null != core.underReplaced[c] && holdsNow(pl.owner, pl.place, c).not()) return Pair(c, pl) }
+        }
+        return null
+    }
+
+    private fun issuePlacedWhileReplaced(child: Any, pl: OwnedPlacement) {
+        val ownerType = typeFor(pl.owner, StdLibDefault.AnyType).typeName.value
+        val childType = typeFor(child, StdLibDefault.AnyType).typeName.value
+        val what = if (null != core.replacedSubtrees[child]) "is being replaced" else "is under an object that is being replaced"
+        issues.error(
+            locationMap[pl.owner], ExpressionsIssues.EXP_162_PLACED_WHILE_REPLACED,
+            "The '$childType' $what, so it cannot be put in '${pl.place}' of the '$ownerType': nothing is set"
+        )
+    }
+
     override fun installValueLookupSearch(search: net.akehurst.language.objectgraph.api.ValueLookupSearch?) {
         core.valueLookupSearch = search
     }
 
+    override fun enterValueLookupDomain(roots: List<Any>) {
+        core.lookupDomains.add(roots as? net.akehurst.language.objectgraph.api.UntypedDomainRoots ?: roots.map { if (it is TypedObject) untyped(it) else it })
+    }
+
+    override fun exitValueLookupDomain() {
+        core.lookupDomains.removeAt(core.lookupDomains.lastIndex)
+    }
+
     override fun <T> withValueLookupDomain(roots: List<Any>, body: () -> T): T {
-        core.lookupDomains.add(roots.map { if (it is TypedObject) untyped(it) else it })
+        core.lookupDomains.add(roots as? net.akehurst.language.objectgraph.api.UntypedDomainRoots ?: roots.map { if (it is TypedObject) untyped(it) else it })
         try {
             return body()
         } finally {
@@ -1023,13 +1209,18 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
     private fun lookupRead(tobj: TypedObject, property: PropertyDeclaration, propertyName: String): TypedObject {
         val value = untyped(tobj)
         core.lookupReads++
+        core.lookupReadLog?.add(property.typeInstance.notNullable())
         val what = "lookup '$propertyName' of '${tobj.type.typeName.value}'"
         if (core.lookupsBeingRead.any { it.second == propertyName && it.first == value }) return issueErrorReturnNothing(
             null, ExpressionsIssues.EXP_153_MEMBER_REENTERED, "Reading $what leads back to reading it again on the same value"
         )
         core.lookupsBeingRead.add(Pair(value, propertyName))
         try {
-            val r = lookupOf(tobj, property, lookupDomainRoots) ?: return nothing()
+            val r = lookupOf(tobj, property, lookupDomainRoots)?.let { r ->
+                // DP114 review A9: an object being replaced, or under one, is not found
+                if (core.underReplaced.size == 0 || r.found.none { null != core.underReplaced[it] }) r
+                else net.akehurst.language.objectgraph.api.ValueLookupResult(r.found.filterNot { null != core.underReplaced[it] }, r.contextObjects, r.domainRoots, r.problem)
+            } ?: return nothing()
             val several = net.akehurst.language.reference.processor.ReferencesIssues.REF_059_LOOKUP_FINDS_SEVERAL
             return when {
                 null != r.problem -> issueErrorReturnNothing(null, several, "The search of $what fails: ${r.problem}")
@@ -1133,16 +1324,25 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
     private val _takeOutMarks = ArrayDeque<Pair<Int, Long>>()
     private var _journalDepth = 0
 
-    /** DP112b: the outermost expression evaluation running (or the last one, while its result is not yet stored) */
-    private var _currentEvaluation = 0L
-    private var _evaluationResultPending = false
+    /** DP112b: the last outermost expression evaluation (through any front of this accessor-mutator; the units of an m2m run do not interleave) */
+    override val lastEvaluation: Long get() = core.currentEvaluation
+
+    override fun beginStoringResultOf(evaluation: Long): Long {
+        val before = core.storingEvaluation
+        core.storingEvaluation = evaluation
+        return before
+    }
+
+    override fun endStoringResultOf(mark: Long) {
+        core.storingEvaluation = mark
+    }
 
     override fun beginEndWriteJournal(): Int {
         // the outermost part is one expression evaluation (DP112b)
-        if (0 == _journalDepth) {
-            _currentEvaluation = ++core.evaluationCount
-            _evaluationResultPending = false
+        if (0 == core.evaluationDepth) {
+            core.currentEvaluation = ++core.evaluationCount
         }
+        core.evaluationDepth++
         _journalDepth++
         _takeOutMarks.addLast(Pair(_takeOutJournal.size, core.allocationCount))
         return _endWriteJournal.begin()
@@ -1150,20 +1350,14 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
 
     override fun endEndWriteJournal(mark: Int, undo: Boolean) {
         val (takeOutMark, allocationMark) = _takeOutMarks.removeLast()
-        _endWriteJournal.end(mark, undo, associationEndStore)
+        // Q28: only links that reach an object that existed before the part are undone; links between two objects built meanwhile stay
+        _endWriteJournal.end(mark, undo, associationEndStore) { o -> (core.allocation[o] ?: 0L) > allocationMark }
         if (undo) undoTakeOuts(takeOutMark, allocationMark)
         _journalDepth--
-        if (0 == _journalDepth) {
-            _takeOutJournal.clear()
-            // the next write may store the evaluation's result directly (DP112b)
-            _evaluationResultPending = true
-        }
+        core.evaluationDepth--
+        if (0 == _journalDepth) _takeOutJournal.clear()
     }
 
-    /** DP112b: a write was made; a write made after it no longer stores an evaluation's result directly */
-    private fun writeMade() {
-        if (0 == _journalDepth) _evaluationResultPending = false
-    }
 
     /**
      * DP81a with implicit moves: the take-outs made since [mark] are undone, latest first (those at ends by the end journal), and their records
@@ -1174,6 +1368,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         val undone = mutableListOf<TakeOut>()
         while (_takeOutJournal.size > mark) {
             val t = _takeOutJournal.removeAt(_takeOutJournal.lastIndex)
+            t.undoWrite?.invoke()
             if (t.byEnd.not()) t.restore()
             core.stepTakeOuts.removeAll { it === t }
             undone.add(t)
@@ -1236,7 +1431,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
 
     /** the objects that [obj] holds at its owned place [name] (a 'cmp' property or a 'cmp' end) */
     private fun ownedAt(obj: Any, td: StructuredType, name: String): List<Any> {
-        val end = EndOfAssociation.findOrNull(typesDomain, td, name)
+        val place = placeOf(td, name)
+        val end = place.end
         val stored = when {
             null != end -> associationEndStore.read(obj, end)
             obj is AsmStructure -> obj.getPropertyOrNull(PropertyValueName(name))
@@ -1246,7 +1442,85 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                 (ask(obj) { it.getProperty(obj, type.resolvedDefinitionOrNull, p, name) } as? Mapped.Handled)?.value
             }
         }
-        return AssociationTwoWay.objectsIn(stored).filterNot { it is AsmPrimitive || it is String || it is Number || it is Boolean }
+        if (null != end) return AssociationTwoWay.objectsIn(stored).filterNot { isPlainValue(it) }
+        val p = place.property
+        // a place that is not an owned property (e.g. read for reachability, DP112b) gives every object it holds
+        return if (null == p || place.owned.not()) AssociationTwoWay.objectsIn(stored).filterNot { isPlainValue(it) }
+        else ownedObjectsIn(stored, p.typeInstance, p.isComposite)
+    }
+
+    /** what [ownedAt] needs to know of a place, found once per type and name (the ownership checks walk the owned objects on every write) */
+    private class PlaceInfo(val end: EndOfAssociation?, val property: PropertyDeclaration?, val owned: Boolean)
+
+    private val _placeInfoCache = HashMap<Pair<QualifiedName, String>, PlaceInfo>()
+
+    private fun placeOf(td: StructuredType, name: String): PlaceInfo = _placeInfoCache.getOrPut(Pair(td.qualifiedName, name)) {
+        val p = td.findAllPropertyOrNull(PropertyName(name))
+        PlaceInfo(EndOfAssociation.findOrNull(typesDomain, td, name), p, null != p && (p.isComposite || holdsCmpTupleField(p.typeInstance)))
+    }
+
+    // --- 'cmp' tuple fields are owned places (Part I, moving out of a temporary; the definition thread 1 Jan 2027) ---
+
+    private fun isTupleValue(v: Any?): Boolean = v is AsmStructure && v.qualifiedTypeName == StdLibDefault.TupleType.qualifiedName
+
+    /** the tuple types written at any depth of [ti]: itself, in type arguments (collections, tuple fields) and in written union alternatives */
+    private fun tupleTypesIn(ti: TypeInstance, seen: MutableSet<TypeInstance> = mutableSetOf()): List<TupleTypeInstance> {
+        if (seen.add(ti).not()) return emptyList()
+        return when (ti) {
+            is TupleTypeInstance -> listOf(ti) + ti.typeArguments.flatMap { tupleTypesIn(it.type, seen) }
+            is net.akehurst.language.types.asm.UnionTypeInstance -> ti.writtenAlternatives.flatMap { tupleTypesIn(it, seen) }
+            else -> ti.typeArguments.flatMap { tupleTypesIn(it.type, seen) }
+        }
+    }
+
+    private val _holdsCmpTupleFieldCache = HashMap<TypeInstance, Boolean>()
+
+    /** true if a tuple type at any depth of [ti] has a field marked 'cmp' */
+    private fun holdsCmpTupleField(ti: TypeInstance): Boolean = _holdsCmpTupleFieldCache[ti] ?: tupleTypesIn(ti)
+        .any { tt -> tt.typeArguments.any { f -> (f as? TypeArgumentNamed)?.characteristics?.contains(PropertyCharacteristic.COMPOSITE) == true } }
+        .also { _holdsCmpTupleFieldCache[ti] = it }
+
+    /**
+     * the objects that the value [stored] of an owned place of static type [ti] owns: with [cmp] every object it holds (in collections at any depth,
+     * and in every field of the tuples it holds, the 'cmp' shorthand on a tuple-typed property), otherwise those in the fields marked 'cmp'
+     * of the tuples it holds; a tuple's type is the tuple type of [ti] with the same field names
+     */
+    private fun ownedObjectsIn(stored: Any?, ti: TypeInstance, cmp: Boolean): List<Any> {
+        val result = mutableListOf<Any>()
+        val tuples by lazy { tupleTypesIn(ti) }
+        fun walk(v: Any?, cmpHere: Boolean) {
+            val t = AssociationTwoWay.targetOf(v) ?: return
+            when {
+                isTupleValue(t) -> {
+                    val tv = t as AsmStructure
+                    val names = tv.propertyOrdered.map { it.name.value }.toSet()
+                    val tt = tuples.firstOrNull { tt -> tt.typeArguments.mapNotNull { (it as? TypeArgumentNamed)?.name?.value }.toSet() == names }
+                    tv.propertyOrdered.forEach { fp ->
+                        val f = tt?.typeArguments?.firstOrNull { (it as? TypeArgumentNamed)?.name?.value == fp.name.value } as? TypeArgumentNamed
+                        walk(fp.value, cmpHere || f?.characteristics?.contains(PropertyCharacteristic.COMPOSITE) == true)
+                    }
+                }
+
+                t is Map<*, *> -> t.entries.forEach { (k, x) -> walk(k, cmpHere); walk(x, cmpHere) }
+                t is AsmList || t is Collection<*> -> AssociationTwoWay.elementsOf(t).forEach { walk(it, cmpHere) }
+                isPlainValue(t) -> Unit
+                cmpHere -> result.add(t)
+            }
+        }
+        walk(stored, cmp)
+        return result
+    }
+
+    /** true if [v] is [child], or holds it in a tuple field or a nested collection, at any depth */
+    private fun holdsAtAnyDepth(v: Any?, child: Any): Boolean {
+        val t = AssociationTwoWay.targetOf(v) ?: return false
+        return when {
+            t === child -> true
+            isTupleValue(t) -> (t as AsmStructure).propertyOrdered.any { holdsAtAnyDepth(it.value, child) }
+            t is Map<*, *> -> t.entries.any { (k, x) -> holdsAtAnyDepth(k, child) || holdsAtAnyDepth(x, child) }
+            t is AsmList || t is Collection<*> -> AssociationTwoWay.elementsOf(t).any { holdsAtAnyDepth(it, child) }
+            else -> false
+        }
     }
 
     /** [children] are to stand at the owned place [place] of [owner] */
@@ -1339,8 +1613,18 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         return result
     }
 
+    /** A8: true if any identity definition of the domain reads [place] of [owner] (by declaration, through any path, subtypes included) */
+    private fun identityReadsPlace(owner: Any, place: String): Boolean {
+        val td = typeFor(owner, StdLibDefault.AnyType).resolvedDefinitionOrNull ?: return false
+        return core.identityReadPlaces.isRead(td, place)
+    }
+
     /** the number of the expression evaluation that a write made now belongs to (DP112b), 0 if none */
-    private fun evaluationOfWrite(): Long = if (0 < _journalDepth || _evaluationResultPending) _currentEvaluation else 0
+    private fun evaluationOfWrite(): Long = when {
+        0L != core.storingEvaluation -> core.storingEvaluation
+        0 < core.evaluationDepth -> core.currentEvaluation
+        else -> 0
+    }
 
     /**
      * DP112b: in an m2m run, [child] moves out of [owner] only inside one expression evaluation: both were built by the evaluation that makes
@@ -1357,7 +1641,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         val ownerType = typeFor(owner, StdLibDefault.AnyType).typeName.value
         return when {
             0L == core.currentStep || builtInStepOf(owner) != core.currentStep -> "the '$ownerType' is not a temporary built in this step, so it keeps its part"
-            place in identityReadPropertiesOf(owner) -> "an identity of the '$ownerType' reads '$place', so it cannot give up its part"
+            place in identityReadPropertiesOf(owner) || identityReadsPlace(owner, place) -> "an identity reads '$place' of the '$ownerType', so it cannot give up its part"
             core.movesOnlyWithinEvaluation && movesWithinEvaluation(owner, child).not() ->
                 "in an m2m run an object moves out of a temporary only inside the expression evaluation that built both"
             else -> null
@@ -1390,18 +1674,44 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
      * from a ListSeparated the item with the separator after it (before it, if it is the last item); a separator, or the last alternative of
      * an Ambiguity, cannot go
      */
-    private fun withoutObject(stored: Any, child: Any): Without = when (stored) {
+    private fun withoutObject(stored: Any, child: Any): Without = when {
+        // at a 'cmp' tuple field the tuple goes where its entry can be left out, otherwise the property holding it is unset (recheck K9)
+        isTupleValue(stored) -> if (holdsAtAnyDepth(stored, child)) Without.Unset else Without.Value(stored)
+        else -> withoutObjectIn(stored, child)
+    }
+
+    /** an element that holds [child]: [child] itself, a tuple holding it (the tuple goes), or a nested collection (it gets a new value) */
+    private fun elementWithout(el: Any?, child: Any): Pair<Boolean, Any?> {
+        val t = AssociationTwoWay.targetOf(el)
+        return when {
+            t === child -> Pair(true, null)
+            null != t && isTupleValue(t) && holdsAtAnyDepth(t, child) -> Pair(true, null)
+            null != t && (t is AsmList || t is Collection<*>) && t !is Map<*, *> && holdsAtAnyDepth(t, child) -> when (val w = withoutObjectIn(t, child)) {
+                is Without.Value -> Pair(false, w.value)
+                else -> Pair(false, el)
+            }
+            else -> Pair(false, el)
+        }
+    }
+
+    private fun withoutObjectIn(stored: Any, child: Any): Without = when (stored) {
         is net.akehurst.language.types.asm.Ambiguity<*> -> {
             val rest = stored.alternative.filter { AssociationTwoWay.targetOf(it) !== child }
             if (rest.isEmpty()) Without.Refused("it is the last alternative of an Ambiguity") else Without.Value(net.akehurst.language.types.asm.Ambiguity(rest))
         }
 
-        is Map<*, *> -> Without.Value(stored.entries.filter { (k, v) -> AssociationTwoWay.targetOf(k) !== child && AssociationTwoWay.targetOf(v) !== child }
-            .associateTo(LinkedHashMap<Any?, Any?>()) { it.key to it.value })
+        // an entry whose key holds the object goes whole (a key is not changed); a value that is it or a tuple holding it takes its entry with it,
+        // a collection value gets a new value
+        is Map<*, *> -> Without.Value(stored.entries.mapNotNull { (k, v) ->
+            when {
+                holdsAtAnyDepth(k, child) -> null
+                else -> elementWithout(v, child).let { (goes, nv) -> if (goes) null else Pair(k, nv) }
+            }
+        }.associateTo(LinkedHashMap<Any?, Any?>()) { it })
 
         is AsmListSeparated, is ListSeparated<*, *, *> -> {
             val elements = AssociationTwoWay.elementsOf(stored)
-            val i = elements.indexOfFirst { AssociationTwoWay.targetOf(it) === child }
+            val i = elements.indexOfFirst { elementWithout(it, child).first }
             when {
                 i < 0 -> Without.Value(sameKindAs(stored, elements))
                 1 == i % 2 -> Without.Refused("it is a separator of a ListSeparated")
@@ -1410,7 +1720,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             }
         }
 
-        is AsmList, is Collection<*> -> Without.Value(sameKindAs(stored, AssociationTwoWay.elementsOf(stored).filter { AssociationTwoWay.targetOf(it) !== child }))
+        is AsmList, is Collection<*> -> Without.Value(sameKindAs(stored, AssociationTwoWay.elementsOf(stored).map { el -> elementWithout(el, child) }
+            .filterNot { it.first }.map { it.second }))
         else -> if (AssociationTwoWay.targetOf(stored) === child) Without.Unset else Without.Value(stored)
     }
 
@@ -1433,13 +1744,20 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         }
         val stored = storedValueAt(owner, td, place) ?: return "its place holds nothing"
         val kept = sameKindOrSelf(stored)
+        val ownedBefore = ownedAt(owner, td, place)
+        // recheck K9: other parts that go with a removed tuple are lost with it (DP113a reports them too)
+        fun withLost(t: TakeOut): TakeOut {
+            val after = ownedAt(owner, td, place)
+            t.lost = ownedBefore.filter { o -> o !== child && after.none { it === o } }
+            return t
+        }
         return when (val w = withoutObject(stored, child)) {
             is Without.Refused -> w.reason
             is Without.Unset -> writeOwnedPlace(owner, td, place, null)?.let { "its place cannot be unset: $it" }
-                ?: TakeOut(child, owner, place, newOwner, newPlace, true, false) { writeOwnedPlace(owner, td, place, kept) }
+                ?: withLost(TakeOut(child, owner, place, newOwner, newPlace, true, false) { writeOwnedPlace(owner, td, place, kept) })
 
             is Without.Value -> writeOwnedPlace(owner, td, place, w.value)?.let { "its place cannot be changed: $it" }
-                ?: TakeOut(child, owner, place, newOwner, newPlace, false, false) { writeOwnedPlace(owner, td, place, kept) }
+                ?: withLost(TakeOut(child, owner, place, newOwner, newPlace, false, false) { writeOwnedPlace(owner, td, place, kept) })
         }
     }
 
@@ -1567,6 +1885,16 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                     "The '$childType' was taken out of '${t.place}' of the '$ownerType' to stand in '${t.newPlace}' of the '$newOwnerType', but the '$ownerType' is kept in the result"
                 )
             }
+            // recheck K9: other parts lost with the tuple, unless the place holds them again
+            if (isInDomain(t.owner) && null != td) t.lost.filter { lp -> holdsNow(t.owner, t.place, lp).not() }.forEach { lp ->
+                val ownerType = typeFor(t.owner, StdLibDefault.AnyType).typeName.value
+                val childType = typeFor(t.child, StdLibDefault.AnyType).typeName.value
+                val lostType = typeFor(lp, StdLibDefault.AnyType).typeName.value
+                issues.error(
+                    locationMap[t.owner] ?: locationMap[t.newOwner], ExpressionsIssues.EXP_159_PART_MOVED_AWAY,
+                    "The '$lostType' was lost from '${t.place}' of the '$ownerType' with the tuple that held the '$childType' taken out of it, but the '$ownerType' is kept in the result"
+                )
+            }
         }
         core.stepTakeOuts.clear()
     }
@@ -1576,7 +1904,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
     /** the stored 'cmp' properties of [td], with its 'cmp' association-owned ends */
     private fun compositePropertiesOf(td: StructuredType): List<String> {
         _compositePropertiesCache[td.qualifiedName]?.let { return it }
-        val props = td.allProperty.filter { it.isStored && it.isComposite }.map { it.name.value }
+        val props = td.allProperty.filter { it.isStored && (it.isComposite || holdsCmpTupleField(it.typeInstance)) }.map { it.name.value }
         val ownedEnds = typesDomain.namespace.flatMap { it.association }.flatMap { a -> a.ownedProperty.map { it.name.value } }.distinct().mapNotNull { n ->
             EndOfAssociation.findOrNull(typesDomain, td, n)?.takeIf { it.isOwnedByAssociation && it.isComposite }?.name
         }
@@ -1608,10 +1936,24 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         return result
     }
 
-    /** E-New: a new object's ends were set without their opposites; writes the opposites (Part II, E-New) */
-    internal fun writeOppositesOfNew(td: StructuredType, obj: Any) {
+    /**
+     * E-New: a new object's ends were set without their opposites; writes the opposites (Part II, E-New). False if a write is refused because
+     * an expression only asks (DP80a): then nothing is changed (the new object's end is emptied again) and the creation fails
+     */
+    internal fun writeOppositesOfNew(td: StructuredType, obj: Any): Boolean {
         // DP78a: the required single ends of a built object are tested at the end of the step
         classOwnedEndsOf(td).forEach { end -> if (end.isRequiredSingle) core.stepRequiredEnds.add(Pair(obj, end)) }
+        // DP80a: all or nothing over the new object's ends
+        if (0L <= core.askingSince) {
+            val all = classOwnedEndsOf(td).flatMap { end ->
+                val stored = associationEndStore.read(obj, end)
+                if (AssociationTwoWay.objectsIn(stored).isEmpty()) emptyList() else AssociationTwoWay.plan(associationEndStore, obj, end, stored, old = emptyList()).drop(1)
+            }
+            if (refusedWhileAsking(all, "Creating a '${td.name.value}'")) {
+                classOwnedEndsOf(td).forEach { end -> associationEndStore.write(obj, end, AssociationTwoWay.emptyOf(end)) }
+                return false
+            }
+        }
         classOwnedEndsOf(td).forEach { end ->
             val stored = associationEndStore.read(obj, end)
             if (AssociationTwoWay.objectsIn(stored).isNotEmpty()) {
@@ -1622,6 +1964,37 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                 writes.filter { it.end.isComposite }.forEach { w -> recordOwnerPlaces(w.holder, w.end.name, AssociationTwoWay.objectsIn(w.value)) }
             }
         }
+        return true
+    }
+
+    // --- DP80a, Q27: asking does not change the model ---
+
+    override fun beginAsking(): Long {
+        val before = core.askingSince
+        if (before < 0L) core.askingSince = core.allocationCount
+        return before
+    }
+
+    override fun endAsking(mark: Long) {
+        core.askingSince = mark
+    }
+
+    /**
+     * DP80a (David 31 December 2026), Q27 (2 January 2027): while an expression only asks, an association-end write that would change an object
+     * which existed before that asking expression began is an ERROR, with nothing changed (also one that a std or bound Kotlin implementation makes
+     * through this accessor); links only between objects built during the asking are allowed. True (and reported) if [writes] are refused.
+     */
+    private fun refusedWhileAsking(writes: List<EndWrite>, what: String): Boolean {
+        val mark = core.askingSince
+        if (mark < 0L) return false
+        val changed = writes.firstOrNull { w ->
+            (core.allocation[w.holder] ?: 0L) <= mark && AssociationTwoWay.sameObjects(associationEndStore.read(w.holder, w.end), w.value).not()
+        } ?: return false
+        issues.error(
+            null, ExpressionsIssues.EXP_163_CHANGED_WHILE_ASKING,
+            "$what would change the association end '${changed.end.name}' of a '${typeFor(changed.holder, StdLibDefault.AnyType).typeName.value}' that existed before, while the expression only asks: nothing is changed"
+        )
+        return true
     }
 
     // --- Suspend ---
@@ -1735,6 +2108,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             is UnionType -> error("Should not create an instance of a UnionType")
             else -> error("Unsupported subtype of TypeDefinition: '${typeDef::class.simpleName}'")
         }
+        // DP80a: an object built while an expression only asks, outside a step, is known as new to that asking expression
+        if (0L == core.currentStep && 0L <= core.askingSince) core.allocation[obj] = ++core.allocationCount
         // the object is built in the current step (Part I, places that count)
         if (0L != core.currentStep) {
             when (obj) {
@@ -1743,7 +2118,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             }
             core.allocation[obj] = ++core.allocationCount
             // DP112b: in an m2m run, an object built by an expression evaluation records which one (a target template's object is built by none)
-            if (core.movesOnlyWithinEvaluation && 0 < _journalDepth) core.builtInEvaluation[obj] = _currentEvaluation
+            if (core.movesOnlyWithinEvaluation && 0 < core.evaluationDepth) core.builtInEvaluation[obj] = core.currentEvaluation
         }
         // owned at most once: the objects the constructor puts at the new object's owned places (its 'cmp' properties) have no other owner
         if (typeDef is StructuredType && typeDef !is TupleType) {
@@ -1754,10 +2129,14 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                 issueOwnsItself(obj, itself.place, obj)
                 return nothing()
             }
+            // DP115a, Part III Z5: an object being replaced, or under one, is not given another owned place
+            placedWhileReplacedOrNull(placements)?.let { (child, pl) ->
+                issuePlacedWhileReplaced(child, pl)
+                return nothing()
+            }
             // Part I, moving out of a temporary: the objects the constructor places are taken out of temporaries first, then the result is tested
             val takeOuts = when (val moves = takeOutFor(placements)) {
                 is Moves.Refused -> {
-                    writeMade()
                     issueOwnedTwice(obj, placements.first { p -> p.children.any { it === moves.child } }.place, moves.child, Pair(moves.owner, moves.place), moves.reason)
                     return nothing()
                 }
@@ -1766,14 +2145,12 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             }
             ownedElsewhereOrNull(placements)?.let { (child, other) ->
                 restoreTakeOuts(takeOuts)
-                writeMade()
                 issueOwnedTwiceFound(obj, placements.first { p -> p.children.any { it === child } }.place, child, other)
                 return nothing()
             }
             keepTakeOuts(takeOuts)
             placements.forEach { recordOwnerPlaces(it.owner, it.place, it.children) }
         }
-        writeMade()
         if (core.movesOnlyWithinEvaluation && typeDef is StructuredType) noteReach(obj, storedObjectsOf(obj))
         // David 30 Dec 2026: an AsmStructure keeps the type arguments of its creation, its run-time type has them; a Kotlin object's are not known
         val keepsTypeArguments = obj is AsmStructureSimple && typeArguments.isNotEmpty() && typeArguments.size == typeDef.typeParameters.size
@@ -1813,6 +2190,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         linkEndAccessor: (association: TypesAssociation, end: AssociationEnd, obj: Any) -> Any?,
         get: (obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String) -> Mapped<Any?>
     ): TypedObject {
+        // DP110a, S10: a property whose value waits for a lookup is not yet known; the read is counted so that the reader can wait
+        if (core.pendingProperties.size > 0 && core.pendingProperties[untyped(tobj)]?.contains(propertyName) == true) core.pendingReads++
         return when {
             StdLibDefault.TupleType == resolvedDefinitionOf(tobj.type) -> {
                 val obj = untyped(tobj)
@@ -2176,20 +2555,24 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                             return
                         }
                         // G1: no object may come to own itself; owned at most once
-                        val isOwnedPlace = true == propRes?.let { it.isStored && it.isComposite }
-                        val children = if (isOwnedPlace) AssociationTwoWay.objectsIn(uv) else emptyList()
+                        // a 'cmp' property, or one whose tuples have fields marked 'cmp' (owned places, Part I)
+                        val isOwnedPlace = true == propRes?.let { it.isStored && (it.isComposite || holdsCmpTupleField(it.typeInstance)) }
+                        val children = if (isOwnedPlace) ownedObjectsIn(uv, propRes!!.typeInstance, propRes.isComposite) else emptyList()
                         var takeOuts = emptyList<TakeOut>()
                         if (isOwnedPlace) {
                             ownedByItselfOrNull(obj, children)?.let { child ->
-                                writeMade()
                                 issueOwnsItself(obj, propertyName, child)
                                 return
                             }
                             val placement = listOf(OwnedPlacement(obj, propertyName, children))
+                            // DP115a, Part III Z5: an object being replaced, or under one, is not given another owned place
+                            placedWhileReplacedOrNull(placement)?.let { (child, pl) ->
+                                issuePlacedWhileReplaced(child, pl)
+                                return
+                            }
                             // Part I, moving out of a temporary: the objects placed are taken out of temporaries first, then the result is tested
                             when (val moves = takeOutFor(placement)) {
                                 is Moves.Refused -> {
-                                    writeMade()
                                     issueOwnedTwice(obj, propertyName, moves.child, Pair(moves.owner, moves.place), moves.reason)
                                     return
                                 }
@@ -2198,17 +2581,19 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                             }
                             ownedElsewhereOrNull(placement)?.let { (child, other) ->
                                 restoreTakeOuts(takeOuts)
-                                writeMade()
                                 issueOwnedTwiceFound(obj, propertyName, child, other)
                                 return
                             }
                         }
+                        // DP81a: a write that made take-outs is undone with them, also in an object built before the caught part
+                        val sTd = typeDef as? StructuredType
+                        val before = if (takeOuts.isNotEmpty() && null != sTd) storedValueAt(obj, sTd, propertyName)?.let { sameKindOrSelf(it) } else null
                         val written = set(obj, typeDef, propRes, propertyName, r, uv)
-                        writeMade()
                         if (written !is Mapped.Handled) {
                             restoreTakeOuts(takeOuts)
                             return
                         }
+                        if (takeOuts.isNotEmpty() && null != sTd) takeOuts.last().undoWrite = { writeOwnedPlace(obj, sTd, propertyName, before) }
                         noteReach(obj, AssociationTwoWay.objectsIn(uv))
                         if (isOwnedPlace) {
                             keepTakeOuts(takeOuts)
@@ -2428,4 +2813,13 @@ internal class TakeOut(
     val byEnd: Boolean,
     /** puts the place back as it was before the take-out */
     val restore: () -> Unit
-)
+) {
+    /**
+     * DP81a (the definition thread, 1 Jan 2027): the take-out is part of the write, all or nothing, so an undo also puts back the written place
+     * P (whoever owns P, older objects included); set on the last take-out of a property write, so that it runs before the take-outs are restored
+     */
+    var undoWrite: (() -> Unit)? = null
+
+    /** recheck K9: the other parts lost with a tuple that the take-out removed (DP113a reports them too) */
+    var lost: List<Any> = emptyList()
+}

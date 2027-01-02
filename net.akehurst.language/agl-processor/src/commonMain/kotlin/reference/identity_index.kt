@@ -60,6 +60,10 @@ class IdentityIndex {
 
     private val _types = LinkedHashMap<DeclaringObjectType, DeclaringObjectType>()
 
+    /** each sentence's place in the order of sentences (the order in which they were first added), so that it is found without a search */
+    private val _rank = HashMap<Any, Int>()
+    private var _nextRank = 0
+
     private fun objectTypeFor(definition: IdentityDefinition): DeclaringObjectType {
         val t = DeclaringObjectType(definition.declaringType) { false }
         return _types.getOrPut(t) { t }
@@ -96,6 +100,7 @@ class IdentityIndex {
     fun setSentence(sentence: Any, entries: List<Pair<Any, QualifiedIdentity>>) {
         val changed = LinkedHashSet<QualifiedIdentity>()
         removeEntriesOf(sentence, changed)
+        if (!_rank.containsKey(sentence)) _rank[sentence] = _nextRank++
         val rank = rankOf(sentence)
         val newEntries = entries.map { (o, k) -> Entry(sentence, o, k) }
         _bySentence[sentence] = newEntries
@@ -121,6 +126,7 @@ class IdentityIndex {
     fun removeSentence(sentence: Any) {
         clearSentence(sentence)
         _bySentence.remove(sentence)
+        _rank.remove(sentence)
     }
 
     fun clear() {
@@ -132,7 +138,7 @@ class IdentityIndex {
         other._bySentence.forEach { (s, l) -> if (!this.hasSentence(s)) setSentence(s, l.map { Pair(it.obj, it.key) }) }
     }
 
-    private fun rankOf(sentence: Any): Int = _bySentence.keys.indexOf(sentence).let { if (it < 0) _bySentence.size else it }
+    private fun rankOf(sentence: Any): Int = _rank[sentence] ?: _nextRank
 
     private fun removeEntriesOf(sentence: Any, changed: MutableSet<QualifiedIdentity>) {
         val old = _bySentence[sentence] ?: return

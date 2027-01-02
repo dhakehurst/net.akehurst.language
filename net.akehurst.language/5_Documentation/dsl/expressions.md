@@ -365,6 +365,18 @@ like this only while the run that made its object is still building it; expressi
 
 The other assignments of the block or clause are still made.
 
+### Asking does not change the model
+
+Some expressions only ask a question about the model: a derivation (`drv`), a key or identity expression, the condition of a
+`when` option, a predicate (the lambda of `filter` or `count`), and the source templates and `check` of an m2m relation. Such an
+expression may build new objects, and those may link to each other, but it must not change an object that existed before it
+started. Functions, method bodies and defaults follow the expression that calls them.
+
+Setting one end of a two-way association also sets the other end. So, with `Car.owner` and `Person.car` as the two ends,
+`drv spare: Car? = Car() { owner := $self }` would add the new car to `car` of the existing person: this is an error (EXP-163),
+nothing is changed, and the derivation fails. `drv fresh: Person? = Person() { car := List(Car() { }) }` is fine: both objects are new.
+The same holds for a write made by a Kotlin implementation (a std or bound method) while the expression asks.
+
 ## Values
 
 Every value is printed (`asString` of an ASM or value) in the notation in which it is written in an expression (VN1), so a printed value can be read back:

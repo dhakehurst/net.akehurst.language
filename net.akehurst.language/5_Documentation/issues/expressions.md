@@ -627,12 +627,16 @@ Hint: none.
 
 ### EXP-123
 
-**No constructor of the type takes the arguments given (error).**
-Hint: Give the arguments of one of the constructors listed in the message.
+**No constructor of the type takes the arguments given, or several do (error).**
+Hint: Give the arguments of one of the constructors listed in the message (see 'Which constructor' in the types documentation).
 
 ```
 Circle(colour := 'red') { }
 ```
+
+The constructor is chosen by the names of the arguments written: the one whose parameter names include all of them and whose parameters
+without a default are all written. When two constructors fit (their other parameters have defaults), give an argument that tells them apart.
+See [Which constructor](../dsl/types.md#which-constructor).
 
 ### EXP-124
 
@@ -967,3 +971,22 @@ step, an object that lost a part in this way and is part of the result is report
 moves the part from `a` to `b`, and `a` is kept. The report undoes nothing; the part stays at its new place. There is no report when the
 place was given a value again later in the step, or when the collection holds the same object again.
 See [Moving out of a temporary](../dsl/types.md#moving-out-of-a-temporary).
+
+### EXP-162
+
+**In an m2m run, an object that is being replaced, or an object in it, would be put in another owned place (error).**
+Hint: The object is being replaced; it is given back if the replacement is undone: build a new object for this place, or hold it by a 'ref' property (see 'Updating existing targets' in the m2m documentation).
+
+With the deletion switch on, an existing object whose type does not fit the template is replaced by a new object. Until the end of the run it may
+still be given back, so it keeps its place: putting it, or anything it holds, in another `cmp` property or `cmp` end is this error, also when it
+is at the top level. Nothing is set. See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets).
+
+### EXP-163
+
+**An expression that only asks would change an object that existed before it started (error).**
+Hint: An expression that only asks (a derivation, a key, a condition, a predicate) must not change the model: build new objects that link only to each other, or move the change into a construction or an enforce step (see 'Asking does not change the model' in the expressions documentation).
+
+A derivation, a key or identity expression, a `when` condition, a predicate (`filter`, `count`) and an m2m source template or
+`check` only ask. Setting an association end of a new object also sets the opposite end; when that opposite end belongs to an
+object that existed before the asking began, this is the error. Nothing is changed, and the expression fails.
+See [Asking does not change the model](../dsl/expressions.md#asking-does-not-change-the-model).

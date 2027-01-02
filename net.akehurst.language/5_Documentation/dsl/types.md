@@ -96,6 +96,16 @@ and leaves out only `depth`. The check counts every creation and call in a defau
 A method is `fun name(p1: T1, p2: T2): ReturnType`. It declares only the method; its implementation comes from the Kotlin mapping of the type, given in code.
 A method must not change the state of its object or of its arguments: it computes a result (see [Type parameters and variance](#type-parameters-and-variance)).
 
+### Which constructor
+
+A type may declare several constructors. A creation `Thing(a := .., b := ..) { }` uses the one constructor whose parameter names include every
+argument name written, and whose parameters without a default are all written. The choice is made when the expression is checked, from the names
+alone: it does not depend on the types or values of the arguments, nor on the order in which the constructors are declared. If no constructor fits,
+or more than one does, it is an error naming the declared constructors ([EXP-123](../issues/expressions.md#exp-123)); two constructors with the same
+parameter names can never be told apart, which is an error in the types definition ([TYP-060](../issues/types.md#typ-060)).
+With `data Shape { constructor(val w: Integer, val h: Integer = 1)  constructor(val r: Integer, val label: String = '') }`,
+`Shape(w := 2) { }` uses the first, `Shape(r := 3) { }` the second, and `Shape(w := 2, r := 3) { }` is an error.
+
 ### Method defaults
 
 A method parameter may have a default, `fun f(x: Integer = 0): Integer`, used when a call leaves the argument out. Only a first declaration
@@ -278,14 +288,20 @@ owning `x`, `b.child := List(x)` takes `x` out of `t.child`; `b.child := t.child
   not by `==`); from a `Map` its entry goes; from a `ListSeparated` the item goes with the separator after it (or before it, if it is the last
   item). A separator, or the last alternative of an `Ambiguity`, cannot be taken out: the write is then an error.
 - At a `cmp` association end the link is removed at both ends.
+- A tuple field marked `cmp` (`var item: List<TupleType<cmp p: Part>>`) is an owned place too: the tuple holding the part is removed from
+  the collection, or the property holding a single tuple is unset. Other parts that go with that tuple are lost with it, which is reported like
+  a part moved away (below).
 - The object is not moved, and the write is the error [EXP-158](../issues/expressions.md#exp-158), when its owner was not built in this step
-  (it belongs to the model), when an identity of the owner reads that place (the identity is fixed once built), or when the owner is a Kotlin
-  object whose place cannot be unset. The message says which.
+  (it belongs to the model), when any identity definition reads that place (an identity is fixed once built; this is decided by the
+  declarations: an identity of another type that reads the place through a path counts too, as in `drv idn k: Part? = tag.label`, which keeps
+  parts in `label` of every `Tag`), or when the owner is a Kotlin object whose place cannot be unset. The message says which.
 - All parts that one write moves are taken out first, and the write is then tested once: it is made completely, or not at all. Placing an
   object below itself ([EXP-156](../issues/expressions.md#exp-156)) or twice in one place is still an error, and the temporary keeps its part.
-- If a later error undoes the part of the evaluation that made the move, the part goes back to where it was.
+- If a later error undoes the part of the evaluation that made the move, the part goes back to where it was, and the write that moved it is
+  undone too, also in an object built before that part of the evaluation.
 - In an m2m run a part moves only inside the one expression evaluation (of a binding, a condition or an argument) that built both the part and
-  its temporary owner, and only while no object that the evaluation did not build can reach either of them; otherwise the write is EXP-158.
+  its temporary owner, or in the write that stores that evaluation's result, and only while no object that the evaluation did not build can
+  reach either of them; otherwise the write is EXP-158. A later write of the same value, read from an m2m variable, does not move it.
 
 If the owner that lost a part turns out not to be a temporary, because it is part of the result at the end of the step, that is an error
 ([EXP-159](../issues/expressions.md#exp-159)): in an asm-transform, `{ a := child[0]  b := child[0] }` leaves `a` without its part. There is

@@ -71,7 +71,7 @@ class test_Scanner_findOrTryCreateLeaf {
         val position = 0
         val rule = RuntimeRuleSet.EMPTY
 
-        val expected = CompleteTreeDataNode(RuntimeRuleSet.EMPTY, 0, 0, 0, RulePosition.OPTION_NONE, emptyList())
+        val expected = CompleteTreeDataNode(RuntimeRuleSet.EMPTY, 0, 0, 0, RulePosition.OPTION_NONE)
 
         test(sentence, rrs, position, rule, expected)
     }
@@ -129,7 +129,7 @@ class test_Scanner_findOrTryCreateLeaf {
         val position = 0
         val rule = rrs.findRuntimeRule("'abc'")
 
-        val expected = CompleteTreeDataNode(rule, 0, 3, 3, RulePosition.OPTION_NONE, emptyList())
+        val expected = CompleteTreeDataNode(rule, 0, 3, 3, RulePosition.OPTION_NONE)
 
         test(sentence, rrs, position, rule, expected)
     }
@@ -144,7 +144,7 @@ class test_Scanner_findOrTryCreateLeaf {
         val position = 0
         val rule = rrs.findRuntimeRule("a2c")
 
-        val expected = CompleteTreeDataNode(rule, 0, 1, 1, RulePosition.OPTION_NONE, emptyList())
+        val expected = CompleteTreeDataNode(rule, 0, 1, 1, RulePosition.OPTION_NONE)
 
         test(sentence, rrs, position, rule, expected)
     }
@@ -159,7 +159,7 @@ class test_Scanner_findOrTryCreateLeaf {
         val position = 1
         val rule = rrs.findRuntimeRule("a2c")
 
-        val expected = CompleteTreeDataNode(rule, 1, 2, 2, RulePosition.OPTION_NONE, emptyList())
+        val expected = CompleteTreeDataNode(rule, 1, 2, 2, RulePosition.OPTION_NONE)
 
         test(sentence, rrs, position, rule, expected)
     }
@@ -185,10 +185,10 @@ class test_Scanner_findOrTryCreateLeaf {
         val actual = listOf(l1, l2, l3, l4)
 
         val expected = listOf(
-            CompleteTreeDataNode(litClass, 0, 5, 5, RulePosition.OPTION_NONE, emptyList()),
-            CompleteTreeDataNode(patWS, 5, 6, 6, RulePosition.OPTION_NONE, emptyList()),
-            CompleteTreeDataNode(patName, 6, 7, 7, RulePosition.OPTION_NONE, emptyList()),
-            CompleteTreeDataNode(litSemi, 7, 8, 8, RulePosition.OPTION_NONE, emptyList())
+            CompleteTreeDataNode(litClass, 0, 5, 5, RulePosition.OPTION_NONE),
+            CompleteTreeDataNode(patWS, 5, 6, 6, RulePosition.OPTION_NONE),
+            CompleteTreeDataNode(patName, 6, 7, 7, RulePosition.OPTION_NONE),
+            CompleteTreeDataNode(litSemi, 7, 8, 8, RulePosition.OPTION_NONE)
         )
         assertEquals(expected, actual)
     }
@@ -215,10 +215,10 @@ class test_Scanner_findOrTryCreateLeaf {
         val actual = listOf(l1, l2, l3, l4)
 
         val expected = listOf(
-            CompleteTreeDataNode(litClass, 0, 5, 5, RulePosition.OPTION_NONE, emptyList()),
-            CompleteTreeDataNode(patWS, 5, 6, 6, RulePosition.OPTION_NONE, emptyList()),
-            CompleteTreeDataNode(patName, 6, 7, 7, RulePosition.OPTION_NONE, emptyList()),
-            CompleteTreeDataNode(litSemi, 7, 8, 8, RulePosition.OPTION_NONE, emptyList())
+            CompleteTreeDataNode(litClass, 0, 5, 5, RulePosition.OPTION_NONE),
+            CompleteTreeDataNode(patWS, 5, 6, 6, RulePosition.OPTION_NONE),
+            CompleteTreeDataNode(patName, 6, 7, 7, RulePosition.OPTION_NONE),
+            CompleteTreeDataNode(litSemi, 7, 8, 8, RulePosition.OPTION_NONE)
         )
         assertEquals(expected, actual)
     }
@@ -244,10 +244,10 @@ class test_Scanner_findOrTryCreateLeaf {
         val actual = listOf(l1, l2, l3, l4)
 
         val expected = listOf(
-            CompleteTreeDataNode(litClass, 0, 5, 5, RulePosition.OPTION_NONE, emptyList()),
-            CompleteTreeDataNode(patWS, 5, 6, 6, RulePosition.OPTION_NONE, emptyList()),
-            CompleteTreeDataNode(patName, 6, 11, 11, RulePosition.OPTION_NONE, emptyList()),
-            CompleteTreeDataNode(litSemi, 11, 12, 12, RulePosition.OPTION_NONE, emptyList())
+            CompleteTreeDataNode(litClass, 0, 5, 5, RulePosition.OPTION_NONE),
+            CompleteTreeDataNode(patWS, 5, 6, 6, RulePosition.OPTION_NONE),
+            CompleteTreeDataNode(patName, 6, 11, 11, RulePosition.OPTION_NONE),
+            CompleteTreeDataNode(litSemi, 11, 12, 12, RulePosition.OPTION_NONE)
         )
         assertEquals(expected, actual)
     }
@@ -276,10 +276,10 @@ class test_Scanner_findOrTryCreateLeaf {
         val actual = listOf(l1, l2, l3, l4)
 
         val expected = listOf(
-            CompleteTreeDataNode(litClass, 0, 5, 5, RulePosition.OPTION_NONE, emptyList()),
-            CompleteTreeDataNode(patWS, 5, 6, 6, RulePosition.OPTION_NONE, emptyList()),
-            CompleteTreeDataNode(litClass, 6, 11, 11, RulePosition.OPTION_NONE, emptyList()),
-            CompleteTreeDataNode(litSemi, 11, 12, 12, RulePosition.OPTION_NONE, emptyList())
+            CompleteTreeDataNode(litClass, 0, 5, 5, RulePosition.OPTION_NONE),
+            CompleteTreeDataNode(patWS, 5, 6, 6, RulePosition.OPTION_NONE),
+            CompleteTreeDataNode(litClass, 6, 11, 11, RulePosition.OPTION_NONE),
+            CompleteTreeDataNode(litSemi, 11, 12, 12, RulePosition.OPTION_NONE)
         )
         assertEquals(expected, actual)
 

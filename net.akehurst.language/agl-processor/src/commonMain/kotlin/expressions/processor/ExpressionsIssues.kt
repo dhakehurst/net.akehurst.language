@@ -227,8 +227,8 @@ object ExpressionsIssues {
     /** An object is created of a type that is not a data type or value type. */
     val EXP_122_NOT_CREATABLE = LanguageIssueDefinition("EXP-122", null)
 
-    /** No constructor of the type takes the arguments given. */
-    val EXP_123_CONSTRUCTOR_NOT_FOUND = LanguageIssueDefinition("EXP-123", "Give the arguments of one of the constructors listed in the message.")
+    /** No constructor of the type takes the arguments given (Q26: chosen by the argument names), or several do. */
+    val EXP_123_CONSTRUCTOR_NOT_FOUND = LanguageIssueDefinition("EXP-123", "Give the arguments of one of the constructors listed in the message (see 'Which constructor' in the types documentation).")
 
     /** An arithmetic operation on Reals whose result is not finite (overflow, or an operand that is not finite). */
     val EXP_124_REAL_NOT_FINITE = LanguageIssueDefinition("EXP-124", "A Real is always finite: keep the values in range, or check them first (see 'Partial operations' in the expressions documentation).")
@@ -327,6 +327,8 @@ object ExpressionsIssues {
     /** identity design v5.1 rule 3: a property that the object's identity reads is written after the object was built (modify clause, m2m update, API). */
     val EXP_160_IDENTITY_PROPERTY_WRITTEN = LanguageIssueDefinition("EXP-160", "The property is part of the object's identity, which is fixed when the object is built: set it when creating the object, or make a new object (see 'Identity' in the references documentation).")
     /** identity design v5.1 rule 5: a Set, OrderedSet, Map key, groupBy or distinct meets two different objects that are '==' (a clash). */
+    val EXP_162_PLACED_WHILE_REPLACED = LanguageIssueDefinition("EXP-162", "The object is being replaced; it is given back if the replacement is undone: build a new object for this place, or hold it by a 'ref' property (see 'Updating existing targets' in the m2m documentation).")
+
     val EXP_161_EQUAL_OBJECTS_MERGED = LanguageIssueDefinition("EXP-161", "Two different objects are '==' (equal identity), so agl would have to drop one: collect them in a List, give them a distinguishing identity, or use a 'value' type (see 'Identity' in the references documentation).")
     val EXP_156_OWNS_ITSELF = LanguageIssueDefinition("EXP-156", "An object cannot own itself: take it out of its owner first, or hold it by a 'ref' property (see 'Ownership' in the types documentation).")
 
@@ -338,4 +340,7 @@ object ExpressionsIssues {
 
     /** DP113a: at the end of a step, an object that stays in the result lost a part to an implicit move out of a temporary. */
     val EXP_159_PART_MOVED_AWAY = LanguageIssueDefinition("EXP-159", "A part was taken out of an object that is kept: build a new object for the second place, or hold the part there by a 'ref' property (see 'Moving out of a temporary' in the types documentation).")
+
+    /** DP80a, Q27: while an expression only asks (a derivation, key, condition, predicate, m2m source template or check), an association-end write would change an object that existed before. */
+    val EXP_163_CHANGED_WHILE_ASKING = LanguageIssueDefinition("EXP-163", "An expression that only asks (a derivation, a key, a condition, a predicate) must not change the model: build new objects that link only to each other, or move the change into a construction or an enforce step (see 'Asking does not change the model' in the expressions documentation).")
 }
