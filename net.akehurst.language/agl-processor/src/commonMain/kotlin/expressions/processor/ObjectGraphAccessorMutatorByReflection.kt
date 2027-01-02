@@ -1253,7 +1253,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
 
     /** the objects that [obj] holds at its owned place [name] (a 'cmp' property or a 'cmp' end) */
     private fun ownedAt(obj: Any, td: StructuredType, name: String): List<Any> {
-        val end = EndOfAssociation.findOrNull(typesDomain, td, name)
+        val place = placeOf(td, name)
+        val end = place.end
         val stored = when {
             null != end -> associationEndStore.read(obj, end)
             obj is AsmStructure -> obj.getPropertyOrNull(PropertyValueName(name))
@@ -1264,10 +1265,20 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             }
         }
         if (null != end) return AssociationTwoWay.objectsIn(stored).filterNot { isPlainValue(it) }
-        val p = td.findAllPropertyOrNull(PropertyName(name))
+        val p = place.property
         // a place that is not an owned property (e.g. read for reachability, DP112b) gives every object it holds
-        return if (null == p || (p.isComposite.not() && holdsCmpTupleField(p.typeInstance).not())) AssociationTwoWay.objectsIn(stored).filterNot { isPlainValue(it) }
+        return if (null == p || place.owned.not()) AssociationTwoWay.objectsIn(stored).filterNot { isPlainValue(it) }
         else ownedObjectsIn(stored, p.typeInstance, p.isComposite)
+    }
+
+    /** what [ownedAt] needs to know of a place, found once per type and name (the ownership checks walk the owned objects on every write) */
+    private class PlaceInfo(val end: EndOfAssociation?, val property: PropertyDeclaration?, val owned: Boolean)
+
+    private val _placeInfoCache = HashMap<Pair<QualifiedName, String>, PlaceInfo>()
+
+    private fun placeOf(td: StructuredType, name: String): PlaceInfo = _placeInfoCache.getOrPut(Pair(td.qualifiedName, name)) {
+        val p = td.findAllPropertyOrNull(PropertyName(name))
+        PlaceInfo(EndOfAssociation.findOrNull(typesDomain, td, name), p, null != p && (p.isComposite || holdsCmpTupleField(p.typeInstance)))
     }
 
     // --- 'cmp' tuple fields are owned places (Part I, moving out of a temporary; the definition thread 1 Jan 2027) ---
@@ -1284,12 +1295,12 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         }
     }
 
-    private var _holdsCmpTupleFieldCache = mapOf<TypeInstance, Boolean>()
+    private val _holdsCmpTupleFieldCache = HashMap<TypeInstance, Boolean>()
 
     /** true if a tuple type at any depth of [ti] has a field marked 'cmp' */
     private fun holdsCmpTupleField(ti: TypeInstance): Boolean = _holdsCmpTupleFieldCache[ti] ?: tupleTypesIn(ti)
         .any { tt -> tt.typeArguments.any { f -> (f as? TypeArgumentNamed)?.characteristics?.contains(PropertyCharacteristic.COMPOSITE) == true } }
-        .also { _holdsCmpTupleFieldCache = _holdsCmpTupleFieldCache + (ti to it) }
+        .also { _holdsCmpTupleFieldCache[ti] = it }
 
     /**
      * the objects that the value [stored] of an owned place of static type [ti] owns: with [cmp] every object it holds (in collections at any depth,
