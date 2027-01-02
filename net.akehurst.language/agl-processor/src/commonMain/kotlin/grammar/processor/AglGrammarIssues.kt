@@ -172,7 +172,7 @@ object AglGrammarIssues {
      * A rule that has a preference line with a spine (`A <- B`) has another line, or a spine with another parent.
      * A spine only switches pairs off; with a second line the rank of a node could change when the tree is rotated.
      */
-    val GRM_043_PREFERENCE_SPINE_WITH_OTHER_LINE = LanguageIssueDefinition("GRM-043", "Give the alternative of a spine line no other line, and the same parent everywhere (`A <- B` with `A <- C` is fine, `A <- B` with `D <- B` or with `B` is not).")
+    val GRM_043_PREFERENCE_SPINE_WITH_OTHER_LINE = LanguageIssueDefinition("GRM-043", "Give the alternative of a spine line no other line, and the same parent everywhere (`A <- B` with `A <- C` is fine, `A <- B` with `D <- B`, or with `B` in the same block or on other operators, is not).")
 
     /** A preference line has another associativity in another preference block. */
     val GRM_044_PREFERENCE_ASSOCIATIVITY_DIFFERS = LanguageIssueDefinition("GRM-044", "Give the line the same associativity in every preference block that names it.")
@@ -182,4 +182,10 @@ object AglGrammarIssues {
 
     /** A preference line is never part of a pair of nodes that the block can compare, nor makes an alternative win by "later line wins", so it has no effect. */
     val GRM_046_PREFERENCE_LINE_NO_EFFECT = LanguageIssueDefinition("GRM-046", "Remove the line, or put it in the block of a rule that the alternative can be an operand of.")
+
+    /**
+     * No node of the alternative that a preference line names can read any of the line's operators: an operator counts only if it is a
+     * leaf of the node, or is read by a child that cannot contain a rule named in a preference block.
+     */
+    val GRM_047_PREFERENCE_OPERATORS_NOT_READ = LanguageIssueDefinition("GRM-047", "Name operators that the alternative reads itself, or through a rule that contains no alternative named in a preference block.")
 }

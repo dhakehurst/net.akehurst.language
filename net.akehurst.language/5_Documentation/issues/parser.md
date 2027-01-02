@@ -32,6 +32,33 @@ With error recovery on (`errorRecoveryMaxRepairs(10)`), the parser repairs the i
 to find further errors, and the repair is given as the hint of each error, here `Possible fix: insert ';'`.
 The repair is only one way to make the sentence match; it is not always what was meant.
 
+#### A token that can start a longer one
+
+A token that can be read as the start of a longer token (`!` as the start of `!=`) is taken on its own only when skip (such as a
+space) follows it. Together with a preference rule this can make a text fail: the preference refuses one reading and the glued
+token rules out the other. This is the only way a preference rule can make a sentence fail. The error then has the hint
+`Add a space after '!' (line 1, column 4): ...`, and the text with the space is accepted.
+
+```agl
+namespace example
+grammar Glue {
+    skip leaf WS = "\s+" ;
+    S = E '=' v ;
+    E = v | neg | post | cmp ;
+    neg = '-' E ;
+    post = E '!' ;
+    cmp = '-' E '!=' v ;
+    leaf v = "[a-z]+" ;
+    preference E {
+        neg on '-' left
+        post on '!' left
+    }
+}
+```
+
+`-v!=v` fails: the preference refuses `(-v)!` (a `neg` is not the operand of a later line's `post`), and `-(v!)` needs `!` on its
+own, although `!=` starts there. `-v! =v` is `-(v!) = v`. Without the preference block, `-v!=v` is `(-v)! = v`.
+
 ### PRS-002
 
 **Error recovery stopped after the maximum number of repairs (error).**

@@ -20,6 +20,7 @@ import net.akehurst.language.agl.runtime.structure.PreferenceLineRef
 import net.akehurst.language.agl.runtime.structure.PreferenceRuleIssue
 import net.akehurst.language.agl.runtime.structure.RuntimePreferenceRule
 import net.akehurst.language.agl.runtime.structure.RuntimeRule
+import net.akehurst.language.agl.runtime.structure.RuntimeRuleChoiceKind
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsChoice
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsConcatenation
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsEmbedded
@@ -126,6 +127,105 @@ internal class PreferenceAnalysis(val runtimeRuleSet: RuntimeRuleSet) {
     fun isNamed(rule: RuntimeRule): Boolean = linesByRule.containsKey(rule)
 
     fun blockOf(rule: RuntimeRule): Block? = blocks[rule]
+
+    // ---------------- a list directly in the same list (formal definition Prop early (d); second parser review C2-12 (b)) ----------------
+
+    private val _directNestList = HashMap<RuntimeRule, Boolean>()
+
+    /** [list] is a list rule without a maximum that is named in exactly one line, and that line has no spine (Prop early (d)) */
+    fun isDirectNestList(list: RuntimeRule): Boolean = _directNestList.getOrPut(list) {
+        val rhs = list.rhs as? RuntimeRuleRhsList
+        when {
+            null == rhs || RuntimeRuleRhsList.MULTIPLICITY_N != rhs.max -> false
+            1 != linesByRule[list]?.size -> false
+            else -> allBlocks.all { b -> b.lines.none { it.line.rule == list && null != it.spineParent } }
+        }
+    }
+
+    private val _onlyDirectNest = HashMap<RuntimeRule, Boolean>()
+
+    /**
+     * Prop early (d)(ii): every option that can have a node of [list] (or a node above it on its path, through nodes with one non-empty
+     * child) as its first non-empty child is a unit option (its other symbols derive only the empty text; that they can be empty is not
+     * enough) or an option of [list] itself, and none is an option of an ambiguous choice. Then a new node of [list] started at an item of
+     * [list] can only end as a self-nested item.
+     */
+    fun onlyDirectNest(list: RuntimeRule): Boolean = _onlyDirectNest.getOrPut(list) {
+        val reached = LinkedHashSet<RuntimeRule>()
+        val todo = ArrayDeque(listOf(list))
+        var ok = true
+        while (ok && todo.isNotEmpty()) {
+            val y = todo.removeFirst()
+            if (reached.add(y).not()) continue
+            for (x in allRules) {
+                if (x.hasRhs.not() || x.isEmbedded) continue
+                val bodies: List<List<RuntimeRule>> = when (val rhs = x.rhs) {
+                    is RuntimeRuleRhsConcatenation -> listOf(rhs.concatItems)
+                    is RuntimeRuleRhsChoice -> rhs.options.map { o -> o.rhsItems[0].map { it as RuntimeRule } }
+                    is RuntimeRuleRhsOptional -> listOf(listOf(rhs.optionalItem))
+                    is RuntimeRuleRhsListSimple -> listOf(listOf(rhs.repeatedRhsItem))
+                    is RuntimeRuleRhsListSeparated -> listOf(listOf(rhs.repeatedRhsItem), listOf(rhs.separatorRhsItem))
+                    else -> emptyList() // the goal: a chain stops there
+                }
+                for (b in bodies) {
+                    val k = b.indices.firstOrNull { i -> b[i] == y && (0 until i).all { nullable.contains(b[it]) } } ?: continue
+                    val unit = b.indices.all { j -> j == k || canBeNonEmpty.contains(b[j]).not() }
+                    val ambiguous = (x.rhs as? RuntimeRuleRhsChoice)?.choiceKind == RuntimeRuleChoiceKind.AMBIGUOUS
+                    when {
+                        x == list -> Unit
+                        ambiguous || unit.not() || x.rhs is RuntimeRuleRhsList || x.rhs is RuntimeRuleRhsOptional -> ok = false
+                        else -> todo.add(x)
+                    }
+                }
+            }
+        }
+        ok
+    }
+
+    // ---------------- reduced marks (Def marks, (R1)-(R3), second parser review C2-6) ----------------
+
+    /** the blocks that rank nodes, in a fixed order */
+    val blockList: List<Block> by lazy { blocks.values.toList() }
+
+    private val _blockHasSpine = HashMap<Block, Boolean>()
+
+    /** some line of [block] has a two-element spine: the key of (R2) then holds the parent rule of an element */
+    fun blockHasSpine(block: Block): Boolean = _blockHasSpine.getOrPut(block) { block.lines.any { null != it.spineParent } }
+
+    private val _reducedLines = HashMap<Set<Int>, Set<Int>>()
+
+    /** (R1): of the lines [lineIds] read by a node, for each block only the lowest of that block's lines (its rank there) */
+    fun reducedLines(lineIds: Set<Int>): Set<Int> = if (lineIds.size <= 1) lineIds else _reducedLines.getOrPut(lineIds) {
+        blockList.mapNotNullTo(HashSet()) { it.lineFor(lineIds)?.line?.id }
+    }
+
+    private val _reducedRead = HashMap<Triple<RuntimeRule, Set<OptionNum>, Set<Int>>, Set<Int>>()
+
+    /**
+     * (R1) for an incomplete node of [rule] whose state holds the options [options]: of the lines [lineIds] of the rule whose operators it read
+     * so far, for each of those options and each block only the lowest line that names the option (the node's rank when it completes with
+     * that option is the lowest of those)
+     */
+    fun reducedRead(rule: RuntimeRule, options: Set<OptionNum>, lineIds: Set<Int>): Set<Int> = if (lineIds.size <= 1) lineIds else _reducedRead.getOrPut(Triple(rule, options, lineIds)) {
+        val res = HashSet<Int>()
+        for (o in options) {
+            val ids = linesOf(rule, o).mapNotNullTo(HashSet()) { l -> if (lineIds.contains(l.id)) l.id else null }
+            for (b in blockList) b.lineFor(ids)?.let { res.add(it.line.id) }
+        }
+        res
+    }
+
+    /** the lines of [rule] (any option) that a node which read the operators [ops] has read */
+    fun linesReadByOperators(rule: RuntimeRule, ops: Set<RuntimeRule>): Set<Int> =
+        if (ops.isEmpty()) emptySet() else (linesByRule[rule] ?: emptyList()).filter { l -> l.operators.any { ops.contains(it) } }.mapTo(HashSet()) { it.id }
+
+    private val _sharedBeginningL = HashMap<Pair<RuntimeRule, OptionNum>, Boolean>()
+
+    /** (R3): a node of [rule] with [option] can be the L of a shared-beginning pair: its body is a proper prefix of the body of a named rule */
+    fun canBeSharedBeginningL(rule: RuntimeRule, option: OptionNum): Boolean = _sharedBeginningL.getOrPut(Pair(rule, option)) {
+        val lb = body(rule, option)
+        null != lb && lines.any { h -> bodiesOf(h).any { hb -> lb.size < hb.size && lb == hb.subList(0, lb.size) } }
+    }
 
     // ---------------- the grammar ----------------
 
@@ -286,11 +386,58 @@ internal class PreferenceAnalysis(val runtimeRuleSet: RuntimeRuleSet) {
         nonTerms.filter { r -> reachOf(r).any { sources.contains(it) } }.toSet()
     }
 
-    /** a child with item symbol [item] is an operand: a non-terminal, not embedded, that derives infinitely many texts (Def spine) */
-    fun isOperand(item: RuntimeRule): Boolean = infinite.contains(item)
+    /**
+     * a child with item symbol [item] is an operand: a non-terminal that is not embedded (Def spine; repaired 01/01/2027, C2-3 of the
+     * second parser review; earlier: one that derives infinitely many texts). The fit conditions of a pair do the rest.
+     */
+    fun isOperand(item: RuntimeRule): Boolean = item.isNonTerminal && item.isEmbedded.not() && item.isGoal.not()
 
-    /** [symbol] derives a finite set of texts: the operators that a node of it read are part of its mark (Def prefrule, Def marks) */
-    fun isFinite(symbol: RuntimeRule): Boolean = infinite.contains(symbol).not()
+    /** the symbols that can reach a rule named in a line ([symbol] ⇒* α B β for a named B), the named rules included */
+    private val reachesNamed: Set<RuntimeRule> by lazy {
+        val named = linesByRule.keys
+        val res = HashSet<RuntimeRule>(named)
+        var changed = true
+        val nonTerms = allRules.filter { it.hasRhs && it.isNonTerminal && it.isEmbedded.not() }
+        while (changed) {
+            changed = false
+            for (r in nonTerms) if (res.contains(r).not() && itemsOfRule(r).any { res.contains(it) }) { res.add(r); changed = true }
+        }
+        res
+    }
+
+    /** true if a line of a block names [symbol] or a rule that [symbol] can reach ([symbol] ⇒* α B β for a named B) */
+    fun reachesNamedRule(symbol: RuntimeRule): Boolean = reachesNamed.contains(symbol)
+
+    /**
+     * a child with item symbol [symbol] can contribute the terminals read in its subtree to the operators read by its parent:
+     * [symbol] cannot reach a rule named in a block (Def prefrule, condition (i)); condition (ii) is checked at the parent ([contributes])
+     */
+    fun passesOperators(symbol: RuntimeRule): Boolean = symbol.isNonTerminal && symbol.isEmbedded.not() && reachesNamed.contains(symbol).not()
+
+    private val _isLiteral = HashMap<RuntimeRule, Boolean>()
+
+    /** [terminal] is a literal: it matches only finitely many strings (Def kwkey) */
+    fun isLiteral(terminal: RuntimeRule): Boolean = _isLiteral.getOrPut(terminal) {
+        when (val rhs = terminal.rhs) {
+            is RuntimeRuleRhsLiteral -> true
+            is RuntimeRuleRhsPattern -> try { net.akehurst.language.regex.agl.regexMatcher(rhs.matchable.expression.escapedForRegex).maxLength >= 0 } catch (e: Throwable) { false }
+            else -> false
+        }
+    }
+
+    private val lineOperatorsOf = HashMap<RuntimeRule, Set<RuntimeRule>>()
+
+    /**
+     * the operators that a child contributes to a node of [parent], when the child read [ops] (the operators of lines it read, a
+     * child that [passesOperators]) and [foreign] (it also read a terminal that is neither a literal nor an operator of any line):
+     * all of [ops] if every terminal it read is a literal or an operator of a line of [parent] (Def prefrule, condition (ii)), else none
+     */
+    fun contributes(parent: RuntimeRule, ops: Set<RuntimeRule>, foreign: Boolean): Set<RuntimeRule> {
+        if (foreign) return emptySet()
+        if (ops.isEmpty()) return ops
+        val own = lineOperatorsOf.getOrPut(parent) { linesByRule[parent]?.flatMap { it.operators }?.toSet() ?: emptySet() }
+        return if (ops.all { isLiteral(it) || own.contains(it) }) ops else emptySet()
+    }
 
     /**
      * Later line wins (PF4, Def refused): the rank of the alternative [option] of a choice node of [choice] in the block of [choice],
@@ -513,8 +660,10 @@ internal class PreferenceAnalysis(val runtimeRuleSet: RuntimeRuleSet) {
         for ((_, os) in occs.groupBy { it.bl.line.rule }) {
             if (os.none { null != it.bl.spineParent }) continue
             val lineIds = os.map { it.bl.line.id }.toSet()
-            val parents = os.map { it.bl.spineParent }.toSet()
-            if (lineIds.size > 1 || parents.size > 1) {
+            // the same line without its spine is allowed in another block, not in a block that has the spine line (Def prefrule)
+            val parents = os.mapNotNull { it.bl.spineParent }.toSet()
+            val plainBesideSpine = os.any { o -> null == o.bl.spineParent && os.any { it.ref.block == o.ref.block && null != it.bl.spineParent } }
+            if (lineIds.size > 1 || parents.size > 1 || plainBesideSpine) {
                 val at = os.firstOrNull { o -> o.bl.line.id != os.first().bl.line.id || o.bl.spineParent != os.first().bl.spineParent } ?: os.first()
                 res.add(PreferenceRuleIssue(PreferenceRuleIssue.Kind.SPINE_WITH_OTHER_LINE, at.ref, os.filter { it !== at }.map { it.ref }))
             }
@@ -569,24 +718,91 @@ internal class PreferenceAnalysis(val runtimeRuleSet: RuntimeRuleSet) {
             res.add(PreferenceRuleIssue(PreferenceRuleIssue.Kind.ORDER_CYCLE, refs.first(), refs.drop(1)))
         }
 
-        // later line wins (PF4): the line that gives an option of the block's choice its rank decides against another option that may
-        // read the same text and ranks lower (or has no line), so it has an effect
+        // later line wins (PF4, repaired with C2-4/C2-7): a line that can rank the node of an option o of the block's choice (it names the
+        // choice with o, or the rule of o's single item) has an effect if another option may read the same text as o (Def prefblocks)
         for ((choice, block) in blocks) {
             val rhs = choice.rhs as? RuntimeRuleRhsChoice ?: continue
             val opts = rhs.options.indices.map { OptionNum(it) }
-            val decider = opts.associateWith { o -> choiceOptionLine(block, choice, o) }
             for (o in opts) {
-                val d = decider[o] ?: continue
-                val wins = opts.any { o2 ->
-                    o2 != o && (decider[o2]?.let { it.rank < d.rank } ?: true) && maySameText(body(choice, o) ?: emptyList(), body(choice, o2) ?: emptyList())
-                }
-                if (wins) effective.add(d.line.id)
+                val item = body(choice, o)?.singleOrNull()
+                val ranking = block.lines.filter { bl -> (bl.line.rule == choice && bl.line.names(o)) || (null != item && bl.line.rule == item) }
+                if (ranking.isEmpty()) continue
+                val wins = opts.any { o2 -> o2 != o && maySameText(body(choice, o) ?: emptyList(), body(choice, o2) ?: emptyList()) }
+                if (wins) ranking.forEach { effective.add(it.line.id) }
             }
+        }
+
+        // a line k of a rule that has another line k', where a node of the rule can read an operator of both: k can lower the rank of
+        // such a node without being in a pair itself (C2-7), so it gets no warning (over-approximation)
+        for ((_, ls) in lines.groupBy { it.rule }) {
+            if (ls.size < 2) continue
+            for (k in ls) for (k2 in ls) {
+                if (k === k2) continue
+                val opts = namedOptions(k.rule, k.option).filter { o -> namedOptions(k2.rule, k2.option).contains(o) }
+                val readable = opts.flatMap { readableOperators(k.rule, it) }.toSet()
+                if (k.operators.any { readable.contains(it) } && k2.operators.any { readable.contains(it) }) effective.add(k.id)
+            }
+        }
+
+        // a line whose operators no node of the rule it names can read (Def prefrule, C2-3; over-approximation: condition (ii) is not checked)
+        for (o in occs) {
+            val line = o.bl.line
+            val readable = namedOptions(line.rule, line.option).flatMap { readableOperators(line.rule, it) }.toSet()
+            if (line.operators.none { readable.contains(it) }) res.add(PreferenceRuleIssue(PreferenceRuleIssue.Kind.OPERATORS_NOT_READ, o.ref, emptyList()))
         }
 
         // a line that is never part of a pair, nor decides a choice by "later line wins", has no effect
         for (o in occs) {
             if (effective.contains(o.bl.line.id).not()) res.add(PreferenceRuleIssue(PreferenceRuleIssue.Kind.NO_EFFECT, o.ref, emptyList()))
+        }
+        return res
+    }
+
+    private val _laterTerminals = HashMap<Triple<RuntimeRule, OptionNum, Int>, Set<RuntimeRule>>()
+
+    /**
+     * The terminals that the children at the symbols of the body of [rule], [option] from index [from] on can make a node of [rule] read
+     * (an over-approximation, Def prefrule): a terminal itself, every terminal below a symbol that passes operators on, nothing from a
+     * symbol that can reach a named rule (condition (i)) or from an embedded one.
+     */
+    fun terminalsReadFrom(rule: RuntimeRule, option: OptionNum, from: Int): Set<RuntimeRule> = _laterTerminals.getOrPut(Triple(rule, option, from)) {
+        val b = body(rule, option) ?: return@getOrPut emptySet()
+        (from until b.size).flatMapTo(HashSet()) { i ->
+            val x = b[i]
+            when {
+                x.isTerminal -> setOf(x)
+                passesOperators(x) -> terminalsBelow(x)
+                else -> emptySet()
+            }
+        }
+    }
+
+    /** every terminal below [symbol] (itself if it is a terminal), embedded grammars excluded */
+    private fun terminalsBelow(symbol: RuntimeRule): Set<RuntimeRule> {
+        val res = HashSet<RuntimeRule>()
+        val seen = HashSet<RuntimeRule>()
+        val todo = ArrayDeque(listOf(symbol))
+        while (todo.isNotEmpty()) {
+            val x = todo.removeFirst()
+            if (seen.add(x).not()) continue
+            if (x.isTerminal) res.add(x) else if (x.isEmbedded.not()) itemsOfRule(x).forEach { todo.add(it) }
+        }
+        return res
+    }
+
+    /**
+     * the terminals that a node of [rule] with [option] may read (Def prefrule): its leaf children, and the terminals below a child
+     * whose symbol cannot reach a named rule (condition (i)); an over-approximation, since condition (ii) is not checked
+     */
+    private fun readableOperators(rule: RuntimeRule, option: OptionNum): Set<RuntimeRule> {
+        val items = body(rule, option) ?: listItems(rule)
+        val res = HashSet<RuntimeRule>()
+        for (it in items) {
+            when {
+                it.isTerminal -> res.add(it)
+                passesOperators(it) -> res.addAll(terminalsBelow(it))
+                else -> Unit
+            }
         }
         return res
     }
@@ -626,21 +842,40 @@ internal class PreferenceAnalysis(val runtimeRuleSet: RuntimeRuleSet) {
     fun placesFor(goalItem: RuntimeRule): Places = Places(goalItem)
 
     inner class Places(goalItem: RuntimeRule) {
+        /**
+         * The possible places (formal definition Prop early; C2-11): the item symbols at which a chain can stop, that is the start symbol,
+         * an item of a list or optional body, and an item of a body that has another symbol that can derive a non-empty text. An item that
+         * is alone in its body is never a place: the chain of its node always goes on up.
+         */
         private val candidates: List<RuntimeRule>
 
         init {
             val seen = LinkedHashSet<RuntimeRule>()
             val todo = ArrayDeque(listOf(goalItem))
             val items = LinkedHashSet<RuntimeRule>()
-            items.add(goalItem)
+            fun place(it: RuntimeRule) {
+                if (it.hasRhs && it.isNonTerminal) items.add(it)
+            }
+            place(goalItem)
             while (todo.isNotEmpty()) {
                 val r = todo.removeFirst()
                 if (seen.add(r).not() || r.hasRhs.not()) continue
                 val its = itemsOfRule(r)
-                its.forEach { if (it.hasRhs && it.isNonTerminal) items.add(it); todo.add(it) }
+                its.forEach { todo.add(it) }
+                when (val rhs = r.rhs) {
+                    is RuntimeRuleRhsList, is RuntimeRuleRhsOptional -> its.forEach { place(it) }
+                    is RuntimeRuleRhsGoal -> place(rhs.userGoalRuleItem)
+                    is RuntimeRuleRhsConcatenation -> placesInBody(rhs.concatItems).forEach { place(it) }
+                    is RuntimeRuleRhsChoice -> rhs.options.forEach { o -> placesInBody(o.rhsItems[0].map { it as RuntimeRule }).forEach { place(it) } }
+                    else -> Unit
+                }
             }
             candidates = items.toList()
         }
+
+        /** the items of [body] that have another symbol in the body that can derive a non-empty text */
+        private fun placesInBody(body: List<RuntimeRule>): List<RuntimeRule> =
+            body.filterIndexed { i, _ -> body.indices.any { j -> j != i && canBeNonEmpty.contains(body[j]) } }
 
         private val placesOf = HashMap<RuntimeRule, List<RuntimeRule>>()
 

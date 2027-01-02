@@ -528,7 +528,7 @@ See [Preference rules](../dsl/grammar.md#preference-rules).
 ### GRM-043
 
 **A rule with a spine line has another line (error).**
-Hint: Give the alternative of a spine line no other line, and the same parent everywhere (`A <- B` with `A <- C` is fine, `A <- B` with `D <- B` or with `B` is not).
+Hint: Give the alternative of a spine line no other line, and the same parent everywhere (`A <- B` with `A <- C` is fine, `A <- B` with `D <- B`, or with `B` in the same block or on other operators, is not).
 
 ```agl
 preference E {
@@ -540,6 +540,8 @@ preference E {
 
 A spine line only switches pairs off where the parent is another rule. With a second line, the rank of a node could change
 when the tree is rotated, and a sentence could lose all its trees.
+The same line without its spine (the same alternative and operators, here `neg on '-' left`) may stand in another block; it is the
+same line, so it gives no second rank.
 See [Preference rules](../dsl/grammar.md#preference-rules).
 
 ### GRM-044
@@ -567,8 +569,19 @@ Hint: Remove the line, or put it in the block of a rule that the alternative can
 A block `preference E` compares a node with the nodes at an operand `E` of it (or with an alternative that begins the same way,
 as for a dangling `else`). A line whose alternative is never part of such a pair does nothing, for example every line of a block
 for a terminal (`preference 'a' { ... }`), or a line for an alternative that cannot stand where an `E` is.
-A line that makes an alternative of `E` win over another alternative that may read the same text ("later lines win", for example
-`group` then `tuple` for `(a)`) has an effect and gets no warning; the earliest such line (`group` here) wins over no other alternative,
-so without a pair it still gets the warning. Whether two alternatives may read the same text is judged by their
-first characters, so a line can escape the warning when the two never actually read the same text.
+A line for an alternative of `E` that may read the same text as another alternative of `E` can decide between them ("later lines
+win", for example `group` then `tuple` for `(a)`), so it gets no warning. Whether two alternatives may read the same text is judged
+by their first characters, and the ranks of the lines are not compared, so a line can escape the warning although it changes
+nothing (the `group` line here: without it `(a)` is still a tuple).
+See [Preference rules](../dsl/grammar.md#preference-rules).
+
+### GRM-047
+
+**No node of the alternative can read the operators of a preference line (warning).**
+Hint: Name operators that the alternative reads itself, or through a rule that contains no alternative named in a preference block.
+
+A line ranks a node by the operators the node reads: its own terminals, and the terminals read by a child whose rule cannot
+contain an alternative named in a preference block (an operator rule such as `OP = '+' | '*'`), when every terminal that child
+read is a literal or an operator of a line of the alternative. An operand, such as `E` in `add = E '+' E`, never contributes its
+operators. A line whose operators no node of its alternative can read in this way never ranks a node, so it does nothing.
 See [Preference rules](../dsl/grammar.md#preference-rules).

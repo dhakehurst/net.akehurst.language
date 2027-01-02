@@ -59,6 +59,7 @@ data class PreferenceOptionDefault(
         val assocStr = when (associativity) {
             Associativity.LEFT -> "left"
             Associativity.RIGHT -> "right"
+            Associativity.NONE -> "none"
         }
         return "$indent$spineStr$choiceStr on ${onTerminals.joinToString(separator = ", ")} $assocStr"
     }

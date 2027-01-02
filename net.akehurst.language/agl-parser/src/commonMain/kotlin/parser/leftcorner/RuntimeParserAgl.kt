@@ -117,7 +117,8 @@ internal class RuntimeParserAgl(
     val graph = ParseGraph(
         sentence, scanner, this.stateSet.number, this.stateSet.runtimeRuleSet.family?.let { Pair(this.stateSet.runtimeRuleSet.number, it.canonical.number) },
         this.stateSet.core.checksRepetitionFree,
-        if (this.stateSet.core.preference.active) { r, o -> this.stateSet.core.preference.choiceOptionRank(r, o) } else null
+        if (this.stateSet.core.preference.active) { r, o -> this.stateSet.core.preference.choiceOptionRank(r, o) } else null,
+        if (this.stateSet.core.preference.active) this.stateSet.core.preference else null
     ).also { it.checkInterrupt = { this.checkForTerminationRequest() } }
 
     // the preference rules on finished subtrees (formal definition, Def marks, Prop markcheck)
@@ -137,6 +138,12 @@ internal class RuntimeParserAgl(
     val canGrow: Boolean get() = this.graph.canGrow
 
     val failedReasons = mutableMapOf<Int, MutableList<FailedParseReason>>()
+
+    /**
+     * the leaves (start, end before skip) not taken over a previous node because they are glued for every rule position of it
+     * (formal definition Def glued); read for the hint of a failed parse (C2-1, Thm prefglue), only recorded when errors are reported
+     */
+    val gluedLeaves = mutableListOf<Pair<Int, Int>>()
 
     /**
      * Error recovery (issue #20), viability run (formal proof Def relaxed, Lemma viable, Cor failpos).
@@ -489,6 +496,7 @@ internal class RuntimeParserAgl(
         this._lastSkipFailedAtPosition = null
         this.graph.reset()
         this.failedReasons.clear()
+        this.gluedLeaves.clear()
     }
 
     fun buildSkipParser() {
@@ -628,6 +636,9 @@ internal class RuntimeParserAgl(
             growHead(head, possibleEndOfText, growArgs)
             steps++
 
+            // a complete goal head only records the goal and adds no step, so it cannot be part of a loop; it is grown once for
+            // each differently marked root (preference marks), which can be more than the limit (second parser review, C2-9)
+            if (head.isGoal && head.isComplete) continue
             val progStep = progressSteps[head] //FIXME: maybe slow - is there a better way?
             if (progStep > 1000) { //FIXME: make part of config
                 //TODO: include why - which node/rule
@@ -954,14 +965,18 @@ internal class RuntimeParserAgl(
      * the HEIGHT is not needed: every sentence the new (nested) L leads to is also accepted
      * by continuing the outer L with the items of the nested one (no maximum, so any number of items is allowed).
      * Without dropping it, an expression like '1 + 1 + ... + 1' is parsed in every possible nesting (very slow).
-     * Only for a minimum of at most 1 (formal definition, drop (N1) and Def selfnestscope): with a minimum of 2 or more the nested L
-     * cannot be replaced by items of the outer one in every sentence (S = E ; E = 'a' | M 'b' | M ; M = E 2+ needs it for 'aaabb').
+     * Only for a minimum of at most 1 (formal definition, drop (N1) and Def selfnestscope), or a minimum of 2 under condition (M2)
+     * ([AutomatonCore.minTwoNestLists]): otherwise, with a minimum of 2 or more the nested L cannot be replaced by items of the outer one
+     * in every sentence (S = E ; E = 'a' | M 'b' | M ; M = E 2+ needs it for 'aaabb'; M also occurs in M 'b', so (M2) fails).
      */
     private fun selfNestingListItem(rules: Set<RuntimeRule>): RuntimeRule? = _selfNestingListItem.getOrPut(rules) {
         val list = rules.singleOrNull() ?: return@getOrPut null
+        // a list of minimum 2 only under condition (M2) (formal definition, sec:selfnest, Prop mintwo); its item derives it by a unit step,
+        // and it must not be the start symbol (the goal of this parse, which is also the start of an embedded text)
+        val minTwo = this.stateSet.core.minTwoNestLists.contains(list) && list != this.stateSet.canonicalUserGoalRule
         val item = when (val rhs = list.rhs) {
-            is RuntimeRuleRhsListSimple -> if (RuntimeRuleRhsList.MULTIPLICITY_N == rhs.max && rhs.min <= 1) rhs.repeatedRhsItem else null
-            is RuntimeRuleRhsListSeparated -> if (RuntimeRuleRhsList.MULTIPLICITY_N == rhs.max && rhs.min <= 1) rhs.repeatedRhsItem else null
+            is RuntimeRuleRhsListSimple -> if (RuntimeRuleRhsList.MULTIPLICITY_N == rhs.max && (rhs.min <= 1 || minTwo)) rhs.repeatedRhsItem else null
+            is RuntimeRuleRhsListSeparated -> if (RuntimeRuleRhsList.MULTIPLICITY_N == rhs.max && (rhs.min <= 1 || minTwo)) rhs.repeatedRhsItem else null
             else -> null
         } ?: return@getOrPut null
         // unit steps: a choice option or a concatenation with exactly one item
@@ -1004,7 +1019,7 @@ internal class RuntimeParserAgl(
     /**
      * When a complete [head] (rule E) can both GRAFT into a previous R and HEIGHT into a new R (all [trgs] and [trhs] target rule R),
      * the HEIGHT only nests R in itself and is not needed, when there are no preference rules for [head] (they choose the nesting) and either:
-     *  - R is a list without maximum, with minimum at most 1, E derives R by unit steps (see [selfNestingListItem]),
+     *  - R is a list without maximum, with minimum at most 1 (or 2 under condition (M2)), E derives R by unit steps (see [selfNestingListItem]),
      *    and the GRAFT takes E as an item of R, not as its separator ([graftTakesAsItem]), or
      *  - the GRAFT completes R (E is its last item) and E and R derive each other by unit steps, usually E == R
      *    (e.g. E = E '+' E | ... , or S = S S | 'a').
@@ -1059,7 +1074,7 @@ internal class RuntimeParserAgl(
                 val trhs = grp.filter { it.action == ParseAction.HEIGHT }
                 if (trhs.isEmpty()) continue
                 val trgs = grp.filter { it.action == ParseAction.GRAFT }
-                val dropped = heightOnlyNests(head, rules, trgs, trhs)
+                val dropped = heightOnlyNests(head, rules, trgs, trhs) || startsDirectNest(head, rules, trgs)
                 for (h in trhs) {
                     candidateFor.getOrPut(h) { mutableListOf() }.add(rp)
                     if (dropped.not() && (withPreference.not() || prefStaticDrop(head, rp ?: previousState.rulePosition.first(), h).not())) keptFor.getOrPut(h) { mutableListOf() }.add(rp)
@@ -1075,6 +1090,42 @@ internal class RuntimeParserAgl(
     /** the static drop of the preference rules for the height [tr] of a non-empty [head] in the context [member] (see [PreferenceMarks.staticHeightDrop]) */
     private fun prefStaticDrop(head: GrowingNodeIndex, member: RulePositionRuntime, tr: Transition): Boolean =
         prefMarks.active && head.isEmptyMatch.not() && prefMarks.staticHeightDrop(member, tr.target)
+
+    /**
+     * Formal definition Prop early (d)(i) (second parser review C2-12 (b)): the GRAFT or HEIGHT that makes a self-nested item an item of a
+     * node of a list R without maximum that is named in exactly one line, without a spine: the non-empty [head] is a node whose option is
+     * exactly R (E = ... | R), so its item is a path over a node of R of its span; not for a head of an ambiguous choice. The flat list,
+     * with the items of the inner one, is preferred and has no refused pair that the nested one does not have (proof of Prop early (d)).
+     */
+    private fun makesDirectNestItem(head: GrowingNodeIndex, tr: Transition): Boolean {
+        if (prefMarks.active.not()) return false
+        if (ParseAction.HEIGHT != tr.action && ParseAction.GRAFT != tr.action) return false
+        val list = tr.target.runtimeRulesAsSet.singleOrNull() ?: return false
+        if (this.stateSet.core.preference.isDirectNestList(list).not()) return false
+        if (head.startPosition == head.nextInputPositionBeforeSkip) return false
+        if (ParseAction.GRAFT == tr.action && graftTakesAsItem(tr, list).not()) return false
+        return head.state.rulePosition.all { rp -> rp.isAtEnd && isExactlyOption(rp.rule as RuntimeRule, rp.option, list) }
+    }
+
+    /** the option [option] of [rule] (not an ambiguous choice) has the body [list] alone */
+    private fun isExactlyOption(rule: RuntimeRule, option: OptionNum, list: RuntimeRule): Boolean = when (val rhs = rule.rhs) {
+        is RuntimeRuleRhsChoice -> RuntimeRuleChoiceKind.AMBIGUOUS != rhs.choiceKind && rhs.rhsItems.getOrNull(option.asIndex)?.let { 1 == it.size && it[0] == list } ?: false
+        is RuntimeRuleRhsConcatenation -> rhs.rhsItems.size == 1 && rhs.rhsItems[0].let { 1 == it.size && it[0] == list }
+        else -> false
+    }
+
+    /**
+     * Formal definition Prop early (d)(ii) (C2-12 (b)): the HEIGHT of a non-empty [head] into a new node of a list R as in [makesDirectNestItem],
+     * in the context of an item of R (the head can be grafted into the previous R as an item, [trgs]), when every option that can have the new
+     * node, or a node above it on its path, as its first non-empty child is a unit option or an option of R, none of an ambiguous choice
+     * ([PreferenceAnalysis.onlyDirectNest]): the new node can only end as a self-nested item, which (d)(i) leaves out.
+     */
+    private fun startsDirectNest(head: GrowingNodeIndex, rules: Set<RuntimeRule>, trgs: List<Transition>): Boolean {
+        if (prefMarks.active.not()) return false
+        val list = rules.singleOrNull() ?: return false
+        val pa = this.stateSet.core.preference
+        return head.startPosition != head.nextInputPositionBeforeSkip && pa.isDirectNestList(list) && trgs.any { graftTakesAsItem(it, list) } && pa.onlyDirectNest(list)
+    }
 
     private class HeightDrops(val dropped: Set<Transition>, val keptFor: Map<Transition, List<RulePositionRuntime>>) {
         companion object {
@@ -1093,7 +1144,7 @@ internal class RuntimeParserAgl(
         var grownHeight = false
         var grownGraft = false
         val candidates = head.runtimeState.transitionsComplete(previous.state, runtimeContext.prevPrevState ?: stateSet.startState)
-            .filterNot { nestsListAtStart(head, it) || listEmptyStepNotAllowed(head, previous, it) }
+            .filterNot { nestsListAtStart(head, it) || makesDirectNestItem(head, it) || listEmptyStepNotAllowed(head, previous, it) }
         // the drops (N1), (N2) are decided on the candidates, before any guard is read (formal definition, the drops read no guard, G2),
         // in a merged previous for each rule position by itself (C5 (a))
         val drops = heightDrops(head, previous.state, candidates, parseArgs.noPreference.not())
@@ -2029,6 +2080,7 @@ internal class RuntimeParserAgl(
 
     private fun recordFailedSkipRequired(parseArgs: GrowArgs, leaf: GrowingNodeIndex, previous: GrowingNodeIndex) {
         if (parseArgs.reportErrors) {
+            gluedLeaves.add(Pair(leaf.startPosition, leaf.nextInputPositionBeforeSkip))
             // the WIDTH transition from [previous] that read [leaf]
             val pps = this.graph.previousOf(previous)
             val trs = if (pps.isEmpty()) previous.runtimeState.transitionsGoal(stateSet.startState) else pps.flatMap { previous.runtimeState.transitionsInComplete(it.state) }

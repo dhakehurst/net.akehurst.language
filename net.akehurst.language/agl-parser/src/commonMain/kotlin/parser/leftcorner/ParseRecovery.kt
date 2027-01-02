@@ -310,7 +310,9 @@ internal class ParseRecovery(
     private val goalRuleName: String,
     private val options: ParseOptions,
     private val automatonKind: AutomatonKind,
-    private val issues: IssueHolder
+    private val issues: IssueHolder,
+    /** the hint for a leaf refused as glued before a position of the sentence, when a preference rule may be the cause (C2-1) */
+    private val glueHintAt: (Int) -> String? = { null }
 ) {
     private val runtimeRuleSet: RuntimeRuleSet = parser.runtimeRuleSet
     private val maxRepairs = options.errorRecoveryMaxRepairs
@@ -423,7 +425,9 @@ internal class ParseRecovery(
         val base = parseFailureMessage(sentence, rules, pos)
         // the repair found is the hint of the issue, not part of its message
         val expected = cands?.terminals?.map { it.tag }?.toSet() ?: emptySet<String>()
-        issues.error(location, ParserIssues.PRS_001_PARSE_FAILED.code, base, hint?.let { "Possible fix: $it" }, data = expected)
+        val fix = hint?.let { "Possible fix: $it" }
+        val glue = glueHintAt(pos)
+        issues.error(location, ParserIssues.PRS_001_PARSE_FAILED.code, base, listOfNotNull(fix, glue).joinToString(". ").ifEmpty { null }, data = expected)
     }
 
     /**

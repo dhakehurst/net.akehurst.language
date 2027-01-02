@@ -106,7 +106,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             choiceNumber = NATURAL | CHOICE_INDICATOR ;
             terminalList = [simpleItem / ',']+ ;
             spine = [nonTerminal / '<-']+ ;
-            associativity = 'left' | 'right' ;
+            associativity = 'left' | 'right' | 'none' ;
             leaf CHOICE_INDICATOR = "EMPTY|ITEM" ;
           }
         """.trimIndent()
@@ -238,7 +238,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
           data TerminalSymbol : GrammarSymbol {
             constructor(ref val str grammar: Grammar, val str id: String, val str isPattern: Boolean, cmp val str escapedValue: EscapedValue, ref val str occurrence: List<Terminal>)
           }
-          enum Associativity { LEFT, RIGHT }
+          enum Associativity { LEFT, RIGHT, NONE }
           enum ChoiceIndicator { NONE, EMPTY, ITEM, NUMBER }
           enum OverrideKind { REPLACE, APPEND_ALTERNATIVE, SUBSTITUTION }
           enum SeparatedListKind { Flat, Left, Right }
@@ -488,6 +488,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     choice("associativity") {
                         lit("left")
                         lit("right")
+                        lit("none")
                     }
                     concatenation("CHOICE_INDICATOR", isLeaf = true) { pat("EMPTY|ITEM") }
                 }
@@ -524,7 +525,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             grammarTypeNamespace(TYPES_API_NS_QN, listOf("std", "net.akehurst.language.base.api")) {
                 enum("SeparatedListKind", listOf("Flat", "Left", "Right"))
                 enum("OverrideKind", listOf("REPLACE", "APPEND_ALTERNATIVE", "SUBSTITUTION"))
-                enum("Associativity", listOf("LEFT", "RIGHT"))
+                enum("Associativity", listOf("LEFT", "RIGHT", "NONE"))
                 enum("ChoiceIndicator", listOf("NONE", "EMPTY", "ITEM", "NUMBER"))
                 value("GrammarRuleName", GrammarRuleName::class) {
                     supertype("PublicValueType")

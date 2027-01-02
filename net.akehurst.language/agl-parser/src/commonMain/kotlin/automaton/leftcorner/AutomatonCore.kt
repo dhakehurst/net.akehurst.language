@@ -131,11 +131,64 @@ class AutomatonCore(
         res
     }
 
-    /** a list without maximum, with minimum at most 1, whose item derives it by unit steps (the drop (N1) applies to its heights) */
+    /**
+     * a list without maximum, with minimum at most 1, whose item derives it by unit steps, or a list of [minTwoNestLists]
+     * (the drop (N1) applies to its heights)
+     */
     private fun isSelfNestingCandidate(list: RuntimeRule): Boolean {
         val rhs = list.rhs as? RuntimeRuleRhsList ?: return false
-        if (RuntimeRuleRhsList.MULTIPLICITY_N != rhs.max || rhs.min > 1) return false
-        return unitDerivesStatic(listItemOf(rhs), list)
+        if (RuntimeRuleRhsList.MULTIPLICITY_N != rhs.max) return false
+        return when {
+            rhs.min <= 1 -> unitDerivesStatic(listItemOf(rhs), list)
+            else -> minTwoNestLists.contains(list)
+        }
+    }
+
+    /**
+     * The lists R with item E that satisfy condition (M2) of the formal definition (sec:selfnest, C2-8 of the second break-it round),
+     * apart from its start symbol part, which depends on the goal (see RuntimeParserAgl): the drop (N1) also applies to them.
+     *  (i) R = E{2,∞} or R = [E/s]{2,∞} where s does not derive the empty text;
+     *  (ii) E does not derive the empty text;
+     *  (iii) every occurrence of R is the whole body of an option of E (so E derives R by a unit step);
+     *  (iv) no line of a preference block names E or a rule that E can reach.
+     * With a list of minimum 2 the nested list cannot always be replaced by items of the outer one, but under (M2) the trees the drop
+     * removes always have a better tree in the same option, so the selected tree and forest stay the same (Prop mintwo).
+     */
+    internal val minTwoNestLists: Set<RuntimeRule> by lazy {
+        val rules = this.runtimeRuleSet.runtimeRules.filter { it.hasRhs }
+        // the empty rules of options are not in runtimeRules: reach them through the items
+        val reached = LinkedHashSet<RuntimeRule>()
+        val todo = ArrayDeque(rules)
+        while (todo.isNotEmpty()) {
+            val r = todo.removeFirst()
+            if (reached.add(r) && r.hasRhs && r.isNonTerminal && r.isEmbedded.not()) r.rhsItems.forEach { opt -> opt.forEach { todo.addLast(it as RuntimeRule) } }
+        }
+        val nullable = RuntimeRuleSet.SameSpanCycles.nullableRulesOf(reached)
+        val res = HashSet<RuntimeRule>()
+        for (list in rules) {
+            val rhs = list.rhs as? RuntimeRuleRhsList ?: continue
+            if (RuntimeRuleRhsList.MULTIPLICITY_N != rhs.max || 2 != rhs.min) continue
+            val item = listItemOf(rhs)
+            val sepOk = when (rhs) {
+                is RuntimeRuleRhsListSimple -> true
+                is RuntimeRuleRhsListSeparated -> nullable.contains(rhs.separatorRhsItem).not()
+            }
+            if (sepOk.not() || nullable.contains(item)) continue
+            val occursOnlyAsOptionOfItem = rules.all { r ->
+                r.isGoal || when (val rr = r.rhs) {
+                    is RuntimeRuleRhsChoice -> rr.options.all { o ->
+                        val body = o.rhsItems[0]
+                        body.contains(list).not() || (r == item && 1 == body.size)
+                    }
+                    is RuntimeRuleRhsConcatenation -> rr.concatItems.contains(list).not() || (r == item && 1 == rr.concatItems.size)
+                    else -> r.rhsItems.none { o -> o.contains(list) }
+                }
+            }
+            if (occursOnlyAsOptionOfItem.not() || rules.none { r -> r == item && r.rhsItems.any { o -> o == listOf(list) } }) continue
+            if (preference.reachesNamedRule(item)) continue
+            res.add(list)
+        }
+        res
     }
 
     private fun listItemOf(rhs: RuntimeRuleRhsList): RuntimeRule = when (rhs) {

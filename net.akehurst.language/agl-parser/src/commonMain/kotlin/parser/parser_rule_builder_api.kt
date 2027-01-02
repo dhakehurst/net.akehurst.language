@@ -57,9 +57,11 @@ interface ChoiceBuilder {
 interface PrecedenceBuilder {
 
     /**
-     * indicate that @param ruleName is
+     * a line with associativity 'none': two nodes of the line select neither nesting (formal definition, Def refused, PF3)
      */
-    //fun none(ruleName: String)
+    fun none(spine: List<String>, operatorRuleNames: Set<String>)
+
+    fun noneOption(spine: List<String>, option: OptionNum, operatorRuleNames: Set<String>)
 
     /**
      * indicate that @param ruleName is left-associative
