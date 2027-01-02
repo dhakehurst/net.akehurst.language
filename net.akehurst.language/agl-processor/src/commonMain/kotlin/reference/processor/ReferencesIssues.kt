@@ -261,6 +261,12 @@ object ReferencesIssues {
     /** identity rule 7 (Part D): two different objects of one domain have equal qualified identities (only the outermost pair is reported), unless their type is shared (rule 8). */
     val REF_077_DUPLICATE_IDENTITY = LanguageIssueDefinition("REF-077", "Make the identity or its parent distinguish them (see 'Identity' in the references documentation).")
 
+    /**
+     * DP82a: a sentence parsed again or dropped released its old objects, and an object of another sentence held one of them, without a written
+     * name, at a place that cannot be left empty (a non-nullable single property): the place now holds nothing. Reported with the holder.
+     */
+    val REF_078_RELEASED_REQUIRED_PLACE = LanguageIssueDefinition("REF-078", "Refer to the object by name, so that it is found again in the new sentence, or make the property nullable (see 'Domains' in the references documentation).")
+
     // --- references definitions that extend others (q29b) ---
 
     /** A references definition named after ':' is found neither in the same text nor among the registered languages. */

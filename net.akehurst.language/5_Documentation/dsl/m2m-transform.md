@@ -174,8 +174,18 @@ These are errors for the binding, and nothing more is applied for it:
 * the identity cannot be computed (M2M-115), or an object with the identity or `idn` values does not fit the template and the deletion switch is
   off (M2M-116); with the switch on it is replaced, see below;
 * a partner differs in a `val` property (M2M-117): the object is left unchanged;
+* a template gives a `val` that has an initialiser (`val kind: String = 'disc'` in the types DSL) another value than the object holds (M2M-117),
+  also on an object the binding builds: see below;
 * two bindings want different values for one property of the same object (M2M-118);
 * two objects equal by their `idn` properties, or the same object twice, are built into one `Set` (M2M-120).
+
+A template may give a `val` that has an initialiser, on every side, but enforce never sets it: such a property is only compared. An object that
+enforce builds keeps its initialiser's value; where the template's value is known before the build and differs, nothing is built. An object the
+initialiser put there is a partner like one that was there before the run: a nested template updates its `var` properties
+(`mark == Mark { size == r }`), and an element of an initialised collection is reused as an existing element would be. What needs another value of the
+property itself (another object, or an element added or removed) is the error. Where the identity of the object to enforce reads an initialised
+`val`, the template's value is used to find the partner, else the initialiser's. A variable that stands alone as such a template's value is not
+bound from the initialiser's value: in the direction towards that domain, it must be given by another domain (M2M-015).
 
 At the end, enforce matches the target template of every binding it applied again on the final model. A binding whose target another binding changed
 so that it no longer matches is an error naming both bindings (M2M-121), e.g. a rule that adds an element to a list another rule's template describes

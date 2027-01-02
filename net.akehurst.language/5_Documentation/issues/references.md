@@ -615,6 +615,19 @@ Only the outermost pair is reported: when two parents are duplicates, their chil
 Objects of a `shared` type (rule 8) with the same runtime type are parts of one object, not duplicates.
 This error replaces REF-032 for types that have an identity. See [Identity](../dsl/references.md#identity).
 
+### REF-078
+
+**An object of another sentence held an object of a sentence that was parsed again or dropped, at a place that cannot be empty (error).**
+Hint: Refer to the object by name, so that it is found again in the new sentence, or make the property nullable (see 'Domains' in the references documentation).
+
+```
+data Car { ref var engine: Engine }
+```
+
+A transform or an m2m run set `engine` of a car in file B to an engine of file A, without a written name. When file A is parsed again its old
+engine goes, and `engine` holds nothing: the car is reported. A name (`refer-to Engine by name`, written in file B) is looked up again in the new
+file A instead. See [Domains](../dsl/references.md#domains).
+
 ## Extending references definitions
 
 See [Extending references definitions](../dsl/references.md#extending-references-definitions).

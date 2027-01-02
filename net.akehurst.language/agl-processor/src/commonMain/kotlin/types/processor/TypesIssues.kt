@@ -106,7 +106,7 @@ object TypesIssues {
     val TYP_028_REF_ON_LIST_SEPARATED = LanguageIssueDefinition("TYP-028", "Use a List of the referred type: the separators of a ListSeparated are tokens, not references.")
 
     /** An 'idn' property is not one that may be part of the identity (R4c): data types only, a constructor-set 'val' or a Kotlin-implemented derived property. */
-    val TYP_030_IDN_PROPERTY = LanguageIssueDefinition("TYP-030", "Make it a 'val' set by the constructor (a constructor parameter 'val idn p: T'), or remove 'idn' (see 'Equality' in the expressions documentation).")
+    val TYP_030_IDN_PROPERTY = LanguageIssueDefinition("TYP-030", "Make it a 'val' set by the constructor (a constructor parameter 'val idn p: T') or by an initialiser ('val idn p: T = e'), or remove 'idn' (see 'Equality' in the expressions documentation).")
 
     /** Parameter defaults create objects in a cycle, e.g. 'data A(x: A = A())' (DP23a). */
     val TYP_032_DEFAULT_CYCLE = LanguageIssueDefinition("TYP-032", "Remove the creation from one default in the cycle, give the argument in it, e.g. make the parameter nullable and give '\$nothing', or require the argument.")
