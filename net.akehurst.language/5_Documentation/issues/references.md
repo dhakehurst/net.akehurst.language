@@ -522,6 +522,8 @@ Hint: Make the property 'val': it is part of the identity and cannot change afte
 
 Properties made from the grammar become `val` instead. To find an object by a `var`, use a `refer-to` line.
 
+The same check applies inside an agl method that the identity calls, and inside every method that method calls: the message names the methods on the way (for example `'$self.label()' calls method 'A.label', which reads 'note'`).
+
 ### REF-067
 
 **An identity line makes a grammar property `val` that a replaced or extended type has as `var` (error).**

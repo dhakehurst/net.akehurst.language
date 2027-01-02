@@ -613,7 +613,7 @@ See [Defining expressions](../dsl/types.md#defining-expressions).
 ### TYP-050
 
 **A derived `idn` property reads something a key may not depend on (error).**
-Hint: A key may read only 'val' properties set when the object is created (by a constructor parameter or an initialiser), derived properties that pass the same check, and std functions; not 'var' properties, '$identity' or user methods.
+Hint: A key may read only 'val' properties set when the object is created (by a constructor parameter or an initialiser), derived properties and methods with an agl body that pass the same check, and std functions; not 'var' properties, '$identity' or methods without an agl body.
 
 ```
 data A {

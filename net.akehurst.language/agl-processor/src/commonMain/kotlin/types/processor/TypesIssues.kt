@@ -163,7 +163,7 @@ object TypesIssues {
     val TYP_051_KEY_CYCLE = LanguageIssueDefinition("TYP-051", "Make one of the 'ref' properties on the cycle nullable (so a chain can end), or compute the key without the referred object's key (see 'Keys' in the types documentation).")
 
     /** A derived 'idn' property whose derivation reads something a key may not depend on (#84, W9 b). */
-    val TYP_050_DERIVED_IDN_READS = LanguageIssueDefinition("TYP-050", "A key may read only 'val' properties set when the object is created (by a constructor parameter or an initialiser), derived properties that pass the same check, and std functions; not 'var' properties, '\$identity' or user methods.")
+    val TYP_050_DERIVED_IDN_READS = LanguageIssueDefinition("TYP-050", "A key may read only 'val' properties set when the object is created (by a constructor parameter or an initialiser), derived properties and methods with an agl body that pass the same check, and std functions; not 'var' properties, '\$identity' or methods without an agl body.")
 
     /** Both ends of an association are 'cmp' (W16 a). */
     val TYP_052_TWO_CMP_ENDS = LanguageIssueDefinition("TYP-052", "Make one of the ends 'ref' (see 'Associations' in the types documentation).")
