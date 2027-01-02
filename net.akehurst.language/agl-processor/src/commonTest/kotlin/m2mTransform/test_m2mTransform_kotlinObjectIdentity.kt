@@ -36,8 +36,9 @@ import kotlin.test.assertTrue
 /**
  * ID2 (David 15 Dec 2026): a Kotlin object stores no identity, its declared global identity ('globally-identify') is evaluated when needed.
  * Equality decision 6b-f with R2 (David 28 Dec 2026): a table row is compared with '==' and an object the row builds is read as a template
- * (its type and the properties it gives must match); the declared global identity is not used by '==' (it is compared with '\$identity'
- * or 'sameIdentityAs'). So a row whose object differs in a property it gives does not match, with or without the declared identity.
+ * (its type and the properties it gives must match), so the declared global identity does not decide the match (it can be compared with '\$identity'
+ * or '\$qualifiedIdentity'; 'sameIdentityAs' is gone, identity design v5.1). So a row whose object differs in a property it gives does not match, with or
+ * without the declared identity.
  */
 class test_m2mTransform_kotlinObjectIdentity {
 

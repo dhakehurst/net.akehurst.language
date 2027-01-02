@@ -285,14 +285,13 @@ internal class RuntimeParserAgl(
                 val td = treeData(sd.stateSetNumber)
                 // the leaves are the scanner's own leaf nodes
                 val choices = leaves.map { leaf ->
-                    val ch = CompleteTreeDataNode(sd.choiceRule, leaf.startPosition, leaf.nextInputPosition, leaf.nextInputPosition, OptionNum(sd.optionOf[leaf.rule]!!), emptyList())
+                    val ch = CompleteTreeDataNode(sd.choiceRule, leaf.startPosition, leaf.nextInputPosition, leaf.nextInputPosition, OptionNum(sd.optionOf[leaf.rule]!!))
                     td.setChildren(ch, listOf(leaf), false)
                     ch
                 }
-                // dynamic priorities as the parser gives them: the option of each choice child, the list option for the list child
-                val multi = CompleteTreeDataNode(sd.multiRule, startPosition, pos, pos, RulePosition.OPTION_MULTI_ITEM, choices.map { it.option.value })
+                val multi = CompleteTreeDataNode(sd.multiRule, startPosition, pos, pos, RulePosition.OPTION_MULTI_ITEM)
                 td.setChildren(multi, choices, false)
-                val goal = CompleteTreeDataNode(sd.goalRule, startPosition, pos, pos, RulePosition.OPTION_NONE, listOf(RulePosition.OPTION_MULTI_ITEM.value))
+                val goal = CompleteTreeDataNode(sd.goalRule, startPosition, pos, pos, RulePosition.OPTION_NONE)
                 td.setChildren(goal, listOf(multi), false)
                 td.setRootTo(goal)
                 td
