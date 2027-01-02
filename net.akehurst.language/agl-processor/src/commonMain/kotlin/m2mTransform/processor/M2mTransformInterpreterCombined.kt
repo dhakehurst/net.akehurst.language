@@ -17,6 +17,7 @@
 
 package net.akehurst.language.m2mTransform.processor
 
+import net.akehurst.language.objectgraph.api.whileAsking
 import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.expressions.asm.asWritten
@@ -353,7 +354,7 @@ class M2mTransformInterpreterCombined(
      * always returns isMatch==true
      */
     fun matchVariablesFromPropertyTemplateExpression(m2mExecution: M2mTransformExecution, evc: EvaluationContext, accessorMutator: ObjectGraphAccessorMutator, lhs: TypedObject, rhs: PropertyTemplateExpression): TemplateMatchResult =
-        matchVariablesFromPropertyTemplateExpressionInternal(m2mExecution, evc, accessorMutator, lhs, rhs) { og, e, ex -> evaluate(m2mExecution, og, e, ex) }
+        matchVariablesFromPropertyTemplateExpressionInternal(m2mExecution, evc, accessorMutator, lhs, rhs) { og, e, ex -> evaluate(m2mExecution, og, e, ex, asking = true) }
 
     fun matchVariablesFromObjectTemplate(m2mExecution: M2mTransformExecution, evc: EvaluationContext, objectTemplate: ObjectTemplate, accessorMutator: ObjectGraphAccessorMutator, src: TypedObject): TemplateMatchAlternatives =
         matchVariablesFromObjectTemplateInternal(m2mExecution, evc, objectTemplate, accessorMutator, src, { o, n, r -> m2mExecution.valueBeforeRun(o, n, r) ?: if (r) accessorMutator.getPropertyAsReference(o, n) else o.getProperty(n) }) { x, e, og, s, rhs -> matchVariablesFromRhs(x, e, og, s, rhs) }
@@ -369,7 +370,7 @@ class M2mTransformInterpreterCombined(
     fun executeWhen(m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, when_: Expression, evc: EvaluationContext): Pair<Boolean, EvaluationContext> =
         m2mExecution.evaluationStep(TraceStepKind.WHEN, when_, evc.allVisibleNamedValues(), { whenText(owningRule, when_) }) {
             val errorsBefore = m2mExecution.errorsRaisedCount()
-            executeWhenInternal(m2mExecution, owningRule, when_, evc) { og, e, ex -> evaluate(m2mExecution, og, e, ex) }
+            executeWhenInternal(m2mExecution, owningRule, when_, evc) { og, e, ex -> evaluate(m2mExecution, og, e, ex, asking = true) }
                 // a 'when' that gave an ERROR (e.g. D1 (4)) is reported already: it is not evaluated again at the end
                 .also { if (m2mExecution.errorsRaisedCount() == errorsBefore) recordUsedWhen(m2mExecution, owningRule, when_, evc, it) }
                 .also { m2mExecution.evaluationTrace(if (it.first) "when holds" else "when does not hold") }
@@ -521,8 +522,11 @@ class M2mTransformInterpreterCombined(
     fun setPropertiesFromCollectionTemplate(m2mExecution: M2mTransformExecution, obj: TypedObject, evc: EvaluationContext, collectionTemplate: CollectionTemplate): Unit =
         setPropertiesFromCollectionTemplateInternal(m2mExecution, obj, evc, collectionTemplate) { x, o, e, r -> setPropertiesFromRhs(x, o, e, r) }
 
-    private fun evaluate(m2mExecution: M2mTransformExecution, og: ObjectGraphAccessorMutator, evc: EvaluationContext, expression: Expression): TypedObject =
-        interpreter(m2mExecution, og).evaluateExpression(evc, expression)
+    /** DP80a: in a check, and for source templates and conditions ([asking]), the expression only asks: it may not change an object that existed before */
+    private fun evaluate(m2mExecution: M2mTransformExecution, og: ObjectGraphAccessorMutator, evc: EvaluationContext, expression: Expression, asking: Boolean = false): TypedObject = when {
+        asking || m2mExecution.checkOnly -> og.whileAsking { interpreter(m2mExecution, og).evaluateExpression(evc, expression) }
+        else -> interpreter(m2mExecution, og).evaluateExpression(evc, expression)
+    }
 
     // ===================================================================================
     // --- Suspending API ---
@@ -694,7 +698,7 @@ class M2mTransformInterpreterCombined(
      * always returns isMatch==true
      */
     suspend fun matchVariablesFromPropertyTemplateExpressionSuspend(m2mExecution: M2mTransformExecution, evc: EvaluationContext, accessorMutator: ObjectGraphAccessorMutator, lhs: TypedObject, rhs: PropertyTemplateExpression): TemplateMatchResult =
-        matchVariablesFromPropertyTemplateExpressionInternal(m2mExecution, evc, accessorMutator, lhs, rhs) { og, e, ex -> evaluateSuspend(m2mExecution, og, e, ex) }
+        matchVariablesFromPropertyTemplateExpressionInternal(m2mExecution, evc, accessorMutator, lhs, rhs) { og, e, ex -> evaluateSuspend(m2mExecution, og, e, ex, asking = true) }
 
     suspend fun matchVariablesFromObjectTemplateSuspend(m2mExecution: M2mTransformExecution, evc: EvaluationContext, objectTemplate: ObjectTemplate, accessorMutator: ObjectGraphAccessorMutator, src: TypedObject): TemplateMatchAlternatives =
         matchVariablesFromObjectTemplateInternal(m2mExecution, evc, objectTemplate, accessorMutator, src, { o, n, r -> m2mExecution.valueBeforeRun(o, n, r) ?: if (r) accessorMutator.getPropertyAsReferenceSuspend(o, n) else o.getPropertySuspend(n) }) { x, e, og, s, rhs -> matchVariablesFromRhsSuspend(x, e, og, s, rhs) }
@@ -708,7 +712,7 @@ class M2mTransformInterpreterCombined(
     suspend fun executeWhenSuspend(m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, when_: Expression, evc: EvaluationContext): Pair<Boolean, EvaluationContext> =
         m2mExecution.evaluationStep(TraceStepKind.WHEN, when_, evc.allVisibleNamedValues(), { whenText(owningRule, when_) }) {
             val errorsBefore = m2mExecution.errorsRaisedCount()
-            executeWhenInternal(m2mExecution, owningRule, when_, evc) { og, e, ex -> evaluateSuspend(m2mExecution, og, e, ex) }
+            executeWhenInternal(m2mExecution, owningRule, when_, evc) { og, e, ex -> evaluateSuspend(m2mExecution, og, e, ex, asking = true) }
                 .also { if (m2mExecution.errorsRaisedCount() == errorsBefore) recordUsedWhen(m2mExecution, owningRule, when_, evc, it) }
                 .also { m2mExecution.evaluationTrace(if (it.first) "when holds" else "when does not hold") }
         }
@@ -810,8 +814,11 @@ class M2mTransformInterpreterCombined(
     suspend fun setPropertiesFromCollectionTemplateSuspend(m2mExecution: M2mTransformExecution, obj: TypedObject, evc: EvaluationContext, collectionTemplate: CollectionTemplate): Unit =
         setPropertiesFromCollectionTemplateInternal(m2mExecution, obj, evc, collectionTemplate) { x, o, e, r -> setPropertiesFromRhsSuspend(x, o, e, r) }
 
-    private suspend fun evaluateSuspend(m2mExecution: M2mTransformExecution, og: ObjectGraphAccessorMutator, evc: EvaluationContext, expression: Expression): TypedObject =
-        interpreter(m2mExecution, og).evaluateExpressionSuspend(evc, expression)
+    /** as [evaluate] */
+    private suspend fun evaluateSuspend(m2mExecution: M2mTransformExecution, og: ObjectGraphAccessorMutator, evc: EvaluationContext, expression: Expression, asking: Boolean = false): TypedObject = when {
+        asking || m2mExecution.checkOnly -> og.whileAsking { interpreter(m2mExecution, og).evaluateExpressionSuspend(evc, expression) }
+        else -> interpreter(m2mExecution, og).evaluateExpressionSuspend(evc, expression)
+    }
 
     // ===================================================================================
     // --- Shared, not dependent on suspend ---

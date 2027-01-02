@@ -82,6 +82,8 @@ class SentenceContextAny(
 
     override val identityIndex: net.akehurst.language.reference.asm.IdentityIndex = net.akehurst.language.reference.asm.IdentityIndex()
 
+    override val unresolvedNames: net.akehurst.language.reference.asm.UnresolvedNames = net.akehurst.language.reference.asm.UnresolvedNames()
+
     /**
      * The items in the scope contain a ScopePath to an element in an AsmSimple model
      */
@@ -92,6 +94,7 @@ class SentenceContextAny(
     fun clear() {
         scopeForSentence.clear()
         identityIndex.clear()
+        unresolvedNames.clear()
     }
 
     override fun newScopeForSentence(sentenceIdentity: Any?): Scope {
@@ -101,6 +104,8 @@ class SentenceContextAny(
         elementScopePaths.clearSentence(sentenceIdentity)
         // identity design Part D: the entries of the sentence's old objects go (they are added again when the sentence is analysed)
         identityIndex.clearSentence(sentenceIdentity ?: NULL_SENTENCE_IDENTIFIER)
+        // V4, review drop-P3 D1: the old objects' names are not tried again
+        unresolvedNames.clearSentence(sentenceIdentity ?: NULL_SENTENCE_IDENTIFIER)
         return newScope
     }
 
