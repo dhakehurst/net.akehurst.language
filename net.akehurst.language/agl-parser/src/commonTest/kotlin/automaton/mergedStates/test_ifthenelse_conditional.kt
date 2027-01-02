@@ -259,11 +259,13 @@ class test_ifthenelse_conditional : test_AutomatonAbstract() {
             trans(GRAFT) { src(_t6, oN, ER); tgt(ifthenelse, oN, 5); lhg(setOf(_t8,_t3));  prevPair(RP(ifthenelse, oN, 3), RP(ifthenelse, oN, 4)); prevPair(RP(ifthen, oN, 3), RP(ifthenelse, oN, 4)); prevPair(RP(rG, oN, SR), RP(ifthenelse, oN, 4)) }
             trans(WIDTH) { src(ifthenelse, oN, 5); tgt(_t8, oN, ER); lhg(RT); ctx(RP(rG, oN, SR),RP(ifthenelse, oN, 3),RP(ifthen, oN, 3)) }
             trans(WIDTH) { src(ifthenelse, oN, 5); tgt(_t3, oN, ER); lhg(setOf(_t8,_t3)); ctx(RP(rG, oN, SR),RP(ifthenelse, oN, 3),RP(ifthen, oN, 3)) }
-            trans(HEIGHT) { src(ifthenelse, oN, ER); tgt(conditional, o1, ER); lhg(setOf(RT), setOf(RT)); lhg(setOf(_t6), setOf(_t6));  prevPair(RP(rG, oN, SR), RP(ifthenelse, oN, 3)); prevPair(RP(rG, oN, SR), RP(ifthen, oN, 3)); prevPair(RP(rG, oN, SR), RP(rG, oN, SR)) }
+            // an ifthenelse at the top (context of the goal) is not grown on: the possible places of ifthenelse are the items expr of ifthen
+            // and ifthenelse (formal definition Prop early, C2-11), so its pair with the inner ifthen is refused when it completes
+            trans(HEIGHT) { src(ifthenelse, oN, ER); tgt(conditional, o1, ER); lhg(setOf(RT), setOf(RT)); lhg(setOf(_t6), setOf(_t6));  prevPair(RP(rG, oN, SR), RP(ifthenelse, oN, 3)); prevPair(RP(rG, oN, SR), RP(ifthen, oN, 3)) }
             // with context tags (formal definition Prop partialtags) the nodes of ifthen and ifthenelse are split by context, each with its own lookahead,
             // so the inner conditional is grown on to expr only under the outer ifthen (under the outer ifthenelse it needs an 'else' after it)
-            // the new preference rules: the outer ifthenelse (with the else) is grown up to the goal too, where its pending pair is refused
-            trans(HEIGHT) { src(conditional, o1, ER); tgt(expr, o1, ER); lhg(setOf(RT), setOf(RT));  prevPair(RP(rG, oN, SR), RP(ifthen, oN, 3)); prevPair(RP(rG, oN, SR), RP(rG, oN, SR)) }
+            // the outer ifthenelse (with the else) is refused when it completes (see above), so it is not grown up to the goal
+            trans(HEIGHT) { src(conditional, o1, ER); tgt(expr, o1, ER); lhg(setOf(RT), setOf(RT));  prevPair(RP(rG, oN, SR), RP(ifthen, oN, 3)) }
             trans(GOAL) { src(S, oN, ER); tgt(rG, oN, ER); lhg(EOT);  prevPair(RP(rG, oN, SR), RP(rG, oN, SR)) }
         }
 

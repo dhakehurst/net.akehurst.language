@@ -201,6 +201,41 @@ internal class PreferenceMarks(stateSet: ParserStateSet) {
         return false
     }
 
+    /**
+     * Formal definition Prop early (c)(ii) (rules with several lines, second parser review C2-17): the incomplete node of H (mark [m], in the
+     * state [target]) has just read an operator of one of its lines, and no later symbol of its body can read an operator of a line of H that
+     * is lower than its current rank, so that rank is final. With it, conditions 1, 3, 4 and 5 of (b): H is sure to get another non-empty
+     * child, an element of the right-most spine of its first child is below H at its first operand, the symbols fit and every place of H
+     * derives its first item. No spine line for H or for the element's line. Then every tree with this node has a refused pair.
+     */
+    private fun firstOperandRefusedNow(target: ParserState, m: PrefMarkIncomplete): Boolean {
+        val rps = target.rulePosition
+        val rp = rps.first()
+        if (rps.any { it.rule != rp.rule || it.option != rp.option }) return false
+        val rule = rp.rule as RuntimeRule
+        if (rule.isList || rule.isOptional || a.linesOf(rule, rp.option).size < 2) return false
+        val body = a.body(rule, rp.option) ?: return false
+        val pos = rp.position
+        if (pos <= 0 || pos >= body.size || (pos until body.size).all { a.nullable.contains(body[it]) }) return false
+        val c0 = m.children.firstOrNull() ?: return false
+        if (c0.nonEmpty.not() || c0.right.isEmpty()) return false
+        val y = body[0]
+        if (a.isOperand(y).not()) return false
+        val blk = a.blockOf(y) ?: return false
+        if (blk.lines.any { it.line.rule == rule && null != it.spineParent }) return false
+        val h = blk.lineFor(m.read) ?: return false
+        if (h.line.rule != rule) return false
+        val lower = blk.lines.filter { it.line.rule == rule && it.line.names(rp.option) && it.rank < h.rank }.flatMapTo(HashSet()) { it.line.operators }
+        if (lower.isNotEmpty() && a.terminalsReadFrom(rule, rp.option, pos).any { lower.contains(it) }) return false
+        if (places!!.alwaysTakes(rule, y).not()) return false
+        for (e in placed(c0.right, y, rule)) {
+            val el = rankedLine(blk, e) ?: continue
+            if (null != el.spineParent) continue
+            if (below(el, h, true) && fits(e, rule, y)) return true
+        }
+        return false
+    }
+
     private val _sureFirstOperand = HashMap<Pair<RuntimeRule, OptionNum>, Triple<Set<Int>, RuntimeRule, Pair<PreferenceAnalysis.BlockLine, PreferenceAnalysis.Block>>?>()
 
     /**
@@ -301,6 +336,7 @@ internal class PreferenceMarks(stateSet: ParserStateSet) {
                 }
                 val (o, r, f) = accumulate(rule, target, pm.ops, pm.read, pm.foreign, ops, foreign)
                 val m = PrefMarkIncomplete(o, pm.children + c, f, r)
+                if (target.isAtEnd.not() && r.isNotEmpty() && r != pm.read && firstOperandRefusedNow(target, m)) return refuse()
                 if (target.isAtEnd) completeNonList(rule, rp.option, m) else m
             }
         }

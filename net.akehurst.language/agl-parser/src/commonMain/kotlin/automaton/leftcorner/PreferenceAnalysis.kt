@@ -20,6 +20,7 @@ import net.akehurst.language.agl.runtime.structure.PreferenceLineRef
 import net.akehurst.language.agl.runtime.structure.PreferenceRuleIssue
 import net.akehurst.language.agl.runtime.structure.RuntimePreferenceRule
 import net.akehurst.language.agl.runtime.structure.RuntimeRule
+import net.akehurst.language.agl.runtime.structure.RuntimeRuleChoiceKind
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsChoice
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsConcatenation
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsEmbedded
@@ -126,6 +127,60 @@ internal class PreferenceAnalysis(val runtimeRuleSet: RuntimeRuleSet) {
     fun isNamed(rule: RuntimeRule): Boolean = linesByRule.containsKey(rule)
 
     fun blockOf(rule: RuntimeRule): Block? = blocks[rule]
+
+    // ---------------- a list directly in the same list (formal definition Prop early (d); second parser review C2-12 (b)) ----------------
+
+    private val _directNestList = HashMap<RuntimeRule, Boolean>()
+
+    /** [list] is a list rule without a maximum that is named in exactly one line, and that line has no spine (Prop early (d)) */
+    fun isDirectNestList(list: RuntimeRule): Boolean = _directNestList.getOrPut(list) {
+        val rhs = list.rhs as? RuntimeRuleRhsList
+        when {
+            null == rhs || RuntimeRuleRhsList.MULTIPLICITY_N != rhs.max -> false
+            1 != linesByRule[list]?.size -> false
+            else -> allBlocks.all { b -> b.lines.none { it.line.rule == list && null != it.spineParent } }
+        }
+    }
+
+    private val _onlyDirectNest = HashMap<RuntimeRule, Boolean>()
+
+    /**
+     * Prop early (d)(ii): every option that can have a node of [list] (or a node above it on its path, through nodes with one non-empty
+     * child) as its first non-empty child is a unit option (its other symbols derive only the empty text; that they can be empty is not
+     * enough) or an option of [list] itself, and none is an option of an ambiguous choice. Then a new node of [list] started at an item of
+     * [list] can only end as a self-nested item.
+     */
+    fun onlyDirectNest(list: RuntimeRule): Boolean = _onlyDirectNest.getOrPut(list) {
+        val reached = LinkedHashSet<RuntimeRule>()
+        val todo = ArrayDeque(listOf(list))
+        var ok = true
+        while (ok && todo.isNotEmpty()) {
+            val y = todo.removeFirst()
+            if (reached.add(y).not()) continue
+            for (x in allRules) {
+                if (x.hasRhs.not() || x.isEmbedded) continue
+                val bodies: List<List<RuntimeRule>> = when (val rhs = x.rhs) {
+                    is RuntimeRuleRhsConcatenation -> listOf(rhs.concatItems)
+                    is RuntimeRuleRhsChoice -> rhs.options.map { o -> o.rhsItems[0].map { it as RuntimeRule } }
+                    is RuntimeRuleRhsOptional -> listOf(listOf(rhs.optionalItem))
+                    is RuntimeRuleRhsListSimple -> listOf(listOf(rhs.repeatedRhsItem))
+                    is RuntimeRuleRhsListSeparated -> listOf(listOf(rhs.repeatedRhsItem), listOf(rhs.separatorRhsItem))
+                    else -> emptyList() // the goal: a chain stops there
+                }
+                for (b in bodies) {
+                    val k = b.indices.firstOrNull { i -> b[i] == y && (0 until i).all { nullable.contains(b[it]) } } ?: continue
+                    val unit = b.indices.all { j -> j == k || canBeNonEmpty.contains(b[j]).not() }
+                    val ambiguous = (x.rhs as? RuntimeRuleRhsChoice)?.choiceKind == RuntimeRuleChoiceKind.AMBIGUOUS
+                    when {
+                        x == list -> Unit
+                        ambiguous || unit.not() || x.rhs is RuntimeRuleRhsList || x.rhs is RuntimeRuleRhsOptional -> ok = false
+                        else -> todo.add(x)
+                    }
+                }
+            }
+        }
+        ok
+    }
 
     // ---------------- reduced marks (Def marks, (R1)-(R3), second parser review C2-6) ----------------
 
@@ -698,6 +753,25 @@ internal class PreferenceAnalysis(val runtimeRuleSet: RuntimeRuleSet) {
         return res
     }
 
+    private val _laterTerminals = HashMap<Triple<RuntimeRule, OptionNum, Int>, Set<RuntimeRule>>()
+
+    /**
+     * The terminals that the children at the symbols of the body of [rule], [option] from index [from] on can make a node of [rule] read
+     * (an over-approximation, Def prefrule): a terminal itself, every terminal below a symbol that passes operators on, nothing from a
+     * symbol that can reach a named rule (condition (i)) or from an embedded one.
+     */
+    fun terminalsReadFrom(rule: RuntimeRule, option: OptionNum, from: Int): Set<RuntimeRule> = _laterTerminals.getOrPut(Triple(rule, option, from)) {
+        val b = body(rule, option) ?: return@getOrPut emptySet()
+        (from until b.size).flatMapTo(HashSet()) { i ->
+            val x = b[i]
+            when {
+                x.isTerminal -> setOf(x)
+                passesOperators(x) -> terminalsBelow(x)
+                else -> emptySet()
+            }
+        }
+    }
+
     /** every terminal below [symbol] (itself if it is a terminal), embedded grammars excluded */
     private fun terminalsBelow(symbol: RuntimeRule): Set<RuntimeRule> {
         val res = HashSet<RuntimeRule>()
@@ -763,21 +837,40 @@ internal class PreferenceAnalysis(val runtimeRuleSet: RuntimeRuleSet) {
     fun placesFor(goalItem: RuntimeRule): Places = Places(goalItem)
 
     inner class Places(goalItem: RuntimeRule) {
+        /**
+         * The possible places (formal definition Prop early; C2-11): the item symbols at which a chain can stop, that is the start symbol,
+         * an item of a list or optional body, and an item of a body that has another symbol that can derive a non-empty text. An item that
+         * is alone in its body is never a place: the chain of its node always goes on up.
+         */
         private val candidates: List<RuntimeRule>
 
         init {
             val seen = LinkedHashSet<RuntimeRule>()
             val todo = ArrayDeque(listOf(goalItem))
             val items = LinkedHashSet<RuntimeRule>()
-            items.add(goalItem)
+            fun place(it: RuntimeRule) {
+                if (it.hasRhs && it.isNonTerminal) items.add(it)
+            }
+            place(goalItem)
             while (todo.isNotEmpty()) {
                 val r = todo.removeFirst()
                 if (seen.add(r).not() || r.hasRhs.not()) continue
                 val its = itemsOfRule(r)
-                its.forEach { if (it.hasRhs && it.isNonTerminal) items.add(it); todo.add(it) }
+                its.forEach { todo.add(it) }
+                when (val rhs = r.rhs) {
+                    is RuntimeRuleRhsList, is RuntimeRuleRhsOptional -> its.forEach { place(it) }
+                    is RuntimeRuleRhsGoal -> place(rhs.userGoalRuleItem)
+                    is RuntimeRuleRhsConcatenation -> placesInBody(rhs.concatItems).forEach { place(it) }
+                    is RuntimeRuleRhsChoice -> rhs.options.forEach { o -> placesInBody(o.rhsItems[0].map { it as RuntimeRule }).forEach { place(it) } }
+                    else -> Unit
+                }
             }
             candidates = items.toList()
         }
+
+        /** the items of [body] that have another symbol in the body that can derive a non-empty text */
+        private fun placesInBody(body: List<RuntimeRule>): List<RuntimeRule> =
+            body.filterIndexed { i, _ -> body.indices.any { j -> j != i && canBeNonEmpty.contains(body[j]) } }
 
         private val placesOf = HashMap<RuntimeRule, List<RuntimeRule>>()
 
