@@ -746,3 +746,17 @@ value L : K(val n: String)
 A value is compared by its type and its stored properties, so a value type has no subtypes; shared properties go in a value interface.
 See [Value interfaces](../dsl/types.md#value-interfaces).
 
+### TYP-060
+
+**Two constructors of a type have the same parameter names (error).**
+Hint: Rename a parameter of one of the constructors, or remove one of them: a creation chooses its constructor by the names of its arguments (see 'Which constructor' in the types documentation).
+
+```
+data Point {
+  constructor(val x: Integer, val y: Integer)
+  constructor(val y: Integer, val x: Integer)
+}
+```
+
+`Point(x := 1, y := 2) { }` fits both, whatever the order of the parameters. See [Which constructor](../dsl/types.md#which-constructor).
+

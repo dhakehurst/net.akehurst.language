@@ -17,7 +17,10 @@
 
 package net.akehurst.language.agl.simple
 
+import net.akehurst.language.objectgraph.api.ValueLookupSearch
+import net.akehurst.language.objectgraph.api.whileAsking
 import net.akehurst.language.reference.processor.ReferencesIssues
+import net.akehurst.language.scope.api.Scope
 import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.base.api.key
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
@@ -66,7 +69,12 @@ class SemanticAnalyserSimple(
     val typesDomain: TypesDomain,
     val crossReferenceDomain: CrossReferenceDomain,
     /** how the objects are accessed; null for the default, AsmStructures only (D9) */
-    val mappingPolicy: ObjectMappingPolicy? = null
+    val mappingPolicy: ObjectMappingPolicy? = null,
+    /**
+     * the object graph to work on, when the objects belong to one already (an m2m run's target, DP94a): its association links and marks are used;
+     * null for one of the analyser's own, with [mappingPolicy]
+     */
+    private val objectGraph: ObjectGraphAccessorMutatorByReflection? = null
 ) : SemanticAnalyser<Asm, SentenceContext> {
 
     companion object {
@@ -193,7 +201,7 @@ class SemanticAnalyserSimple(
 
         /** as [globalIdentityOf], for any object (e.g. a Kotlin object, ID2) */
         fun globalIdentityOfObject(interpreter: ExpressionsInterpreterOverTypedObjectCombined, gid: GlobalIdentifiable, self: TypedObject): Result<List<String>?> =
-            runCatching { identifyingValueFrom(interpreter.evaluateExpression(EvaluationContext.ofSelf(self), gid.identifiedBy).self) }
+            runCatching { identifyingValueFrom(interpreter.objectGraph.whileAsking { interpreter.evaluateExpression(EvaluationContext.ofSelf(self), gid.identifiedBy) }.self) }
                 .mapCatching { v -> (v as? List<*>)?.takeIf { it.isNotEmpty() }?.map { it as String } }
 
         /**
@@ -230,7 +238,7 @@ class SemanticAnalyserSimple(
                         else -> interpreter.objectGraph.typedAs(el, typeOfElement(interpreter.typesDomain, interpreter.objectGraph, el))
                     }
                 }
-                val value = interpreter.evaluateExpression(EvaluationContext.ofSelf(interpreter.objectGraph.typedAs(self, elType), specials), exp).self
+                val value = interpreter.objectGraph.whileAsking { interpreter.evaluateExpression(EvaluationContext.ofSelf(interpreter.objectGraph.typedAs(self, elType), specials), exp) }.self
                 identifyingValueFrom(value)
             }
         }
@@ -269,7 +277,7 @@ class SemanticAnalyserSimple(
                         null -> null
                         else -> {
                             val elType = typeOfElement(interpreter.typesDomain, interpreter.objectGraph, self)
-                            val value = interpreter.evaluateExpression(EvaluationContext.ofSelf(interpreter.objectGraph.typedAs(self, elType)), exp).self
+                            val value = interpreter.objectGraph.whileAsking { interpreter.evaluateExpression(EvaluationContext.ofSelf(interpreter.objectGraph.typedAs(self, elType)), exp) }.self
                             identifyingValueFrom(value)
                         }
                     }
@@ -287,13 +295,22 @@ class SemanticAnalyserSimple(
     private val _conformingTypeNames = mutableMapOf<QualifiedName, List<String>>()
 
     private val _accessor by lazy {
-        ObjectGraphAccessorMutatorByReflection(typesDomain, _issues, _locationMap, mappingPolicy ?: ObjectMappingPolicy.asmSimple(typesDomain, null, _locationMap))
+        objectGraph?.withIssues(_issues) as? ObjectGraphAccessorMutatorByReflection
+            ?: ObjectGraphAccessorMutatorByReflection(typesDomain, _issues, _locationMap, mappingPolicy ?: ObjectMappingPolicy.asmSimple(typesDomain, null, _locationMap))
     }
     private val _interpreter by lazy {
         object : ExpressionsInterpreterOverTypedObjectCombined(_accessor) {
             // Q4 (David 26 Dec 2026): references are being resolved, an unresolved reference reads as \$nothing with no issue
             // (one that is still unresolved at the end is reported by the resolution)
             override val unresolvedReferenceReadFails: Boolean get() = false
+        }
+    }
+
+    /** W14: true if a value type or value interface of the language declares a lookup property (otherwise there is no lookup to report) */
+    private val _hasLookupProperty: Boolean by lazy {
+        typesDomain.namespace.flatMap { it.ownedTypes }.any { td ->
+            (td is net.akehurst.language.types.api.ValueType || (td is net.akehurst.language.types.api.InterfaceType && td.isValue)) &&
+                td.property.any { net.akehurst.language.types.processor.ValueLookup.isLookupProperty(it) }
         }
     }
 
@@ -452,6 +469,12 @@ class SemanticAnalyserSimple(
                 // give the same value again (an implementation may skip those whose inputs did not change, TODO: timing on large models)
                 elements.forEach { it.objectIdentity = null }
                 elements.forEach { identities.identityOf(it, moment) }
+                identities.objectsHoldingContained.forEach { (o, held) ->
+                    _issues.error(
+                        _locationMap[o], ReferencesIssues.REF_068_IDENTITY_HOLDS_CONTAINED,
+                        "The identity of this '${(o as? AsmStructure)?.qualifiedTypeName?.value ?: o::class.simpleName}' holds a '${(held as? AsmStructure)?.qualifiedTypeName?.value ?: held::class.simpleName}' that the object itself contains (found through a lookup), so it has no identity"
+                    )
+                }
                 identities.objectsInCircles.forEach { o ->
                     _issues.error(
                         _locationMap[o], ReferencesIssues.REF_048_IDENTITY_CYCLE,
@@ -471,6 +494,9 @@ class SemanticAnalyserSimple(
     private fun endOfStep(asm: Asm, index: IdentityIndex, sentenceId: Any?, resolver: ReferenceResolverSimple?) {
         _accessor.withTypeCache { computeIdentities(asm, ObjectIdentities.Moment.END_OF_STEP) }
         indexSentence(index, sentenceId)
+        // rule 10 (i), value lookups (W14): a lookup of a value held in the domain that finds nothing, once per place (REF-058), after (ii);
+        // only when this step's resolution installed the search
+        if (null != resolver && _hasLookupProperty) (_accessor as? ObjectGraphAccessorMutatorByReflection)?.let { acc -> _accessor.withTypeCache { acc.reportLookupsFindingNothingIn(_issues, asm.root) } }
         _accessor.withTypeCache { reportDuplicates(index, sentenceId) }
         if (null != resolver) {
             val acc = _accessor as? ObjectGraphAccessorMutatorByReflection
@@ -496,6 +522,8 @@ class SemanticAnalyserSimple(
         val context = options.sentenceContext
         this._locationMap = locationMap ?: LocationMapDefault()
         (_accessor as? ObjectGraphAccessorMutatorByReflection)?.clearClashesReportedOnRead()
+        // W14: no value lookup before this step's resolution (a lookup property reads as \$nothing, an identity reading one waits)
+        _accessor.installValueLookupSearch(null)
         // identity design v5.1 (Part I 'Keys'): identities known when the objects are built, before the scopes and references
         computeIdentities(asm, ObjectIdentities.Moment.CONSTRUCTION)
         // Part D: the identity index of the domain; without a context the sentence is a domain on its own
@@ -503,6 +531,8 @@ class SemanticAnalyserSimple(
         when {
             null == context -> _issues.info(null, ReferencesIssues.REF_026_NO_CONTEXT, "No context provided, references not built, checked or resolved, switch off semanticAnalysis or provide a context.")
             else -> {
+                // DP82a: a sentence analysed again releases its old objects first (before its scope is replaced)
+                _released = if (options.buildScope) releaseOldObjectsOf(sentenceIdentity, context) else emptyList()
                 buildScope(options, sentenceIdentity, asm, context)
                 // Part D: filled before resolution with the identities known at construction (the sentence's old entries are replaced)
                 indexSentence(index, sentenceIdentity)
@@ -513,6 +543,83 @@ class SemanticAnalyserSimple(
         if (_identitiesAtEndDone.not()) endOfStep(asm, index, sentenceIdentity, null)
         checkObjectsOutsideTheDomain(asm)
         return SemanticAnalysisResultDefault(_resolvedReferences, _issues, semanticTags(asm))
+    }
+
+    /** DP82a: by sentence, the objects of other sentences that the release of this sentence's old objects touched (their names are resolved again) */
+    private var _released: List<Pair<Any, List<Any>>> = emptyList()
+
+    /**
+     * DP82a (Part I, 'Replacing or dropping a sentence'): when [sentenceIdentity] has been analysed before in [context], its old objects (reached
+     * from the old root) are released by the objects of the other sentences of the context, and release what they hold of them.
+     * Gives, by sentence, the objects of other sentences that were touched, for their names to be resolved again in this step.
+     */
+    // TODO #97 remove one sentence from a context without parsing it again
+    private fun releaseOldObjectsOf(sentenceIdentity: Any?, context: SentenceContext): List<Pair<Any, List<Any>>> {
+        val acc = _accessor as? ObjectGraphAccessorMutatorByReflection ?: return emptyList()
+        val sid = sentenceIdentity ?: NULL_SENTENCE_IDENTIFIER
+        fun rootsOf(s: Scope): List<Any> = listOfNotNull(s.rootScope.ownerItem?.let { context.resolveScopedItem.invoke(it) })
+        val oldScope = context.scopeForSentence[sid] ?: return emptyList()
+        val oldRoots = rootsOf(oldScope)
+        if (oldRoots.isEmpty()) return emptyList()
+        val others = context.scopeForSentence.entries.filter { it.key != sid }.map { (s, scope) -> Pair(s, rootsOf(scope)) }
+        val release = acc.releaseOldObjects(oldRoots, others)
+        release.failed.forEach { (holder, property) ->
+            _issues.error(
+                null, ReferencesIssues.REF_078_RELEASED_REQUIRED_PLACE,
+                "'$property' of '${typeNameOfElement(typesDomain, _accessor, holder).value}' held an object of a sentence that is parsed again, and now holds nothing"
+            )
+        }
+        return release.touched
+    }
+
+    /**
+     * DP94a (David 31 December 2026; Part I rule 10 (i) with the retries of unresolved names, V4): the names held by the objects reached from
+     * [roots] that are not resolved yet are resolved, in a context of these objects alone (their scopes from the references definition; identity
+     * rule 9 through the index [index] gives, asked for only when needed); a name already resolved is not looked up again. The identities, the index, duplicates and the other end-of-step
+     * tests are left to the caller. Returns the issues of the scopes and the resolution (a name that finds nothing is an ERROR and stays unresolved).
+     * Used by an m2m run for the names it wrote, before it works out deletion and makes its end re-check.
+     */
+    fun resolveUnresolvedNames(roots: List<Any>, index: () -> IdentityIndex, locationMap: LocationMap): IssueHolder {
+        _issues.clear()
+        this._locationMap = locationMap
+        if (crossReferenceDomain.isEmpty || roots.isEmpty()) return _issues
+        val context = SentenceContextAny()
+        val sentenceId: Any? = null
+        val scopeCreator = ScopeCreator(
+            typesDomain,
+            crossReferenceDomain as CrossReferenceDomainDefault,
+            context,
+            sentenceId,
+            false,
+            LanguageIssueKind.ERROR,
+            { scopeType: QualifiedName, el: Any -> identifyingValueInFor(scopeType, el) },
+            _locationMap, _issues,
+            { scopeType: QualifiedName, el: Any -> identifyingValuesInFor(_interpreter, crossReferenceDomain, scopeType, el, _specialValuesFor).drop(1) },
+            { el: Any, name: String -> _declared.add(Pair(el, name)) },
+            { scopeType: QualifiedName, el: Any -> inScopePathFor(_interpreter, crossReferenceDomain, scopeType, el, _specialValuesFor) },
+            _accessor,
+            hasIdentity = { el -> hasIdentityDefinition(el) }
+        )
+        _specialValuesFor = scopeCreator::specialValuesFor
+        _accessor.withTypeCache { scopeCreator.walk(roots) }
+        val resolver = ReferenceResolverSimple(
+            typesDomain,
+            crossReferenceDomain,
+            context,
+            sentenceId,
+            { scopeType: QualifiedName, el: Any -> identifyingValueInFor(scopeType, el) },
+            { ref -> context.resolveScopedItem.invoke(ref) },
+            _locationMap, _accessor,
+            { types, name -> lookupByIdentityIndex(index(), types, name) },
+            ResolvedReferenceHandling.SKIP_RESOLVED
+        )
+        _specialValuesFor = resolver::specialValuesFor
+        _accessor.withTypeCache { resolver.walk(roots) }
+        // DP75a: the opposite ends of the names resolved at association ends are linked together, after every lookup
+        _accessor.withTypeCache { resolver.linkAssociationEnds() }
+        resolver.reportUncoveredTupleFieldReferences(roots)
+        _specialValuesFor = NO_SPECIAL_VALUES
+        return _issues
     }
 
     /**
@@ -656,10 +763,25 @@ class SemanticAnalyserSimple(
                 resolvedReferenceHandling
             )
             _specialValuesFor = resolver::specialValuesFor
+            // W14, DP105a: value lookups search the domain of this step from now on (on the scopes as they are before this step's links);
+            // the search stays installed for later reads, until the next analysis
+            _accessor.installValueLookupSearch(ValueLookupSearch { c, n, t, roots -> resolver.searchValueLookup(c, n, t, roots) })
             // the types do not change while the references are resolved, so lookups on types are cached (the identifying and import expressions are evaluated very often)
             _accessor.withTypeCache { resolver.walk(asm.root) }
+            val sid = sentenceId ?: NULL_SENTENCE_IDENTIFIER
+            // DP84a: the names of other sentences that found an old object of this sentence are resolved again from their text, in this step;
+            // those that find nothing are reported and tried again at the end of later steps (V4)
+            if (resolve && _released.isNotEmpty()) _accessor.withTypeCache {
+                resolver.resolveReleased(_released).forEach { (s, still) -> context.unresolvedNames.setSentence(s, context.unresolvedNames.entriesOf(s) + still) }
+            }
+            _released = emptyList()
+            // V4, rule 10 (i): the names of other sentences that found nothing in their own step are tried again, before the links are made
+            if (resolve) _accessor.withTypeCache {
+                resolver.retryUnresolved(context.unresolvedNames.otherSentences(sid)).forEach { (s, still) -> context.unresolvedNames.setSentence(s, still) }
+            }
             // DP75a: the opposite ends of the names resolved at association ends are linked together, after every lookup
             _accessor.withTypeCache { resolver.linkAssociationEnds() }
+            if (resolve) context.unresolvedNames.setSentence(sid, resolver.unresolvedNames)
             resolver.reportUncoveredTupleFieldReferences(asm.root)
             _accessor.withTypeCache { resolver.reportKeysNotSet(asm.root) }
             // rule 10 (ii)-(iv): identities, index, duplicates, stored Sets

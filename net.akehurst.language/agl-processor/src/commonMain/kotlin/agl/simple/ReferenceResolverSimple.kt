@@ -17,6 +17,7 @@
 
 package net.akehurst.language.agl.simple
 
+import net.akehurst.language.objectgraph.api.whileAsking
 import net.akehurst.language.issues.api.LanguageIssueDefinition
 import net.akehurst.language.reference.processor.ReferencesIssues
 import net.akehurst.language.types.processor.TypesSemanticAnalyser
@@ -63,6 +64,7 @@ import net.akehurst.language.reference.api.withWhenOptions
 import net.akehurst.language.reference.api.ScopeImport
 import net.akehurst.language.reference.api.ScopeImportKind
 import net.akehurst.language.reference.asm.IdentityIndex
+import net.akehurst.language.reference.asm.UnresolvedNames
 import net.akehurst.language.reference.asm.CrossReferenceDomainDefault
 import net.akehurst.language.reference.asm.ReferenceExpressionCollectionDefault
 import net.akehurst.language.reference.asm.ReferenceExpressionPropertyDefault
@@ -277,6 +279,8 @@ class ReferenceResolverSimple(
     val resolvedReferences = mutableListOf<ResolvedReference>()
 
     private fun raiseError(element: Any, definition: LanguageIssueDefinition, message: String) {
+        // V4: a name tried again keeps the ERROR of its own step; nothing new is reported for it
+        if (_retrying) return
         _issues.error(
             _locationMap.get(element), definition,//TODO: should be property location
             message
@@ -909,6 +913,10 @@ class ReferenceResolverSimple(
                 //raiseError(self, "No target of type(s) ${refExpr.refersToTypeDefinition.map { it.name }} found for referring value '${list}' in scope of element '$self'")
                 val referringProperty = refExpr.referringPropertyPath.propertyFor(self, type, index)
                 createReference(self, referringProperty, null, qName)
+                // V4: a plain lookup (no 'from', not global) that finds nothing is tried again at the end of later steps
+                if (null == chain && null == fromScopes && isGlobal.not() && _retrying.not()) {
+                    _unresolvedNames.add(UnresolvedNames.Entry(self, refExpr, index, qName, scope.scopePath, _lastCreatedReference))
+                }
             }
 
             1 < targets.size -> {
@@ -997,6 +1005,180 @@ class ReferenceResolverSimple(
                     else -> createReference(self, referringProperty, target, qName)
                 }
             }
+        }
+    }
+
+    // ---- names of other sentences tried again (identity review V4, rule 10 (i)) ----
+
+    private var _retrying = false
+    private var _lastCreatedReference: ResolvableReference<*, *>? = null
+    private val _unresolvedNames = mutableListOf<UnresolvedNames.Entry>()
+
+    /** V4: the names of this sentence that found nothing in this step and are still unresolved, to be tried again at the end of later steps */
+    val unresolvedNames: List<UnresolvedNames.Entry>
+        get() = _unresolvedNames.filter { e -> e.reference?.let { it.resolution != ResolutionState.RESOLVED } ?: true }
+            .distinctBy { IdentityKey<Any>(it.reference ?: it) }
+
+    /**
+     * V4, rule 10 (i): tries again the names of other sentences of the domain that found nothing in their own step ([entries], by sentence),
+     * looked up from the scope they were in, on the scopes as they are now; a name found is resolved (and, at an association end, linked with the
+     * links of this step, DP75a). No ERROR is reported for a name that still finds nothing (it has the one of its own step).
+     * Gives, by sentence, the entries that are still unresolved.
+     */
+    fun retryUnresolved(entries: List<Pair<Any, List<UnresolvedNames.Entry>>>): List<Pair<Any, List<UnresolvedNames.Entry>>> {
+        val outer = _retrying
+        _retrying = true
+        try {
+            return entries.map { (sentence, list) ->
+                val root = sentenceContext.scopeForSentence[sentence]
+                val still = list.filter { e ->
+                    when {
+                        null == root -> false // the sentence is gone
+                        e.reference?.resolution == ResolutionState.RESOLVED -> false
+                        else -> {
+                            val scope = chainFrom(root, e.scopePath).last()
+                            val type = _accessor.typeFor(e.holder, StdLibDefault.AnyType)
+                            val before = resolvedReferences.size
+                            handleCreateReference(scope, scope, null, null, e.holder, type, e.referenceExpression, e.name, e.index)
+                            resolvedReferences.size == before
+                        }
+                    }
+                }
+                Pair(sentence, still)
+            }
+        } finally {
+            _retrying = outer
+        }
+    }
+
+    /**
+     * DP84a: the objects of other sentences that the release of this sentence's old objects touched ([holders], by sentence, DP82a) have their
+     * references resolved again, from their text, in this step (their names that held an old object were made unresolved by the release).
+     * A name that finds nothing is reported (ERROR) and, by V4, tried again at the end of later steps. Resolved names at association ends are
+     * linked with the links of this step (DP75a). Gives, by sentence, the entries of the names that are still unresolved.
+     */
+    fun resolveReleased(holders: List<Pair<Any, List<Any>>>): List<Pair<Any, List<UnresolvedNames.Entry>>> =
+        holders.mapNotNull { (sentence, list) ->
+            val root = sentenceContext.scopeForSentence[sentence] ?: return@mapNotNull null
+            sentenceRootsOf(root).forEach { recordContainersOfSentence(it) }
+            val before = _unresolvedNames.size
+            list.forEach { h ->
+                _referencesHandled.remove(h)
+                resolveReferencesOf(h, scopeOfElementOrUnwalked(h, root))
+            }
+            // the names of another sentence belong to that sentence, not to this one
+            val added = _unresolvedNames.subList(before, _unresolvedNames.size).toList()
+            repeat(added.size) { _unresolvedNames.removeAt(_unresolvedNames.size - 1) }
+            Pair(sentence, added.filter { e -> e.reference?.let { it.resolution != ResolutionState.RESOLVED } ?: true })
+        }
+
+    // ---- value lookups (Part I W14 "Lookup properties", identity rule 9) ----
+
+    /**
+     * rule 9 for a value lookup: the objects of one of [types] (or a subtype) that a reference with text [name], standing in [holder], would find:
+     * through the identity index for types whose identity is a 'globally-identify' (as [handleCreateReference]), otherwise by name from the lookup scope
+     * of [holder] outwards, with the written scopes, imports and aliases, as for a reference; [holder] null: from the root of the domain.
+     * The search runs on the scopes as they were built before this step's links (as DP75a does for targets). Several objects: the caller's rule 9 ERROR.
+     */
+    fun findNamed(holder: Any?, types: List<TypeDefinition>, name: List<String>): List<Any> {
+        if (name.isEmpty()) return emptyList()
+        val referable = types.filter { it.isReferableType }
+        if (referable.isEmpty()) return emptyList()
+        if (referable.all { crossReferenceDomain.isLookedUpByIdentityIndex(typesDomain, it.qualifiedName) }) {
+            return lookupByIdentityIndex.invoke(referable, name).filterNot { it === IdentityIndex.FOUND_WRONG_TYPE }
+        }
+        val conforms = { typeName: QualifiedName ->
+            val itemType = typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeName) ?: StdLibDefault.NothingType.resolvedDefinition
+            referable.any { td -> itemType.conformsTo(td) }
+        }
+        val scope = holder?.let { h -> scopeForElement[h] ?: scopeOfElement(h) ?: scopeOfElementOrUnwalked(h, scopeStack.peek()) }
+        val outerMatchBy = _matchBy
+        val outerIsLastPart = _isLastPart
+        val outerExcluding = _excluding
+        _matchBy = null
+        _isLastPart = false
+        _excluding = null
+        val found = try {
+            when (scope) {
+                null -> resolveQualifiedNameInAll(emptyList(), name, null)
+                else -> resolveQualifiedNameInAll(scope.scopePath, name, scope.rootScope)
+            }
+        } finally {
+            _matchBy = outerMatchBy
+            _isLastPart = outerIsLastPart
+            _excluding = outerExcluding
+        }
+        val result = mutableListOf<Any>()
+        found.flatMap { aliasTargets(it, mutableListOf()) }
+            .filter { conforms.invoke(it.typeName) }
+            .forEach { f -> elementOf(f.item)?.let { el -> if (result.none { it === el }) result.add(el) } }
+        return result
+    }
+
+    /**
+     * W14: the objects that the context [name] of a value lookup names: by their identity or 'refer-to' lines, segment by segment, as the text of a
+     * reference would, searched from the root of the domain; only objects of a type that has a lookup scope (a 'scope' block)
+     */
+    fun findContext(name: List<String>): List<Any> {
+        if (name.isEmpty()) return emptyList()
+        val outerMatchBy = _matchBy
+        val outerIsLastPart = _isLastPart
+        val outerExcluding = _excluding
+        _matchBy = null
+        _isLastPart = false
+        _excluding = null
+        val found = try {
+            resolveQualifiedNameInAll(emptyList(), name, null)
+        } finally {
+            _matchBy = outerMatchBy
+            _isLastPart = outerIsLastPart
+            _excluding = outerExcluding
+        }
+        val result = mutableListOf<Any>()
+        found.flatMap { aliasTargets(it, mutableListOf()) }.forEach { f ->
+            val el = elementOf(f.item) ?: return@forEach
+            val hasLookupScope = crossReferenceDomain.isScopeDefinedFor(typesDomain, _elements.typeNameOf(el))
+            if (hasLookupScope && result.none { it === el }) result.add(el)
+        }
+        return result
+    }
+
+    /**
+     * The [net.akehurst.language.objectgraph.api.ValueLookupSearch] of this resolution (W14, DP105a): the context names an object ([findContext]),
+     * the name is then looked up standing in it ([findNamed]). A context or a name that is not a String or a List of Strings is a problem of the search.
+     */
+    fun searchValueLookup(context: Any, name: Any, type: TypeInstance, domainRoots: List<Any>): net.akehurst.language.objectgraph.api.ValueLookupResult {
+        val c = namePartsOf(context)
+        val n = namePartsOf(name)
+        return when {
+            null == c -> net.akehurst.language.objectgraph.api.ValueLookupResult(emptyList(), emptyList(), domainRoots, "the context '$context' is not a String or a List of Strings")
+            null == n -> net.akehurst.language.objectgraph.api.ValueLookupResult(emptyList(), emptyList(), domainRoots, "the name '$name' is not a String or a List of Strings")
+            else -> {
+                val contextObjects = findContext(c)
+                val td = type.resolvedDefinitionOrNull
+                val found = when {
+                    null == td || 1 != contextObjects.size -> emptyList()
+                    else -> findNamed(contextObjects[0], listOf(td), n)
+                }
+                net.akehurst.language.objectgraph.api.ValueLookupResult(found, contextObjects, domainRoots)
+            }
+        }
+    }
+
+    /** the parts of a name given as a String, a List of Strings, a ReferenceKey, or their asm forms; null if it is none of these */
+    private fun namePartsOf(v: Any?): List<String>? {
+        val u = if (v is TypedObject) v.self else v
+        return when (u) {
+            is String -> listOf(u)
+            is ReferenceKey -> u.part
+            is AsmPrimitive -> (u.value as? String)?.let { listOf(it) }
+            is AsmList -> u.elements.map { e -> ((if (e is TypedObject) e.self else e) as? AsmPrimitive)?.value as? String ?: return null }
+            is List<*> -> u.map { e -> when (val x = if (e is TypedObject) e.self else e) {
+                is String -> x
+                is AsmPrimitive -> x.value as? String ?: return null
+                else -> return null
+            } }
+            else -> null
         }
     }
 
@@ -1943,7 +2125,7 @@ class ReferenceResolverSimple(
      * not the element it refers to (reading a reference property without '&' gives the element)
      */
     private fun evaluateReferring(evc: EvaluationContext, expr: Expression): TypedObject =
-        _interpreter.evaluateExpression(evc, expr.withLastStepAsReference())
+        _interpreter.objectGraph.whileAsking { _interpreter.evaluateExpression(evc, expr.withLastStepAsReference()) }
 
     /** inside a 'forall' ('forall' = true), '\$previous' is the element before 'self' ('\$nothing' for the first element), EP34 */
     private fun evaluate(expr: Expression?, self: Any, forall: Boolean = false, previous: Any? = null): Any? = when (expr) {
@@ -2127,7 +2309,10 @@ class ReferenceResolverSimple(
             val end = slot.second
             if (end.isMany.not()) {
                 val obj = slot.first.obj
-                val (existing, holdsName) = am.objectsAtEnd(obj, end)
+                val existing = am.objectsAtEnd(obj, end).first
+                // a name being resolved now at this end is not a name it holds besides (it is one of the demands)
+                val beingResolved = ds.filter { (_, l) -> l.holder === obj && l.end == end }.map { it.second.ref }
+                val holdsName = am.unresolvedNamesAtEnd(obj, end).any { n -> beingResolved.none { it === n } }
                 val all = mutableListOf<Any>()
                 (ds.map { it.first } + existing).forEach { o -> if (all.none { it === o }) all.add(o) }
                 if (all.size > 1 || (holdsName && ds.any { d -> existing.none { it === d.first } })) {
@@ -2211,6 +2396,7 @@ class ReferenceResolverSimple(
                 elementAt(ap.value, index) as? AsmReference
             }
         }
+        _lastCreatedReference = ref
         ref?.let {
             _lookedUpNameOf[it] = lookedUpName
             if (null == refersTo) _createdUnresolved.add(Pair(it, dependsOnFailed))

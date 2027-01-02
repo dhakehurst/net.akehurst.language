@@ -17,6 +17,8 @@
 
 package net.akehurst.language.reference.asm
 
+import net.akehurst.language.types.processor.ValueLookup
+import net.akehurst.language.objectgraph.api.whileAsking
 import net.akehurst.kotlinx.utils.Reference
 import net.akehurst.kotlinx.utils.ResolutionState
 import net.akehurst.language.agl.simple.IdentityMap
@@ -180,10 +182,24 @@ class ObjectIdentities(
     /** the objects found in a circle of identities that hold each other (rule 3: they have no identity), since the last [clearCircles] */
     val objectsInCircles: List<Any> get() = _inCircle.keys
 
-    fun clearCircles() = _inCircle.clear()
+    fun clearCircles() {
+        _inCircle.clear()
+        _holdsContained.clear()
+    }
+
+    private val _holdsContained = mutableListOf<Pair<Any, Any>>()
+
+    /**
+     * W9: the (object, contained object) pairs found since the last [clearCircles] where the identity of the object holds, at the end of a step,
+     * an object that the object itself contains (possible only through a lookup property, which no static test sees): the object has no identity
+     */
+    val objectsHoldingContained: List<Pair<Any, Any>> get() = _holdsContained
 
     /** the objects, held in an identity, whose identity is not known yet, found by the last evaluation */
     private var _sawWaiting = false
+
+    /** the moment of the identity being computed */
+    private var _moment = Moment.END_OF_STEP
 
     private val _interpreter by lazy {
         object : ExpressionsInterpreterOverTypedObjectCombined(accessor) {
@@ -192,6 +208,9 @@ class ObjectIdentities(
             override fun onPropertyRead(obj: TypedObject, name: String, value: TypedObject) {
                 if (objectGraph.isNothing(value)) {
                     val prop = objectGraph.findAllResolvedPropertyOrNull(obj.type, net.akehurst.language.types.api.PropertyName(name))
+                    // W9, value lookups: before rule 10 (ii) a lookup is not known yet, so the identity waits; at (ii) a lookup that finds nothing
+                    // reads \$nothing like any other value, and the object has no identity (Def. idv), computed again at the end of every later step
+                    if (_moment == Moment.CONSTRUCTION && null != prop && prop.isDerived && ValueLookup.isLookupProperty(prop.original)) _sawWaiting = true
                     if (true == prop?.isReference) {
                         val ref = runCatching { accessor.getPropertyAsReference(obj, name).self }.getOrNull()
                         if (ref is Reference<*, *> && ref.resolution != ResolutionState.RESOLVED) _sawWaiting = true
@@ -260,12 +279,14 @@ class ObjectIdentities(
             val type = accessor.typeFor(obj, StdLibDefault.AnyType)
             val tobj = accessor.toTypedObject(obj, type)
             val saved = _sawWaiting
+            val savedMoment = _moment
             _sawWaiting = false
+            _moment = moment
             val result = runCatching {
                 when (val e = def.expression) {
                     null -> def.idnProperties.map { accessor.getProperty(tobj, it.name.value) }
                     else -> {
-                        val v = _interpreter.evaluateExpression(EvaluationContext.ofSelf(tobj), e)
+                        val v = _interpreter.objectGraph.whileAsking { _interpreter.evaluateExpression(EvaluationContext.ofSelf(tobj), e) }
                         when {
                             staticTypeIsList(def, e) -> v
                             else -> listOf(v)
@@ -275,6 +296,7 @@ class ObjectIdentities(
             }
             val sawWaiting = _sawWaiting
             _sawWaiting = saved
+            _moment = savedMoment
             if (sawWaiting) return ObjectIdentity.Waiting
             val raw: Any? = result.getOrElse { return ObjectIdentity.None }
             val converted = convert(raw, moment) ?: return ObjectIdentity.None
@@ -387,6 +409,17 @@ class ObjectIdentities(
     private fun heldObject(o: Any, moment: Moment): Any? {
         val t = accessor.typeFor(o, StdLibDefault.AnyType).resolvedDefinitionOrNull
         if (t is ValueType) return o // compared by content
+        // W9: an identity may not hold an object that its own object contains (seen here only at the end of a step, where the owners are known)
+        if (moment == Moment.END_OF_STEP) _stack.lastOrNull()?.let { self ->
+            var c = ownerOf(o)
+            while (null != c) {
+                if (c === self) {
+                    if (_holdsContained.none { it.first === self && it.second === o }) _holdsContained.add(Pair(self, o))
+                    return null
+                }
+                c = ownerOf(c)
+            }
+        }
         if (null == definitionOf(o)) return o
         return when (moment) {
             Moment.CONSTRUCTION -> WAITING

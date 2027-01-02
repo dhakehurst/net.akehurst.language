@@ -72,7 +72,9 @@ class test_ExpressionTypeResolver_constructorArguments {
 
     @Test
     fun unknown_argument_name__error() {
+        // Q26 (David 2 January 2027): no constructor has the name, reported once as EXP-123 naming the declared constructors
         val e = errors("Disc(nosuch := name) { }", false)
-        assertEquals(listOf("Type 'test.Disc' has no constructor parameter or property 'nosuch'"), e)
+        assertEquals(1, e.size, e.toString())
+        assertTrue(e[0].startsWith("No constructor of 'Disc' takes the arguments (nosuch)"), e.toString())
     }
 }

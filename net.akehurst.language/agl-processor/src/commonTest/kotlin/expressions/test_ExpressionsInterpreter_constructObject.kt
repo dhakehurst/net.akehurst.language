@@ -29,7 +29,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Constructor arguments are matched to the declared constructor by name, otherwise by position.
+ * Constructor arguments are matched to the declared constructor by name only (Q26).
  * Runs the old sync interpreter and both modes of the combined one.
  */
 class test_ExpressionsInterpreter_constructObject {
@@ -77,8 +77,20 @@ class test_ExpressionsInterpreter_constructObject {
     private suspend fun byName_differentTypesReordered(mode: Mode) =
         assertEquals(expected, eval(mode, "Node(labels := List('a'), key := 'k', label := 'l') {}"))
 
-    private suspend fun byPosition_namesDoNotMatch(mode: Mode) =
-        assertEquals(expected, eval(mode, "Node(x := 'l', y := 'k', z := List('a')) {}"))
+    // Q26 (David 2 January 2027): the constructor is chosen by the argument names only, never by position: names that no constructor
+    // takes are an error (EXP-123), and the value is '$nothing'
+    private suspend fun byPosition_namesDoNotMatch(mode: Mode) {
+        val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
+        val og = ObjectGraphAccessorMutatorByReflection(tm, issues, LocationMapDefault())
+        val evc = EvaluationContext.of(emptyMap())
+        val expression = "Node(x := 'l', y := 'k', z := List('a')) {}"
+        val actual = when (mode) {
+            Mode.OLD, Mode.SYNC -> ExpressionsInterpreterOverTypedObjectCombined(og).evaluateStr(evc, expression)
+            Mode.SUSPEND -> ExpressionsInterpreterOverTypedObjectCombined(og).evaluateStrSuspend(evc, expression)
+        }
+        assertTrue(og.isNothing(actual), actual.toString())
+        assertTrue(issues.errors.any { it.code?.value == "EXP-123" }, issues.toString())
+    }
 
     // EC3 (David 22 Dec 2026): an issue, not an exception; the value is '$nothing'
     private suspend fun noArguments_noZeroParameterConstructor(mode: Mode) {
@@ -90,7 +102,7 @@ class test_ExpressionsInterpreter_constructObject {
             Mode.SUSPEND -> ExpressionsInterpreterOverTypedObjectCombined(og).evaluateStrSuspend(evc, "Node() { label := 'l' }")
         }
         assertTrue(og.isNothing(actual), actual.toString())
-        assertTrue(issues.errors.any { it.message.contains("has no declared constructor with 0 parameters") }, issues.toString())
+        assertTrue(issues.errors.any { it.code?.value == "EXP-123" && it.message.contains("Constructor not found for") }, issues.toString())
     }
 
     @Test

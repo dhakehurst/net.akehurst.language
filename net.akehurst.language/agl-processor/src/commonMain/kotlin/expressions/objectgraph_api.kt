@@ -330,6 +330,32 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
     fun endEndWriteJournal(mark: Int, undo: Boolean) {}
 
     /**
+     * DP112b: the number of the last outermost expression evaluation (the outermost part of [beginEndWriteJournal]) made through this
+     * accessor-mutator (any of its fronts), 0 if none; an m2m run gives it to [storingResultOf] for the write that stores that evaluation's result
+     */
+    val lastEvaluation: Long get() = 0L
+
+    /**
+     * DP112b: the writes made until [endStoringResultOf] store the result of the expression evaluation [evaluation] (from [lastEvaluation])
+     * directly; in an m2m run a part may move in them as inside the evaluation. 0: they store no evaluation's result. Returns a mark for
+     * [endStoringResultOf].
+     */
+    fun beginStoringResultOf(evaluation: Long): Long = 0L
+
+    /** DP112b: the end of the writes started by [beginStoringResultOf], which gave [mark] */
+    fun endStoringResultOf(mark: Long) {}
+
+    /**
+     * DP80a, Q27 (Part II 'Asking does not change the model'): an expression that only asks begins (a derivation, a key, a condition, a predicate,
+     * an m2m source template or check); until [endAsking] with the returned mark, an association-end write that would change an object which
+     * existed before the outermost asking began is an ERROR, with nothing changed. Nested calls keep the outermost beginning.
+     */
+    fun beginAsking(): Long = -1L
+
+    /** DP80a: ends the asking begun by the [beginAsking] that returned [mark] */
+    fun endAsking(mark: Long) {}
+
+    /**
      * End of a step (Part I, Def. Domains; GL10: processing one sentence, or one m2m check or enforce run), after resolution and m2m deletion:
      * the tests of the end of a step are made on what this accessor-mutator wrote during the step (DP78a: a non-nullable single-valued
      * association end that the step emptied, or that is on an object the step built, and that is still empty, is an ERROR), and the step's
@@ -358,12 +384,51 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
      */
     fun <T> withValueLookupDomain(roots: List<Any>, body: () -> T): T = body()
 
+    /** as [withValueLookupDomain], for callers that cannot pass a body: [exitValueLookupDomain] must follow (try/finally). By default nothing is done. */
+    fun enterValueLookupDomain(roots: List<Any>) {}
+
+    /** ends the domain given by the last [enterValueLookupDomain]. By default nothing is done. */
+    fun exitValueLookupDomain() {}
+
     /**
      * Value lookups (DP106a): how many times a lookup property has been read through this accessor-mutator (and its fronts), found or not, with or
      * without a search installed; an m2m partner search compares it before and after computing an identity, to know whether the identity reads a
      * lookup of the target. By default 0 (no lookups are read).
      */
     val lookupReadCount: Long get() = 0
+
+    /**
+     * Value lookups (DP109a): runs [body] and gives, with its result, the types of the lookup properties read within it through this
+     * accessor-mutator (and its fronts), one entry per read, found or not; an m2m run uses it to know what such a read searches for.
+     * By default [body] is run and no types are given.
+     */
+    fun <T> recordingLookupReads(body: () -> T): Pair<T, List<TypeInstance>> = Pair(body(), emptyList())
+
+    /** as [recordingLookupReads], for callers that cannot pass a body: gives a mark for [endRecordingLookupReads] (try/finally). By default null. */
+    fun beginRecordingLookupReads(): Any? = null
+
+    /** ends the recording begun by [beginRecordingLookupReads] with [mark]: the types of the lookups read since. By default none. */
+    fun endRecordingLookupReads(mark: Any?): List<TypeInstance> = emptyList()
+
+    /**
+     * Value lookups (DP110a, S10): marks (or, with [pending] false, unmarks) property [propertyName] of [obj] as one whose value waits for a
+     * lookup: until it is set it is not yet known, and each read of it through this accessor-mutator (and its fronts) counts in
+     * [pendingReadCount], so that an m2m run can make the reader wait. By default nothing is done.
+     */
+    fun markPendingProperty(obj: TypedObject, propertyName: String, pending: Boolean) {}
+
+    /**
+     * DP99a, DP115a, DP114 review A9 (m2m, David 1 January 2027): marks (or, with [replaced] false, unmarks) [obj] as an object being replaced.
+     * While marked, a write that would put it, or anything under it (as it is when marked), at another owned place is refused with an ERROR (EXP-162),
+     * and a lookup does not find them. By default nothing is done.
+     */
+    fun markReplaced(obj: TypedObject, replaced: Boolean) {}
+
+    /** DP114 review A9: whether [obj] is marked by [markReplaced], or was under a marked object when it was marked. By default false. */
+    fun isUnderReplaced(obj: TypedObject): Boolean = false
+
+    /** Value lookups (DP110a, S10): how many times a property marked by [markPendingProperty] has been read. By default 0. */
+    val pendingReadCount: Long get() = 0
 
     /** type.allResolvedProperty, cached while in a run (see [beginTypeCache]) */
     fun allResolvedPropertyOf(type: TypeInstance): List<PropertyDeclarationResolved> = type.allResolvedProperty
@@ -500,6 +565,12 @@ inline fun <T> Collection<ObjectGraphAccessorMutator>.withTypeCache(block: () ->
  * It gives the objects of type [type] that a reference with text [name] would find, standing in the object that [context] names,
  * in the domain given by [domainRoots] (identity rule 9).
  */
+/**
+ * Value lookups (DP105a): the roots of a domain given to [ObjectGraphAccessorMutator.withValueLookupDomain] as untyped objects, kept as given (not copied),
+ * so that a domain that grows while the lookups run (the target of an m2m run) is searched as it is at each read
+ */
+interface UntypedDomainRoots : List<Any>
+
 fun interface ValueLookupSearch {
     fun search(context: Any, name: Any, type: TypeInstance, domainRoots: List<Any>): ValueLookupResult
 }
@@ -516,3 +587,12 @@ class ValueLookupResult(
     val problem: String? = null
 )
 
+/** DP80a: [body] evaluated as an expression that only asks (see [ObjectGraphAccessorMutator.beginAsking]) */
+inline fun <T> ObjectGraphAccessorMutator.whileAsking(body: () -> T): T {
+    val mark = beginAsking()
+    try {
+        return body()
+    } finally {
+        endAsking(mark)
+    }
+}

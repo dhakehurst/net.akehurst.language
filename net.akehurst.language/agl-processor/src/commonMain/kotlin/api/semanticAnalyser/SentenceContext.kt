@@ -65,6 +65,9 @@ interface SentenceContext{
     /** identity design v5.1 Part D: the identity index of the domain (the sentences of this context); not part of the context's value (equality, asString) */
     val identityIndex: net.akehurst.language.reference.asm.IdentityIndex
 
+    /** identity review V4: the names of the sentences of this context that found nothing in their own step, tried again at the end of later steps; not part of the context's value */
+    val unresolvedNames: net.akehurst.language.reference.asm.UnresolvedNames
+
     fun newScopeForSentence(sentenceIdentity: Any?): Scope
     fun getScopeForSentenceOrNull(sentenceIdentity: Any?): Scope?
     fun getOrCreateScopeForSentence(sentenceIdentity: Any?): Scope

@@ -113,7 +113,7 @@ internal object AssociationTwoWay {
     }
 
     /** [elements] as a collection of the kind of [end]: a Set or OrderedSet end keeps that kind (its elements are distinct objects) */
-    private fun ofKind(end: EndOfAssociation, elements: List<Any?>): Any = when (end.end.collectionTypeName?.simpleName?.value) {
+    fun ofKind(end: EndOfAssociation, elements: List<Any?>): Any = when (end.end.collectionTypeName?.simpleName?.value) {
         "Set" -> elements.toCollection(LinkedHashSet())
         "OrderedSet" -> elements.toOrderedSet()
         else -> elements
@@ -206,11 +206,24 @@ internal class EndWriteJournal {
         if (0 < _depth) _entries.add(Entry(holder, end, before))
     }
 
-    fun end(mark: Int, undo: Boolean, store: AssociationEndStore) {
+    /**
+     * DP81a with Q28 (David 2 January 2027): undoing, latest first, gives an object that existed before ([isNew] false) its end as it was; an object
+     * built since the mark loses from its end, entry by entry, only the objects that existed before, so links between two new objects stay
+     * ('Owner(pets := List(p, Pet()))' with p old: p leaves x.pets, and x.pets = [q], q.owner = x stay)
+     */
+    fun end(mark: Int, undo: Boolean, store: AssociationEndStore, isNew: (Any) -> Boolean = { false }) {
         if (undo) {
             while (_entries.size > mark) {
                 val e = _entries.removeAt(_entries.lastIndex)
-                store.write(e.holder, e.end, e.before)
+                when {
+                    isNew(e.holder) -> {
+                        val current = store.read(e.holder, e.end)
+                        var v = current
+                        AssociationTwoWay.objectsIn(current).filterNot { isNew(it) }.forEach { o -> v = AssociationTwoWay.without(v, o, e.end) }
+                        if (v !== current) store.write(e.holder, e.end, v)
+                    }
+                    else -> store.write(e.holder, e.end, e.before)
+                }
             }
         }
         _depth--
