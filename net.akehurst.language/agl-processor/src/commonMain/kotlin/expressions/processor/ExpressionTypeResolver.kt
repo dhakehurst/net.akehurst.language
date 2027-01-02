@@ -1703,6 +1703,15 @@ class ExpressionTypeResolver(
         val rhsNothing = rhs == StdLibDefault.NothingType
         // an operand whose type is not known (already reported) is not checked
         val unknown = (lhsNothing.not() && null == lhs.resolvedDefinitionOrNull) || (rhsNothing.not() && null == rhs.resolvedDefinitionOrNull)
+        // B18, Q29 (David 2 January 2027, Part II T-Op): an operand typed Nothing counts as nullable of any type: the other operand selects the
+        // signatures, and the result is the join of their results, made nullable. A signature whose type at the Nothing operand's place is a
+        // variable that the result depends on is left out: the collection row (C<t>, C'<s>, C<t | s>), so 'List<X> + $nothing' is an ERROR
+        // and '$nothing + List<X>' is String?; the String row (String, t, String) does not depend on t, so 'a' + $nothing is String?
+        if (lhsNothing != rhsNothing && unknown.not()) {
+            val fixedOperandTypes = listOf(StdLibDefault.String, StdLibDefault.Integer, StdLibDefault.Real, StdLibDefault.Boolean, StdLibDefault.Timestamp)
+            val results = fixedOperandTypes.mapNotNull { c -> if (lhsNothing) typeOfInfixOperatorOrNull(c, op, rhs) else typeOfInfixOperatorOrNull(lhs, op, c) }
+            return if (results.isEmpty()) null else joinOf(results.map { it.notNullable() }.distinct()).nullable()
+        }
         // Q25 (David 1 Jan 2027, Part II T-Op): an operand typed by a type parameter counts as nullable, since the parameter may be
         // instantiated with a nullable type and the body is typed once for every instantiation ('x: T', '"v=" + x' is String?);
         // a union with a type-parameter alternative at the top level is split into its alternatives before this (see typeOfInfixOperator)
@@ -1764,6 +1773,38 @@ class ExpressionTypeResolver(
         else -> "It needs two numbers (Integer, Real), convert an operand (e.g. 'toInteger')"
     } + " (see 'Operand types of infix operators' in the expressions documentation)."
 
+    /**
+     * Q26 (David 2 January 2027, Part II 'Which constructor'): the one declared constructor whose parameter names include every argument name written
+     * and whose parameters without a default are all written; none or several is an ERROR naming the declared constructors (null then, and for a type
+     * that declares no constructor). The choice does not depend on the argument types or values, nor on the order of declaration.
+     */
+    private fun CreateObjectExpression.chosenConstructorOrNull(constructors: List<ConstructorDefinition>): ConstructorDefinition? {
+        if (constructors.isEmpty()) return null
+        val given = this.constructorArguments.map { it.variable.name }.toSet()
+        val fitting = constructors.filter { c ->
+            val names = c.parameters.map { it.name.value }.toSet()
+            names.containsAll(given) && c.parameters.all { null != it.defaultValue || it.name.value in given }
+        }
+        if (1 == fitting.size) return fitting.first()
+        if (checkCreatedObjectProperties) {
+            val typeName = this.possiblyQualifiedTypeName.value
+            val declared = constructors.joinToString { c -> "(${c.parameters.joinToString { p -> p.name.value + if (null != p.defaultValue) " = .." else "" }})" }
+            val written = given.joinToString()
+            when {
+                fitting.isEmpty() -> issues.error(
+                    _location, ExpressionsIssues.EXP_123_CONSTRUCTOR_NOT_FOUND,
+                    "No constructor of '$typeName' takes the arguments ($written): it needs a constructor with every argument name written and every parameter without a default given; declared constructors are: $declared"
+                )
+                else -> issues.error(
+                    _location, ExpressionsIssues.EXP_123_CONSTRUCTOR_NOT_FOUND.code,
+                    "${fitting.size} constructors of '$typeName' take the arguments ($written): ${fitting.joinToString { c -> "(${c.parameters.joinToString { it.name.value }})" }}; declared constructors are: $declared",
+                    "Give an argument that tells them apart (see 'Which constructor' in the types documentation)."
+                )
+            }
+        }
+        return null
+    }
+
     fun CreateObjectExpression.typeOfCreateObjectExpressionFor(self: TypeInstance): TypeInstance {
         val createdDef = when (typeLookup) {
             null -> typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(this.possiblyQualifiedTypeName)
@@ -1785,11 +1826,13 @@ class ExpressionTypeResolver(
         // VN9: the type arguments written, e.g. Reference<T>() { ... }
         val created = createdDef?.type(this.typeArguments.map { it.typeOfTypeReference().asTypeArgument }) ?: StdLibDefault.NothingType
         // the constructor arguments 'T(a := e)': each e is typed (for its issues), and checked as the property assignments are (below)
-        val constructorParameters = when (createdDef) {
-            is DataType -> createdDef.constructors.flatMap { it.parameters }
-            is ValueType -> createdDef.constructors.flatMap { it.parameters }
+        val declaredConstructors = when (createdDef) {
+            is DataType -> createdDef.constructors
+            is ValueType -> createdDef.constructors
             else -> emptyList()
         }
+        val chosen = chosenConstructorOrNull(declaredConstructors)
+        val constructorParameters = chosen?.parameters ?: declaredConstructors.flatMap { it.parameters }
         for (arg in this.constructorArguments) {
             val name = arg.variable.name
             val before = issues.mark()
@@ -1805,7 +1848,8 @@ class ExpressionTypeResolver(
             if (checkCreatedObjectProperties.not() || created == StdLibDefault.NothingType || issues.hasIssuesRaisedSince(LanguageIssueKind.ERROR, before)) continue
             val owner = created.signature(contextNamespace, 0)
             when {
-                null == expected -> issues.error(_location, ExpressionsIssues.EXP_023_NO_CONSTRUCTOR_PARAMETER, "Type '$owner' has no constructor parameter or property '$name'")
+                // with declared constructors an unknown name means no constructor fits: that is reported once, as EXP-123 (Q26)
+                null == expected -> if (declaredConstructors.isEmpty()) issues.error(_location, ExpressionsIssues.EXP_023_NO_CONSTRUCTOR_PARAMETER, "Type '$owner' has no constructor parameter or property '$name'")
                 null == expected.resolvedDefinitionOrNull -> Unit
                 null != param && null == pd && arg.isReference ->
                     issues.error(_location, ExpressionsIssues.EXP_024_REF_ARGUMENT_NOT_REF, "'&$name := ...': constructor parameter '$name' of '$owner' does not define a 'ref' property, '&' sets the reference of a 'ref' property")

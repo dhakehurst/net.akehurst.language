@@ -36,7 +36,11 @@ class test_AssociationTwoWay {
         val typesStr = """
             namespace test
               import std
-              data Person { }
+              data Person {
+                drv spareCar: Car? = Car() { owner := ${'$'}self }
+                drv freshPerson: Person? = Person() { car := List(Car() { }) }
+                drv firstCarOwned: Integer = car.count({ c -> (Car() { owner := ${'$'}self }) != c })
+              }
               data Car { }
               data Passport { }
               data Whole { }
@@ -260,6 +264,59 @@ class test_AssociationTwoWay {
         assertTrue(issues.errors.isNotEmpty())
         assertEquals(listOf(untypedOf(am, p1)), am.objects(c, "owner"))
         assertEquals(listOf(untypedOf(am, c)), am.objects(p1, "car"))
+    }
+
+    // DP80a, Q27 (David 31 December 2026, 2 January 2027): an expression that only asks does not change the model
+    @Test
+    fun a_derivation_may_not_link_to_an_older_object__DP80a() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        val p = am.new("Person")
+        val c = am.new("Car")
+        am.setProperty(c, "owner", p)
+        assertTrue(am.isNothing(am.getProperty(p, "spareCar")))
+        assertEquals(listOf("EXP-163"), issues.errors.map { it.code?.value }, issues.toString())
+        assertEquals(listOf(untypedOf(am, c)), am.objects(p, "car"), "nothing is changed")
+    }
+
+    @Test
+    fun a_derivation_may_link_new_objects_to_each_other__DP80a() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        val p = am.new("Person")
+        val fresh = am.getProperty(p, "freshPerson")
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+        assertEquals(1, am.objects(fresh, "car").size)
+    }
+
+    @Test
+    fun a_predicate_may_not_link_to_an_older_object__DP80a() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        val p = am.new("Person")
+        val c = am.new("Car")
+        am.setProperty(c, "owner", p)
+        am.getProperty(p, "firstCarOwned")
+        assertTrue(issues.errors.any { it.code?.value == "EXP-163" }, issues.toString())
+        assertEquals(listOf(untypedOf(am, c)), am.objects(p, "car"), "nothing is changed")
+    }
+
+    // Q28 (David 2 January 2027): the undo removes only links that reach an object that existed before; links between two new objects stay
+    @Test
+    fun an_undo_keeps_the_links_between_new_objects__Q28() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        am.beginStep()
+        val c = am.new("Car") // built before the caught part
+        val mark = am.beginEndWriteJournal()
+        val x = am.new("Person")
+        val q = am.new("Car")
+        am.setProperty(x, "car", am.list(c, q))
+        assertEquals(listOf(untypedOf(am, x)), am.objects(c, "owner"))
+        am.endEndWriteJournal(mark, true)
+        assertEquals(emptyList(), am.objects(c, "owner"), "the old car leaves the new person")
+        assertEquals(listOf(untypedOf(am, q)), am.objects(x, "car"), "the link between the two new objects stays")
+        assertEquals(listOf(untypedOf(am, x)), am.objects(q, "owner"))
     }
 
     @Test

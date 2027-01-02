@@ -227,8 +227,8 @@ object ExpressionsIssues {
     /** An object is created of a type that is not a data type or value type. */
     val EXP_122_NOT_CREATABLE = LanguageIssueDefinition("EXP-122", null)
 
-    /** No constructor of the type takes the arguments given. */
-    val EXP_123_CONSTRUCTOR_NOT_FOUND = LanguageIssueDefinition("EXP-123", "Give the arguments of one of the constructors listed in the message.")
+    /** No constructor of the type takes the arguments given (Q26: chosen by the argument names), or several do. */
+    val EXP_123_CONSTRUCTOR_NOT_FOUND = LanguageIssueDefinition("EXP-123", "Give the arguments of one of the constructors listed in the message (see 'Which constructor' in the types documentation).")
 
     /** An arithmetic operation on Reals whose result is not finite (overflow, or an operand that is not finite). */
     val EXP_124_REAL_NOT_FINITE = LanguageIssueDefinition("EXP-124", "A Real is always finite: keep the values in range, or check them first (see 'Partial operations' in the expressions documentation).")
@@ -340,4 +340,7 @@ object ExpressionsIssues {
 
     /** DP113a: at the end of a step, an object that stays in the result lost a part to an implicit move out of a temporary. */
     val EXP_159_PART_MOVED_AWAY = LanguageIssueDefinition("EXP-159", "A part was taken out of an object that is kept: build a new object for the second place, or hold the part there by a 'ref' property (see 'Moving out of a temporary' in the types documentation).")
+
+    /** DP80a, Q27: while an expression only asks (a derivation, key, condition, predicate, m2m source template or check), an association-end write would change an object that existed before. */
+    val EXP_163_CHANGED_WHILE_ASKING = LanguageIssueDefinition("EXP-163", "An expression that only asks (a derivation, a key, a condition, a predicate) must not change the model: build new objects that link only to each other, or move the change into a construction or an enforce step (see 'Asking does not change the model' in the expressions documentation).")
 }

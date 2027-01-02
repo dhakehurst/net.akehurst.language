@@ -253,6 +253,9 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
 
         /** DP81a with implicit moves: the order in which the objects of the current step were built, to find those built in a caught part */
         internal var allocationCount: Long = 0
+
+        /** DP80a: while an expression only asks, the allocation count when the outermost asking expression began (objects up to it existed before), else -1 */
+        internal var askingSince: Long = -1
         internal val allocation = net.akehurst.language.agl.simple.IdentityMap<Any, Long>()
 
         /** DP112b: an m2m run, where an object moves only inside the expression evaluation that built it and its old owner ([beginStep]) */
@@ -376,7 +379,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             null != derivation -> {
                 val e = net.akehurst.language.types.processor.TypesDefiningExpressions.parse(derivation)
                     ?: return issueErrorReturnNothing(null, ExpressionsIssues.EXP_152_DERIVED_WITHOUT_DERIVATION, "The derivation of '$propertyName' does not parse: '$derivation'")
-                withMemberRead(obj, propertyName) { _definingInterpreter.evaluateExpression(EvaluationContext.ofSelf(tobj), e) }
+                // DP80a: a derivation only asks
+                withMemberRead(obj, propertyName) { whileAsking { _definingInterpreter.evaluateExpression(EvaluationContext.ofSelf(tobj), e) } }
             }
             obj.property.containsKey(PropertyValueName(propertyName)) -> null
             else -> issueErrorReturnNothing(
@@ -866,6 +870,9 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             )
             return false
         }
+        // DP80a, Q27: while an expression only asks, no end write may change an object that existed before the asking began
+        // the ERROR is given; the asking evaluation fails (Part II: the result is an error), with nothing changed
+        if (refusedWhileAsking(writes, "Setting '${end.name}' of '${typeNameForIssue(tobj)}'")) throw EvaluationFailedException("end write refused while asking")
         // G1: no object may come to own itself; owned at most once
         val placements = writes.filter { it.end.isComposite }.map { w -> OwnedPlacement(w.holder, w.end.name, AssociationTwoWay.objectsIn(w.value)) }
         placements.forEach { pl ->
@@ -1343,7 +1350,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
 
     override fun endEndWriteJournal(mark: Int, undo: Boolean) {
         val (takeOutMark, allocationMark) = _takeOutMarks.removeLast()
-        _endWriteJournal.end(mark, undo, associationEndStore)
+        // Q28: only links that reach an object that existed before the part are undone; links between two objects built meanwhile stay
+        _endWriteJournal.end(mark, undo, associationEndStore) { o -> (core.allocation[o] ?: 0L) > allocationMark }
         if (undo) undoTakeOuts(takeOutMark, allocationMark)
         _journalDepth--
         core.evaluationDepth--
@@ -1423,7 +1431,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
 
     /** the objects that [obj] holds at its owned place [name] (a 'cmp' property or a 'cmp' end) */
     private fun ownedAt(obj: Any, td: StructuredType, name: String): List<Any> {
-        val end = EndOfAssociation.findOrNull(typesDomain, td, name)
+        val place = placeOf(td, name)
+        val end = place.end
         val stored = when {
             null != end -> associationEndStore.read(obj, end)
             obj is AsmStructure -> obj.getPropertyOrNull(PropertyValueName(name))
@@ -1434,10 +1443,20 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             }
         }
         if (null != end) return AssociationTwoWay.objectsIn(stored).filterNot { isPlainValue(it) }
-        val p = td.findAllPropertyOrNull(PropertyName(name))
+        val p = place.property
         // a place that is not an owned property (e.g. read for reachability, DP112b) gives every object it holds
-        return if (null == p || (p.isComposite.not() && holdsCmpTupleField(p.typeInstance).not())) AssociationTwoWay.objectsIn(stored).filterNot { isPlainValue(it) }
+        return if (null == p || place.owned.not()) AssociationTwoWay.objectsIn(stored).filterNot { isPlainValue(it) }
         else ownedObjectsIn(stored, p.typeInstance, p.isComposite)
+    }
+
+    /** what [ownedAt] needs to know of a place, found once per type and name (the ownership checks walk the owned objects on every write) */
+    private class PlaceInfo(val end: EndOfAssociation?, val property: PropertyDeclaration?, val owned: Boolean)
+
+    private val _placeInfoCache = HashMap<Pair<QualifiedName, String>, PlaceInfo>()
+
+    private fun placeOf(td: StructuredType, name: String): PlaceInfo = _placeInfoCache.getOrPut(Pair(td.qualifiedName, name)) {
+        val p = td.findAllPropertyOrNull(PropertyName(name))
+        PlaceInfo(EndOfAssociation.findOrNull(typesDomain, td, name), p, null != p && (p.isComposite || holdsCmpTupleField(p.typeInstance)))
     }
 
     // --- 'cmp' tuple fields are owned places (Part I, moving out of a temporary; the definition thread 1 Jan 2027) ---
@@ -1454,12 +1473,12 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         }
     }
 
-    private var _holdsCmpTupleFieldCache = mapOf<TypeInstance, Boolean>()
+    private val _holdsCmpTupleFieldCache = HashMap<TypeInstance, Boolean>()
 
     /** true if a tuple type at any depth of [ti] has a field marked 'cmp' */
     private fun holdsCmpTupleField(ti: TypeInstance): Boolean = _holdsCmpTupleFieldCache[ti] ?: tupleTypesIn(ti)
         .any { tt -> tt.typeArguments.any { f -> (f as? TypeArgumentNamed)?.characteristics?.contains(PropertyCharacteristic.COMPOSITE) == true } }
-        .also { _holdsCmpTupleFieldCache = _holdsCmpTupleFieldCache + (ti to it) }
+        .also { _holdsCmpTupleFieldCache[ti] = it }
 
     /**
      * the objects that the value [stored] of an owned place of static type [ti] owns: with [cmp] every object it holds (in collections at any depth,
@@ -1917,10 +1936,24 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         return result
     }
 
-    /** E-New: a new object's ends were set without their opposites; writes the opposites (Part II, E-New) */
-    internal fun writeOppositesOfNew(td: StructuredType, obj: Any) {
+    /**
+     * E-New: a new object's ends were set without their opposites; writes the opposites (Part II, E-New). False if a write is refused because
+     * an expression only asks (DP80a): then nothing is changed (the new object's end is emptied again) and the creation fails
+     */
+    internal fun writeOppositesOfNew(td: StructuredType, obj: Any): Boolean {
         // DP78a: the required single ends of a built object are tested at the end of the step
         classOwnedEndsOf(td).forEach { end -> if (end.isRequiredSingle) core.stepRequiredEnds.add(Pair(obj, end)) }
+        // DP80a: all or nothing over the new object's ends
+        if (0L <= core.askingSince) {
+            val all = classOwnedEndsOf(td).flatMap { end ->
+                val stored = associationEndStore.read(obj, end)
+                if (AssociationTwoWay.objectsIn(stored).isEmpty()) emptyList() else AssociationTwoWay.plan(associationEndStore, obj, end, stored, old = emptyList()).drop(1)
+            }
+            if (refusedWhileAsking(all, "Creating a '${td.name.value}'")) {
+                classOwnedEndsOf(td).forEach { end -> associationEndStore.write(obj, end, AssociationTwoWay.emptyOf(end)) }
+                return false
+            }
+        }
         classOwnedEndsOf(td).forEach { end ->
             val stored = associationEndStore.read(obj, end)
             if (AssociationTwoWay.objectsIn(stored).isNotEmpty()) {
@@ -1931,6 +1964,37 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                 writes.filter { it.end.isComposite }.forEach { w -> recordOwnerPlaces(w.holder, w.end.name, AssociationTwoWay.objectsIn(w.value)) }
             }
         }
+        return true
+    }
+
+    // --- DP80a, Q27: asking does not change the model ---
+
+    override fun beginAsking(): Long {
+        val before = core.askingSince
+        if (before < 0L) core.askingSince = core.allocationCount
+        return before
+    }
+
+    override fun endAsking(mark: Long) {
+        core.askingSince = mark
+    }
+
+    /**
+     * DP80a (David 31 December 2026), Q27 (2 January 2027): while an expression only asks, an association-end write that would change an object
+     * which existed before that asking expression began is an ERROR, with nothing changed (also one that a std or bound Kotlin implementation makes
+     * through this accessor); links only between objects built during the asking are allowed. True (and reported) if [writes] are refused.
+     */
+    private fun refusedWhileAsking(writes: List<EndWrite>, what: String): Boolean {
+        val mark = core.askingSince
+        if (mark < 0L) return false
+        val changed = writes.firstOrNull { w ->
+            (core.allocation[w.holder] ?: 0L) <= mark && AssociationTwoWay.sameObjects(associationEndStore.read(w.holder, w.end), w.value).not()
+        } ?: return false
+        issues.error(
+            null, ExpressionsIssues.EXP_163_CHANGED_WHILE_ASKING,
+            "$what would change the association end '${changed.end.name}' of a '${typeFor(changed.holder, StdLibDefault.AnyType).typeName.value}' that existed before, while the expression only asks: nothing is changed"
+        )
+        return true
     }
 
     // --- Suspend ---
@@ -2044,6 +2108,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             is UnionType -> error("Should not create an instance of a UnionType")
             else -> error("Unsupported subtype of TypeDefinition: '${typeDef::class.simpleName}'")
         }
+        // DP80a: an object built while an expression only asks, outside a step, is known as new to that asking expression
+        if (0L == core.currentStep && 0L <= core.askingSince) core.allocation[obj] = ++core.allocationCount
         // the object is built in the current step (Part I, places that count)
         if (0L != core.currentStep) {
             when (obj) {
