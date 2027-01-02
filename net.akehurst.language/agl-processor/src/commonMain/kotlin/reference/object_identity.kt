@@ -156,7 +156,12 @@ class ObjectIdentities(
      * true: an identity computed on the way (a held object, a uniqueness parent) is kept with its AsmStructure; only for the one that owns the step
      * (semantic analysis), which knows the owners and the references definition
      */
-    private val keep: Boolean = false
+    private val keep: Boolean = false,
+    /**
+     * false: the identity kept with an AsmStructure is not used, every identity is computed (m2m stage E: the partner search compares identities on the
+     * target as it is when the search runs, with the owners the run knows, DP102a; a kept identity may have been computed before the object had its owner)
+     */
+    private val useKept: Boolean = true
 ) {
 
     enum class Moment {
@@ -207,7 +212,7 @@ class ObjectIdentities(
 
     /** the identity of [obj]: the one kept with it, else computed now (at the end of a step: held objects first) */
     fun identityOf(obj: Any, moment: Moment = Moment.END_OF_STEP): ObjectIdentity {
-        val kept = (obj as? AsmStructureSimple)?.objectIdentity
+        val kept = if (useKept) (obj as? AsmStructureSimple)?.objectIdentity else null
         return when {
             null != kept -> kept
             keep -> computeAndKeep(obj, moment)
@@ -225,6 +230,14 @@ class ObjectIdentities(
     /** computes the identity of [obj] (rules 2, 3 and 6), not kept */
     fun compute(obj: Any, moment: Moment): ObjectIdentity {
         val def = definitionOf(obj) ?: return ObjectIdentity.None
+        return computeWith(obj, def, moment)
+    }
+
+    /**
+     * computes the identity of [obj] by the definition [def] (rules 2, 3 and 6), not kept; for an object whose runtime type has [def], or one made
+     * only to compute the identity an object would have (m2m rule 11: the object a template would build, at its place)
+     */
+    fun computeWith(obj: Any, def: IdentityDefinition, moment: Moment): ObjectIdentity {
         if (_computing.containsKey(obj)) {
             // a circle: every object on it has no identity (rule 3), the caller reports them (objectsInCircles)
             val i = _stack.indexOfFirst { it === obj }

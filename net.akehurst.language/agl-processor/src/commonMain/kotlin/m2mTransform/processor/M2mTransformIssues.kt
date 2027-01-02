@@ -256,7 +256,7 @@ object M2mTransformIssues {
     val M2M_115_PARTNER_IDENTITY_NOT_KNOWN = LanguageIssueDefinition("M2M-115", "Give the template the values the identity reads, as constructor arguments, and its place (see 'Updating existing targets' in the m2m documentation).")
 
     /** #93 (A6): an existing object with the identity or 'idn' key of the object to enforce does not fit the template. */
-    val M2M_116_PARTNER_DOES_NOT_FIT = LanguageIssueDefinition("M2M-116", "Change the type of the object in the target model, or the rule (see 'Updating existing targets' in the m2m documentation).")
+    val M2M_116_PARTNER_DOES_NOT_FIT = LanguageIssueDefinition("M2M-116", "Turn the deletion switch on, so that the object is replaced, or change the type of the object in the target model, or the rule (see 'Updating existing targets' in the m2m documentation).")
 
     /** #93 (Q11): the corresponding object differs in a 'val' property: it is left unchanged. */
     val M2M_117_VAL_DIFFERS = LanguageIssueDefinition("M2M-117", "Declare the property 'var', or remove the object from the target model so that it is built again (see 'Updating existing targets' in the m2m documentation).")
@@ -327,6 +327,12 @@ object M2mTransformIssues {
     /** DP58e Z2 (2) (David 30 Dec 2026): several input objects would be the partner of a top binding by identity, each at its own place */
     /** DP89a (David 31 Dec 2026): an extra linked by a kept object at an end that unlinking would break ('val', read by its key, non-nullable single) */
     val M2M_139_LINK_NOT_REMOVABLE = LanguageIssueDefinition("M2M-139", "Make the kept object's association end 'var' (and nullable if single-valued) and not read by its key, or relate the object (see 'Unmatched targets and the deletion switch' in the m2m documentation).")
+
+    /** DP99a (David 31 Dec 2026), deletion switch on: the partner of another type cannot be replaced where it stands (found at the search) */
+    val M2M_140_PARTNER_NOT_REPLACEABLE = LanguageIssueDefinition("M2M-140", "Make the property or association end that holds the object 'var' and nullable (and not read by a key), or change the type of the object in the target model, or the rule (see 'Updating existing targets' in the m2m documentation).")
+
+    /** DP99a, deletion switch on: the replaced partner of another type cannot be deleted at the end of the run (related by another binding, or referred to) */
+    val M2M_141_REPLACED_PARTNER_KEPT = LanguageIssueDefinition("M2M-141", "Let the special rule extend the general one, or remove the reference to the replaced object (see 'Updating existing targets' in the m2m documentation).")
 
     val M2M_133_TOP_PARTNER_AMBIGUOUS = LanguageIssueDefinition("M2M-133", "Give the owner of the object in the rule's target template, so that only the objects in that owner are candidates (see 'Updating existing targets' in the m2m documentation).")
 }

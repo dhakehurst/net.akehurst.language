@@ -229,6 +229,9 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         /** E-PropD's set R for lookups: the (value, lookup property) pairs being read, re-entry tested by == (value equality) */
         internal val lookupsBeingRead = mutableListOf<Pair<Any, String>>()
 
+        /** DP106a: the number of lookup property reads so far ([lookupReadCount]) */
+        internal var lookupReads: Long = 0
+
         /** DP113a: the take-outs of implicit moves made in the current step, tested by [endOfStep]; an undo (DP81a) removes its own */
         internal val stepTakeOuts = mutableListOf<TakeOut>()
 
@@ -426,6 +429,17 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
     override fun objectIdentityOf(obj: Any): ObjectIdentity {
         val identities = core.objectIdentities ?: ObjectIdentities(core.identityDefinitions, withIssues(IssueHolder(LanguageProcessorPhase.ALL))).also { core.objectIdentities = it }
         return identities.identityOf(obj, ObjectIdentities.Moment.END_OF_STEP)
+    }
+
+    override fun identitiesWithOwners(ownerOf: (Any) -> Any?, keep: Boolean): ObjectIdentities {
+        val lookup = crossReferenceDomain?.let { CrossReferenceLookup(it, typesDomain) }
+        return ObjectIdentities(
+            core.identityDefinitions, withIssues(IssueHolder(LanguageProcessorPhase.ALL)),
+            ownerOf = ownerOf,
+            hasDeclaredScope = { t -> true == lookup?.isScopeDefinedFor(t.qualifiedName) },
+            keep = keep,
+            useKept = keep
+        )
     }
 
     /** only with a references definition: without one the identity lines are not known, so nothing is kept (the identity is computed when needed) */
@@ -986,6 +1000,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
 
     // --- value lookups (Part I W14 "Lookup properties", David 1 January 2027) ---
 
+    override val lookupReadCount: Long get() = core.lookupReads
+
     override fun installValueLookupSearch(search: net.akehurst.language.objectgraph.api.ValueLookupSearch?) {
         core.valueLookupSearch = search
     }
@@ -1022,6 +1038,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
      */
     private fun lookupRead(tobj: TypedObject, property: PropertyDeclaration, propertyName: String): TypedObject {
         val value = untyped(tobj)
+        core.lookupReads++
         val what = "lookup '$propertyName' of '${tobj.type.typeName.value}'"
         if (core.lookupsBeingRead.any { it.second == propertyName && it.first == value }) return issueErrorReturnNothing(
             null, ExpressionsIssues.EXP_153_MEMBER_REENTERED, "Reading $what leads back to reading it again on the same value"

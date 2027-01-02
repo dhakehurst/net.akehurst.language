@@ -1604,6 +1604,11 @@ class M2mTransformInterpreterCombined(
                         "Check of direction '${direction.value}' tried $maxCheckChoices choices of partners and none held; other choices were not tried, so the transform may hold for one of them."
                     )
                     unmatched.addAll(dirUnmatched)
+                    // Part III "Partner by identity": check makes the same duplicate check as enforce (identity design v5.1 rule 7 on the model of the
+                    // direction, with the owners its objects have; nothing is kept with the objects)
+                    domainAccessorMutator[direction]?.let { og ->
+                        M2mTargetPartners.identitiesAndDuplicates(og, allGraphs[direction] ?: emptyList(), keep = false, skip = { false }) { code, message -> issues.error(null, code, message) }
+                    }
                     topRules.forEach { rule ->
                         val oc = m2mExecution.checkOutcome[rule]
                         ruleChecks.add(
@@ -2757,7 +2762,11 @@ class M2mTransformInterpreterCombined(
      * Returns the deleted top-level input objects.
      */
     private fun deleteUnmatchedTargets(m2mExecution: M2mTransformExecution, partners: M2mTargetPartners, unowned: List<TypedObject>): List<TypedObject> {
-        if (m2mExecution.issues.errors.isNotEmpty()) return emptyList() // W2: nothing is deleted when the run has an ERROR
+        if (m2mExecution.issues.errors.isNotEmpty()) {
+            // W2: nothing is deleted when the run has an ERROR, so a replaced object (DP99a) stands at its place as before
+            partners.placeReplacements(back = true)
+            return emptyList()
+        }
         val og = m2mExecution.targetAccessorMutator
         val tgt = m2mExecution.targetDomainRef
         val topRules = m2mExecution.targetTransform.topRule
@@ -2769,11 +2778,24 @@ class M2mTransformInterpreterCombined(
         // DP89a, DP81a: the two-way unlinking of association ends is recorded, so that it can be undone exactly (D4)
         val journal = og.beginEndWriteJournal()
         var applied = false
+        // DP99a (David 31 Dec 2026): after all units, a replaced partner of another type is deleted as an extra is, if no other binding relates to
+        // it and nothing kept refers to it; otherwise an ERROR for the binding, nothing is deleted, and it stands at its place as before
+        if (partners.replacements().isNotEmpty()) {
+            val tested = partners.testReplacements { message -> m2mExecution.issues.error(null, M2mTransformIssues.M2M_141_REPLACED_PARTNER_KEPT, message) }
+            if (null == tested) {
+                og.endEndWriteJournal(journal, false)
+                partners.placeReplacements(back = true)
+                return emptyList()
+            }
+            tested.first.apply(tested.second, undo)
+            applied = true
+            tested.second.deleted.forEach { c -> m2mExecution.evaluationTrace("deleted (deletion switch on): the replaced ${placeText(og, c)}") }
+        }
         var rounds = 0
         while (rounds++ < 1000) {
-            val roots = (partners.existingRoots + partners.builtTop() + unowned).filterNot { isDeletedTop(it) }
+            val roots = (partners.currentRoots() + unowned).filterNot { isDeletedTop(it) }
             val model = M2mUnmatchedTargets(og, roots) { partners.isMatchedOrBuilt(it) }
-            val top = partners.existingRoots.filter { o -> isDeletedTop(o).not() && partners.isMatchedOrBuilt(o).not() && topRules.any { r -> targetMatchesCalledRule(m2mExecution, r, tgt, og, o) } }
+            val top = partners.existingRoots.filter { o -> isDeletedTop(o).not() && partners.isReplaced(o).not() && partners.isMatchedOrBuilt(o).not() && topRules.any { r -> targetMatchesCalledRule(m2mExecution, r, tgt, og, o) } }
                 .map { M2mUnmatchedTargets.Candidate(it, null, null, -1) }
             // the extras of related collections still in their collection, at their position now
             val inCollections = partners.relatedExtrasList().mapNotNull { e ->
@@ -2803,6 +2825,8 @@ class M2mTransformInterpreterCombined(
         if (m2mExecution.issues.errors.size > errorsBefore) {
             og.endEndWriteJournal(journal, true)
             undo.asReversed().forEach { (owner, property, value) -> og.setProperty(owner, property, value) }
+            // DP99a: nothing is deleted, so a replaced object stands at its place as before
+            partners.placeReplacements(back = true)
             m2mExecution.evaluationTrace("deletions undone (deletion switch on): the end re-check reports ERRORs on the model after them")
             return emptyList()
         }
@@ -2992,6 +3016,8 @@ class M2mTransformInterpreterCombined(
         }
         var unowned = emptyList<TypedObject>()
         var deletedTop = emptyList<TypedObject>()
+        var replacedTop = emptyList<Pair<TypedObject, TypedObject>>()
+        var withdrawn = emptyList<TypedObject>()
         m2mExecution.evaluationStep(TraceStepKind.TRANSFORM, targetTransform, ruleArguments, { "transform '${targetTransform.qualifiedName.value}' to domain '${targetDomainRef.value}'" }) {
             // the types do not change during a transform, so type lookups are cached
             call.allFronts.withTypeCache {
@@ -3000,7 +3026,7 @@ class M2mTransformInterpreterCombined(
                     else -> {
                         m2mExecution.enforceDomainGraphs = domainGraphs
                         // #93 (Q1, David 29 Dec 2026): the objects given in the target domain are the existing target model
-                        val partners = M2mTargetPartners(m2mExecution.targetAccessorMutator, domainGraphs[targetDomainRef] ?: emptyList())
+                        val partners = M2mTargetPartners(m2mExecution.targetAccessorMutator, domainGraphs[targetDomainRef] ?: emptyList(), deleteUnmatched)
                         m2mExecution.targetPartners = partners
                         partners.onBuilt = { o -> m2mExecution.objectBuilt(o) }
                         warnSourcesOnlyContained(m2mExecution, targetTransform.topRule, domainGraphs)
@@ -3025,9 +3051,15 @@ class M2mTransformInterpreterCombined(
                             resolveDeferredRefCalls(m2mExecution, executeRule)
                             if (m2mExecution.appliedBindings.values.sumOf { it.size } == before) break
                         }
+                        // DP99a: the objects that replace partners of another type stand at their places (the replaced ones are not there)
+                        partners.placeReplacements()
                         recheckUsedWhens(m2mExecution)
                         recheckAppliedTargets(m2mExecution, partners)
                         unowned = unownedCalledTargets(m2mExecution, domainGraphs[targetDomainRef] ?: emptyList())
+                        // identity design v5.1 Part D, rule 10 (ii), (iii): the target's identities with their owners, its index, duplicates (before deletion)
+                        partners.identitiesAtEndOfRun(partners.existingRoots + partners.builtTop() + unowned) { code, message ->
+                            m2mExecution.issues.error(null, code, message)
+                        }
                         when {
                             // Q10, switch off: the existing objects that no binding corresponds to are kept, with a WARNING
                             deleteUnmatched.not() -> partners.unmatched().forEach { o ->
@@ -3036,6 +3068,9 @@ class M2mTransformInterpreterCombined(
 
                             else -> deletedTop = deleteUnmatchedTargets(m2mExecution, partners, unowned)
                         }
+                        // DP99a: a replaced top-level object is replaced in the result by the new one, at its position
+                        replacedTop = partners.replacements()
+                        withdrawn = partners.withdrawn()
                     }
                 }
             }
@@ -3044,9 +3079,10 @@ class M2mTransformInterpreterCombined(
         // ID1: the created objects are complete, so what depends on the whole target graph is finished (e.g. identities given by scopes)
         // the deletion switch on: deleted top-level objects are not in the result
         val given = (domainGraphs[targetDomainRef] ?: emptyList()).filter { g -> deletedTop.none { it === g } }
-        m2mExecution.targetAccessorMutator.endOfStep(m2mExecution.issues, M2MTransformResult(IssueHolder(LanguageProcessorPhase.INTERPRET), m2mExecution.records, targetDomainRef, given, unowned).targets)
-        m2mExecution.targetAccessorMutator.objectGraphComplete(M2MTransformResult(IssueHolder(LanguageProcessorPhase.INTERPRET), m2mExecution.records, targetDomainRef, given, unowned).targets)
-        return M2MTransformResult(call.finish(), m2mExecution.records, targetDomainRef, given, unowned)
+            .map { g -> replacedTop.firstOrNull { (old, _) -> old.untyped === g.untyped }?.second ?: g }
+        m2mExecution.targetAccessorMutator.endOfStep(m2mExecution.issues, M2MTransformResult(IssueHolder(LanguageProcessorPhase.INTERPRET), m2mExecution.records, targetDomainRef, given, unowned, withdrawn).targets)
+        m2mExecution.targetAccessorMutator.objectGraphComplete(M2MTransformResult(IssueHolder(LanguageProcessorPhase.INTERPRET), m2mExecution.records, targetDomainRef, given, unowned, withdrawn).targets)
+        return M2MTransformResult(call.finish(), m2mExecution.records, targetDomainRef, given, unowned, withdrawn)
     }
 
     /**
@@ -3583,6 +3619,14 @@ class M2mTransformInterpreterCombined(
             is PartnerAnswer.None -> {
                 partners.built(built, place?.first)
                 if (isTop) partners.builtForTop(built, null, null)
+                built
+            }
+
+            // DP99a (deletion switch on): the built object replaces the partner of another type
+            is PartnerAnswer.Replace -> {
+                partners.built(built, place?.first)
+                if (isTop) partners.builtForTop(built, null, null)
+                partners.replaced(answer.old, built)
                 built
             }
 

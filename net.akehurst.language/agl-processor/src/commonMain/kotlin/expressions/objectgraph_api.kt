@@ -374,6 +374,13 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
      */
     fun <T> withValueLookupDomain(roots: List<Any>, body: () -> T): T = body()
 
+    /**
+     * Value lookups (DP106a): how many times a lookup property has been read through this accessor-mutator (and its fronts), found or not, with or
+     * without a search installed; an m2m partner search compares it before and after computing an identity, to know whether the identity reads a
+     * lookup of the target. By default 0 (no lookups are read).
+     */
+    val lookupReadCount: Long get() = 0
+
     /** type.allResolvedProperty, cached while in a run (see [beginTypeCache]) */
     fun allResolvedPropertyOf(type: TypeInstance): List<PropertyDeclarationResolved> = type.allResolvedProperty
 
@@ -422,6 +429,13 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
      * types and the references definition this accessor-mutator knows; null if this accessor-mutator does not compute identities
      */
     fun objectIdentityOf(obj: Any): net.akehurst.language.reference.asm.ObjectIdentity? = null
+
+    /**
+     * identity design v5.1 rule 11 (m2m stage E): computes identities (rules 2, 3, 6) from the identity definitions this accessor-mutator knows, with the
+     * owners given by [ownerOf], on the objects as they are now (identities kept with AsmStructures are not used); null if this accessor-mutator does
+     * not compute identities. [keep]: what is computed is kept with the AsmStructures (and read from them), for the end of an m2m run (rule 10 (ii))
+     */
+    fun identitiesWithOwners(ownerOf: (Any) -> Any?, keep: Boolean = false): net.akehurst.language.reference.asm.ObjectIdentities? = null
 
     /**
      * identity design v5.1 (Part I 'Keys'): [obj] has been built (its constructor, initialisers and creation block have run), so its identity is computed
