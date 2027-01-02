@@ -613,7 +613,7 @@ See [Defining expressions](../dsl/types.md#defining-expressions).
 ### TYP-050
 
 **A derived `idn` property reads something a key may not depend on (error).**
-Hint: A key may read only 'val' properties set when the object is created (by a constructor parameter or an initialiser), derived properties and methods with an agl body that pass the same check, and std functions; not 'var' properties, '$identity' or methods without an agl body.
+Hint: A key may read only 'val' properties set when the object is created (by a constructor parameter or an initialiser), derived properties and methods with an agl body that pass the same check, std functions and methods written in Kotlin; it may create objects of 'value' types only; not 'var' properties or '$identity'.
 
 ```
 data A {
@@ -624,6 +624,8 @@ data A {
 ```
 
 A key must not change after the object is created. See [Syntax](../dsl/types.md#syntax).
+
+A method written in Kotlin (or given by a binding) is not checked: its writer must make sure it gives the same result each time and reads only what a key may read.
 
 ### TYP-051
 

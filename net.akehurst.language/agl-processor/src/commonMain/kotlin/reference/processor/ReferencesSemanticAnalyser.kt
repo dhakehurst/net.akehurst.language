@@ -586,14 +586,23 @@ class ReferencesSemanticAnalyser(
      * ('&p'); on its object no association-owned end; a property of a supplied type that it reads (also through derived properties) is a 'val';
      * a grammar-made property that it reads becomes a 'val'. Q33 (W9): an agl method it calls is checked the same way through its body, on the
      * object it is called on, and through every call that body makes; an ERROR names the bodies on the way. A method without an agl body (Kotlin) is
-     * not looked into.
+     * not looked into (Q34). Q32: it creates objects of 'value' types only (REF-079), also inside the bodies it calls.
      */
     private fun checkIdentityReads(identifiedType: TypeDefinition, expr: Expression, location: Any, what: String) {
         val forbidden = setOf("\$owner", "\$container", PropertyCallDefault.IDENTITY, PropertyCallDefault.QUALIFIED_IDENTITY, PropertyCallDefault.QUALIFIED_PATH)
         /** [via] names the agl method bodies through which the identity reaches [e] (Q33), empty for the identity's own expression */
-        fun walkForbiddenIn(e: Expression, via: String) {
+        fun walkForbiddenIn(e: Expression, via: String, ns: TypesNamespace?) {
             val shown = if (via.isEmpty()) "'${expr.asString()}'" else "'${expr.asString()}' calls $via, which"
             when (e) {
+                // Q32 (W9): an identity creates objects of 'value' types only, whose '==' is by content; a data object would be a new object each time
+                is CreateObjectExpression -> {
+                    val created = ns?.findVisibleTypeByPossiblyQualifiedNameOrNull(e.possiblyQualifiedTypeName)
+                    if (null != created && created !is ValueType) raiseError(
+                        location, ReferencesIssues.REF_079_IDENTITY_CREATES_DATA_OBJECT,
+                        "$what, $shown creates an object of '${created.name.value}', which is not a 'value' type"
+                    )
+                }
+
                 is RootExpression -> when {
                     e.name in forbidden -> raiseError(location, ReferencesIssues.REF_064_IDENTITY_READS_FORBIDDEN, "$what, $shown reads '${e.name}'")
                     e.asReference -> raiseError(location, ReferencesIssues.REF_064_IDENTITY_READS_FORBIDDEN, "$what, $shown reads the reference '&${e.name}' itself")
@@ -608,9 +617,9 @@ class ReferencesSemanticAnalyser(
 
                 else -> Unit
             }
-            TypesDefiningExpressions.subExpressions(e).forEach { walkForbiddenIn(it, via) }
+            TypesDefiningExpressions.subExpressions(e).forEach { walkForbiddenIn(it, via, ns) }
         }
-        walkForbiddenIn(expr, "")
+        walkForbiddenIn(expr, "", identifiedType.namespace as? TypesNamespace)
         val st = identifiedType as? StructuredType ?: return
         val visited = mutableSetOf<Pair<StructuredType, String>>()
         // Q33 (W9): an agl method called by the identity is checked through its body, on the object it is called on; 'via' names the bodies on the way
@@ -653,7 +662,7 @@ class ReferencesSemanticAnalyser(
                 checkedBodies.add(decl)
                 val name = "method '${decl.owner.name.value}.${decl.name.value}'"
                 val nextVia = if (via.isEmpty()) name else "$via, which calls $name"
-                walkForbiddenIn(body, nextVia)
+                walkForbiddenIn(body, nextVia, decl.owner.namespace as? TypesNamespace)
                 val params = decl.parameters.associate { it.name.value to structuredTypeOf(it.typeInstance) }
                 checkReads(recv, body, params.keys, nextVia)
                 checkCalls(recv, body, params, nextVia)

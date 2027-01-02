@@ -100,6 +100,7 @@ class QualifiedIdentity(
         fun identityPart(v: Any?, typeNameOf: (Any) -> String): String = when (v) {
             is String -> v
             is QualifiedIdentity -> v.path(typeNameOf).joinToString(separator = "::")
+            is IdentityValue -> v.fields.entries.joinToString(prefix = "${v.typeName.substringAfterLast('.')}(", postfix = ")") { "${it.key} := ${identityPart(it.value, typeNameOf)}" }
             is IdentityTuple -> v.fields.entries.joinToString(prefix = "tuple { ", postfix = " }") { "${it.key} := ${identityPart(it.value, typeNameOf)}" }
             is List<*> -> v.joinToString(prefix = "[", postfix = "]") { identityPart(it, typeNameOf) }
             null, Unit -> "\$nothing"
@@ -110,13 +111,23 @@ class QualifiedIdentity(
 }
 
 /** a tuple inside an identity, its fields converted as the rest of the identity (objects as their qualified identities); compared field by field */
-class IdentityTuple(val fields: Map<String, Any?>) {
+open class IdentityTuple(val fields: Map<String, Any?>) {
     private val _hash by lazy { fields.entries.sumOf { it.key.hashCode() xor AglValueEquality.hash(it.value) } }
     override fun hashCode(): Int = _hash
-    override fun equals(other: Any?): Boolean = other is IdentityTuple && other.fields.keys == this.fields.keys &&
+    override fun equals(other: Any?): Boolean = other is IdentityTuple && other::class == this::class && other.fields.keys == this.fields.keys &&
             fields.all { (k, v) -> AglValueEquality.equal(v, other.fields[k]) }
 
     override fun toString(): String = QualifiedIdentity.identityPart(this) { it::class.simpleName ?: "?" }
+}
+
+/**
+ * a 'value' object inside an identity (Q32, Part I: a held value object counts by its content): its type and its stored properties, converted
+ * as the rest of the identity; equal to another of the same type with equal fields, so a value object built again when the identity is computed
+ * again gives an equal identity
+ */
+class IdentityValue(val typeName: String, fields: Map<String, Any?>) : IdentityTuple(fields) {
+    override fun hashCode(): Int = 31 * typeName.hashCode() + super.hashCode()
+    override fun equals(other: Any?): Boolean = other is IdentityValue && other.typeName == this.typeName && super.equals(other)
 }
 
 /** the identity of one object (rules 2 and 3), as it is kept with the object */
@@ -408,7 +419,18 @@ class ObjectIdentities(
     /** an object held in an identity: its qualified identity; itself if it has none; [WAITING] if that is not known yet (DP93a) */
     private fun heldObject(o: Any, moment: Moment): Any? {
         val t = accessor.typeFor(o, StdLibDefault.AnyType).resolvedDefinitionOrNull
-        if (t is ValueType) return o // compared by content
+        // Q32 (Part I): a held value object counts by its content, also one that the identity expression built (a new object each time it is computed)
+        if (t is ValueType) {
+            val type = accessor.typeFor(o, StdLibDefault.AnyType)
+            val tobj = accessor.toTypedObject(o, type)
+            val fields = LinkedHashMap<String, Any?>()
+            for (p in accessor.allResolvedPropertyOf(type).filter { it.isStored }.sortedBy { it.name.value }) {
+                val c = convert(accessor.getProperty(tobj, p.name.value), moment)
+                if (c === WAITING) return WAITING
+                fields[p.name.value] = c
+            }
+            return IdentityValue(t.qualifiedName.value, fields)
+        }
         // W9: an identity may not hold an object that its own object contains (seen here only at the end of a step, where the owners are known)
         if (moment == Moment.END_OF_STEP) _stack.lastOrNull()?.let { self ->
             var c = ownerOf(o)

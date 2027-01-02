@@ -79,6 +79,8 @@ class test_IdentityDefinitions {
               fun bad(): String = note
               fun viaBad(i: Integer): String = ${'$'}self.bad()
               fun idt(): Any? = ${'$'}self.${'$'}identity
+              fun inKotlin(): String
+              fun mk(): Part = Part(name := first) { }
             }
             data Holder { constructor(val name: String) ref val calls: Calls }
         """.trimIndent()
@@ -300,6 +302,31 @@ class test_IdentityDefinitions {
     fun calls_method_whose_body_reads_identity__error() {
         val r = process("identify Calls by \$self.idt()")
         assertRaises(ReferencesIssues.REF_064_IDENTITY_READS_FORBIDDEN.code.value, r, "calls method 'Calls.idt'")
+    }
+
+    @Test
+    fun calls_method_without_agl_body__not_checked() {
+        // Q34: its Kotlin writer promises W9
+        assertNoErrors(process("identify Calls by \$self.inKotlin()"))
+    }
+
+    // --- Q32 (W9, David 2 January 2027): an identity creates objects of 'value' types only ---
+
+    @Test
+    fun creates_value_object__ok() {
+        assertNoErrors(process("identify Calls by Point(x := 1) { }"))
+    }
+
+    @Test
+    fun creates_data_object__error() {
+        val r = process("identify Calls by Part(name := first) { }")
+        assertRaises(ReferencesIssues.REF_079_IDENTITY_CREATES_DATA_OBJECT.code.value, r, "creates an object of 'Part', which is not a 'value' type")
+    }
+
+    @Test
+    fun calls_method_that_creates_data_object__error_names_the_method() {
+        val r = process("identify Calls by \$self.mk()")
+        assertRaises(ReferencesIssues.REF_079_IDENTITY_CREATES_DATA_OBJECT.code.value, r, "calls method 'Calls.mk', which creates an object of 'Part'")
     }
 
     @Test

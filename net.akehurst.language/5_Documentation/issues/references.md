@@ -523,6 +523,7 @@ Hint: Make the property 'val': it is part of the identity and cannot change afte
 Properties made from the grammar become `val` instead. To find an object by a `var`, use a `refer-to` line.
 
 The same check applies inside an agl method that the identity calls, and inside every method that method calls: the message names the methods on the way (for example `'$self.label()' calls method 'A.label', which reads 'note'`).
+A method written in Kotlin is not checked: its writer must make sure it gives the same result each time and reads only what an identity may read.
 
 ### REF-067
 
@@ -628,3 +629,17 @@ data Car { ref var engine: Engine }
 A transform or an m2m run set `engine` of a car in file B to an engine of file A, without a written name. When file A is parsed again its old
 engine goes, and `engine` holds nothing: the car is reported. A name (`refer-to Engine by name`, written in file B) is looked up again in the new
 file A instead. See [Domains](../dsl/references.md#domains).
+
+### REF-079
+
+**An identity creates an object that is not of a `value` type (error).**
+Hint: An identity must equal itself when computed again; use a value type (see 'Identity' in the references documentation).
+
+```
+// types: data Key { constructor(val a: String, val b: String) }
+identify Edge by Key(a := from.name, b := to.name) { }
+```
+
+An identity is computed again at the end of a step, and a new `data` object is a different object each time, so the identity would never
+equal itself. A `value` object is compared by its content. The same holds inside an agl method that the identity calls. Use a `value` type, a
+tuple or a `List`. See [Identity](../dsl/references.md#identity).

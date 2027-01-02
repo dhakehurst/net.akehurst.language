@@ -180,6 +180,30 @@ class test_TypesDomain_definingExpressionChecks {
         "data A {\n  constructor(val n: String)\n  drv idn k: String = \$self.label('x')\n  fun label(p: String): String = p + n\n}"
     )
 
+    // Q34 (David 2 January 2027, 16:16 CET): a method without an agl body (Kotlin, or a binding) is not checked
+    @Test
+    fun derived_idn_calls_method_without_agl_body() = assertNoErrors(
+        "data A {\n  constructor(val n: String)\n  drv idn k: String = \$self.label()\n  fun label(): String\n}"
+    )
+
+    // Q32 (David 2 January 2027, 15:01 CET): an identity creates objects of 'value' types only
+    @Test
+    fun derived_idn_creates_value_object() = assertNoErrors(
+        "value P(val x: String)\ndata A {\n  constructor(val n: String)\n  drv idn k: P = P(x := n) { }\n}"
+    )
+
+    @Test
+    fun derived_idn_creates_data_object() = assertRaises(
+        TypesIssues.TYP_050_DERIVED_IDN_READS, "data D { constructor(val x: String) }\ndata A {\n  constructor(val n: String)\n  drv idn k: D = D(x := n) { }\n}",
+        "it creates an object of 'D', which is not a 'value' type"
+    )
+
+    @Test
+    fun derived_idn_calls_method_that_creates_data_object() = assertRaises(
+        TypesIssues.TYP_050_DERIVED_IDN_READS, "data D { constructor(val x: String) }\ndata A {\n  constructor(val n: String)\n  drv idn k: D = \$self.mk()\n  fun mk(): D = D(x := n) { }\n}",
+        "it calls method 'mk', and it creates an object of 'D'"
+    )
+
     @Test
     fun derived_idn_calls_method_whose_body_reads_var() = assertRaises(
         TypesIssues.TYP_050_DERIVED_IDN_READS, "data A {\n  constructor(val n: String)\n  var m: String\n  drv idn k: String = \$self.label()\n  fun label(): String = n + m\n}",

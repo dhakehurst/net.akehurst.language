@@ -266,4 +266,7 @@ object ReferencesIssues {
      * name, at a place that cannot be left empty (a non-nullable single property): the place now holds nothing. Reported with the holder.
      */
     val REF_078_RELEASED_REQUIRED_PLACE = LanguageIssueDefinition("REF-078", "Refer to the object by name, so that it is found again in the new sentence, or make the property nullable (see 'Domains' in the references documentation).")
+
+    /** W9 (Q32, David 2 January 2027): an identity expression, or an agl method body it calls, creates an object of a type that is not a 'value' type. */
+    val REF_079_IDENTITY_CREATES_DATA_OBJECT = LanguageIssueDefinition("REF-079", "An identity must equal itself when computed again; use a value type (see 'Identity' in the references documentation).")
 }

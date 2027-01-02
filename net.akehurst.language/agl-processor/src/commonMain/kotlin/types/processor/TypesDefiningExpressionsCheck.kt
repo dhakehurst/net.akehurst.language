@@ -18,6 +18,7 @@
 package net.akehurst.language.types.processor
 
 import net.akehurst.language.api.syntaxAnalyser.LocationMap
+import net.akehurst.language.expressions.api.CreateObjectExpression
 import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.processor.ExpressionTypeResolver
 import net.akehurst.language.issues.api.LanguageProcessorPhase
@@ -31,6 +32,7 @@ import net.akehurst.language.types.api.StructuredType
 import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.types.api.TypeInstance
 import net.akehurst.language.types.api.TypesDomain
+import net.akehurst.language.types.api.TypesNamespace
 import net.akehurst.language.types.api.ValueType
 import net.akehurst.language.types.api.InterfaceType
 import net.akehurst.language.types.api.isValueKind
@@ -416,7 +418,7 @@ object TypesDefiningExpressionsCheck {
     /**
      * W9 (b), A10, I5: a derived 'idn' property's derivation reads, on the same object, only 'val' properties set at creation (a constructor
      * parameter or an initialiser) or derived properties with a derivation that pass the same check; no '\$identity', no '\$self' as a value,
-     * a method of the object only when it has an agl body that passes the same check (Q33), no association-owned end (DP73a) (TYP-050). An 'idn' val whose initialiser reads a 'ref' property is TYP-050 (I5).
+     * a method of the object with an agl body only when that body passes the same check (Q33; one without an agl body is not checked, Q34), no association-owned end (DP73a) (TYP-050). An 'idn' val whose initialiser reads a 'ref' property is TYP-050 (I5).
      */
     /** DP73a: [name] is an association-owned end of [td] (by qualified names: the complete domain may hold copies of the definition's types) */
     private fun readsOwnedEnd(domains: List<TypesDomain>, td: StructuredType, name: String): Boolean {
@@ -426,17 +428,28 @@ object TypesDefiningExpressionsCheck {
 
     private fun checkDerivedIdentity(domains: List<TypesDomain>, td: StructuredType, loc: InputLocation?, locOf: (Any) -> InputLocation?, issues: IssueHolder) {
         val tn = td.name.value
+        // Q32 (W9): an identity creates objects of 'value' types only, whose '==' is by content
+        fun createdDataType(e: Expression): TypeDefinition? {
+            if (e is CreateObjectExpression) {
+                val created = (td.namespace as? TypesNamespace)?.findVisibleTypeByPossiblyQualifiedNameOrNull(e.possiblyQualifiedTypeName)
+                if (null != created && created !is ValueType) return created
+            }
+            return E.subExpressions(e).firstNotNullOfOrNull { createdDataType(it) }
+        }
+
         fun badExpression(e: Expression, bound: Set<String>, visiting: Set<String>): String? {
             if (E.readsIdentity(e)) return "it reads '\$identity'"
             if (E.usesSelfAsValue(e)) return "it uses '\$self' as a value"
+            createdDataType(e)?.let { return "it creates an object of '${it.name.value}', which is not a 'value' type (an identity must equal itself when computed again; use a value type)" }
             E.sameObjectReads(e, bound).forEach { n ->
                 val q = td.findAllPropertyOrNull(PropertyName(n))
                 when {
                     null == q -> when {
-                        // Q33 (W9): a method of the object with an agl body may be called when that body passes this same check; a method without one (Kotlin) may not
+                        // Q33 (W9): a method of the object with an agl body may be called when that body passes this same check;
+                        // Q34: a method without one (Kotlin, or a binding) is not checked, its writer promises W9 (as W9 (c))
                         td.allMethod.any { it.name.value == n } -> td.allMethod.filter { it.name.value == n }.forEach { m ->
                             val decl = E.declarationOf(m)
-                            val body = E.bodyOf(decl)?.let { E.parse(it) } ?: return "it calls method '$n', which has no agl body"
+                            val body = E.bodyOf(decl)?.let { E.parse(it) } ?: return@forEach
                             val key = "${decl.name.value}(${decl.parameters.size})"
                             if (key !in visiting) badExpression(body, decl.parameters.map { it.name.value }.toSet(), visiting + key)?.let { return "it calls method '$n', and $it" }
                         }
