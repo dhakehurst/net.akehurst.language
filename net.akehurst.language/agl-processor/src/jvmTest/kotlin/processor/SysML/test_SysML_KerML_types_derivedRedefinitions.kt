@@ -17,6 +17,7 @@
 package net.akehurst.language.agl.processor.SysML
 
 import net.akehurst.language.agl.Agl
+import net.akehurst.language.agl.processor.KerML.KerML_stdMetamodel
 import net.akehurst.language.api.processor.AsmTransformString
 import net.akehurst.language.api.processor.GrammarString
 import net.akehurst.language.api.processor.TypesString
@@ -61,11 +62,15 @@ class test_SysML_KerML_types_derivedRedefinitions {
 
         fun typesDomain(dir: String): TypesDomain {
             val d = File("../language-repository/languages/$dir")
-            val res = Agl.processorFromStringSimple(
-                GrammarString(File(d, "grammar.agl-grm").readText()),
-                typeStr = TypesString(File(d, "types.agl-typ").readText()),
-                transformStr = AsmTransformString(File(d, "transform.agl-trf").readText()),
-            )
+            // SysML 'std-metamodel' has no types of its own: they come with the KerML references that its references extend
+            val res = when {
+                dir.startsWith("SysML/") && dir.endsWith("/std-metamodel") -> KerML_stdMetamodel.sysmlProcessor(dir.split("/")[1])
+                else -> Agl.processorFromStringSimple(
+                    GrammarString(File(d, "grammar.agl-grm").readText()),
+                    typeStr = TypesString(File(d, "types.agl-typ").readText()),
+                    transformStr = AsmTransformString(File(d, "transform.agl-trf").readText()),
+                )
+            }
             assertTrue(res.issues.errors.isEmpty(), "$dir: ${res.issues}")
             return res.processor!!.typesDomain
         }

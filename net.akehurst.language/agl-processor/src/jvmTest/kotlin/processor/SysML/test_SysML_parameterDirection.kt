@@ -16,6 +16,7 @@
 package net.akehurst.language.agl.processor.SysML
 
 import net.akehurst.language.agl.Agl
+import net.akehurst.language.agl.processor.KerML.KerML_stdMetamodel
 import net.akehurst.language.api.processor.AsmTransformString
 import net.akehurst.language.api.processor.GrammarString
 import net.akehurst.language.api.processor.TypesString
@@ -59,11 +60,15 @@ class test_SysML_parameterDirection {
         /** (membership type, type of its owned element, direction of that element) of each parameter membership and feature membership */
         fun parameterDirections(language: String, variant: String, version: String, text: String): List<Triple<String, String, String?>> {
             val dir = File("../language-repository/languages/$language/$version/languages/$variant")
-            val res = Agl.processorFromStringSimple(
-                GrammarString(File(dir, "grammar.agl-grm").readText()),
-                typeStr = TypesString(File(dir, "types.agl-typ").readText()),
-                transformStr = AsmTransformString(File(dir, "transform.agl-trf").readText()),
-            )
+            // SysML 'std-metamodel' has no types of its own: they come with the KerML references that its references extend
+            val res = when {
+                "SysML" == language && "std-metamodel" == variant -> KerML_stdMetamodel.sysmlProcessor(version)
+                else -> Agl.processorFromStringSimple(
+                    GrammarString(File(dir, "grammar.agl-grm").readText()),
+                    typeStr = TypesString(File(dir, "types.agl-typ").readText()),
+                    transformStr = AsmTransformString(File(dir, "transform.agl-trf").readText()),
+                )
+            }
             assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
             val r = res.processor!!.process(text, Agl.options { semanticAnalysis { enabled(false) } })
             assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
