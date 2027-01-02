@@ -17,6 +17,7 @@
 
 package net.akehurst.language.reference.asm
 
+import net.akehurst.language.objectgraph.api.whileAsking
 import net.akehurst.kotlinx.utils.Reference
 import net.akehurst.kotlinx.utils.ResolutionState
 import net.akehurst.language.agl.simple.IdentityMap
@@ -265,7 +266,7 @@ class ObjectIdentities(
                 when (val e = def.expression) {
                     null -> def.idnProperties.map { accessor.getProperty(tobj, it.name.value) }
                     else -> {
-                        val v = _interpreter.evaluateExpression(EvaluationContext.ofSelf(tobj), e)
+                        val v = _interpreter.objectGraph.whileAsking { _interpreter.evaluateExpression(EvaluationContext.ofSelf(tobj), e) }
                         when {
                             staticTypeIsList(def, e) -> v
                             else -> listOf(v)

@@ -17,6 +17,7 @@
 
 package net.akehurst.language.agl.simple
 
+import net.akehurst.language.objectgraph.api.whileAsking
 import net.akehurst.language.issues.api.LanguageIssueDefinition
 import net.akehurst.language.reference.processor.ReferencesIssues
 import net.akehurst.language.types.processor.TypesSemanticAnalyser
@@ -1943,7 +1944,7 @@ class ReferenceResolverSimple(
      * not the element it refers to (reading a reference property without '&' gives the element)
      */
     private fun evaluateReferring(evc: EvaluationContext, expr: Expression): TypedObject =
-        _interpreter.evaluateExpression(evc, expr.withLastStepAsReference())
+        _interpreter.objectGraph.whileAsking { _interpreter.evaluateExpression(evc, expr.withLastStepAsReference()) }
 
     /** inside a 'forall' ('forall' = true), '\$previous' is the element before 'self' ('\$nothing' for the first element), EP34 */
     private fun evaluate(expr: Expression?, self: Any, forall: Boolean = false, previous: Any? = null): Any? = when (expr) {

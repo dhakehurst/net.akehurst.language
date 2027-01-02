@@ -17,6 +17,7 @@
 
 package net.akehurst.language.agl.simple
 
+import net.akehurst.language.objectgraph.api.whileAsking
 import net.akehurst.language.reference.processor.ReferencesIssues
 import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.base.api.key
@@ -198,7 +199,7 @@ class SemanticAnalyserSimple(
 
         /** as [globalIdentityOf], for any object (e.g. a Kotlin object, ID2) */
         fun globalIdentityOfObject(interpreter: ExpressionsInterpreterOverTypedObjectCombined, gid: GlobalIdentifiable, self: TypedObject): Result<List<String>?> =
-            runCatching { identifyingValueFrom(interpreter.evaluateExpression(EvaluationContext.ofSelf(self), gid.identifiedBy).self) }
+            runCatching { identifyingValueFrom(interpreter.objectGraph.whileAsking { interpreter.evaluateExpression(EvaluationContext.ofSelf(self), gid.identifiedBy) }.self) }
                 .mapCatching { v -> (v as? List<*>)?.takeIf { it.isNotEmpty() }?.map { it as String } }
 
         /**
@@ -235,7 +236,7 @@ class SemanticAnalyserSimple(
                         else -> interpreter.objectGraph.typedAs(el, typeOfElement(interpreter.typesDomain, interpreter.objectGraph, el))
                     }
                 }
-                val value = interpreter.evaluateExpression(EvaluationContext.ofSelf(interpreter.objectGraph.typedAs(self, elType), specials), exp).self
+                val value = interpreter.objectGraph.whileAsking { interpreter.evaluateExpression(EvaluationContext.ofSelf(interpreter.objectGraph.typedAs(self, elType), specials), exp) }.self
                 identifyingValueFrom(value)
             }
         }
@@ -274,7 +275,7 @@ class SemanticAnalyserSimple(
                         null -> null
                         else -> {
                             val elType = typeOfElement(interpreter.typesDomain, interpreter.objectGraph, self)
-                            val value = interpreter.evaluateExpression(EvaluationContext.ofSelf(interpreter.objectGraph.typedAs(self, elType)), exp).self
+                            val value = interpreter.objectGraph.whileAsking { interpreter.evaluateExpression(EvaluationContext.ofSelf(interpreter.objectGraph.typedAs(self, elType)), exp) }.self
                             identifyingValueFrom(value)
                         }
                     }

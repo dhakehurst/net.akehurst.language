@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.objectgraph.api.whileAsking
 import net.akehurst.language.reference.asm.ObjectIdentity
 import net.akehurst.language.types.asm.viewsAsSupertype
 import kotlin.time.Instant
@@ -1593,7 +1594,11 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                         withExpectedTupleType(a, { obj.type.allResolvedMethod.firstOrNull { it.name == methodName }?.parameters?.getOrNull(i)?.typeInstance }) { eval(evc, a) }
                     }
                 }
-                executeMethod(obj, methodName.value, argValues)
+                // DP80a: a predicate only asks ('filter', 'count' with a lambda)
+                when {
+                    methodName.value in PREDICATE_METHODS && args.any { it is LambdaExpression } -> objectGraph.whileAsking { executeMethod(obj, methodName.value, argValues) }
+                    else -> executeMethod(obj, methodName.value, argValues)
+                }
             }
         }
     }
@@ -1764,9 +1769,12 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         for (opt in expression.options) {
             // E-WhenT (K4, DP49.3): the option reads the values kept by its condition
             var kept: Map<String, TypedObject> = emptyMap()
-            val condValue = when (subject) {
-                null -> evaluateConditionInternal(evc, opt.condition, eval).let { kept = it.second; it.first }
-                else -> evaluateInfixOperator(subject, "==", eval(evc, opt.condition))
+            // DP80a: a condition only asks
+            val condValue = objectGraph.whileAsking {
+                when (subject) {
+                    null -> evaluateConditionInternal(evc, opt.condition, eval).let { kept = it.second; it.first }
+                    else -> evaluateInfixOperator(subject, "==", eval(evc, opt.condition))
+                }
             }
             if (null != subject && condValue.type != StdLibDefault.Boolean) continue // e.g. \$nothing: no match
             when (condValue.type) {
@@ -2150,7 +2158,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                     }
                 }
                 // E-New (Part II, recheck R2): then the opposites of the new object's ends
-                if (typeDef is StructuredType) byReflection?.writeOppositesOfNew(typeDef, created.self)
+                // DP80a: refused while the expression only asks (the ERROR is given): the creation fails, nothing is changed
+                if (typeDef is StructuredType && false == byReflection?.writeOppositesOfNew(typeDef, created.self)) throw EvaluationFailedException("end write refused while asking")
                 created
             }
 
@@ -2438,6 +2447,9 @@ internal fun evaluateComparisonOperator(objectGraph: ObjectGraphAccessorMutatorC
  * or at the outermost evaluation, so it never leaves the interpreter.
  */
 internal class EvaluationFailedException(message: String) : RuntimeException(message)
+
+/** DP80a: the std methods whose lambda is a predicate, evaluated as an expression that only asks */
+private val PREDICATE_METHODS = setOf(METHOD_FILTER, METHOD_COUNT)
 
 /**
  * The error value ε of an evaluation that failed with no catch point, kept where a later evaluation may read it (e.g. the value of a parse node

@@ -980,3 +980,13 @@ Hint: The object is being replaced; it is given back if the replacement is undon
 With the deletion switch on, an existing object whose type does not fit the template is replaced by a new object. Until the end of the run it may
 still be given back, so it keeps its place: putting it, or anything it holds, in another `cmp` property or `cmp` end is this error, also when it
 is at the top level. Nothing is set. See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets).
+
+### EXP-163
+
+**An expression that only asks would change an object that existed before it started (error).**
+Hint: An expression that only asks (a derivation, a key, a condition, a predicate) must not change the model: build new objects that link only to each other, or move the change into a construction or an enforce step (see 'Asking does not change the model' in the expressions documentation).
+
+A derivation, a key or identity expression, a `when` condition, a predicate (`filter`, `count`) and an m2m source template or
+`check` only ask. Setting an association end of a new object also sets the opposite end; when that opposite end belongs to an
+object that existed before the asking began, this is the error. Nothing is changed, and the expression fails.
+See [Asking does not change the model](../dsl/expressions.md#asking-does-not-change-the-model).
