@@ -66,7 +66,12 @@ class SemanticAnalyserSimple(
     val typesDomain: TypesDomain,
     val crossReferenceDomain: CrossReferenceDomain,
     /** how the objects are accessed; null for the default, AsmStructures only (D9) */
-    val mappingPolicy: ObjectMappingPolicy? = null
+    val mappingPolicy: ObjectMappingPolicy? = null,
+    /**
+     * the object graph to work on, when the objects belong to one already (an m2m run's target, DP94a): its association links and marks are used;
+     * null for one of the analyser's own, with [mappingPolicy]
+     */
+    private val objectGraph: ObjectGraphAccessorMutatorByReflection? = null
 ) : SemanticAnalyser<Asm, SentenceContext> {
 
     companion object {
@@ -287,7 +292,8 @@ class SemanticAnalyserSimple(
     private val _conformingTypeNames = mutableMapOf<QualifiedName, List<String>>()
 
     private val _accessor by lazy {
-        ObjectGraphAccessorMutatorByReflection(typesDomain, _issues, _locationMap, mappingPolicy ?: ObjectMappingPolicy.asmSimple(typesDomain, null, _locationMap))
+        objectGraph?.withIssues(_issues) as? ObjectGraphAccessorMutatorByReflection
+            ?: ObjectGraphAccessorMutatorByReflection(typesDomain, _issues, _locationMap, mappingPolicy ?: ObjectMappingPolicy.asmSimple(typesDomain, null, _locationMap))
     }
     private val _interpreter by lazy {
         object : ExpressionsInterpreterOverTypedObjectCombined(_accessor) {
@@ -513,6 +519,56 @@ class SemanticAnalyserSimple(
         if (_identitiesAtEndDone.not()) endOfStep(asm, index, sentenceIdentity, null)
         checkObjectsOutsideTheDomain(asm)
         return SemanticAnalysisResultDefault(_resolvedReferences, _issues, semanticTags(asm))
+    }
+
+    /**
+     * DP94a (David 31 December 2026; Part I rule 10 (i) with the retries of unresolved names, V4): the names held by the objects reached from
+     * [roots] that are not resolved yet are resolved, in a context of these objects alone (their scopes from the references definition; identity
+     * rule 9 through the index [index] gives, asked for only when needed); a name already resolved is not looked up again. The identities, the index, duplicates and the other end-of-step
+     * tests are left to the caller. Returns the issues of the scopes and the resolution (a name that finds nothing is an ERROR and stays unresolved).
+     * Used by an m2m run for the names it wrote, before it works out deletion and makes its end re-check.
+     */
+    fun resolveUnresolvedNames(roots: List<Any>, index: () -> IdentityIndex, locationMap: LocationMap): IssueHolder {
+        _issues.clear()
+        this._locationMap = locationMap
+        if (crossReferenceDomain.isEmpty || roots.isEmpty()) return _issues
+        val context = SentenceContextAny()
+        val sentenceId: Any? = null
+        val scopeCreator = ScopeCreator(
+            typesDomain,
+            crossReferenceDomain as CrossReferenceDomainDefault,
+            context,
+            sentenceId,
+            false,
+            LanguageIssueKind.ERROR,
+            { scopeType: QualifiedName, el: Any -> identifyingValueInFor(scopeType, el) },
+            _locationMap, _issues,
+            { scopeType: QualifiedName, el: Any -> identifyingValuesInFor(_interpreter, crossReferenceDomain, scopeType, el, _specialValuesFor).drop(1) },
+            { el: Any, name: String -> _declared.add(Pair(el, name)) },
+            { scopeType: QualifiedName, el: Any -> inScopePathFor(_interpreter, crossReferenceDomain, scopeType, el, _specialValuesFor) },
+            _accessor,
+            hasIdentity = { el -> hasIdentityDefinition(el) }
+        )
+        _specialValuesFor = scopeCreator::specialValuesFor
+        _accessor.withTypeCache { scopeCreator.walk(roots) }
+        val resolver = ReferenceResolverSimple(
+            typesDomain,
+            crossReferenceDomain,
+            context,
+            sentenceId,
+            { scopeType: QualifiedName, el: Any -> identifyingValueInFor(scopeType, el) },
+            { ref -> context.resolveScopedItem.invoke(ref) },
+            _locationMap, _accessor,
+            { types, name -> lookupByIdentityIndex(index(), types, name) },
+            ResolvedReferenceHandling.SKIP_RESOLVED
+        )
+        _specialValuesFor = resolver::specialValuesFor
+        _accessor.withTypeCache { resolver.walk(roots) }
+        // DP75a: the opposite ends of the names resolved at association ends are linked together, after every lookup
+        _accessor.withTypeCache { resolver.linkAssociationEnds() }
+        resolver.reportUncoveredTupleFieldReferences(roots)
+        _specialValuesFor = NO_SPECIAL_VALUES
+        return _issues
     }
 
     /**

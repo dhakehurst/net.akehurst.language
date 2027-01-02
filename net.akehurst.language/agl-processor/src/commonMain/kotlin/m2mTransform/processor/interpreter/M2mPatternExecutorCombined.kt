@@ -94,7 +94,9 @@ class M2mPatternExecutorCombined(
      * 'unique domain' (3), (4) (recheck3/recheck7): why the pair of the binding with the given partner of its root object (null: a new object) would break
      * a 'unique' marker, null if it would not; asked before anything is built or changed for the binding
      */
-    val rootUniqueConflict: ((partner: TypedObject?) -> String?)? = null
+    val rootUniqueConflict: ((partner: TypedObject?) -> String?)? = null,
+    /** DP109a, DP110a: if given, values that read a lookup of the target wait as the run decides */
+    val lookupWaits: LookupWaits? = null
 ) {
 
     companion object {
@@ -146,6 +148,101 @@ class M2mPatternExecutorCombined(
      */
     var aborted: Pair<LanguageIssueDefinition, String>? = null
         private set
+
+    /** DP109a: a constructor value of the root object reads a lookup that may still change: the binding waits, nothing more is done for it now */
+    var waitRequested: Boolean = false
+        private set
+
+    /** DP109a, DP110a: what the evaluation of each expression variable ('lhs\$rhs') read (see [LookupReads]) */
+    private val _reads = mutableMapOf<String, LookupReads>()
+
+    /** DP110a: for the full lhs name of a property set from an expression, the expression variable and the expression */
+    private val _lhsExpression = mutableMapOf<String, Pair<String, Expression>>()
+
+    /** DP109a: the variable of the root object of the template */
+    private var _rootObjVar: String? = null
+
+    /** evaluates [expression], with what it read (DP109a, DP110a) when [lookupWaits] is given */
+    private fun evaluateRecording(evc: EvaluationContext, expression: Expression): Pair<TypedObject, LookupReads> {
+        if (null == lookupWaits) return Pair(_exprInterp.evaluateExpression(evc, expression), LookupReads.NONE)
+        val pendingBefore = accessorMutator.pendingReadCount
+        val (v, types) = accessorMutator.recordingLookupReads { _exprInterp.evaluateExpression(evc, expression) }
+        return Pair(v, LookupReads(types.distinct(), accessorMutator.pendingReadCount != pendingBefore))
+    }
+
+    private suspend fun evaluateRecordingSuspend(evc: EvaluationContext, expression: Expression): Pair<TypedObject, LookupReads> {
+        if (null == lookupWaits) return Pair(_exprInterp.evaluateExpressionSuspend(evc, expression), LookupReads.NONE)
+        // a suspending evaluation cannot run inside the recording: the reads are counted only
+        val pendingBefore = accessorMutator.pendingReadCount
+        val lookupsBefore = accessorMutator.lookupReadCount
+        val v = _exprInterp.evaluateExpressionSuspend(evc, expression)
+        val types = if (accessorMutator.lookupReadCount != lookupsBefore) listOf(StdLibDefault.AnyType) else emptyList()
+        return Pair(v, LookupReads(types, accessorMutator.pendingReadCount != pendingBefore))
+    }
+
+    /** DP109a: the variables whose values wait for a lookup (a constructor value, and what is built from it), and the steps skipped for them */
+    private val _deferredVars = mutableSetOf<String>()
+    private val _deferredSteps = mutableListOf<ExecutionStepCombined>()
+    private var _deferredReads = LookupReads.NONE
+
+    /** DP109a: after the expression variable [vn] of a constructor value of [parentName] is evaluated, with [reads] */
+    private fun afterConstructorValue(parentName: String?, reads: LookupReads, vn: String) {
+        if (null == lookupWaits || reads.any.not() || null == parentName) return
+        val root = parentName == _rootObjVar
+        if (lookupWaits.constructorValueWaits(reads, root)) {
+            if (root) waitRequested = true else {
+                _deferredVars.add(vn)
+                _deferredReads = LookupReads((_deferredReads.types + reads.types).distinct(), _deferredReads.readPending || reads.readPending)
+            }
+        }
+    }
+
+    /** DP109a: whether [step] is skipped because one of its inputs waits (then its outputs wait too) */
+    private fun skippedForDeferred(step: ExecutionStepCombined): Boolean {
+        if (_deferredVars.isEmpty() || step.inputs.none { it in _deferredVars }) return false
+        _deferredVars.addAll(step.outputs)
+        _deferredSteps.add(step)
+        return true
+    }
+
+    /** DP109a: after [step] ran: if it evaluated a constructor value that waits, it is run again with the others */
+    private var _deferCurrentStep = false
+
+    private fun afterStep(step: ExecutionStepCombined) {
+        if (_deferCurrentStep) {
+            _deferCurrentStep = false
+            _deferredVars.addAll(step.outputs)
+            if (_deferredSteps.none { it === step }) _deferredSteps.add(step)
+            _deferredReads = LookupReads(_deferredReads.types, true)
+            return
+        }
+        lookupWaits?.takeStepWait()?.let { reads ->
+            _deferredVars.addAll(step.outputs)
+            if (_deferredSteps.none { it === step }) _deferredSteps.add(step)
+            _deferredReads = LookupReads((_deferredReads.types + reads.types).distinct(), _deferredReads.readPending || reads.readPending)
+            return
+        }
+        if (_deferredVars.isNotEmpty() && step.outputs.any { it in _deferredVars } && _deferredSteps.none { it === step }) _deferredSteps.add(step)
+    }
+
+    /** DP109a: hands the skipped steps to the run, to be run again with [evc] once their wait has ended */
+    private fun handOverDeferred(evc: EvaluationContext) {
+        if (_deferredSteps.isEmpty() || null == lookupWaits) return
+        val reads = _deferredReads
+        lookupWaits.deferSteps(reads) {
+            val steps = _deferredSteps.toList()
+            _deferredSteps.clear()
+            _deferredVars.clear()
+            _deferredReads = LookupReads.NONE
+            for (step in steps) {
+                if (null != aborted || alreadyApplied) break
+                if (skippedForDeferred(step)) continue
+                step.execution.invoke(evc)
+                afterStep(step)
+            }
+            Pair(_deferredSteps.isEmpty(), _deferredReads)
+        }
+    }
 
     /**
      * DP58e Z7: the owned place (owner, property) the template of a binding applied as 'top' gives its root object, once that object is resolved;
@@ -235,10 +332,13 @@ class M2mPatternExecutorCombined(
         val sorted = executionPlan
         val evcExecution = evc.child()
         for (count in 0 until sorted.size) {
-            if (null != aborted || alreadyApplied) break
+            if (null != aborted || alreadyApplied || waitRequested) break
             val pe = sorted[count]
+            if (skippedForDeferred(pe)) continue
             pe.execution.invoke(evcExecution)
+            afterStep(pe)
         }
+        if (null == aborted && !alreadyApplied && !waitRequested) handOverDeferred(evcExecution)
         val value = evcExecution.getOrInParent(tgtName) ?: accessorMutator.nothing()
         return value
     }
@@ -247,10 +347,13 @@ class M2mPatternExecutorCombined(
         val sorted = executionPlan
         val evcExecution = evc.child()
         for (count in 0 until sorted.size) {
-            if (null != aborted || alreadyApplied) break
+            if (null != aborted || alreadyApplied || waitRequested) break
             val pe = sorted[count]
+            if (skippedForDeferred(pe)) continue
             pe.executionSuspend.invoke(evcExecution)
+            afterStep(pe)
         }
+        if (null == aborted && !alreadyApplied && !waitRequested) handOverDeferred(evcExecution)
         val value = evcExecution.getOrInParent(tgtName) ?: accessorMutator.nothing()
         return value
     }
@@ -372,12 +475,19 @@ class M2mPatternExecutorCombined(
             val expressionVarName = if (!isRootExpr) {
                 val vn = "$lhsFullName\$rhs"
                 val freeVars = expressionFreeVars
+                if (setLhs && null != parentName) _lhsExpression[lhsFullName] = Pair(vn, template.expression)
                 createStep("$vn := ${template.expression.asString()}", freeVars, listOf(vn), { evc ->
-                    evc.setNamedValue(vn, _exprInterp.evaluateExpression(evc, template.expression))
+                    val (v, reads) = evaluateRecording(evc, template.expression)
+                    _reads[vn] = reads
+                    evc.setNamedValue(vn, v)
                     _evaluationOfVariable[vn] = accessorMutator.lastEvaluation
+                    if (!setLhs) afterConstructorValue(parentName, reads, vn)
                 }, { evc ->
-                    evc.setNamedValue(vn, _exprInterp.evaluateExpressionSuspend(evc, template.expression))
+                    val (v, reads) = evaluateRecordingSuspend(evc, template.expression)
+                    _reads[vn] = reads
+                    evc.setNamedValue(vn, v)
                     _evaluationOfVariable[vn] = accessorMutator.lastEvaluation
+                    if (!setLhs) afterConstructorValue(parentName, reads, vn)
                 })
                 inputs.add(vn)
                 vn
@@ -453,12 +563,19 @@ class M2mPatternExecutorCombined(
         } else {
             val expressionVarName = "$lhsFullName\$rhs"
             val freeVars = expressionFreeVariableNames(template.expression)
+            if (setLhs && null != parentName) _lhsExpression[lhsFullName] = Pair(expressionVarName, template.expression)
             createStep("$expressionVarName := ${template.expression.asString()}", freeVars, listOf(expressionVarName), { evc ->
-                evc.setNamedValue(expressionVarName, _exprInterp.evaluateExpression(evc, template.expression))
+                val (v, reads) = evaluateRecording(evc, template.expression)
+                _reads[expressionVarName] = reads
+                evc.setNamedValue(expressionVarName, v)
                 _evaluationOfVariable[expressionVarName] = accessorMutator.lastEvaluation
+                if (!setLhs) afterConstructorValue(parentName, reads, expressionVarName)
             }, { evc ->
-                evc.setNamedValue(expressionVarName, _exprInterp.evaluateExpressionSuspend(evc, template.expression))
+                val (v, reads) = evaluateRecordingSuspend(evc, template.expression)
+                _reads[expressionVarName] = reads
+                evc.setNamedValue(expressionVarName, v)
                 _evaluationOfVariable[expressionVarName] = accessorMutator.lastEvaluation
+                if (!setLhs) afterConstructorValue(parentName, reads, expressionVarName)
             })
 
             createStep("$lhsFullName := $expressionVarName", listOf(expressionVarName), listOf(lhsFullName)) { evc ->
@@ -535,6 +652,7 @@ class M2mPatternExecutorCombined(
         // an element of a collection set in a property is placed in that property of the collection's owner; another object in property 'lhsName' of its parent,
         // unless it is a constructor argument (its parent is made from it, so it has no existing partner of its own)
         val isRootObject = null == parentName
+        if (isRootObject && !isAlreadyBound) _rootObjVar = objVarName
         // the owner the template gives through an opposite end (Part III, repaired step 1): 'p == o' where 'p' is a reference end whose opposite end is composite;
         // for the root object a place given by the caller comes first (see objectTemplateBody)
         val oppositeOwner: Pair<String, String>? = when {
@@ -603,7 +721,17 @@ class M2mPatternExecutorCombined(
                 else -> "$lhsFullName := $templateVarName := $conStr"
             }
         }
+        // S9, S10: the partner search matches against properties; one that waits for a lookup makes the object wait
+        val matchedProps = template.propertyTemplate.map { it.propertyName.value }.toSet()
+        fun matchWaits(evc: EvaluationContext): Boolean {
+            if (null == lookupWaits || null == partners || isAlreadyBound) return false
+            val conValues = conArgTemplates.mapNotNull { t -> evc.getOrInParent("$objVarName$${t.propertyName.value}")?.let { Pair(t.propertyName.value, it) } }.toMap()
+            if (!lookupWaits.matchWaits(tplType, matchedProps, conValues, isRootObject)) return false
+            if (isRootObject && _rootObjVar == objVarName) waitRequested = true else _deferCurrentStep = true
+            return true
+        }
         createStep(description, stepInputs, stepOutputs, { evc ->
+            if (matchWaits(evc)) return@createStep
             objectTemplateBody(
                 evc, template, tplType, conArgTemplates, objVarName, lhsName, lhsFullName, parentName, parentType,
                 shouldHarvestFromSource, harvestSourceParentName, harvestSourcePropName, harvestFromCollection,
@@ -611,6 +739,7 @@ class M2mPatternExecutorCombined(
                 { o, n -> o.getProperty(n) }
             ) { tn, args -> accessorMutator.createStructureValue(tn, args) }
         }, { evc ->
+            if (matchWaits(evc)) return@createStep
             objectTemplateBody(
                 evc, template, tplType, conArgTemplates, objVarName, lhsName, lhsFullName, parentName, parentType,
                 shouldHarvestFromSource, harvestSourceParentName, harvestSourcePropName, harvestFromCollection,
@@ -825,8 +954,31 @@ class M2mPatternExecutorCombined(
         getProperty: (obj: TypedObject, name: String) -> TypedObject,
         setProperty: (obj: TypedObject, name: String, value: TypedObject) -> Unit
     ) {
-        var value = evc.getOrInParent(lhsFullName) ?: error("$lhsFullName not found")
+        val value = evc.getOrInParent(lhsFullName) ?: error("$lhsFullName not found")
         val parent = evc.getOrInParent(parentName) ?: error("$parentName not found")
+        // DP109a, DP110a: a value that reads a lookup of the target is set when its own wait ends; a second binding's value for a property that waits is a wish
+        if (null != partners && null != lookupWaits && lhsFullName !in _membershipLhs && _forAllLhs.containsKey(lhsFullName).not()) {
+            val expr = _lhsExpression[lhsFullName]
+            val reads = expr?.let { _reads[it.first] } ?: LookupReads.NONE
+            val evaluate: () -> Pair<TypedObject, LookupReads> = when (expr) {
+                null -> { -> Pair(value, LookupReads.NONE) }
+                else -> { -> evaluateRecording(evc, expr.second) }
+            }
+            val apply: (TypedObject) -> Unit = { v -> setLhsValue(v, parent, lhsName, lhsFullName, { o, n -> o.getProperty(n) }) { o, n, x -> o.setProperty(n, x) } }
+            if (lookupWaits.propertyValue(parent, lhsName, reads, evaluate, apply, bindingText)) return
+        }
+        setLhsValue(value, parent, lhsName, lhsFullName, getProperty, setProperty)
+    }
+
+    private inline fun setLhsValue(
+        givenValue: TypedObject,
+        parent: TypedObject,
+        lhsName: String,
+        lhsFullName: String,
+        getProperty: (obj: TypedObject, name: String) -> TypedObject,
+        setProperty: (obj: TypedObject, name: String, value: TypedObject) -> Unit
+    ) {
+        var value = givenValue
         targetValueCheck?.check(value, null) { "property '$lhsName' of '${parent.type.typeName.value}'" }
         value = asPropertyKind(parent, lhsName, value)
         if (null != partners) {
