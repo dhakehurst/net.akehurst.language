@@ -174,6 +174,24 @@ class test_TypesDomain_definingExpressionChecks {
         TypesIssues.TYP_050_DERIVED_IDN_READS, "data A {\n  constructor(val n: String)\n  var m: String\n  drv idn k: String = n + m\n}", "'var' property 'm'"
     )
 
+    // Q33 (W9, David 2 January 2027): a derived 'idn' may call a method of its object whose agl body passes the same check
+    @Test
+    fun derived_idn_calls_method_whose_body_passes() = assertNoErrors(
+        "data A {\n  constructor(val n: String)\n  drv idn k: String = \$self.label('x')\n  fun label(p: String): String = p + n\n}"
+    )
+
+    @Test
+    fun derived_idn_calls_method_whose_body_reads_var() = assertRaises(
+        TypesIssues.TYP_050_DERIVED_IDN_READS, "data A {\n  constructor(val n: String)\n  var m: String\n  drv idn k: String = \$self.label()\n  fun label(): String = n + m\n}",
+        "it calls method 'label', and it reads 'var' property 'm'"
+    )
+
+    @Test
+    fun derived_idn_calls_method_through_another_method() = assertRaises(
+        TypesIssues.TYP_050_DERIVED_IDN_READS, "data A {\n  constructor(val n: String)\n  var m: String\n  drv idn k: String = \$self.f(1)\n  fun f(i: Integer): String = \$self.g(i)\n  fun g(j: Integer): String = m\n}",
+        "it calls method 'f', and it calls method 'g', and it reads 'var' property 'm'"
+    )
+
     @Test
     fun derived_idn_reads_identity() = assertRaises(
         TypesIssues.TYP_050_DERIVED_IDN_READS, "data A {\n  constructor(val n: String)\n  drv idn k: String = \$self.\$identity.toString()\n}"

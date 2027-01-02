@@ -72,6 +72,15 @@ class test_IdentityDefinitions {
             data CircA { constructor(val name: String) ref val other: CircB }
             data CircB { constructor(val name: String) ref val other: CircA }
             data Opt { constructor(val name: String?) }
+            data Calls {
+              constructor(val first: String)
+              var note: String
+              fun label(p: String): String = p + first
+              fun bad(): String = note
+              fun viaBad(i: Integer): String = ${'$'}self.bad()
+              fun idt(): Any? = ${'$'}self.${'$'}identity
+            }
+            data Holder { constructor(val name: String) ref val calls: Calls }
         """.trimIndent()
 
         class Result(val issues: List<LanguageIssue>, val lookup: net.akehurst.language.reference.asm.CrossReferenceLookup?)
@@ -266,6 +275,37 @@ class test_IdentityDefinitions {
     fun reads_qualified_identity__error() {
         val r = process("identify Class by \$self.\$qualifiedIdentity")
         assertRaises(ReferencesIssues.REF_064_IDENTITY_READS_FORBIDDEN.code.value, r)
+    }
+
+    // --- Q33 (W9, David 2 January 2027): agl methods called by an identity are checked through their bodies ---
+
+    @Test
+    fun calls_method_whose_body_passes__ok() {
+        assertNoErrors(process("identify Calls by \$self.label('x')"))
+    }
+
+    @Test
+    fun calls_method_whose_body_reads_var__error_names_the_method() {
+        val r = process("identify Calls by \$self.bad()")
+        assertRaises(ReferencesIssues.REF_066_IDENTITY_READS_VAR.code.value, r, "calls method 'Calls.bad', which reads 'note'")
+    }
+
+    @Test
+    fun calls_method_that_calls_a_failing_method__error_names_both() {
+        val r = process("identify Calls by \$self.viaBad(1)")
+        assertRaises(ReferencesIssues.REF_066_IDENTITY_READS_VAR.code.value, r, "calls method 'Calls.viaBad', which calls method 'Calls.bad', which reads 'note'")
+    }
+
+    @Test
+    fun calls_method_whose_body_reads_identity__error() {
+        val r = process("identify Calls by \$self.idt()")
+        assertRaises(ReferencesIssues.REF_064_IDENTITY_READS_FORBIDDEN.code.value, r, "calls method 'Calls.idt'")
+    }
+
+    @Test
+    fun calls_method_of_another_object__checked_on_that_object() {
+        val r = process("identify Holder by calls.bad()")
+        assertRaises(ReferencesIssues.REF_066_IDENTITY_READS_VAR.code.value, r, "calls method 'Calls.bad', which reads 'note'")
     }
 
     @Test

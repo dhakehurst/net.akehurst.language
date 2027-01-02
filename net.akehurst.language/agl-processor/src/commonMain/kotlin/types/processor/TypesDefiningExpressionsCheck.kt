@@ -416,7 +416,7 @@ object TypesDefiningExpressionsCheck {
     /**
      * W9 (b), A10, I5: a derived 'idn' property's derivation reads, on the same object, only 'val' properties set at creation (a constructor
      * parameter or an initialiser) or derived properties with a derivation that pass the same check; no '\$identity', no '\$self' as a value,
-     * no method of the object, no association-owned end (DP73a) (TYP-050). An 'idn' val whose initialiser reads a 'ref' property is TYP-050 (I5).
+     * a method of the object only when it has an agl body that passes the same check (Q33), no association-owned end (DP73a) (TYP-050). An 'idn' val whose initialiser reads a 'ref' property is TYP-050 (I5).
      */
     /** DP73a: [name] is an association-owned end of [td] (by qualified names: the complete domain may hold copies of the definition's types) */
     private fun readsOwnedEnd(domains: List<TypesDomain>, td: StructuredType, name: String): Boolean {
@@ -426,28 +426,38 @@ object TypesDefiningExpressionsCheck {
 
     private fun checkDerivedIdentity(domains: List<TypesDomain>, td: StructuredType, loc: InputLocation?, locOf: (Any) -> InputLocation?, issues: IssueHolder) {
         val tn = td.name.value
-        fun bad(p: PropertyDeclaration, visiting: Set<String>): String? {
-            val e = E.derivationOf(p)?.let { E.parse(it) } ?: return null
+        fun badExpression(e: Expression, bound: Set<String>, visiting: Set<String>): String? {
             if (E.readsIdentity(e)) return "it reads '\$identity'"
             if (E.usesSelfAsValue(e)) return "it uses '\$self' as a value"
-            E.sameObjectReads(e).forEach { n ->
+            E.sameObjectReads(e, bound).forEach { n ->
                 val q = td.findAllPropertyOrNull(PropertyName(n))
                 when {
                     null == q -> when {
-                        td.allMethod.any { it.name.value == n } -> return "it calls method '$n'"
+                        // Q33 (W9): a method of the object with an agl body may be called when that body passes this same check; a method without one (Kotlin) may not
+                        td.allMethod.any { it.name.value == n } -> td.allMethod.filter { it.name.value == n }.forEach { m ->
+                            val decl = E.declarationOf(m)
+                            val body = E.bodyOf(decl)?.let { E.parse(it) } ?: return "it calls method '$n', which has no agl body"
+                            val key = "${decl.name.value}(${decl.parameters.size})"
+                            if (key !in visiting) badExpression(body, decl.parameters.map { it.name.value }.toSet(), visiting + key)?.let { return "it calls method '$n', and $it" }
+                        }
                         // DP73a: association links are never part of a key
                         readsOwnedEnd(domains, td, n) -> return "it reads the association-owned end '$n'"
                     }
                     q.isDerived -> when {
                         n in visiting -> {}
                         null == E.derivationOf(q) -> return "it reads derived property '$n', which has no derivation"
-                        else -> bad(q, visiting + n)?.let { return "it reads '$n', and $it" }
+                        else -> E.parse(E.derivationOf(q)!!)?.let { badExpression(it, emptySet(), visiting + n) }?.let { return "it reads '$n', and $it" }
                     }
                     q.isReadWrite -> return "it reads 'var' property '$n'"
                     q.isConstructor.not() && null == E.initialiserOf(q) -> return "it reads '$n', which is not set when the object is created"
                 }
             }
             return null
+        }
+
+        fun bad(p: PropertyDeclaration, visiting: Set<String>): String? {
+            val e = E.derivationOf(p)?.let { E.parse(it) } ?: return null
+            return badExpression(e, emptySet(), visiting)
         }
         td.property.filter { it.isIdentity }.forEach { p ->
             val why = when {

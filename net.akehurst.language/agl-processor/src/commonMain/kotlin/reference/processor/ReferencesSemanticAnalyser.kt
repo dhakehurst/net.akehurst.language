@@ -584,48 +584,137 @@ class ReferencesSemanticAnalyser(
     /**
      * identity design v5.1 rule 3 (Part C): an identity reads no '$owner', '$container', '$identity', '$qualifiedIdentity' and no reference itself
      * ('&p'); on its object no association-owned end; a property of a supplied type that it reads (also through derived properties) is a 'val';
-     * a grammar-made property that it reads becomes a 'val'.
+     * a grammar-made property that it reads becomes a 'val'. Q33 (W9): an agl method it calls is checked the same way through its body, on the
+     * object it is called on, and through every call that body makes; an ERROR names the bodies on the way. A method without an agl body (Kotlin) is
+     * not looked into.
      */
     private fun checkIdentityReads(identifiedType: TypeDefinition, expr: Expression, location: Any, what: String) {
         val forbidden = setOf("\$owner", "\$container", PropertyCallDefault.IDENTITY, PropertyCallDefault.QUALIFIED_IDENTITY, PropertyCallDefault.QUALIFIED_PATH)
-        fun walkForbidden(e: Expression) {
+        /** [via] names the agl method bodies through which the identity reaches [e] (Q33), empty for the identity's own expression */
+        fun walkForbiddenIn(e: Expression, via: String) {
+            val shown = if (via.isEmpty()) "'${expr.asString()}'" else "'${expr.asString()}' calls $via, which"
             when (e) {
                 is RootExpression -> when {
-                    e.name in forbidden -> raiseError(location, ReferencesIssues.REF_064_IDENTITY_READS_FORBIDDEN, "$what, '${expr.asString()}' reads '${e.name}'")
-                    e.asReference -> raiseError(location, ReferencesIssues.REF_064_IDENTITY_READS_FORBIDDEN, "$what, '${expr.asString()}' reads the reference '&${e.name}' itself")
+                    e.name in forbidden -> raiseError(location, ReferencesIssues.REF_064_IDENTITY_READS_FORBIDDEN, "$what, $shown reads '${e.name}'")
+                    e.asReference -> raiseError(location, ReferencesIssues.REF_064_IDENTITY_READS_FORBIDDEN, "$what, $shown reads the reference '&${e.name}' itself")
                 }
 
                 is NavigationExpression -> e.parts.forEach { p ->
                     when {
-                        p is PropertyCall && p.propertyName in forbidden -> raiseError(location, ReferencesIssues.REF_064_IDENTITY_READS_FORBIDDEN, "$what, '${expr.asString()}' reads '${p.propertyName}'")
-                        p is PropertyCall && p.asReference -> raiseError(location, ReferencesIssues.REF_064_IDENTITY_READS_FORBIDDEN, "$what, '${expr.asString()}' reads the reference '&${p.propertyName}' itself")
+                        p is PropertyCall && p.propertyName in forbidden -> raiseError(location, ReferencesIssues.REF_064_IDENTITY_READS_FORBIDDEN, "$what, $shown reads '${p.propertyName}'")
+                        p is PropertyCall && p.asReference -> raiseError(location, ReferencesIssues.REF_064_IDENTITY_READS_FORBIDDEN, "$what, $shown reads the reference '&${p.propertyName}' itself")
                     }
                 }
 
                 else -> Unit
             }
-            TypesDefiningExpressions.subExpressions(e).forEach { walkForbidden(it) }
+            TypesDefiningExpressions.subExpressions(e).forEach { walkForbiddenIn(it, via) }
         }
-        walkForbidden(expr)
+        walkForbiddenIn(expr, "")
         val st = identifiedType as? StructuredType ?: return
-        val visited = mutableSetOf<String>()
-        fun checkReads(e: Expression) {
-            TypesDefiningExpressions.sameObjectReads(e).forEach { n ->
-                if (!visited.add(n)) return@forEach
-                if (null != _typesDomain?.findAssociationOwnedEndOrNull(st.type(), PropertyName(n))) {
-                    raiseError(location, ReferencesIssues.REF_065_IDENTITY_READS_ASSOCIATION_END, "$what, '${expr.asString()}' reads '$n', an association-owned end")
+        val visited = mutableSetOf<Pair<StructuredType, String>>()
+        // Q33 (W9): an agl method called by the identity is checked through its body, on the object it is called on; 'via' names the bodies on the way
+        val checkedBodies = mutableListOf<MethodDefinition>()
+        fun checkReads(t: StructuredType, e: Expression, bound: Set<String>, via: String) {
+            val shown = if (via.isEmpty()) "'${expr.asString()}'" else "'${expr.asString()}' calls $via, which"
+            TypesDefiningExpressions.sameObjectReads(e, bound).forEach { n ->
+                if (!visited.add(Pair(t, n))) return@forEach
+                if (null != _typesDomain?.findAssociationOwnedEndOrNull(t.type(), PropertyName(n))) {
+                    raiseError(location, ReferencesIssues.REF_065_IDENTITY_READS_ASSOCIATION_END, "$what, $shown reads '$n', an association-owned end")
                     return@forEach
                 }
-                val q = st.findAllPropertyOrNull(PropertyName(n)) ?: return@forEach // a missing property is reported by missingProperties
+                val q = t.findAllPropertyOrNull(PropertyName(n)) ?: return@forEach // a missing property is reported by missingProperties; a method by checkCalls
                 when {
-                    q.isDerived -> TypesDefiningExpressions.derivationOf(q)?.let { TypesDefiningExpressions.parse(it) }?.let { checkReads(it) }
+                    q.isDerived -> TypesDefiningExpressions.derivationOf(q)?.let { TypesDefiningExpressions.parse(it) }?.let { checkReads(t, it, emptySet(), via) }
                     q.isReadWrite.not() -> Unit
                     isDerivedFromGrammar(q) -> _collectIdentityValProperties?.add(TypesDefiningExpressions.declarationOf(q))
-                    else -> raiseError(location, ReferencesIssues.REF_066_IDENTITY_READS_VAR, "$what, '${expr.asString()}' reads '$n', a 'var' property of '${q.owner.name.value}'")
+                    else -> raiseError(location, ReferencesIssues.REF_066_IDENTITY_READS_VAR, "$what, $shown reads '$n', a 'var' property of '${q.owner.name.value}'")
                 }
             }
         }
-        checkReads(expr)
+
+        /** the structured type a value of [ti] leads to when navigated: the element type of a collection, the type itself otherwise */
+        fun structuredTypeOf(ti: TypeInstance?): StructuredType? = when (val d = ti?.resolvedDefinitionOrNull) {
+            is CollectionType -> structuredTypeOf(ti.typeArguments.lastOrNull()?.type)
+            is StructuredType -> d
+            else -> null
+        }
+
+        /**
+         * Q33: finds the calls of agl methods in [e], evaluated on an object of type [self] (null: not known) with the variables [bound] and their types,
+         * and checks each body like the identity itself (forbidden reads, reads on the object it is called on, the calls it makes); gives the type of [e]
+         */
+        fun checkCalls(self: StructuredType?, e: Expression, bound: Map<String, StructuredType?>, via: String): StructuredType? {
+            fun checkBody(recv: StructuredType, m: MethodDefinition, args: List<Expression>) {
+                args.forEach { checkCalls(self, it, bound, via) }
+                val decl = TypesDefiningExpressions.declarationOf(m)
+                val body = TypesDefiningExpressions.bodyOf(decl)?.let { TypesDefiningExpressions.parse(it) } ?: return // a method without an agl body (Kotlin)
+                if (checkedBodies.any { it === decl }) return
+                checkedBodies.add(decl)
+                val name = "method '${decl.owner.name.value}.${decl.name.value}'"
+                val nextVia = if (via.isEmpty()) name else "$via, which calls $name"
+                walkForbiddenIn(body, nextVia)
+                val params = decl.parameters.associate { it.name.value to structuredTypeOf(it.typeInstance) }
+                checkReads(recv, body, params.keys, nextVia)
+                checkCalls(recv, body, params, nextVia)
+            }
+            return when (e) {
+                is RootExpression -> when {
+                    e.isSelf -> self
+                    e.isNothing || e.name.startsWith("$") -> null
+                    bound.containsKey(e.name) -> bound[e.name]
+                    else -> structuredTypeOf(self?.findAllPropertyOrNull(PropertyName(e.name))?.typeInstance)
+                }
+
+                is NavigationExpression -> {
+                    var t = checkCalls(self, e.start, bound, via)
+                    e.parts.forEach { p ->
+                        t = when (p) {
+                            is PropertyCall -> if (p.propertyName.startsWith("$")) null else structuredTypeOf(t?.findAllPropertyOrNull(PropertyName(p.propertyName))?.typeInstance)
+                            is MethodCall -> {
+                                val recv = t
+                                val m = recv?.findAllMethodOrNull(MethodName(p.methodName))
+                                if (null != recv && null != m) {
+                                    checkBody(recv, m, p.arguments)
+                                    structuredTypeOf(m.returnType)
+                                } else {
+                                    p.arguments.forEach { checkCalls(self, it, bound, via) }
+                                    null
+                                }
+                            }
+
+                            is IndexOperation -> {
+                                p.indices.forEach { checkCalls(self, it, bound, via) }
+                                t
+                            }
+
+                            else -> null
+                        }
+                    }
+                    t
+                }
+
+                is LambdaExpression -> {
+                    checkCalls(self, e.expression, bound + e.variables.ifEmpty { listOf("it") }.associateWith { null }, via)
+                    null
+                }
+
+                is StatementBlockExpression -> {
+                    var b = bound
+                    e.assignment.forEach { a -> b = b + (a.variable.name to checkCalls(self, a.rhs, b, via)) }
+                    checkCalls(self, e.expression, b, via)
+                }
+
+                is WithExpression -> checkCalls(checkCalls(self, e.withContext, bound, via), e.expression, bound, via)
+
+                else -> {
+                    TypesDefiningExpressions.subExpressions(e).forEach { checkCalls(self, it, bound, via) }
+                    null
+                }
+            }
+        }
+        checkReads(st, expr, emptySet(), "")
+        checkCalls(st, expr, emptyMap(), "")
     }
 
     /**
