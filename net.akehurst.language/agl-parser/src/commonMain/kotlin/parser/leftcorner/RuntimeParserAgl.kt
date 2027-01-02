@@ -958,14 +958,18 @@ internal class RuntimeParserAgl(
      * the HEIGHT is not needed: every sentence the new (nested) L leads to is also accepted
      * by continuing the outer L with the items of the nested one (no maximum, so any number of items is allowed).
      * Without dropping it, an expression like '1 + 1 + ... + 1' is parsed in every possible nesting (very slow).
-     * Only for a minimum of at most 1 (formal definition, drop (N1) and Def selfnestscope): with a minimum of 2 or more the nested L
-     * cannot be replaced by items of the outer one in every sentence (S = E ; E = 'a' | M 'b' | M ; M = E 2+ needs it for 'aaabb').
+     * Only for a minimum of at most 1 (formal definition, drop (N1) and Def selfnestscope), or a minimum of 2 under condition (M2)
+     * ([AutomatonCore.minTwoNestLists]): otherwise, with a minimum of 2 or more the nested L cannot be replaced by items of the outer one
+     * in every sentence (S = E ; E = 'a' | M 'b' | M ; M = E 2+ needs it for 'aaabb'; M also occurs in M 'b', so (M2) fails).
      */
     private fun selfNestingListItem(rules: Set<RuntimeRule>): RuntimeRule? = _selfNestingListItem.getOrPut(rules) {
         val list = rules.singleOrNull() ?: return@getOrPut null
+        // a list of minimum 2 only under condition (M2) (formal definition, sec:selfnest, Prop mintwo); its item derives it by a unit step,
+        // and it must not be the start symbol (the goal of this parse, which is also the start of an embedded text)
+        val minTwo = this.stateSet.core.minTwoNestLists.contains(list) && list != this.stateSet.canonicalUserGoalRule
         val item = when (val rhs = list.rhs) {
-            is RuntimeRuleRhsListSimple -> if (RuntimeRuleRhsList.MULTIPLICITY_N == rhs.max && rhs.min <= 1) rhs.repeatedRhsItem else null
-            is RuntimeRuleRhsListSeparated -> if (RuntimeRuleRhsList.MULTIPLICITY_N == rhs.max && rhs.min <= 1) rhs.repeatedRhsItem else null
+            is RuntimeRuleRhsListSimple -> if (RuntimeRuleRhsList.MULTIPLICITY_N == rhs.max && (rhs.min <= 1 || minTwo)) rhs.repeatedRhsItem else null
+            is RuntimeRuleRhsListSeparated -> if (RuntimeRuleRhsList.MULTIPLICITY_N == rhs.max && (rhs.min <= 1 || minTwo)) rhs.repeatedRhsItem else null
             else -> null
         } ?: return@getOrPut null
         // unit steps: a choice option or a concatenation with exactly one item
@@ -1008,7 +1012,7 @@ internal class RuntimeParserAgl(
     /**
      * When a complete [head] (rule E) can both GRAFT into a previous R and HEIGHT into a new R (all [trgs] and [trhs] target rule R),
      * the HEIGHT only nests R in itself and is not needed, when there are no preference rules for [head] (they choose the nesting) and either:
-     *  - R is a list without maximum, with minimum at most 1, E derives R by unit steps (see [selfNestingListItem]),
+     *  - R is a list without maximum, with minimum at most 1 (or 2 under condition (M2)), E derives R by unit steps (see [selfNestingListItem]),
      *    and the GRAFT takes E as an item of R, not as its separator ([graftTakesAsItem]), or
      *  - the GRAFT completes R (E is its last item) and E and R derive each other by unit steps, usually E == R
      *    (e.g. E = E '+' E | ... , or S = S S | 'a').

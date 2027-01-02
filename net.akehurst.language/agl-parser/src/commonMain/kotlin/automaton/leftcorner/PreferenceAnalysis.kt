@@ -405,6 +405,9 @@ internal class PreferenceAnalysis(val runtimeRuleSet: RuntimeRuleSet) {
         res
     }
 
+    /** true if a line of a block names [symbol] or a rule that [symbol] can reach ([symbol] ⇒* α B β for a named B) */
+    fun reachesNamedRule(symbol: RuntimeRule): Boolean = reachesNamed.contains(symbol)
+
     /**
      * a child with item symbol [symbol] can contribute the terminals read in its subtree to the operators read by its parent:
      * [symbol] cannot reach a rule named in a block (Def prefrule, condition (i)); condition (ii) is checked at the parent ([contributes])

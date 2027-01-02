@@ -230,4 +230,24 @@ class test_treeChoice_faults {
         "S = E ; E = 'v' | L | post ; L = [E/'+']{2,-1} ; post = E '!' ; PREF E { L on '+' left }", "v+v+v!+v",
         "S(E#1(L(E#0('v') '+' E#0('v') '+' E#2(post(E#0('v') '!')) '+' E#0('v'))))"
     )
+
+    // ---- C2-8: the drop (N1) for lists with minimum 2 under condition (M2); the trees stay those of the definition
+    @Test
+    fun min2_list_drop_keeps_tree() = check(
+        "S = E ; E = 'v' | M | post ; post = E 'b' ; M = E{2,-1}", "vvbvbvv",
+        "S(E#1(M(E#0('v') E#2(post(E#0('v') 'b')) E#2(post(E#0('v') 'b')) E#0('v') E#0('v'))))"
+    )
+
+    @Test
+    fun min2_separated_list_drop_keeps_tree() = check(
+        "S = E ; E = 'v' | M | g ; g = '(' M ')' ; M = [E/';']{2,-1}", "v;(v;v);v",
+        "S(E#1(M(E#0('v') ';' E#2(g('(' M(E#0('v') ';' E#0('v')) ')')) ';' E#0('v'))))"
+    )
+
+    @Test
+    fun min2_list_with_separator_that_can_be_empty_gets_no_drop() = check(
+        // (M2)(i) fails: with the drop the tree would be M(a ; a <e> post(a b)) (example of the definition)
+        "S = E ; E = 'a' | post | M ; post = E 'b' ; M = [E/s]{2,-1} ; s = ';' | <e>", "a;aab",
+        "S(E#2(M(E#0('a') s#0(';') E#1(post(E#2(M(E#0('a') s#1() E#0('a'))) 'b')))))"
+    )
 }
