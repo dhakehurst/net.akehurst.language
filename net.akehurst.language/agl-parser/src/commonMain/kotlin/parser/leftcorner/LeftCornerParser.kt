@@ -287,7 +287,7 @@ class LeftCornerParser(
             val recovered: ParseRecovery.Result? = when {
                 options.reportErrors && options.errorRecoveryMaxRepairs > 0 && null == streamer ->
                     try {
-                        ParseRecovery(this, sentence, goalRuleNameOf(options), options, automatonKind, issues).run()
+                        ParseRecovery(this, sentence, goalRuleNameOf(options), options, automatonKind, issues) { pos -> glueHint(sentence, rp, pos) }.run()
                     } catch (e: ParserInterruptedException) {
                         issues.error(sentence.locationFor(e.position, 0), ParserIssues.PRS_005_TERMINATED, IssueMessage.parserTerminated(e.reason))
                         ParseRecovery.Result(null, true)
@@ -335,7 +335,7 @@ class LeftCornerParser(
                 val failedAtPosition = map2.keys.max()
                 val nextExpected = map2[failedAtPosition]?.filter { it.second.not() }?.map { it.third } ?: emptyList()
                 val loc = sentence.locationFor(failedAtPosition, 0)
-                addParseIssue(sentence, loc, nextExpected, issues)
+                addParseIssue(sentence, loc, nextExpected, issues, glueHint(sentence, rp, failedAtPosition))
             }
         }
     }
@@ -374,11 +374,27 @@ class LeftCornerParser(
         { it.tag }
     )
 
+    /**
+     * The hint of a failed parse when a preference rule may be the cause (formal definition Thm prefglue, C2-1): a leaf before
+     * [failedAtPosition] was not taken because it is glued (it can be read as the start of a longer token and no skip follows it).
+     * With preference rules, this is the only way a preference can make a text fail, and a space after the leaf repairs it.
+     * Null when the grammar has no preference rules or no leaf was refused as glued.
+     */
+    internal fun glueHint(sentence: Sentence, rp: RuntimeParserAgl, failedAtPosition: Int): String? {
+        if (rp.stateSet.core.preference.active.not()) return null
+        val (start, end) = rp.gluedLeaves.filter { it.second <= failedAtPosition }.maxWithOrNull(compareBy({ it.second }, { it.first })) ?: return null
+        val loc = sentence.locationFor(end, 0)
+        val token = sentence.text.substring(start, end).replace("\n", "\\n")
+        return "Add a space after '$token' (line ${loc.line}, column ${loc.column}): it can start a longer token, so it is taken on its own " +
+                "only before a space, and the preference rules may leave no other reading."
+    }
+
     private fun addParseIssue(
         sentence: Sentence,
         lastLocation: InputLocation,
         nextExpected: List<RuntimeSpine>,
-        issues: IssueHolder
+        issues: IssueHolder,
+        hint: String?
     ) {
         // a fixed order (as in ParseRecovery): the order of a lookahead set depends on which build created it first
         val expectedTerminals = nextExpected.flatMap { it.expectedNextTerminals }.toSet().sortedWith(expectedTerminalOrder)
@@ -390,7 +406,7 @@ class LeftCornerParser(
         val p = nextExpected.map { it.elements.last().rule.tag }.toSet().sorted().joinToString(separator = " | ")
         val message = parseFailureMessage(sentence, p, location.position)
 
-        issues.error(location, ParserIssues.PRS_001_PARSE_FAILED, message, data = expected)
+        issues.error(location, ParserIssues.PRS_001_PARSE_FAILED.code, message, hint, data = expected)
     }
 
     private fun findNextExpectedAfterError3(

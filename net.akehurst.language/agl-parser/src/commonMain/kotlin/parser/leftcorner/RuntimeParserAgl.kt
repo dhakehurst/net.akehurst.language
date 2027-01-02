@@ -140,6 +140,12 @@ internal class RuntimeParserAgl(
     val failedReasons = mutableMapOf<Int, MutableList<FailedParseReason>>()
 
     /**
+     * the leaves (start, end before skip) not taken over a previous node because they are glued for every rule position of it
+     * (formal definition Def glued); read for the hint of a failed parse (C2-1, Thm prefglue), only recorded when errors are reported
+     */
+    val gluedLeaves = mutableListOf<Pair<Int, Int>>()
+
+    /**
      * Error recovery (issue #20), viability run (formal proof Def relaxed, Lemma viable, Cor failpos).
      * [maxViable] is the largest position j at which the relaxed parser P^j has a node:
      * the end (after skip) of a processed head, or of a WIDTH leaf whose only failure was its guard check at that end.
@@ -490,6 +496,7 @@ internal class RuntimeParserAgl(
         this._lastSkipFailedAtPosition = null
         this.graph.reset()
         this.failedReasons.clear()
+        this.gluedLeaves.clear()
     }
 
     fun buildSkipParser() {
@@ -2073,6 +2080,7 @@ internal class RuntimeParserAgl(
 
     private fun recordFailedSkipRequired(parseArgs: GrowArgs, leaf: GrowingNodeIndex, previous: GrowingNodeIndex) {
         if (parseArgs.reportErrors) {
+            gluedLeaves.add(Pair(leaf.startPosition, leaf.nextInputPositionBeforeSkip))
             // the WIDTH transition from [previous] that read [leaf]
             val pps = this.graph.previousOf(previous)
             val trs = if (pps.isEmpty()) previous.runtimeState.transitionsGoal(stateSet.startState) else pps.flatMap { previous.runtimeState.transitionsInComplete(it.state) }
