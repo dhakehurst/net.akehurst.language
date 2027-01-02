@@ -65,7 +65,7 @@ class test_TreeDataComplete {
         val a = rrs.findRuntimeRule("'a'")
 
         val expected = listOf<Pair<OptionNum, List<SpptDataNode>>>()
-        val parent = CompleteTreeDataNode(a, 0, 1, 1, RulePosition.OPTION_NONE, emptyList())
+        val parent = CompleteTreeDataNode(a, 0, 1, 1, RulePosition.OPTION_NONE)
 
         test(sentence, rrs, "S", parent, expected)
     }
@@ -80,9 +80,9 @@ class test_TreeDataComplete {
         val a = rrs.findRuntimeRule("'a'")
 
         val expected = listOf<Pair<OptionNum, List<SpptDataNode>>>(
-            Pair(RulePosition.OPTION_NONE, listOf(CompleteTreeDataNode(a, 0, 1, 1, RulePosition.OPTION_NONE, emptyList())))
+            Pair(RulePosition.OPTION_NONE, listOf(CompleteTreeDataNode(a, 0, 1, 1, RulePosition.OPTION_NONE)))
         )
-        val parent = CompleteTreeDataNode(S, 0, 1, 1, RulePosition.OPTION_NONE, emptyList())
+        val parent = CompleteTreeDataNode(S, 0, 1, 1, RulePosition.OPTION_NONE)
 
         test(sentence, rrs, "S", parent, expected)
     }
@@ -104,9 +104,9 @@ class test_TreeDataComplete {
         val rA = rrs.findRuntimeRule("A")
 
         val expected = listOf<Pair<OptionNum, List<SpptDataNode>>>(
-            Pair(OptionNum(1), listOf(CompleteTreeDataNode(rA, 0, 1, 1, OptionNum(1), emptyList())))
+            Pair(OptionNum(1), listOf(CompleteTreeDataNode(rA, 0, 1, 1, OptionNum(1))))
         )
-        val parent = CompleteTreeDataNode(S, 0, 1, 1, RulePosition.OPTION_NONE, emptyList())
+        val parent = CompleteTreeDataNode(S, 0, 1, 1, RulePosition.OPTION_NONE)
 
         test(sentence, rrs, "S", parent, expected)
     }

@@ -44,7 +44,7 @@ class ScannerClassic(
 ) : ScannerAbstract(regexEngine, literalOverLongerPattern) {
 
     companion object {
-        val LEAF_NONE = CompleteTreeDataNode(RuntimeRuleSet.UNDEFINED_RULE, -1, -1, -1, RulePosition.OPTION_NONE, emptyList())
+        val LEAF_NONE = CompleteTreeDataNode(RuntimeRuleSet.UNDEFINED_RULE, -1, -1, -1, RulePosition.OPTION_NONE)
     }
 
     //    val issues = IssueHolder(LanguageProcessorPhase.SCAN)
@@ -104,8 +104,8 @@ class ScannerClassic(
         }
         val l = _leaves[position]
         val res = when {
-            terminalRule.isEmptyTerminal -> CompleteTreeDataNode(RuntimeRuleSet.EMPTY, position, position, position, RulePosition.OPTION_NONE,emptyList())
-            terminalRule.isEmptyListTerminal -> CompleteTreeDataNode(RuntimeRuleSet.EMPTY_LIST, position, position, position, RulePosition.OPTION_NONE,emptyList())
+            terminalRule.isEmptyTerminal -> CompleteTreeDataNode(RuntimeRuleSet.EMPTY, position, position, position, RulePosition.OPTION_NONE)
+            terminalRule.isEmptyListTerminal -> CompleteTreeDataNode(RuntimeRuleSet.EMPTY_LIST, position, position, position, RulePosition.OPTION_NONE)
             null == l -> {
                 val lf = scanAt(sentence, position)
                 _leaves[position] = lf
@@ -147,7 +147,7 @@ class ScannerClassic(
             null -> LEAF_NONE
             else -> {
                 val nip = position + bestLength
-                CompleteTreeDataNode(best, position, nip, nip, RulePosition.OPTION_NONE, emptyList())
+                CompleteTreeDataNode(best, position, nip, nip, RulePosition.OPTION_NONE)
             }
         }
     }

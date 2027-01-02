@@ -32,6 +32,12 @@ sealed interface PartnerAnswer {
      */
     data class None(val identified: Boolean) : PartnerAnswer
 
+    /**
+     * DP99a (David 31 Dec 2026), deletion switch on: [old], the partner by identity, is not of the template's type or a subtype of it; the template's
+     * object is built at once and stands at [old]'s place, [old] is replaced ([TargetPartners.replaced]); whether [old] is deleted is decided at the end
+     */
+    data class Replace(val old: TypedObject) : PartnerAnswer
+
     /** an ERROR for the binding: nothing is applied for it */
     data class Failed(val code: LanguageIssueDefinition, val message: String) : PartnerAnswer
 }
@@ -58,6 +64,9 @@ interface TargetPartners {
 
     /** [obj] was built by the current binding, contained in [container] (null: top level) */
     fun built(obj: TypedObject, container: TypedObject?)
+
+    /** DP99a: [new], built by the current binding after a [PartnerAnswer.Replace], replaces [old] */
+    fun replaced(old: TypedObject, new: TypedObject) {}
 
     /**
      * F13: property [property] of [obj] is set to [value] by the current binding, described by [binding];

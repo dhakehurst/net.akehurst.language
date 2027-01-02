@@ -88,7 +88,7 @@ class test_TreeDataGrowing {
     }
 
     private fun cn(tag: String, sp: Int = 0, np: Int = 0, opt: OptionNum = RulePosition.OPTION_NONE): SpptDataNode =
-        CompleteTreeDataNode(FakeRule(tag), sp, np, np, opt, emptyList())
+        CompleteTreeDataNode(FakeRule(tag), sp, np, np, opt)
 
     /** Minimal [TreeData] stand-in usable as `initialSkipData` / embedded tree. */
     private class StubTreeData : TreeData {

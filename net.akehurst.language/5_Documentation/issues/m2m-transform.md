@@ -804,8 +804,8 @@ cannot be found. See [Updating existing targets](../dsl/m2m-transform.md#updatin
 
 ### M2M-116
 
-**An existing object with the identity or `idn` values of the object to enforce does not fit the template (error).**
-Hint: Change the type of the object in the target model, or the rule (see 'Updating existing targets' in the m2m documentation).
+**An existing object with the identity or `idn` values of the object to enforce does not fit the template, and the deletion switch is off (error).**
+Hint: Turn the deletion switch on, so that the object is replaced, or change the type of the object in the target model, or the rule (see 'Updating existing targets' in the m2m documentation).
 
 E.g. the template builds a `Part` named `x`, and the target model has a `Port` named `x` with the same identity, where `Port` is a supertype of `Part`.
 It is also given when an object has the `idn` values of the object to enforce but another identity.
@@ -987,6 +987,25 @@ Hint: Make the kept object's association end 'var' (and nullable if single-value
 
 Deleting the object unlinks it on both sides, which would change a `val` end of the kept object, an end its key reads, or leave a non-nullable
 single end empty. See [Unmatched targets and the deletion switch](../dsl/m2m-transform.md#unmatched-targets-and-the-deletion-switch).
+
+### M2M-140
+
+**With the deletion switch on, an existing object with the identity of the object to enforce does not fit the template and cannot be replaced where it stands (error).**
+Hint: Make the property or association end that holds the object 'var' and nullable (and not read by a key), or change the type of the object in the target model, or the rule (see 'Updating existing targets' in the m2m documentation).
+
+The old object would have to be deleted, but its owner holds it in a `val` property or a single-valued property that is not nullable, or an object
+is linked to it at an association end that unlinking would change (a `val` end, an end read by a key, a non-nullable single end). Nothing is built
+or changed for the binding. See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets).
+
+### M2M-141
+
+**With the deletion switch on, an object replaced by an object of another type cannot be deleted at the end of the run (error).**
+Hint: Let the special rule extend the general one, or remove the reference to the replaced object (see 'Updating existing targets' in the m2m documentation).
+
+Another binding relates to the old object (e.g. a general rule finds it while a special rule builds an object of another type with the same
+identity), or a kept object refers to it or to something it contains, or it contains an object another binding relates to. Nothing is deleted,
+the old object stands at its place as before, and the new object is not in the result.
+See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets).
 
 ### M2M-133
 

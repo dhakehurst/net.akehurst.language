@@ -46,7 +46,6 @@ class CompleteTreeDataNode(
     override val nextInputPosition: Int,
     override val nextInputNoSkip: Int,
     override val option: OptionNum,
-    override val dynamicPriority: List<Int>,
     override val isRepair: Boolean = false,
     /**
      * The context of the node in a contextual forest (formal definition Def contextual forest): the state of its previous nodes,
