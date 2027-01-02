@@ -41,7 +41,7 @@ namespace net.akehurst.language.grammar.api
   import net.akehurst.language.base.api
   import net.akehurst.language.regex.api
   value GrammarRuleName(val value: String)
-  enum Associativity { LEFT, RIGHT }
+  enum Associativity { LEFT, RIGHT, NONE }
   enum ChoiceIndicator { NONE, EMPTY, ITEM, NUMBER }
   enum OverrideKind { REPLACE, APPEND_ALTERNATIVE, SUBSTITUTION }
   data GrammarDomain : Domain {

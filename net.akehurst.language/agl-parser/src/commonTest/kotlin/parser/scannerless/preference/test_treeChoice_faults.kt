@@ -250,4 +250,12 @@ class test_treeChoice_faults {
         "S = E ; E = 'a' | post | M ; post = E 'b' ; M = [E/s]{2,-1} ; s = ';' | <e>", "a;aab",
         "S(E#2(M(E#0('a') s#0(';') E#1(post(E#2(M(E#0('a') s#1() E#0('a'))) 'b')))))"
     )
+
+    // ---- C2-14: associativity 'none' selects neither nesting, both trees stay and the tree order chooses one
+    @Test
+    fun associativity_none() = check(
+        "S = E ; E = 'v' | less | add ; less = E '<' E ; add = E '+' E ; PREF E { less on '<' none , add on '+' left }", "v<v+v<v",
+        "S(E#1(less(E#1(less(E#0('v') '<' E#2(add(E#0('v') '+' E#0('v'))))) '<' E#0('v'))))"
+    )
 }
+

@@ -452,6 +452,19 @@ class PreferenceRuleBuilder(
         )
     }
 
+    /** an option of a line with associativity 'none': two nodes of the line are not ordered, so neither nesting is refused */
+    fun optionNone(spine: List<String>, choiceIndicator: ChoiceIndicator, choiceNumber: Int, terminals: List<String>) {
+        optionList.add(
+            PreferenceOptionDefault(
+                spine = SpineDefault(spine.map { NonTerminalDefault(null, GrammarRuleName(it)) }),
+                choiceIndicator = choiceIndicator,
+                choiceNumber = choiceNumber,
+                onTerminals = terminals.map { TerminalDefault(UnescapedLiteral(it).escapedFoAgl, false) },
+                Associativity.NONE
+            )
+        )
+    }
+
     /** an option whose 'on' items (terminals or non-terminals) are given by [onItems] */
     fun option(associativity: Associativity, spine: List<String>, choiceIndicator: ChoiceIndicator, choiceNumber: Int, onItems: SimpleItemsBuilder.() -> Unit) {
         val b = SimpleItemsBuilder(grammar.namespace)

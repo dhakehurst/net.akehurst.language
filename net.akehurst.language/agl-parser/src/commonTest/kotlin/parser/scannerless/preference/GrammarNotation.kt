@@ -34,7 +34,7 @@ import net.akehurst.language.sppt.api.PathFunction
 /**
  * A short notation for the small grammars of these tests, the one used in the reports of the faults:
  * rules separated by " ; ", e.g. `S = E ; E = 'v' | add ; add = E '+' E ; L = [E/'+']{2,-1} ; M = E{1,2} ; O = E? ; PREF E { add on '+' left }`.
- * `||` makes an ambiguous choice, `<e>` an empty option, `"..."` a pattern; a preference line is `rule[#option] on op,op left|right`, `B<-A` a spine.
+ * `||` makes an ambiguous choice, `<e>` an empty option, `"..."` a pattern; a preference line is `rule[#option] on op,op left|right|none`, `B<-A` a spine.
  */
 internal object GrammarNotation {
 
@@ -43,7 +43,7 @@ internal object GrammarNotation {
     private class Li(val min: Int, val max: Int, val item: String) : R()
     private class SLi(val min: Int, val max: Int, val item: String, val sep: String) : R()
     private class Op(val item: String) : R()
-    private class Line(val spine: String?, val rule: String, val option: Int, val ops: List<String>, val left: Boolean)
+    private class Line(val spine: String?, val rule: String, val option: Int, val ops: List<String>, val assoc: String)
 
     fun ruleSet(text: String): RuntimeRuleSet {
         val rules = LinkedHashMap<String, R>()
@@ -55,7 +55,7 @@ internal object GrammarNotation {
                     val w = l.trim().split(" ")
                     val spine = if ("<-" in w[0]) w[0].substringBefore("<-") else null
                     val n = w[0].substringAfter("<-")
-                    Line(spine, n.substringBefore("#"), if ("#" in n) n.substringAfter("#").toInt() else -1, w[2].split(","), w[3] == "left")
+                    Line(spine, n.substringBefore("#"), if ("#" in n) n.substringAfter("#").toInt() else -1, w[2].split(","), w[3])
                 }
                 continue
             }
@@ -100,7 +100,12 @@ internal object GrammarNotation {
                         is Op -> RulePosition.OPTION_OPTIONAL_ITEM
                         else -> RulePosition.OPTION_NONE
                     }
-                    if (l.left) leftOption(spine, option, l.ops.toSet()) else rightOption(spine, option, l.ops.toSet())
+                    when (l.assoc) {
+                        "left" -> leftOption(spine, option, l.ops.toSet())
+                        "right" -> rightOption(spine, option, l.ops.toSet())
+                        "none" -> noneOption(spine, option, l.ops.toSet())
+                        else -> error("associativity '${l.assoc}'")
+                    }
                 }
             }
         }

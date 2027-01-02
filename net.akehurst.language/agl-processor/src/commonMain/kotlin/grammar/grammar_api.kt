@@ -202,7 +202,7 @@ interface PreferenceRule : GrammarItem {
     val optionList: List<PreferenceOption>
 }
 
-enum class Associativity { LEFT, RIGHT }
+enum class Associativity { LEFT, RIGHT, NONE }
 enum class ChoiceIndicator { NONE, EMPTY, ITEM, NUMBER }
 
 interface PreferenceOption : Formatable {
