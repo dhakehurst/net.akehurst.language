@@ -16,6 +16,11 @@
 
 package net.akehurst.language.agl.processor
 
+import net.akehurst.language.base.api.Domain
+import net.akehurst.language.base.api.Namespace
+import net.akehurst.language.types.api.TypeDefinition
+import net.akehurst.language.reference.asm.ReferencesExtension
+import net.akehurst.language.reference.api.DeclarationsForNamespace
 import net.akehurst.language.expressions.processor.asmSimple
 
 import net.akehurst.language.format.processor.AglFormatIssues
@@ -155,8 +160,22 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
             _typesDefinition = Triple(it, TypesSemanticAnalyser.typeReferencesIn(it), res.syntaxAnalysis?.locationMap)
             _typesDefinitionCompositeReference = TypesSemanticAnalyser.compositeReferenceIn(it)
         }
-        res?.asm?.let { td -> GrammarTypesNamespaceSimple.withGrammarNamespaces(td, this.grammarDomain.allDefinitions.map { it.qualifiedName }) }
+        val td = res?.asm?.let { td -> GrammarTypesNamespaceSimple.withGrammarNamespaces(td, this.grammarDomain.allDefinitions.map { it.qualifiedName }) }
             ?: typesDomain((this.targetGrammar?.name ?: this.grammarDomain.name).value, true) {}
+        // q29b.6 (David 2 January 2027, read the 'extends' line first): the types namespaces used by the references definitions of other
+        // languages that this language's references extend are shared (the same objects), before the transform is built from these types;
+        // a namespace of the same name that this language defines itself is reported by the references definition (REF-091)
+        val shared = ReferencesExtension.typesNamespacesUsedBy(extendedCrossReferenceDefinitions)
+        shared.forEach { ns -> if (null == td.findNamespaceOrNull(ns.qualifiedName)) td.addNamespace(ns) }
+        // a shared namespace keeps the imports resolved in its own language (it is read-only here); the others may now import the shared ones
+        @Suppress("UNCHECKED_CAST")
+        if (shared.isNotEmpty()) td.namespace.filter { ns -> shared.none { it === ns } }.forEach { it.resolveImports(td as Domain<Namespace<TypeDefinition>, TypeDefinition>) }
+        td
+    }
+
+    /** the references definitions of other languages that the references definition extends (q29b.6), read before the transform is built */
+    internal val extendedCrossReferenceDefinitions: List<DeclarationsForNamespace> by lazy {
+        configuration.crossReferenceExtendedResolver?.invoke(this) ?: emptyList()
     }
 
     // set when the references definition starts to be analysed (its resolver reads typesDomain, which must not start it again)

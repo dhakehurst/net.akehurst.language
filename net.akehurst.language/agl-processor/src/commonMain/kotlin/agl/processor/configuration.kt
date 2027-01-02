@@ -17,6 +17,7 @@
 
 package net.akehurst.language.agl.processor
 
+import net.akehurst.language.agl.Agl
 import net.akehurst.language.asmTransform.processor.AsmTransformIssues
 import net.akehurst.language.api.syntaxAnalyser.SyntaxAnalyser
 import net.akehurst.language.completion.asm.AglCompletionDomainDefault
@@ -53,6 +54,7 @@ import net.akehurst.language.types.asm.TypesDomainSimple
 internal class LanguageProcessorConfigurationEmpty<AsmType : Any, ContextType : Any>(
     override var targetGrammarName: PossiblyQualifiedName? = null,
     override var defaultGoalRuleName: GrammarRuleName? = null,
+    override var targetCrossReferenceName: PossiblyQualifiedName? = null,
 
     override val grammarString: GrammarString? = null,
     override val typesString: TypesString? = null,
@@ -69,6 +71,7 @@ internal class LanguageProcessorConfigurationEmpty<AsmType : Any, ContextType : 
     override var transformResolver: TransformResolver<AsmType, ContextType>? = null,
     override var typesResolver: TypesResolver<AsmType, ContextType>? = null,
     override var crossReferenceResolver: CrossReferenceResolver<AsmType, ContextType>? = null,
+    override var crossReferenceExtendedResolver: CrossReferenceExtendedResolver<AsmType, ContextType>? = null,
     override var syntaxAnalyserResolver: SyntaxAnalyserResolver<AsmType, ContextType>? = null,
     override var semanticAnalyserResolver: SemanticAnalyserResolver<AsmType, ContextType>? = null,
 
@@ -82,6 +85,7 @@ internal class LanguageProcessorConfigurationEmpty<AsmType : Any, ContextType : 
 internal class LanguageProcessorConfigurationBase<AsmType : Any, ContextType : Any>(
     override var targetGrammarName: PossiblyQualifiedName? = null,
     override var defaultGoalRuleName: GrammarRuleName? = null,
+    override var targetCrossReferenceName: PossiblyQualifiedName? = null,
 
     override val grammarString: GrammarString? = null,
     override val typesString: TypesString? = null,
@@ -108,7 +112,10 @@ internal class LanguageProcessorConfigurationBase<AsmType : Any, ContextType : A
         } ?: AsmTransformDomainDefault.fromGrammarDomain(p.grammarDomain!!, p.baseTypesDomain, grammarLocationMap = (p as? LanguageProcessorAbstract<*, *>)?.grammarLocationMap)
     },
     override var crossReferenceResolver: CrossReferenceResolver<AsmType, ContextType>? = { p ->
-        CrossReferenceDomainDefault.fromString(contextFromTypesDomain(p.typesDomain), p.configuration.crossReferenceString ?: CrossReferenceString(""))
+        CrossReferenceDomainDefault.fromString(contextForCrossReferences(p), p.configuration.crossReferenceString ?: CrossReferenceString(""), p.configuration.targetCrossReferenceName)
+    },
+    override var crossReferenceExtendedResolver: CrossReferenceExtendedResolver<AsmType, ContextType>? = { p ->
+        extendedCrossReferencesFromRegistry(Agl.registry, p.configuration.crossReferenceString, null)
     },
     override var syntaxAnalyserResolver: SyntaxAnalyserResolver<AsmType, ContextType>? = null,
     override var semanticAnalyserResolver: SemanticAnalyserResolver<AsmType, ContextType>? = null,
@@ -130,6 +137,7 @@ internal class LanguageProcessorConfigurationBase<AsmType : Any, ContextType : A
 internal class LanguageProcessorConfigurationSimple(
     override var targetGrammarName: PossiblyQualifiedName? = null,
     override var defaultGoalRuleName: GrammarRuleName? = null,
+    override var targetCrossReferenceName: PossiblyQualifiedName? = null,
 
     override val grammarString: GrammarString? = null,
     override val typesString: TypesString? = null,
@@ -157,7 +165,10 @@ internal class LanguageProcessorConfigurationSimple(
         } ?: AsmTransformDomainDefault.fromGrammarDomain(p.grammarDomain!!, p.baseTypesDomain, grammarLocationMap = (p as? LanguageProcessorAbstract<*, *>)?.grammarLocationMap)
     },
     override var crossReferenceResolver: CrossReferenceResolver<Asm, SentenceContext>? = { p ->
-        CrossReferenceDomainDefault.fromString(contextFromTypesDomain(p.typesDomain), p.configuration.crossReferenceString ?: CrossReferenceString(""))
+        CrossReferenceDomainDefault.fromString(contextForCrossReferences(p), p.configuration.crossReferenceString ?: CrossReferenceString(""), p.configuration.targetCrossReferenceName)
+    },
+    override var crossReferenceExtendedResolver: CrossReferenceExtendedResolver<Asm, SentenceContext>? = { p ->
+        extendedCrossReferencesFromRegistry(Agl.registry, p.configuration.crossReferenceString, null)
     },
     override var syntaxAnalyserResolver: SyntaxAnalyserResolver<Asm, SentenceContext>? = { p ->
         val tg = p.targetGrammar

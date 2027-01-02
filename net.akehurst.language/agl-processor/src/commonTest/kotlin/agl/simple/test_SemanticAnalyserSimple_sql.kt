@@ -101,12 +101,12 @@ grammar SQL {
 }
         """.trimIndent())
         val crossReferenceModelStr = CrossReferenceString("""
-            namespace net.akehurst.language.SQL
-                identify TableDefinition by tableId
-                scope TableDefinition {
-                    identify ColumnDefinition by columnId
-                }
-                references {
+            namespace net.akehurst.language
+                references SQL {
+                    identify TableDefinition by tableId
+                    scope TableDefinition {
+                        identify ColumnDefinition by columnId
+                    }
                     in Select {
                         property tableRef.ref refers-to TableDefinition
                         forall columns of-type ColumnRef {

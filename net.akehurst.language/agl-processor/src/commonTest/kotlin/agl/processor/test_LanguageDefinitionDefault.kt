@@ -502,8 +502,10 @@ class test_LanguageDefinitionDefault {
         assertEquals(g1, sut.grammarString)
         val cm1 = CrossReferenceString(
             """
-            namespace ns.Test
-                identify R by n
+            namespace ns
+                references Test {
+                    identify R by n
+                }
         """
         )
         sut.update(crossReferenceString = cm1)
@@ -516,12 +518,12 @@ class test_LanguageDefinitionDefault {
 
         val cm2 = CrossReferenceString(
             """
-            namespace ns.Test
-                identify D by n
-                references {
-                  in R {
-                    property n refers-to D
-                  }
+            namespace ns
+                references Test {
+                    identify D by n
+                    in R {
+                      property n refers-to D
+                    }
                 }
         """
         )
@@ -572,8 +574,10 @@ class test_LanguageDefinitionDefault {
 
         val cm1 = CrossReferenceString(
             """
-            namespace ns.Test
-                identify R by n
+            namespace ns
+                references Test {
+                    identify R by n
+                }
         """
         )
         sut.update(g1,null,null, cm1, null)
@@ -659,11 +663,11 @@ class test_LanguageDefinitionDefault {
         )
         val scopeStr = CrossReferenceString(
             """
-            namespace test.Test
-                identify Primitive by id
-                identify Datatype by id
-                identify Collection by id
-                references {
+            namespace test
+                references Test {
+                    identify Primitive by id
+                    identify Datatype by id
+                    identify Collection by id
                     in TypeReference {
                         property type refers-to Primitive|Datatype|Collection
                     }

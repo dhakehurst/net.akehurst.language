@@ -131,10 +131,12 @@ class test_SemanticAnalyserSimple_kotlinObjects_derivedReads {
         )
         val referenceStr = CrossReferenceString(
             """
-            namespace $NS
-              refer-to KrPkg by name
-              scope KrPkg {
+            namespace ${NS.substringBeforeLast('.')}
+              references ${NS.substringAfterLast('.')} {
                 refer-to KrPkg by name
+                scope KrPkg {
+                  refer-to KrPkg by name
+                }
               }
             """.trimIndent()
         )
@@ -216,9 +218,9 @@ class test_SemanticAnalyserSimple_kotlinObjects_derivedReads {
             ),
             CrossReferenceString(
                 """
-                namespace $NS
-                  refer-to KdBase by name
-                  references {
+                namespace ${NS.substringBeforeLast('.')}
+                  references ${NS.substringAfterLast('.')} {
+                    refer-to KdBase by name
                     in KdBase { property target refers-to KdBase }
                   }
                 """.trimIndent()

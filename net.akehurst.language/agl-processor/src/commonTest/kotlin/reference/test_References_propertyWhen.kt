@@ -60,10 +60,10 @@ class test_References_propertyWhen {
             return res.allIssues.errors.map { it.message }
         }
 
-        const val REFS_WHEN = """namespace test.Test
-    identify Def by id
-    identify Block by id
-    references {
+        const val REFS_WHEN = """namespace test
+    references Test {
+        identify Def by id
+        identify Block by id
         in Use {
             property id when {
                 kind == 'd' -> refers-to Def
@@ -123,9 +123,9 @@ class test_References_propertyWhen {
     fun property_twice_in_a_block__error() {
         val errors = definitionErrors(
             """
-            namespace test.Test
-                identify Def by id
-                references {
+            namespace test
+                references Test {
+                    identify Def by id
                     in Use {
                         property id refers-to Def when kind == 'd'
                         property id refers-to Def
@@ -141,28 +141,30 @@ class test_References_propertyWhen {
     fun two_in_blocks_for_a_type__error() {
         val errors = definitionErrors(
             """
-            namespace test.Test
-                identify Def by id
-                references {
+            namespace test
+                references Test {
+                    identify Def by id
                     in Use { property id refers-to Def }
                     in Use { property kind refers-to Def }
                 }
             """.trimIndent()
         )
         assertEquals(1, errors.size, errors.toString())
-        assertTrue(errors[0].startsWith("There is more than one 'in Use { }' block in namespace 'test.Test'"), errors.toString())
+        assertTrue(errors[0].startsWith("There is more than one 'in Use { }' block in references 'test.Test'"), errors.toString())
     }
 
     @Test
     fun two_scope_blocks_for_a_type__error() {
         val errors = definitionErrors(
             """
-            namespace test.Test
-                scope Block { identify Def by id }
-                scope Block { }
+            namespace test
+                references Test {
+                    scope Block { identify Def by id }
+                    scope Block { }
+                }
             """.trimIndent()
         )
         assertEquals(1, errors.size, errors.toString())
-        assertTrue(errors[0].startsWith("There is more than one 'scope Block { }' block in namespace 'test.Test'"), errors.toString())
+        assertTrue(errors[0].startsWith("There is more than one 'scope Block { }' block in references 'test.Test'"), errors.toString())
     }
 }

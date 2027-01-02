@@ -243,11 +243,11 @@ class test_CompletionProviderSimple {
         """
         val externalNsName = "external"
         val crossReferencesStr = """
-            namespace test.Test 
+            namespace test
                 import $externalNsName
-                identify VarDef by name
-                refer-to TypeDef by name
-                references {
+                references Test {
+                    identify VarDef by name
+                    refer-to TypeDef by name
                     in TypeRef {
                         property ref refers-to TypeDef
                     }

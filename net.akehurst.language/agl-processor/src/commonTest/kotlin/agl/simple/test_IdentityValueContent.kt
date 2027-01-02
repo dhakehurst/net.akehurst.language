@@ -69,8 +69,10 @@ class test_IdentityValueContent {
         )
         val referenceStr = CrossReferenceString(
             """
-            namespace test.model
-              identify Thing by P(x := name) { }
+            namespace test
+              references model {
+                identify Thing by P(x := name) { }
+              }
             """.trimIndent()
         )
 

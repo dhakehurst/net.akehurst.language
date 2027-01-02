@@ -55,9 +55,9 @@ class test_ReferenceResolverSimple_forallWhen {
     @Test
     fun without_when__all_elements_checked() {
         val refs = """
-            namespace test.Test
-                identify Def by id
-                references {
+            namespace test
+                references Test {
+                    identify Def by id
                     in Unit { forall memberList of-type Use { property id refers-to Def } }
                 }
         """.trimIndent()
@@ -69,9 +69,9 @@ class test_ReferenceResolverSimple_forallWhen {
     @Test
     fun with_when__elements_not_matching_are_skipped() {
         val refs = """
-            namespace test.Test
-                identify Def by id
-                references {
+            namespace test
+                references Test {
+                    identify Def by id
                     in Unit { forall memberList of-type Use when &id.reference.part.last != 'skip' { property id refers-to Def } }
                 }
         """.trimIndent()
@@ -81,9 +81,9 @@ class test_ReferenceResolverSimple_forallWhen {
     @Test
     fun with_when__matching_elements_are_resolved() {
         val refs = """
-            namespace test.Test
-                identify Def by id
-                references {
+            namespace test
+                references Test {
+                    identify Def by id
                     in Unit { forall memberList of-type Use when &id.reference.part.last != 'skip' { property id refers-to Def } }
                 }
         """.trimIndent()
@@ -95,9 +95,9 @@ class test_ReferenceResolverSimple_forallWhen {
     @Test
     fun when_unknown_property__error_in_definition() {
         val refs = """
-            namespace test.Test
-                identify Def by id
-                references {
+            namespace test
+                references Test {
+                    identify Def by id
                     in Unit { forall memberList of-type Use when nope != 'skip' { property id refers-to Def } }
                 }
         """.trimIndent()
@@ -110,9 +110,9 @@ class test_ReferenceResolverSimple_forallWhen {
     @Test
     fun asString_round_trip() {
         val refs = """
-            namespace test.Test
-                identify Def by id
-                references {
+            namespace test
+                references Test {
+                    identify Def by id
                     in Unit { forall memberList of-type Use when &id.reference.part.last != 'skip' { property id refers-to Def } }
                 }
         """.trimIndent()

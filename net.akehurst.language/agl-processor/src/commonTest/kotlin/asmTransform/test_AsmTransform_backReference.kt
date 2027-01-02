@@ -68,9 +68,11 @@ class test_AsmTransform_backReference {
             }
         """.trimIndent()
         val REFERENCES = """
-            namespace test.model
-              refer-to Owner by name
-              refer-to Item by name
+            namespace test
+              references model {
+                refer-to Owner by name
+                refer-to Item by name
+              }
         """.trimIndent()
 
         fun processor(withReferences: Boolean) = Agl.processorFromStringSimple(

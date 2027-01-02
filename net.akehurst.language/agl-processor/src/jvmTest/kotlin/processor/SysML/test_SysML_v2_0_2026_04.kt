@@ -162,11 +162,9 @@ class test_SysML_v2_0_2026_04_agl_OnDemand : test_SysML_v2_0_2026_04("agl", empt
 /**
  * Tests the references of the 'agl' grammar.
  *
- * SysML is built on KerML: the SysML processor uses the types domain of the KerML processor (KerML/v1.0_2026-04, grammar 'agl') as its base types,
- * and its references are merged with the KerML references, so that the KerML model libraries (.kerml), processed by the KerML processor,
+ * SysML is built on KerML: the SysML references definition extends the KerML one (KerML/v1.0_2026-04, grammar 'agl'), which is registered
+ * in the registry; the KerML references and the types they use are shared, so the KerML model libraries (.kerml), processed by the KerML processor,
  * are found from SysML.
- *
- * TODO(David): (q29b) an agl feature for a language definition to import the types and references of another language, instead of this configuration code.
  */
 class test_SysML_v2_0_2026_04_agl_references {
 
@@ -207,22 +205,14 @@ class test_SysML_v2_0_2026_04_agl_references {
         )
     }
 
-    private val kermlProcessor = KerML_v1_0_2026_04.processorWithReferences()
+    private val kermlProcessor = KerML_v1_0_2026_04.registeredWithReferences()
 
     private val processor: LanguageProcessor<Asm, SentenceContext> by lazy {
-        val referenceStr = CrossReferenceString(File(grammarDir, "references.agl-ref").readText())
-        val kermlCrossReferenceDomain = kermlProcessor.crossReferenceDomain // created before the SysML types are added to the KerML types domain
+        kermlProcessor // registered before the SysML references are read
         val res = Agl.processorFromStringSimple(
             GrammarString(File(grammarDir, "grammar.agl-grm").readText()),
+            referenceStr = CrossReferenceString(File(grammarDir, "references.agl-ref").readText()),
             styleStr = StyleString(File(grammarDir, "style.agl-sty").readText()),
-            configurationBase = Agl.configuration(Agl.configurationSimple()) {
-                typesResolver { ProcessResultDefault(kermlProcessor.typesDomain) }
-                crossReferenceResolver { p ->
-                    val res = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(p.typesDomain), referenceStr)
-                    res.asm?.merge(kermlCrossReferenceDomain)
-                    res
-                }
-            }
         )
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         res.processor!!

@@ -77,13 +77,13 @@ class test_ReferenceResolverSimple_inheritFromUnnamed {
         )
         val referenceStr = CrossReferenceString(
             """
-            namespace test.Test
-              refer-to Def by name
-              refer-to Alias by name
-              scope Def { refer-to Def by name }
-              scope Alias { inherit members-of chain }
-              scope Chain { inherit members-of steps.filter({ s -> true }).last.target when steps.size > 0 }
-              references {
+            namespace test
+              references Test {
+                refer-to Def by name
+                refer-to Alias by name
+                scope Def { refer-to Def by name }
+                scope Alias { inherit members-of chain }
+                scope Chain { inherit members-of steps.filter({ s -> true }).last.target when steps.size > 0 }
                 in Chain { forall steps of-type Step { property target refers-to Item from ${'$'}previous.target } }
               }
             """.trimIndent()

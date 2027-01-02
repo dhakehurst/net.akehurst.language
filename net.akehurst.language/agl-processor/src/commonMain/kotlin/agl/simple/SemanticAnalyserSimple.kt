@@ -858,7 +858,7 @@ class SemanticAnalyserSimple(
      * Two elements with the same declared identity are duplicates (identity rule 7, reported from the identity index, REF-077; replaces GI6).
      */
     private fun setGlobalIdentities(asm: Asm) {
-        if (crossReferenceDomain.declarationsForNamespace.all { it.globalIdentifiable.isEmpty() }) return
+        if (crossReferenceDomain.flatDefinition.all { it.globalIdentifiable.isEmpty() }) return
         val elements = mutableListOf<AsmStructure>()
         val visited = mutableSetOf<AsmStructure>()
         fun walk(v: Any?) {

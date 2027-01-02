@@ -63,7 +63,7 @@ class test_ObjectIdentity {
             """.trimIndent()
         )
 
-        fun referenceStr(body: String) = CrossReferenceString("namespace test.Test\n$body\nreferences { in Link { property id2 refers-to Cls } }")
+        fun referenceStr(body: String) = CrossReferenceString("namespace test\nreferences Test {\n$body\nin Link { property id2 refers-to Cls }\n}")
 
         fun processor(body: String): LanguageProcessor<Asm, net.akehurst.language.api.semanticAnalyser.SentenceContext> =
             Agl.processorFromStringSimple(grammarDefinitionStr = grammarStr, referenceStr = referenceStr(body)).let {

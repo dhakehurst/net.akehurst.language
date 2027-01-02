@@ -58,12 +58,12 @@ class test_CompletionProviderDefault_datatypes {
             }
         """
         val CROSS_REFERENCE = """
-            namespace test.Test
-                identify Primitive by id
-                identify Datatype by id
-                identify Collection by id
+            namespace test
+                references Test {
+                    identify Primitive by id
+                    identify Datatype by id
+                    identify Collection by id
             
-                references {
                     in TypeReference {
                         property type refers-to Primitive|Datatype|Collection
                     }

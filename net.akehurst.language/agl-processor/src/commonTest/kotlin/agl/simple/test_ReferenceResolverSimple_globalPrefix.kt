@@ -51,13 +51,13 @@ class test_ReferenceResolverSimple_globalPrefix {
 
         fun referenceStr(prefixLine: String) = CrossReferenceString(
             """
-            namespace test.Test
-                $prefixLine
-                identify Package by id
-                identify Def by id
-                identify Use by id
-                scope Package { }
-                references {
+            namespace test
+                references Test {
+                    $prefixLine
+                    identify Package by id
+                    identify Def by id
+                    identify Use by id
+                    scope Package { }
                     in Use { property qname refers-to Def }
                 }
             """.trimIndent()
@@ -124,10 +124,12 @@ class test_ReferenceResolverSimple_globalPrefix {
     fun two_prefixes__error() {
         val e = definitionErrors(
             """
-            namespace test.Test
-                global-prefix '$'
-                global-prefix 'global'
-                identify Def by id
+            namespace test
+                references Test {
+                    global-prefix '$'
+                    global-prefix 'global'
+                    identify Def by id
+                }
             """
         )
         assertEquals(1, e.size, e.toString())

@@ -44,7 +44,7 @@ class test_SemanticAnalyserSimple {
                 check(it.issues.isEmpty()) { it.issues.toString() }
                 it.processor!!
             }
-            assertEquals(processor.targetGrammar!!.qualifiedName, processor.crossReferenceDomain.declarationsForNamespace.first().namespace.qualifiedName)
+            assertEquals(processor.targetGrammar!!.qualifiedName, processor.crossReferenceDomain.declarationsForNamespace.first().qualifiedName)
             val result = processor.process(sentence, options)
             assertTrue(result.allIssues.isEmpty(), result.allIssues.toString())
             assertNotNull(result.asm)
@@ -72,7 +72,8 @@ class test_SemanticAnalyserSimple {
             }
         """
         val referenceModelStr = """
-            namespace test.Test
+            namespace test
+              references Test { }
         """
         val sentence = "a"
         val context: SentenceContext? = null
@@ -102,7 +103,8 @@ class test_SemanticAnalyserSimple {
             }
         """
         val referenceModelStr = """
-            namespace test.Test 
+            namespace test
+              references Test { }
         """
         val sentence = "a"
         val context = contextAsmSimple {  }
@@ -127,7 +129,8 @@ class test_SemanticAnalyserSimple {
             }
         """
         val referenceModelStr = """
-            namespace test.Test 
+            namespace test
+              references Test { }
         """
         val sentence = "a"
         val context = contextAsmSimple()
@@ -158,7 +161,8 @@ class test_SemanticAnalyserSimple {
             }
         """
         val referenceModelStr = """
-            namespace test.Test
+            namespace test
+              references Test { }
         """
         val sentence = "a"
         val context = contextAsmSimple()
@@ -214,7 +218,8 @@ class test_SemanticAnalyserSimple {
             }
         """
         val referenceModelStr = """
-            namespace test.Test 
+            namespace test
+              references Test { }
         """
         val sentence = "a"
         val context = contextAsmSimple()
@@ -243,8 +248,10 @@ class test_SemanticAnalyserSimple {
             }
         """
         val referenceModelStr = """
-            namespace test.Test 
-                identify C by a
+            namespace test
+                references Test {
+                    identify C by a
+                }
         """
         val sentence = "a"
         val context = contextAsmSimple()
@@ -272,8 +279,10 @@ class test_SemanticAnalyserSimple {
             }
         """
         val referenceModelStr = """
-            namespace test.Test 
-                identify S by b
+            namespace test
+                references Test {
+                    identify S by b
+                }
         """
         val sentence = "a"
         val context = contextAsmSimple()
@@ -303,8 +312,10 @@ class test_SemanticAnalyserSimple {
             }
         """
         val referenceModelStr = """
-            namespace test.Test 
-                identify S by a
+            namespace test
+                references Test {
+                    identify S by a
+                }
         """
         val sentence = "a"
         val context = contextAsmSimpleWithAsmPath()
@@ -341,8 +352,10 @@ class test_SemanticAnalyserSimple {
             }
         """
         val referenceModelStr = """
-            namespace test.Test
-                identify S by as
+            namespace test
+                references Test {
+                    identify S by as
+                }
         """
         val sentence = "a.a.a"
         val context = contextAsmSimpleWithAsmPath()
@@ -376,10 +389,12 @@ class test_SemanticAnalyserSimple {
             }
         """
         val referenceModelStr = """
-            namespace test.Test
-                identify S by as
-                scope S {
+            namespace test
+                references Test {
+                    identify S by as
+                    scope S {
                 
+                    }
                 }
         """
         val sentence = "a.a.a"
@@ -418,13 +433,15 @@ class test_SemanticAnalyserSimple {
             }
         """
         val referenceModelStr = """
-            namespace test.Test
-                identify R by 'r'
-                scope R {
-                    identify S by as
-                }
-                scope S {
+            namespace test
+                references Test {
+                    identify R by 'r'
+                    scope R {
+                        identify S by as
+                    }
+                    scope S {
                 
+                    }
                 }
         """
         val sentence = "ra.a.a"
@@ -457,10 +474,12 @@ class test_SemanticAnalyserSimple {
             }
         """
         val referenceModelStr = """
-            namespace test.Test 
-                refer-to S by as
-                scope S {
-                    refer-to S by b
+            namespace test
+                references Test {
+                    refer-to S by as
+                    scope S {
+                        refer-to S by b
+                    }
                 }
         """
         val sentence = "a.a.a"
@@ -494,10 +513,12 @@ class test_SemanticAnalyserSimple {
             }
         """
         val referenceModelStr = """
-            namespace test.Test
-                identify S by as
-                scope S {
+            namespace test
+                references Test {
                     identify S by as
+                    scope S {
+                        identify S by as
+                    }
                 }
         """
         val sentence = "a.a.a"

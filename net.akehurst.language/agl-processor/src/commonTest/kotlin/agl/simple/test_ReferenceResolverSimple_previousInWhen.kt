@@ -52,16 +52,16 @@ class test_ReferenceResolverSimple_previousInWhen {
 
         fun referenceStr(firstFrom: String) = CrossReferenceString(
             """
-            namespace test.Test
-                identify Def by id
-                identify Feat by id
+            namespace test
+                references Test {
+                    identify Def by id
+                    identify Feat by id
 
-                scope Def { }
-                scope Feat {
-                    inherit forall typing.qualifiedName members-of id
-                }
+                    scope Def { }
+                    scope Feat {
+                        inherit forall typing.qualifiedName members-of id
+                    }
 
-                references {
                     in QualifiedName { property id refers-to Def }
                     in Link {
                         forall chain {

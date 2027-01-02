@@ -51,9 +51,9 @@ class test_AglTextDatastore_references {
         """.trimIndent()
 
         val crossReferenceStr = """
-            namespace test.Refs
-                identify Def by id
-                references {
+            namespace test
+                references Refs {
+                    identify Def by id
                     in Use {
                         property ref refers-to Def
                     }

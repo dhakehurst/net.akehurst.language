@@ -20,6 +20,8 @@ import net.akehurst.language.agl.simple.contextAsmSimple
 import net.akehurst.language.api.processor.CrossReferenceString
 import net.akehurst.language.api.processor.GrammarString
 import net.akehurst.language.api.processor.LanguageProcessor
+import net.akehurst.language.agl.processor.contextFromRegistryGrammars
+import net.akehurst.language.api.processor.LanguageIdentity
 import net.akehurst.language.api.processor.StyleString
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.asm.api.Asm
@@ -45,6 +47,27 @@ object KerML_v1_0_2026_04 {
         )
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         return res.processor!!
+    }
+
+    /**
+     * the 'agl' language (grammar, references, style) registered in [Agl.registry] (once), and its processor;
+     * a language whose references extend the KerML references (SysML) finds them there
+     */
+    fun registeredWithReferences(): LanguageProcessor<Asm, SentenceContext> {
+        val identity = LanguageIdentity("net.akehurst.language.kerML.KerMLv1_0")
+        val def = Agl.registry.findOrNull<Asm, SentenceContext>(identity) ?: Agl.registry.register(
+            identity, Agl.options { semanticAnalysis { sentenceContext(contextFromRegistryGrammars(Agl.registry)) } }, false,
+            Agl.configuration(Agl.configurationSimple()) {
+                grammarString(GrammarString(File(grammarDir, "grammar.agl-grm").readText()))
+                crossReferenceString(CrossReferenceString(File(grammarDir, "references.agl-ref").readText()))
+                styleString(StyleString(File(grammarDir, "style.agl-sty").readText()))
+            }
+        )
+        val proc = def.processor
+        assertTrue(null != proc && def.issues.errors.isEmpty(), def.issues.toString())
+        proc!!.crossReferenceDomain
+        assertTrue(proc.allIssues.errors.isEmpty(), proc.allIssues.toString())
+        return proc
     }
 
     /** the KerML model libraries (.kerml) */

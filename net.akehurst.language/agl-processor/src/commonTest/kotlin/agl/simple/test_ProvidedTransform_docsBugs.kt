@@ -368,9 +368,9 @@ class test_ProvidedTransform_docsBugs {
               data Connection { val name: Info  val name2: Info }
         """.trimIndent()
         val references = """
-            namespace example.Shapes
-                identify Circle by name
-                references {
+            namespace example
+                references Shapes {
+                    identify Circle by name
                     in Connection {
                         property name.text refers-to Circle
                     }

@@ -178,9 +178,9 @@ object AglFormat : LanguageObjectAbstract<AglFormatDomain, SentenceContext>() {
     """.trimIndent()
 
     override val crossReferenceString = """
-        namespace net.akehurst.language.expressions.api
-          refer-to TypeDefinition by name.value
-          references {
+        namespace net.akehurst.language.expressions
+          references api {
+            refer-to TypeDefinition by name.value
             in TypeReference {
               property typeDefinition refers-to TypeDefinition
             }

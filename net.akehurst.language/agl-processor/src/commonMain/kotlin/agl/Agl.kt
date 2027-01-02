@@ -132,6 +132,8 @@ object Agl {
             typesResolver = { p -> ProcessResultDefault<TypesDomain>(languageObject.typesDomain) },
             transformResolver = { p -> ProcessResultDefault<AsmTransformDomain>(languageObject.asmTransformDomain) },
             crossReferenceResolver = { p -> ProcessResultDefault<CrossReferenceDomain>(languageObject.crossReferenceDomain) },
+            // a language object's references are built already, with what they extend
+            crossReferenceExtendedResolver = null,
             syntaxAnalyserResolver = { p -> ProcessResultDefault<SyntaxAnalyser<AsmType>>(languageObject.syntaxAnalyser) },
             semanticAnalyserResolver = { p -> ProcessResultDefault<SemanticAnalyser<AsmType, ContextType>>(languageObject.semanticAnalyser) },
             formatResolver = { p -> ProcessResultDefault<AglFormatDomain>(languageObject.formatDomain) },
@@ -242,7 +244,8 @@ object Agl {
                 }
             }
             if (null != referenceStr) {
-                crossReferenceResolver { p: LanguageProcessor<Asm, SentenceContext> -> CrossReferenceDomainDefault.fromString(contextFromTypesDomain(p.typesDomain), referenceStr) }
+                crossReferenceResolver { p: LanguageProcessor<Asm, SentenceContext> -> CrossReferenceDomainDefault.fromString(contextForCrossReferences(p), referenceStr, p.configuration.targetCrossReferenceName) }
+                crossReferenceExtendedResolver { _: LanguageProcessor<Asm, SentenceContext> -> extendedCrossReferencesFromRegistry(registry, referenceStr, null) }
             }
             if (null != styleStr) {
                 styleResolver { p: LanguageProcessor<Asm, SentenceContext> -> AglStyleDomainDefault.fromString(contextFromGrammar(p.grammarDomain!!).union(contextFromTypesDomain(p.typesDomain)), styleStr) }

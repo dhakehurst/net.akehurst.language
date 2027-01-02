@@ -16,6 +16,7 @@
 package net.akehurst.language.agl.processor.SysML
 
 import net.akehurst.language.agl.Agl
+import net.akehurst.language.agl.processor.KerML.KerML_metamodel
 import net.akehurst.language.agl.processor.KerML.KerML_v1_0_2026_04
 import net.akehurst.language.api.processor.AsmTransformString
 import net.akehurst.language.api.processor.GrammarString
@@ -43,7 +44,6 @@ class test_SysML_v2_0_2026_04_agl_metamodel_views {
         val validDir = File(languageDir, "valid")
         val grammarStr by lazy { File(grammarDir, "grammar.agl-grm").readText() }
         val styleStr by lazy { File(grammarDir, "style.agl-sty").readText() }
-        val typesStr by lazy { File(grammarDir, "types.agl-typ").readText() }
         val transformStr by lazy { File(grammarDir, "transform.agl-trf").readText() }
 
         val exampleFiles by lazy { listOf("examples", "training", "validation").flatMap { KerML_v1_0_2026_04.sentenceFiles(File(validDir, it), "sysml") } }
@@ -121,15 +121,8 @@ class test_SysML_v2_0_2026_04_agl_metamodel_views {
     }
 
     private fun processor(targetGrammar: String?): LanguageProcessor<Asm, SentenceContext> {
-        val res = Agl.processorFromStringSimple(
-            GrammarString(grammarStr),
-            typeStr = TypesString(typesStr),
-            transformStr = AsmTransformString(transformStr),
-            styleStr = StyleString(styleStr),
-            configurationBase = Agl.configuration(Agl.configurationSimple()) {
-                targetGrammar?.let { targetGrammarName(it) }
-            }
-        )
+        // the types come with the KerML references that the SysML references extend
+        val res = KerML_metamodel.sysmlTypedProcessor("v2.0_2026-04", "agl-metamodel", targetGrammar)
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         return res.processor!!
     }

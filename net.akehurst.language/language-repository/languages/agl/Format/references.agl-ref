@@ -1,4 +1,6 @@
-namespace net.akehurst.language.formatter.api
-  identify FormatNamespace by qualifiedName.value
-  identify FormatSet by name.value
-  identify FormatFunctionDefinition by name.value
+namespace net.akehurst.language.formatter
+  references api {
+    identify FormatNamespace by qualifiedName.value
+    identify FormatSet by name.value
+    identify FormatFunctionDefinition by name.value
+  }

@@ -1,20 +1,20 @@
-namespace vistraq.query.TIM
-    identify NodeType by name
-    identify LinkType by linkTypeId.name
+namespace vistraq.query
+    references TIM {
+        identify NodeType by name
+        identify LinkType by linkTypeId.name
 
-    scope LinkType {}
+        scope LinkType {}
 
-    references {
         in LinkType {
             property name refers-to NodeType
             property name2 refers-to NodeType
         }
     }
 
-namespace vistraq.query.GraphPathExpressions
+namespace vistraq.query
     import vistraq.query.TIM
 
-    references {
+    references GraphPathExpressions {
         in NodeTypeReference {
             property name refers-to NodeType
         }

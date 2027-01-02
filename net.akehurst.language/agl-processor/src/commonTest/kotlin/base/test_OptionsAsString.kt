@@ -205,13 +205,17 @@ class test_OptionsAsString {
         Agl.registry.agl.crossReference.processor!!,
         """
             #u1
-            namespace test.r
-              identify A by id
+            namespace test
+              references r {
+                identify A by id
+              }
         """.trimIndent(),
         """
             #u1
-            namespace test.r
-              identify A by id
+            namespace test
+              references r {
+                identify A by id
+              }
         """.trimIndent()
     )
 }

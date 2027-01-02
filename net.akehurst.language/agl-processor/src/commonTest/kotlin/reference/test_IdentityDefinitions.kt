@@ -89,7 +89,7 @@ class test_IdentityDefinitions {
 
         fun process(references: String, withTypes: Boolean = true): Result {
             val typesStr = "namespace test.Test\n  import std\n" + types.prependIndent("  ")
-            val refStr = "namespace test.Test\n" + references.trimIndent().prependIndent("  ")
+            val refStr = "namespace test\n  references Test {\n" + references.trimIndent().prependIndent("    ") + "\n  }"
             val pr = Agl.processorFromStringSimple(GrammarString(grammarStr), typeStr = if (withTypes) TypesString(typesStr) else null, referenceStr = CrossReferenceString(refStr))
             val proc = pr.processor
             val issues = pr.issues.all.toList() + (proc?.let { it.crossReferenceDomain; it.allIssues.all.toList() } ?: emptyList())

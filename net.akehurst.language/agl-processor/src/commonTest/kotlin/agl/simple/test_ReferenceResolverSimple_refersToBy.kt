@@ -55,9 +55,9 @@ class test_ReferenceResolverSimple_refersToBy {
             """.trimIndent()
         )
 
-        fun referenceStr(body: String) = CrossReferenceString("namespace test.Test\n$body")
+        fun referenceStr(body: String) = CrossReferenceString("namespace test\nreferences Test {\n$body\n}")
 
-        const val BY_SHORT = "identify State by id\nreferences { in Trans { property target refers-to State by short } }"
+        const val BY_SHORT = "identify State by id\nin Trans { property target refers-to State by short }"
 
         fun process(sentence: String, body: String = BY_SHORT): ProcessResult<Asm> {
             val processor = Agl.processorFromStringSimple(grammarDefinitionStr = grammarStr, referenceStr = referenceStr(body)).let {
@@ -110,7 +110,7 @@ class test_ReferenceResolverSimple_refersToBy {
 
     @Test
     fun by_e__comes_before_a_refer_to_line() {
-        val body = "refer-to State by id\nreferences { in Trans { property target refers-to State by short } }"
+        val body = "refer-to State by id\nin Trans { property target refers-to State by short }"
         val result = process("state A #a state B #b trans t -> #a", body)
         assertEquals(emptyList(), result.allIssues.errors.map { it.message })
         assertEquals("A", idOf(targetOf(elementsOfType(result, "Trans").single()).value))
@@ -118,7 +118,7 @@ class test_ReferenceResolverSimple_refersToBy {
 
     @Test
     fun without_by__found_by_the_identity() {
-        val body = "identify State by id\nreferences { in Use { property target refers-to State } }"
+        val body = "identify State by id\nin Use { property target refers-to State }"
         val result = process("state A #a state B #b use B", body)
         assertEquals(emptyList(), result.allIssues.errors.map { it.message })
         assertEquals("B", idOf(targetOf(elementsOfType(result, "Use").single()).value))
@@ -126,7 +126,7 @@ class test_ReferenceResolverSimple_refersToBy {
 
     @Test
     fun without_by__a_refer_to_line_comes_before_the_identity() {
-        val body = "identify State by id\nrefer-to State by short\nreferences { in Use { property target refers-to State } }"
+        val body = "identify State by id\nrefer-to State by short\nin Use { property target refers-to State }"
         val result = process("state A #a state B #b use #b", body)
         assertEquals(emptyList(), result.allIssues.errors.map { it.message })
         assertEquals("B", idOf(targetOf(elementsOfType(result, "Use").single()).value))
@@ -142,34 +142,34 @@ class test_ReferenceResolverSimple_refersToBy {
 
     @Test
     fun REF_075__by_e_not_a_String() {
-        val (e, _) = definitionIssues("identify State by id\nreferences { in Trans { property target refers-to State by List(short) } }")
+        val (e, _) = definitionIssues("identify State by id\nin Trans { property target refers-to State by List(short) }")
         assertTrue(e.any { it.contains("a reference text is matched against a String") }, e.toString())
     }
 
     @Test
     fun REF_072__neither_type_nor_subtype_has_an_identity_or_refer_to_line() {
-        val (e, _) = definitionIssues("identify State by id\nreferences { in Trans { property target refers-to Use } }")
+        val (e, _) = definitionIssues("identify State by id\nin Trans { property target refers-to Use }")
         assertTrue(e.any { it.contains("nothing can be found by 'refers-to Use', neither 'Use' nor a subtype of it has an identity or a 'refer-to' line") }, e.toString())
     }
 
     @Test
     fun REF_072__a_subtype_with_an_identity_is_enough() {
-        val (e, w) = definitionIssues("identify State by id\nreferences { in Use { property target refers-to Element } }")
+        val (e, w) = definitionIssues("identify State by id\nin Use { property target refers-to Element }")
         assertEquals(emptyList(), e)
         assertEquals(emptyList(), w)
     }
 
     @Test
     fun REF_073__identity_not_exactly_one_String() {
-        val (e, _) = definitionIssues("identify State by List(id, short)\nreferences { in Use { property target refers-to State } }")
+        val (e, _) = definitionIssues("identify State by List(id, short)\nin Use { property target refers-to State }")
         assertTrue(e.any { it.contains("finds a 'State' by its identity, but 'State' is identified by 'List(id, short)', which is not exactly one String") }, e.toString())
     }
 
     @Test
     fun REF_073__not_with_a_refer_to_line_or_by() {
-        val (e1, _) = definitionIssues("identify State by List(id, short)\nrefer-to State by id\nreferences { in Use { property target refers-to State } }")
+        val (e1, _) = definitionIssues("identify State by List(id, short)\nrefer-to State by id\nin Use { property target refers-to State }")
         assertEquals(emptyList(), e1)
-        val (e2, _) = definitionIssues("identify State by List(id, short)\nreferences { in Use { property target refers-to State by id } }")
+        val (e2, _) = definitionIssues("identify State by List(id, short)\nin Use { property target refers-to State by id }")
         assertEquals(emptyList(), e2)
     }
 
@@ -178,10 +178,8 @@ class test_ReferenceResolverSimple_refersToBy {
         val body = """
             identify State by id
             identify Trans by target.id
-            references {
                 in Trans { property target refers-to State by short }
                 in Use { property target refers-to Trans }
-            }
         """.trimIndent()
         val (e, _) = definitionIssues(body)
         assertTrue(e.any { it.contains("'Trans' is identified by 'target.id', which reads the reference 'target'") }, e.toString())
@@ -189,7 +187,7 @@ class test_ReferenceResolverSimple_refersToBy {
 
     @Test
     fun REF_074__subtype_identity_not_exactly_one_String__warning() {
-        val (e, w) = definitionIssues("identify State by List(id, short)\nreferences { in Use { property target refers-to Element } }")
+        val (e, w) = definitionIssues("identify State by List(id, short)\nin Use { property target refers-to Element }")
         assertEquals(emptyList(), e)
         assertTrue(w.any { it.contains("'State' is identified by 'List(id, short)', which is not exactly one String") }, w.toString())
     }
@@ -199,10 +197,8 @@ class test_ReferenceResolverSimple_refersToBy {
         val body = """
             identify State by id
             identify Trans by target.id
-            references {
                 in Trans { property target refers-to State by short }
                 in Use { property target refers-to Element }
-            }
         """.trimIndent()
         val (e, _) = definitionIssues(body)
         assertTrue(e.any { it.contains("'Trans' is identified by 'target.id', which reads the reference 'target'") }, e.toString())

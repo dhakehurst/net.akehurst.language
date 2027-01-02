@@ -59,13 +59,13 @@ class test_ReferenceResolverSimple_byIdentityIndex {
         const val REFER_TO_USE_LINK = "refer-to Use by id\nrefer-to Link by id"
 
         fun referenceStr(body: String, referTo: String = REFER_TO_USE_LINK) = CrossReferenceString(
-            "namespace test.Test\n" +
+            "namespace test\nreferences Test {\n" +
                     "globally-identify Def by List(key)\n" +
                     referTo + "\n" +
-                    body
+                    body + "\n}"
         )
 
-        const val USE_BY_GLOBAL = "references { in Use { property target refers-to Def } }"
+        const val USE_BY_GLOBAL = "in Use { property target refers-to Def }"
 
         fun process(sentence: String, body: String = USE_BY_GLOBAL): ProcessResult<Asm> {
             val processor = Agl.processorFromStringSimple(grammarDefinitionStr = grammarStr, referenceStr = referenceStr(body)).let {
@@ -148,7 +148,7 @@ class test_ReferenceResolverSimple_byIdentityIndex {
 
     @Test
     fun with_from__static_error() {
-        val e = definitionErrors("references { in Use { property target refers-to Def from id } }")
+        val e = definitionErrors("in Use { property target refers-to Def from id }")
         assertTrue(e.any { it.contains("are looked up through the identity index ('globally-identify'), not in scopes, 'from' can't be used") }, e.toString())
     }
 
@@ -158,10 +158,8 @@ class test_ReferenceResolverSimple_byIdentityIndex {
         val e = definitionErrors(
             """
             globally-identify Use by List(target.key)
-            references {
                 in Use { property target refers-to Def }
                 in Link { property target refers-to Use }
-            }
             """.trimIndent(),
             referTo = "refer-to Link by id"
         )
@@ -174,10 +172,8 @@ class test_ReferenceResolverSimple_byIdentityIndex {
         val e = definitionErrors(
             """
             globally-identify Use by &target.reference
-            references {
                 in Use { property target refers-to Def }
                 in Link { property target refers-to Use }
-            }
             """.trimIndent()
         )
         assertTrue(e.any { it.contains("reads the reference '&target' itself") }, e.toString())
@@ -189,9 +185,7 @@ class test_ReferenceResolverSimple_byIdentityIndex {
         val e = definitionErrors(
             """
             globally-identify Use by List(target.key)
-            references {
                 in Use { property target refers-to Def }
-            }
             """.trimIndent()
         )
         assertEquals(emptyList(), e)

@@ -52,12 +52,12 @@ class test_ReferenceResolverSimple_namedByReference {
         )
         val referenceStr = CrossReferenceString(
             """
-            namespace test.Test
-                identify Def by id
-                refer-to Perform by id
-                identify Use by id
-                scope Def { }
-                references {
+            namespace test
+                references Test {
+                    identify Def by id
+                    refer-to Perform by id
+                    identify Use by id
+                    scope Def { }
                     in Perform { property id refers-to Def|Perform }
                     in Ref { property id refers-to Def|Perform }
                     in Use { property id2 refers-to Def|Perform }

@@ -57,10 +57,10 @@ class test_Doc_ReferencesIssues {
 
         /** Circle and Square have no identity, only lookup names ('refer-to'): a name twice in one scope is REF-032, not a duplicate (REF-077) */
         val LOOKUP_NAMES_ONLY = """
-            namespace example.Shapes
-                refer-to Circle by name
-                refer-to Square by name
-                references {
+            namespace example
+                references Shapes {
+                    refer-to Circle by name
+                    refer-to Square by name
                     in Connection {
                         property source refers-to Circle|Square
                         property target refers-to Circle|Square
@@ -69,10 +69,10 @@ class test_Doc_ReferencesIssues {
         """
 
         val GOOD = """
-            namespace example.Shapes
-                identify Circle by name
-                identify Square by name
-                references {
+            namespace example
+                references Shapes {
+                    identify Circle by name
+                    identify Square by name
                     in Connection {
                         property source refers-to Circle|Square
                         property target refers-to Circle|Square
@@ -83,9 +83,9 @@ class test_Doc_ReferencesIssues {
 
     @Test
     fun REF_003() = assertHas(ReferencesIssues.REF_003_DUPLICATE_IN, definitionIssues("""
-        namespace example.Shapes
-            identify Circle by name
-            references {
+        namespace example
+            references Shapes {
+                identify Circle by name
                 in Connection { property source refers-to Circle }
                 in Connection { property target refers-to Circle }
             }
@@ -93,51 +93,61 @@ class test_Doc_ReferencesIssues {
 
     @Test
     fun REF_004() = assertHas(ReferencesIssues.REF_004_DUPLICATE_TYPE_UNION, definitionIssues("""
-        namespace example.Shapes
-            type-union Shape = Circle|Square
-            type-union Shape = Circle
-            identify Circle by name
+        namespace example
+            references Shapes {
+                type-union Shape = Circle|Square
+                type-union Shape = Circle
+                identify Circle by name
+            }
     """))
 
     @Test
     fun REF_011() = assertHas(ReferencesIssues.REF_011_TYPE_NOT_FOUND, definitionIssues("""
-        namespace example.Shapes
-            identify Circle by name
-            references {
+        namespace example
+            references Shapes {
+                identify Circle by name
                 in Connection { property source refers-to Triangle }
             }
     """))
 
     @Test
     fun REF_045() = assertHas(ReferencesIssues.REF_045_TYPE_IN_EXPRESSION_NOT_FOUND, definitionIssues("""
-        namespace example.Shapes
-            identify Circle by name as Text
+        namespace example
+            references Shapes {
+                identify Circle by name as Text
+            }
     """))
 
     @Test
     fun REF_046() = assertHas(ReferencesIssues.REF_046_UNION_ALTERNATIVE_NOT_A_TYPE, definitionIssues("""
-        namespace example.Shapes
-            refer-to Circle by name as String | name
+        namespace example
+            references Shapes {
+                refer-to Circle by name as String | name
+            }
     """))
 
     @Test
     fun REF_047() = assertHas(ReferencesIssues.REF_047_OWN_IDENTITY_USED, definitionIssues("""
-        namespace example.Shapes
-            refer-to Circle by ${'$'}self.${'$'}identity
+        namespace example
+            references Shapes {
+                refer-to Circle by ${'$'}self.${'$'}identity
+            }
     """))
 
     @Test
     fun REF_013() = assertHas(ReferencesIssues.REF_013_PROPERTY_NOT_FOUND, definitionIssues("""
-        namespace example.Shapes
-            identify Circle by nme
+        namespace example
+            references Shapes {
+                identify Circle by nme
+            }
     """))
 
     @Test
     fun REF_015() = assertHas(ReferencesIssues.REF_015_DUPLICATE_PROPERTY_LINE, definitionIssues("""
-        namespace example.Shapes
-            identify Circle by name
-            identify Square by name
-            references {
+        namespace example
+            references Shapes {
+                identify Circle by name
+                identify Square by name
                 in Connection {
                     property source refers-to Circle
                     property source refers-to Square
@@ -147,9 +157,9 @@ class test_Doc_ReferencesIssues {
 
     @Test
     fun REF_020() = assertHas(ReferencesIssues.REF_020_REFERRING_PROPERTY_NOT_FOUND, definitionIssues("""
-        namespace example.Shapes
-            identify Circle by name
-            references {
+        namespace example
+            references Shapes {
+                identify Circle by name
                 in Connection { property sourc refers-to Circle }
             }
     """))

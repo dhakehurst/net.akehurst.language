@@ -29,6 +29,7 @@ import net.akehurst.language.api.processor.StyleString
 import net.akehurst.language.api.processor.TypesString
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.asm.api.Asm
+import net.akehurst.language.agl.processor.KerML.KerML_metamodel
 import net.akehurst.language.asm.simple.AsmPrimitiveSimple
 import net.akehurst.language.asm.api.PropertyValueName
 import net.akehurst.language.asm.api.AsmStructure
@@ -44,7 +45,8 @@ import kotlin.test.assertTrue
 /**
  * Tests the references of a SysML 2026-04 metamodel variant ('std-metamodel', 'agl-metamodel'), backported from SysML v2.1_2026-09 (RK3).
  *
- * The SysML references are merged with the KerML v1.0 references of the same variant, which hold the rules of the KerML part of SysML.
+ * The SysML references extend the KerML v1.0 references of the same variant, which hold the rules of the KerML part of SysML:
+ * the KerML language is registered and its types (which include the SysML metaclasses) are shared.
  * The KerML model libraries (.kerml) are processed by the KerML processor of the variant, then the SysML model libraries.
  */
 abstract class test_SysML_v2_0_2026_04_metamodel_references(
@@ -59,24 +61,11 @@ abstract class test_SysML_v2_0_2026_04_metamodel_references(
 
     private val dir = File(languageDir, "languages/$variant")
 
-    private val kermlProcessor = KerML_v1_0_2026_04_metamodel.processorWithReferences(variant)
+    // the KerML language of the variant is registered, the SysML references extend its references and share its types
+    private val kermlProcessor = KerML_metamodel.registered("v1.0_2026-04", variant).processor
 
     private val processor: LanguageProcessor<Asm, SentenceContext> by lazy {
-        val referenceStr = CrossReferenceString(File(dir, "references.agl-ref").readText())
-        val kermlCrossReferenceDomain = kermlProcessor.crossReferenceDomain
-        val res = Agl.processorFromStringSimple(
-            GrammarString(File(dir, "grammar.agl-grm").readText()),
-            typeStr = TypesString(File(dir, "types.agl-typ").readText()),
-            transformStr = AsmTransformString(File(dir, "transform.agl-trf").readText()),
-            styleStr = StyleString(File(dir, "style.agl-sty").readText()),
-            configurationBase = Agl.configuration(Agl.configurationSimple()) {
-                crossReferenceResolver { p ->
-                    val res = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(p.typesDomain), referenceStr)
-                    res.asm?.merge(kermlCrossReferenceDomain)
-                    res
-                }
-            }
-        )
+        val res = KerML_metamodel.sysmlProcessor("v2.0_2026-04", variant)
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         res.processor!!
     }

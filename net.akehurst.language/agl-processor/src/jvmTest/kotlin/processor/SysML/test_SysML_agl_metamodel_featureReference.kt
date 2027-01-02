@@ -16,6 +16,7 @@
 package net.akehurst.language.agl.processor.SysML
 
 import net.akehurst.language.agl.Agl
+import net.akehurst.language.agl.processor.KerML.KerML_metamodel
 import net.akehurst.language.api.processor.AsmTransformString
 import net.akehurst.language.api.processor.GrammarString
 import net.akehurst.language.api.processor.TypesString
@@ -48,11 +49,7 @@ class test_SysML_agl_metamodel_featureReference {
 
         fun emptyOwners(variant: String, version: String, text: String): List<String> {
             val dir = File("../language-repository/languages/SysML/$version/languages/$variant")
-            val res = Agl.processorFromStringSimple(
-                GrammarString(File(dir, "grammar.agl-grm").readText()),
-                typeStr = TypesString(File(dir, "types.agl-typ").readText()),
-                transformStr = AsmTransformString(File(dir, "transform.agl-trf").readText()),
-            )
+            val res = KerML_metamodel.sysmlTypedProcessor(version, variant)
             assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
             val r = res.processor!!.process(text, Agl.options { semanticAnalysis { enabled(false) } })
             assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
@@ -101,11 +98,7 @@ class test_SysML_agl_metamodel_featureReference {
     /** each Specialization (of the given type names) that owns a chain Feature: whether its general refers to that same Feature */
     private fun chainGenerals(version: String, text: String, typeNames: Set<String>): List<Boolean> {
         val dir = File("../language-repository/languages/SysML/$version/languages/agl-metamodel")
-        val res = Agl.processorFromStringSimple(
-            GrammarString(File(dir, "grammar.agl-grm").readText()),
-            typeStr = TypesString(File(dir, "types.agl-typ").readText()),
-            transformStr = AsmTransformString(File(dir, "transform.agl-trf").readText()),
-        )
+        val res = KerML_metamodel.sysmlTypedProcessor(version, "agl-metamodel")
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         val r = res.processor!!.process(text, Agl.options { semanticAnalysis { enabled(false) } })
         assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
@@ -160,11 +153,7 @@ class test_SysML_agl_metamodel_featureReference {
 
     private fun checkOriginalPortDefinition(version: String) {
         val dir = File("../language-repository/languages/SysML/$version/languages/agl-metamodel")
-        val res = Agl.processorFromStringSimple(
-            GrammarString(File(dir, "grammar.agl-grm").readText()),
-            typeStr = TypesString(File(dir, "types.agl-typ").readText()),
-            transformStr = AsmTransformString(File(dir, "transform.agl-trf").readText()),
-        )
+        val res = KerML_metamodel.sysmlTypedProcessor(version, "agl-metamodel")
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         val r = res.processor!!.process("package T { port def P { out item x; } port def Q; }", Agl.options { semanticAnalysis { enabled(false) } })
         assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())

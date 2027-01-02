@@ -56,9 +56,9 @@ class test_References_issueLocations {
     @Test
     fun referring_property_not_found__location_of_property() {
         val refs = """
-            namespace test.Refs
-                identify Def by id
-                references {
+            namespace test
+                references Refs {
+                    identify Def by id
                     in Use { property reff refers-to Def }
                 }
         """.trimIndent()
@@ -73,9 +73,9 @@ class test_References_issueLocations {
     @Test
     fun referring_property_not_found_in_when__location_of_property() {
         val refs = """
-            namespace test.Refs
-                identify Def by id
-                references {
+            namespace test
+                references Refs {
+                    identify Def by id
                     in Use { property reff when { else -> refers-to Def } }
                 }
         """.trimIndent()
@@ -86,17 +86,28 @@ class test_References_issueLocations {
     }
 
     @Test
-    fun namespace_not_found__location_of_namespace_name() {
+    fun no_types_namespace_of_its_name__types_found_only_through_imports() {
+        // David 2 January 2027: 'test.Ref' is no types namespace, that is not an error, the lines find their types through the imports
         val refs = """
-            namespace test.Ref
-                identify Def by id
+            namespace test
+                references Ref {
+                    identify Def by id
+                }
         """.trimIndent()
         val errs = errorsFor(refs)
         assertEquals(1, errs.size, errs.joinToString("\n"))
-        assertEquals("Namespace 'test.Ref' not found in the types domain.", errs[0].message)
+        assertEquals("Type to identify 'Def' not found", errs[0].message)
         val loc = assertNotNull(errs[0].location, errs[0].toString())
-        assertEquals(refs.indexOf("test.Ref"), loc.position)
-        assertEquals("test.Ref".length, loc.length)
+        assertEquals(refs.indexOf("Def"), loc.position)
+
+        val withImport = """
+            namespace test
+                import test.Refs
+                references Ref {
+                    identify Def by id
+                }
+        """.trimIndent()
+        assertEquals(emptyList(), errorsFor(withImport).map { it.message })
     }
 
 }

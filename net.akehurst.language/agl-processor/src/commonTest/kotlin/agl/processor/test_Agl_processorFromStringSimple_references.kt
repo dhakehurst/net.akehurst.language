@@ -42,8 +42,10 @@ class test_Agl_processorFromStringSimple_references {
             grammarDefinitionStr = GrammarString(grammarStr),
             referenceStr = CrossReferenceString(
                 """
-                namespace test.Test
-                    scope S $ { }
+                namespace test
+                    references Test {
+                        scope S $ { }
+                    }
                 """.trimIndent()
             )
         )
@@ -56,8 +58,10 @@ class test_Agl_processorFromStringSimple_references {
             grammarDefinitionStr = GrammarString(grammarStr),
             referenceStr = CrossReferenceString(
                 """
-                namespace test.Test
-                    scope S { }
+                namespace test
+                    references Test {
+                        scope S { }
+                    }
                 """.trimIndent()
             )
         )

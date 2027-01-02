@@ -55,16 +55,16 @@ class test_ReferenceResolverSimple_previousElse {
         )
         val referenceStr = CrossReferenceString(
             """
-            namespace test.Test
-                identify Def by id
-                identify Feat by id
+            namespace test
+                references Test {
+                    identify Def by id
+                    identify Feat by id
 
-                scope Def { }
-                scope Feat {
-                    inherit forall typing.qualifiedName members-of name
-                }
+                    scope Def { }
+                    scope Feat {
+                        inherit forall typing.qualifiedName members-of name
+                    }
 
-                references {
                     in QualifiedName { property name refers-to Def|Feat }
                     in Chain {
                         forall qualifiedName { property name refers-to Feat from ${'$'}previous.name else (base as? Ref).qualifiedName.name }

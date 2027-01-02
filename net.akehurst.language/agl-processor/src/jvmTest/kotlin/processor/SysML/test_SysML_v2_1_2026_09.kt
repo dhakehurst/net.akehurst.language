@@ -17,6 +17,7 @@ package net.akehurst.language.agl.processor.SysML
 
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.agl.processor.KerML.KerML_v1_1_2026_09
+import net.akehurst.language.agl.processor.KerML.KerML_metamodel
 import net.akehurst.language.agl.processor.ProcessResultDefault
 import net.akehurst.language.agl.processor.contextFromGrammarRegistry
 import net.akehurst.language.agl.semanticAnalyser.contextFromTypesDomain
@@ -165,11 +166,9 @@ class test_SysML_v2_1_2026_09_agl_OnDemand : test_SysML_v2_1_2026_09("agl", empt
 /**
  * Tests the references of the 'agl' grammar.
  *
- * SysML is built on KerML: the SysML processor uses the types domain of the KerML processor (KerML/v1.1_2026-09, grammar 'agl') as its base types,
- * and its references are merged with the KerML references, so that the KerML model libraries (.kerml), processed by the KerML processor,
+ * SysML is built on KerML: the SysML references definition extends the KerML one (KerML/v1.1_2026-09, grammar 'agl'), which is registered
+ * in the registry; the KerML references and the types they use are shared, so the KerML model libraries (.kerml), processed by the KerML processor,
  * are found from SysML.
- *
- * TODO(David): (q29b) an agl feature for a language definition to import the types and references of another language, instead of this configuration code.
  */
 class test_SysML_v2_1_2026_09_agl_references {
 
@@ -211,22 +210,14 @@ class test_SysML_v2_1_2026_09_agl_references {
         )
     }
 
-    private val kermlProcessor = KerML_v1_1_2026_09.processorWithReferences()
+    private val kermlProcessor = KerML_v1_1_2026_09.registeredWithReferences()
 
     private val processor: LanguageProcessor<Asm, SentenceContext> by lazy {
-        val referenceStr = CrossReferenceString(File(grammarDir, "references.agl-ref").readText())
-        val kermlCrossReferenceDomain = kermlProcessor.crossReferenceDomain // created before the SysML types are added to the KerML types domain
+        kermlProcessor // registered before the SysML references are read
         val res = Agl.processorFromStringSimple(
             GrammarString(File(grammarDir, "grammar.agl-grm").readText()),
+            referenceStr = CrossReferenceString(File(grammarDir, "references.agl-ref").readText()),
             styleStr = StyleString(File(grammarDir, "style.agl-sty").readText()),
-            configurationBase = Agl.configuration(Agl.configurationSimple()) {
-                typesResolver { ProcessResultDefault(kermlProcessor.typesDomain) }
-                crossReferenceResolver { p ->
-                    val res = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(p.typesDomain), referenceStr)
-                    res.asm?.merge(kermlCrossReferenceDomain)
-                    res
-                }
-            }
         )
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         res.processor!!
@@ -273,9 +264,9 @@ class test_SysML_v2_1_2026_09_agl_references {
 /**
  * Tests the references of the 'std-metamodel' variant (the standard grammar onto the metamodel types).
  *
- * The SysML references (languages/std-metamodel/references.agl-ref) are merged with the KerML v1.1 std-metamodel references,
- * which hold the rules of the KerML part of SysML. The types domain is the same for both (the SysML metamodel types include KerML's),
- * so the KerML model libraries (.kerml) are processed by the KerML std-metamodel processor, then the SysML model libraries.
+ * The SysML references (languages/std-metamodel/references.agl-ref) extend the KerML v1.1 std-metamodel references 'KerML.Root.Namespaces',
+ * which hold the rules of the KerML part of SysML; the KerML language is registered and its types (which include the SysML metaclasses) are shared.
+ * The KerML model libraries (.kerml) are processed by the KerML std-metamodel processor, then the SysML model libraries.
  */
 class test_SysML_v2_1_2026_09_std_metamodel_references {
 
@@ -309,24 +300,11 @@ class test_SysML_v2_1_2026_09_std_metamodel_references {
         )
     }
 
-    private val kermlProcessor = KerML_v1_1_2026_09.processorStdMetamodelWithReferences()
+    // the KerML std-metamodel language, registered: the SysML references extend its references and share its types
+    private val kermlProcessor = KerML_metamodel.registered("v1.1_2026-09").processor
 
     private val processor: LanguageProcessor<Asm, SentenceContext> by lazy {
-        val referenceStr = CrossReferenceString(File(dir, "references.agl-ref").readText())
-        val kermlCrossReferenceDomain = kermlProcessor.crossReferenceDomain
-        val res = Agl.processorFromStringSimple(
-            GrammarString(File(dir, "grammar.agl-grm").readText()),
-            typeStr = TypesString(File(dir, "types.agl-typ").readText()),
-            transformStr = AsmTransformString(File(dir, "transform.agl-trf").readText()),
-            styleStr = StyleString(File(dir, "style.agl-sty").readText()),
-            configurationBase = Agl.configuration(Agl.configurationSimple()) {
-                crossReferenceResolver { p ->
-                    val res = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(p.typesDomain), referenceStr)
-                    res.asm?.merge(kermlCrossReferenceDomain)
-                    res
-                }
-            }
-        )
+        val res = KerML_metamodel.sysmlProcessor("v2.1_2026-09")
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         res.processor!!
     }

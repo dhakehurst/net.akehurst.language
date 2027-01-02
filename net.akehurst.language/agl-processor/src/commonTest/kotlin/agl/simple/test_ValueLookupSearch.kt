@@ -95,10 +95,12 @@ class test_ValueLookupSearch {
 
         fun referenceStr(identity: String) = CrossReferenceString(
             """
-            namespace test.model
+            namespace test
+              references model {
                 $identity
                 refer-to Pkg by id
                 scope Pkg { refer-to Cls by id }
+              }
             """.trimIndent()
         )
 
@@ -221,10 +223,12 @@ class test_ValueLookupSearch {
         )
         val refs = CrossReferenceString(
             """
-            namespace test.model
+            namespace test
+              references model {
                 identify Pkg by key.cls
                 refer-to Pkg by id
                 scope Pkg { refer-to Cls by id }
+              }
             """.trimIndent()
         )
         val res = Agl.processorFromStringSimple(grammar, typeStr = types, transformStr = transform, referenceStr = refs)

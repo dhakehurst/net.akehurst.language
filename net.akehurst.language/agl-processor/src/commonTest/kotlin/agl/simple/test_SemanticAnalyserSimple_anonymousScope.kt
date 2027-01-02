@@ -42,10 +42,10 @@ class test_SemanticAnalyserSimple_anonymousScope {
         )
         val crossReferenceStr = CrossReferenceString(
             """
-            namespace test.Test
-                identify Block by id
-                scope Block { }
-                references {
+            namespace test
+                references Test {
+                    identify Block by id
+                    scope Block { }
                     in Use {
                       property id refers-to Block
                     }

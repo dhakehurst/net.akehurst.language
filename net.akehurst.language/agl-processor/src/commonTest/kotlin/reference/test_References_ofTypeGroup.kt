@@ -62,15 +62,15 @@ class test_References_ofTypeGroup {
         }
 
         fun refs(ofType: String) = """
-            namespace test.Test
-                type-union AB = A | B
-                identify Pkg by id
-                identify Def by id
-                scope Pkg {
+            namespace test
+                references Test {
+                    type-union AB = A | B
+                    identify Pkg by id
                     identify Def by id
-                    inherit forall sup of-type $ofType members-of id
-                }
-                references {
+                    scope Pkg {
+                        identify Def by id
+                        inherit forall sup of-type $ofType members-of id
+                    }
                     in Pkg { forall sup of-type $ofType { property id refers-to Pkg } }
                     in Use { property id refers-to Def }
                 }

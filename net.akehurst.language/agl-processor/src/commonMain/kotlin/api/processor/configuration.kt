@@ -26,6 +26,7 @@ import net.akehurst.language.formatter.api.AglFormatDomain
 import net.akehurst.language.grammar.api.GrammarRuleName
 import net.akehurst.language.parser.api.Parser
 import net.akehurst.language.reference.api.CrossReferenceDomain
+import net.akehurst.language.reference.api.DeclarationsForNamespace
 import net.akehurst.language.regex.api.RegexEngineKind
 import net.akehurst.language.scanner.api.Scanner
 import net.akehurst.language.scanner.api.ScannerKind
@@ -39,6 +40,8 @@ typealias TransformResolver<AsmType,  ContextType> = (LanguageProcessor<AsmType,
 typealias TypesResolver<AsmType,  ContextType> = (LanguageProcessor<AsmType,  ContextType>) -> ProcessResult<TypesDomain>
 //typealias AsmFactoryResolver<AsmFactoryType> = () -> AsmFactoryType
 typealias CrossReferenceResolver<AsmType,  ContextType> = (LanguageProcessor<AsmType,  ContextType>) -> ProcessResult<CrossReferenceDomain>
+/** the references definitions of other languages that the language's references definition extends (q29b.6) */
+typealias CrossReferenceExtendedResolver<AsmType,  ContextType> = (LanguageProcessor<AsmType,  ContextType>) -> List<DeclarationsForNamespace>
 typealias SyntaxAnalyserResolver<AsmType,  ContextType> = (LanguageProcessor<AsmType,  ContextType>) -> ProcessResult<SyntaxAnalyser<AsmType>>
 typealias SemanticAnalyserResolver<AsmType,  ContextType> = (LanguageProcessor<AsmType,  ContextType>) -> ProcessResult<SemanticAnalyser<AsmType, ContextType>>
 typealias FormatResolver<AsmType,  ContextType> = (LanguageProcessor<AsmType,  ContextType>) -> ProcessResult<AglFormatDomain>
@@ -49,6 +52,7 @@ typealias CompletionProviderResolver<AsmType,  ContextType> = (LanguageProcessor
 /**
  * Configuration for the constructing a language processor
  * @param targetGrammarName simple or qualified name of one of the grammars in the grammarDefinitionString to generate parser for (if null use last grammar found; a simple name matches the last grammar with that name)
+ * @param targetCrossReferenceName simple or qualified name of the target references definition (if null, the definition that no other extends, or the union of those)
  * @param goalRuleName name of the default goal rule to use, it must be one of the rules in the target grammar or its super grammars (if null use first non-skip rule found in target grammar)
  * @param syntaxAnalyser a syntax analyser (if null use SyntaxAnalyserSimple)
  * @param semanticAnalyser a semantic analyser (if null use SemanticAnalyserSimple)
@@ -58,6 +62,7 @@ interface LanguageProcessorConfiguration<AsmType:Any, ContextType : Any> {
     //val grammarResolver: GrammarResolver?
     val targetGrammarName: PossiblyQualifiedName?
     val defaultGoalRuleName: GrammarRuleName?
+    val targetCrossReferenceName: PossiblyQualifiedName?
 
     val regexEngineKind: RegexEngineKind
     val scannerKind: ScannerKind
@@ -78,6 +83,11 @@ interface LanguageProcessorConfiguration<AsmType:Any, ContextType : Any> {
     val transformResolver: TransformResolver<AsmType,  ContextType>?
 //    val asmFactoryResolver: AsmFactoryResolver<AsmFactory<AsmType,*,*>>?
     val crossReferenceResolver: CrossReferenceResolver<AsmType,  ContextType>?
+    /**
+     * the references definitions of other languages that the references definition extends, read before the transform is built,
+     * so that the types namespaces their lines use are part of the base types (q29b.6)
+     */
+    val crossReferenceExtendedResolver: CrossReferenceExtendedResolver<AsmType,  ContextType>?
     val syntaxAnalyserResolver: SyntaxAnalyserResolver<AsmType,  ContextType>?
     val semanticAnalyserResolver: SemanticAnalyserResolver<AsmType,  ContextType>?
 

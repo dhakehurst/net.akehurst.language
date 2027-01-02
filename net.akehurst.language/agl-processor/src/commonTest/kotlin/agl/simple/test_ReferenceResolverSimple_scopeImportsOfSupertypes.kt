@@ -48,13 +48,13 @@ class test_ReferenceResolverSimple_scopeImportsOfSupertypes {
         )
         val referenceStr = CrossReferenceString(
             """
-            namespace test.Test
-                identify Def by id
-                identify Sub by id
-                scope Def { identify Def by id }
-                scope Item { inherit named U }
-                scope Sub { identify Def by id inherit members-of id2 }
-                references {
+            namespace test
+                references Test {
+                    identify Def by id
+                    identify Sub by id
+                    scope Def { identify Def by id }
+                    scope Item { inherit named U }
+                    scope Sub { identify Def by id inherit members-of id2 }
                     in Sub { property id2 refers-to Def }
                     in Use { property id refers-to Def }
                 }

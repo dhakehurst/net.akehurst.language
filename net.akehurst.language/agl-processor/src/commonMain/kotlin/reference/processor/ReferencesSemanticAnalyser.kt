@@ -66,9 +66,12 @@ import net.akehurst.kotlinx.utils.ResolvableReference
 class ReferencesSemanticAnalyser(
 ) : SemanticAnalyser<CrossReferenceDomain, SentenceContext> {
 
-    private companion object {
+    companion object {
+        /** semantic analysis option: the name of the target references definition (q29b.8), a [PossiblyQualifiedName] */
+        const val OPTION_TARGET_CROSS_REFERENCE_NAME = "targetCrossReferenceName"
+
         /** special values of expressions in references, given by the resolver; their types are not known here */
-        val SPECIAL_VALUES = setOf("\$owner", "\$container", "\$root", "\$previous")
+        private val SPECIAL_VALUES = setOf("\$owner", "\$container", "\$root", "\$previous")
 
         /** the static types of the special values outside of a 'forall' (EP24): Any, an explicit 'as' is needed to use a property */
         private val SPECIAL_VALUE_TYPES: Map<String, TypeInstance> = SPECIAL_VALUES.associateWith { StdLibDefault.AnyType }
@@ -95,6 +98,7 @@ class ReferencesSemanticAnalyser(
     private var _lookup: CrossReferenceLookup? = null
 
     override fun clear() {
+        _sharedTypesNamespaces.clear()
         _grammarNamespace = null
         _typesDomain = null
         _lookup = null
@@ -117,6 +121,13 @@ class ReferencesSemanticAnalyser(
         if (typesDomainItem!=null && typesDomainItem.isNotEmpty() && typesDomainItem.first().item is TypesDomain) {
             val typesDomain = typesDomainItem.first().item as TypesDomain //TODO: maybe not the first ?
             _typesDomain = typesDomain
+            // q29b: the extended references definitions (same text or registered languages), their types, and the flat form of the target
+            _sharedTypesNamespaces.clear()
+            resolveExtensions(asm, options.sentenceContext)
+            shareExtendedTypes(asm, typesDomain)
+            flatten(asm, typesDomain, options.other[OPTION_TARGET_CROSS_REFERENCE_NAME] as? PossiblyQualifiedName)
+            // the issues of the extensions and the flattening are kept: the first pass of checkAll below is repeated, they are not
+            val extensionIssues = _issues.all.toList()
             // EP36/EP37: a property derived from the grammar that refers to something becomes a 'ref' property of the referred to type(s);
             // the referring properties are collected by a first pass, then the definition is checked against the changed types
             _collectReferringProperties = mutableMapOf()
@@ -127,6 +138,7 @@ class ReferencesSemanticAnalyser(
             _collectReferringProperties = null
             _collectIdentityValProperties = null
             _issues.clear()
+            _issues.addAll(extensionIssues)
             _resolvedReferences.clear()
             _containerTypes.clear()
             _containerTypesNamespace = null
@@ -145,6 +157,86 @@ class ReferencesSemanticAnalyser(
         asm.reportDuplicateDefinitionName(_issues, locationMap, definition = ReferencesIssues.REF_001_NAMESPACE_DEFINED_TWICE)
         checkUniqueNames(asm)
         return SemanticAnalysisResultDefault(_resolvedReferences,_issues)
+    }
+
+    /**
+     * q29b: each name after ':' is the references definition with that qualified name (a simple name qualified with the namespace, then its imports)
+     * in the same text or among the registered languages' (items 'DeclarationsForNamespace' of the sentence context).
+     * A registered definition with the qualified name of one of this text is the language's own earlier one, which this text replaces.
+     * None is an ERROR, more than one too (the extension is ambiguous, LF4).
+     */
+    private fun resolveExtensions(asm: CrossReferenceDomain, context: SentenceContext?) {
+        val own = asm.declarationsForNamespace
+        for (d in own) for (ref in d.extends) {
+            val pqn = ref.reference.asPossiblyQualifiedName
+            val ns = ref.localNamespace
+            val names = when (pqn) {
+                is QualifiedName -> listOf(pqn)
+                is SimpleName -> (listOf(ns.qualifiedName) + ns.import.map { it.asQualifiedName }).map { pqn.asQualifiedName(it) }
+            }
+            var found: List<DeclarationsForNamespace> = emptyList()
+            for (qn in names) {
+                val inText = own.filter { it.qualifiedName == qn }
+                val registered = context?.findItemListByQualifiedName(qn.parts.map { it.value }) { itemTypeName ->
+                    itemTypeName.value == DeclarationsForNamespace::class.simpleName!! //TODO: use qualified when kotlin.JS supports it
+                }?.mapNotNull { it.item as? DeclarationsForNamespace } ?: emptyList()
+                found = (inText + registered).fold(mutableListOf()) { acc, x -> if (acc.none { it === x }) acc.add(x); acc }
+                if (found.isNotEmpty()) break
+            }
+            when (found.size) {
+                0 -> raiseError(ref, ReferencesIssues.REF_080_EXTENDED_NOT_FOUND, "References '${d.qualifiedName.value}' extends '${pqn.value}', which is not found")
+                1 -> (ref as? net.akehurst.language.base.asm.DefinitionReferenceDefault<DeclarationsForNamespace>)?.resolved = found.first()
+                else -> raiseError(ref, ReferencesIssues.REF_081_EXTENDED_AMBIGUOUS, "References '${d.qualifiedName.value}' extends '${pqn.value}', which is found more than once: ${found.joinToString { it.qualifiedName.value }}")
+            }
+        }
+    }
+
+    /**
+     * q29b.6: an extended definition of another language is shared read-only, with the types namespaces its lines use;
+     * they become namespaces of this language's types domain (the same objects, not copies). A namespace of the same name that this language
+     * defines itself is an ERROR (two definitions of it).
+     */
+    private fun shareExtendedTypes(asm: CrossReferenceDomain, typesDomain: TypesDomain) {
+        val own = asm.declarationsForNamespace
+        val shared = ReferencesExtension.withBases(own).filter { b -> own.none { it === b } }
+        if (shared.isEmpty()) return
+        val namespaces = ReferencesExtension.typesNamespacesUsedBy(shared)
+        for (ns in namespaces) {
+            when (val existing = typesDomain.findNamespaceOrNull(ns.qualifiedName)) {
+                null -> typesDomain.addNamespace(ns)
+                else -> if (existing !== ns) raiseError(
+                    null, ReferencesIssues.REF_091_SHARED_TYPES_NAMESPACE_CLASH,
+                    "The types namespace '${ns.qualifiedName.value}' of an extended references definition (of another language) is also defined by this language"
+                )
+            }
+            if (typesDomain.findNamespaceOrNull(ns.qualifiedName) === ns) _sharedTypesNamespaces.add(ns)
+        }
+        typesDomain.resolveImports()
+    }
+
+    /** q29b: the flat form of every definition of the text (its problems reported), and of the target, which the lookups read */
+    private fun flatten(asm: CrossReferenceDomain, typesDomain: TypesDomain, targetName: PossiblyQualifiedName?) {
+        val own = asm.declarationsForNamespace
+        // keys hold resolved types: the type references of the definitions of this text are resolved first
+        own.forEach { d ->
+            val imported = d.importedNamespaces.mapNotNull { typesDomain.findNamespaceOrNull(it.asQualifiedName) }
+            d.resolveTypeReferences(typesDomain, ReferencesExtension.typesNamespaceFor(d, typesDomain), imported)
+        }
+        val flattening = ReferencesFlattening(
+            reportFor = own.toSet(),
+            isBaseType = { t -> isSharedType(t) },
+            report = { at, code, msg, isWarning -> if (isWarning) raiseWarning(at, code, msg) else raiseError(at, code, msg) }
+        )
+        own.forEach { flattening.flat(it) }
+        val crd = asm as? CrossReferenceDomainDefault ?: return
+        crd.targetName = targetName
+        if (null != targetName && crd.targetDefinitions().isEmpty()) {
+            raiseError(
+                null, ReferencesIssues.REF_089_TARGET_NOT_FOUND,
+                "The target references definition '${targetName.value}' is not a definition of the references text (${own.joinToString { "'${it.qualifiedName.value}'" }})"
+            )
+        }
+        crd.targetFlat(flattening)?.let { crd.setFlatDefinition(it.views) }
     }
 
     /** derived (from the grammar) referring property -> the referred to types, while collecting (first pass), else null */
@@ -196,23 +288,23 @@ class ReferencesSemanticAnalyser(
     }
 
     /**
-     * one 'scope' block, one 'in' block and one 'globally-identify' per type, and one 'type-union' per name, in a namespace
+     * one 'scope' block, one 'in' block and one 'globally-identify' per type, and one 'type-union' per name, in a references definition
      * (checked here, not by the syntax analyser: 2_architecture/keyed-collections.md KL7); the first is used
      */
     private fun checkUniqueNames(asm: CrossReferenceDomain) {
         asm.declarationsForNamespace.forEach { decl ->
-            val nsName = decl.namespace.qualifiedName.value
+            val nsName = decl.qualifiedName.value
             decl.scopeDefinition.laterDuplicateList { it.scopeForType.key }.forEach {
-                _issues.error(_locationMap?.get(it.scopeForType.key.asPossiblyQualifiedName) ?: _locationMap?.get(it), ReferencesIssues.REF_002_DUPLICATE_SCOPE, "There is more than one 'scope ${it.scopeForType.key.asString(".")} { }' block in namespace '$nsName', only one is allowed for a type", data = null)
+                _issues.error(_locationMap?.get(it.scopeForType.key.asPossiblyQualifiedName) ?: _locationMap?.get(it), ReferencesIssues.REF_002_DUPLICATE_SCOPE, "There is more than one 'scope ${it.scopeForType.key.asString(".")} { }' block in references '$nsName', only one is allowed for a type", data = null)
             }
             decl.references.laterDuplicateList { it.inType.key }.forEach {
-                _issues.error(_locationMap?.get(it.inType.key.asPossiblyQualifiedName) ?: _locationMap?.get(it), ReferencesIssues.REF_003_DUPLICATE_IN, "There is more than one 'in ${it.inType.key.asString(".")} { }' block in namespace '$nsName', only one is allowed for a type", data = null)
+                _issues.error(_locationMap?.get(it.inType.key.asPossiblyQualifiedName) ?: _locationMap?.get(it), ReferencesIssues.REF_003_DUPLICATE_IN, "There is more than one 'in ${it.inType.key.asString(".")} { }' block in references '$nsName', only one is allowed for a type", data = null)
             }
             decl.typeGroup.laterDuplicateList { it.name }.forEach {
                 _issues.error(_locationMap?.get(it), ReferencesIssues.REF_004_DUPLICATE_TYPE_UNION, "There is more than one 'type-union ${it.name.value}' in namespace '$nsName'", data = null)
             }
             decl.globalIdentifiable.laterDuplicateList { it.typeDefinition.key }.forEach {
-                _issues.error(_locationMap?.get(it), ReferencesIssues.REF_007_DUPLICATE_GLOBALLY_IDENTIFY, "There is more than one 'globally-identify ${it.typeDefinition.key.asString(".")}' in namespace '$nsName', only one is allowed for a type", data = null)
+                _issues.error(_locationMap?.get(it), ReferencesIssues.REF_007_DUPLICATE_GLOBALLY_IDENTIFY, "There is more than one 'globally-identify ${it.typeDefinition.key.asString(".")}' in references '$nsName', only one is allowed for a type", data = null)
             }
         }
     }
@@ -226,25 +318,21 @@ class ReferencesSemanticAnalyser(
                     }
                     ns
                 }
-                val ns = typesDomain.findNamespaceOrNull(it.namespace.qualifiedName)
-                when(ns)  {
-                   null -> raiseError(ReferencesSyntaxAnalyser.PropertyValue(it.namespace, "qualifiedName"), ReferencesIssues.REF_010_IMPORT_NOT_FOUND, "Namespace '${it.namespace.qualifiedName}' not found in the types domain.")
-
-                    else -> {
-                        _typeResolver = ExpressionTypeResolver(typesDomain, ns, _issues, refReadsBeforeResolution = true)
-                        if (null == _lookup) _lookup = CrossReferenceLookup(asm, typesDomain)
-                        _grammarNamespace = ns
-                        _declarations = it
-                        resolveTypeReferences(it, importedNamespaces)
-                        it.scopeDefinition.forEach {
-                            checkScopeDefinition(it as ScopeDefinitionDefault, importedNamespaces)
-                            checkScopeImports(it, importedNamespaces)
-                        }
-                        it.globalIdentifiable.forEach { gid -> checkGlobalIdentifiable(gid, importedNamespaces) }
-                        it.references.forEach { ref ->
-                            checkReferenceDefinition(asm, ref as ReferenceDefinitionDefault, importedNamespaces)
-                        }
-                    }
+                // the qualified name of a references definition is the types namespace its lines read (q29b.3);
+                // if there is none, the lines find their types only through the imports (David 2 January 2027)
+                val ns = ReferencesExtension.typesNamespaceFor(it, typesDomain)
+                _typeResolver = ExpressionTypeResolver(typesDomain, ns, _issues, refReadsBeforeResolution = true)
+                if (null == _lookup) _lookup = CrossReferenceLookup(asm, typesDomain)
+                _grammarNamespace = ns
+                _declarations = it
+                resolveTypeReferences(it, importedNamespaces)
+                it.scopeDefinition.forEach {
+                    checkScopeDefinition(it as ScopeDefinitionDefault, importedNamespaces)
+                    checkScopeImports(it, importedNamespaces)
+                }
+                it.globalIdentifiable.forEach { gid -> checkGlobalIdentifiable(gid, importedNamespaces) }
+                it.references.forEach { ref ->
+                    checkReferenceDefinition(asm, ref as ReferenceDefinitionDefault, importedNamespaces)
                 }
             }
             checkIdentityDefinitions(asm, typesDomain)
@@ -1161,6 +1249,8 @@ class ReferencesSemanticAnalyser(
                 props.forEach { prop ->
                     val original = (prop as? PropertyDeclarationResolved)?.original ?: prop
                     when {
+                        // V1 (Definition refdef, Use): a type of an extended language is shared read-only, its property keeps its type
+                        isSharedType(original.owner) -> if (null == collect) checkSharedPropertyTarget(ref, refExpr, original, referredToTypes)
                         null != collect -> if (isDerivedFromGrammar(original)) collect.getOrPut(original) { mutableSetOf() }.addAll(referredToTypes)
                         // types given (not derived from the grammar) are taken as correct: a referring property must be declared 'ref' (EP36)
                         original.isReference.not() && isDerivedFromGrammar(original).not() -> raiseError(
@@ -1175,6 +1265,35 @@ class ReferencesSemanticAnalyser(
             }
         }
     }
+
+    /**
+     * V1 (sentence check of Definition refdef): a line that is not the extended definition's own and gives a target to a property of a shared type
+     * may refer only to types that conform to the property's declared type, and the property must already be a 'ref' property
+     */
+    private fun checkSharedPropertyTarget(ref: ReferenceDefinitionDefault, refExpr: ReferenceExpressionPropertyDefault, prop: PropertyDeclaration, targets: List<TypeDefinition>) {
+        val where = "For references in '${ref.inType.key.asString(".")}' referring property '${refExpr.referringPropertyNavigation}' of '${prop.owner.qualifiedName.value}' (a type of an extended language)"
+        val loc = ReferencesSyntaxAnalyser.PropertyValue(refExpr, "propertyReference")
+        when {
+            prop.isReference.not() -> raiseError(loc, ReferencesIssues.REF_088_SHARED_PROPERTY_TARGET, "$where: the property is not a 'ref' property in the base language, and its types cannot be changed here")
+            else -> {
+                val declared = prop.typeInstance
+                val elementType = when {
+                    declared.typeArguments.isNotEmpty() && (declared.resolvedDefinition is net.akehurst.language.types.api.CollectionType) -> declared.typeArguments.first().type.resolvedDefinition
+                    else -> declared.resolvedDefinition
+                }
+                val wrong = targets.filterNot { it.conformsTo(elementType) }
+                if (wrong.isNotEmpty()) raiseError(
+                    loc, ReferencesIssues.REF_088_SHARED_PROPERTY_TARGET,
+                    "$where: ${wrong.joinToString { "'${it.qualifiedName.value}'" }} do not conform to the property's type '${elementType.qualifiedName.value}'"
+                )
+            }
+        }
+    }
+
+    /** the types namespaces shared from extended references definitions of other languages (q29b.6); their types are read-only here */
+    private val _sharedTypesNamespaces = mutableListOf<TypesNamespace>()
+
+    private fun isSharedType(t: TypeDefinition): Boolean = _sharedTypesNamespaces.any { it === t.namespace }
 
     /**
      * identity design v5.1 rule 9 (Part C): how the reference is looked up.
@@ -1310,7 +1429,11 @@ class ReferencesSemanticAnalyser(
         fun add(list: List<ResolvableReference<ReferenceKey, TypeDefinition>>) {
             list.forEach { ref ->
                 val td = ref.resolved
-                val grp = if (null != td && td.isTypeUnion) _declarations?.findOwnedTypeGroupOrNull(td.name) else null
+                // the union of the definition, or of a definition it extends (q29b, sentence check T2)
+                val grp = if (null != td && td.isTypeUnion) _declarations?.let { d ->
+                    (listOf(d) + ReferencesFlattening.allBasesOf(d)).firstNotNullOfOrNull { x -> x.typeGroup.firstOrNull { (it as? TypeGroupDefault)?.unionType === td } }
+                        ?: d.findOwnedTypeGroupOrNull(td.name)
+                } else null
                 when {
                     null != grp -> if (visited.add(grp.name)) add(grp.typeDefinition)
                     result.none { it.first == ref.key.asPossiblyQualifiedName } -> result.add(Pair(ref.key.asPossiblyQualifiedName, td))

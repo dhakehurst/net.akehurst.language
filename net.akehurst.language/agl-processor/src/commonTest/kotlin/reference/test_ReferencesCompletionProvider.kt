@@ -64,11 +64,11 @@ class test_ReferencesCompletionProvider {
     // qualified names where the simple name clashes with a visible type (other.ns2 is imported: both Company are qualified)
     @Test
     fun refers_to() {
-        val sentence = "namespace my.lang\n  import other.ns2\n  references {\n    in Person {\n      property employer refers-to "
+        val sentence = "namespace my\n  import other.ns2\n  references lang {\n    in Person {\n      property employer refers-to "
         test(sentence, listOf(
             "REFERRED TypeDefinition 'Person' (my.lang.Person)",
             "REFERRED TypeDefinition 'my.lang.Company' (my.lang.Company)",
-            "REFERRED TypeDefinition 'Thing' (other.ns.Thing) +edit@36'\\nimport other.ns'",
+            "REFERRED TypeDefinition 'Thing' (other.ns.Thing) +edit@31'\\nimport other.ns'",
             "REFERRED TypeDefinition 'Gadget' (other.ns2.Gadget)",
             "REFERRED TypeDefinition 'other.ns2.Company' (other.ns2.Company)",
         ))
@@ -77,11 +77,11 @@ class test_ReferencesCompletionProvider {
     // the type names of an option of a 'property p when { }' block are completed like those of 'property p refers-to'
     @Test
     fun refers_to_in_when_option() {
-        val sentence = "namespace my.lang\n  import other.ns2\n  references {\n    in Person {\n      property employer when {\n        true -> refers-to "
+        val sentence = "namespace my\n  import other.ns2\n  references lang {\n    in Person {\n      property employer when {\n        true -> refers-to "
         test(sentence, listOf(
             "REFERRED TypeDefinition 'Person' (my.lang.Person)",
             "REFERRED TypeDefinition 'my.lang.Company' (my.lang.Company)",
-            "REFERRED TypeDefinition 'Thing' (other.ns.Thing) +edit@36'\\nimport other.ns'",
+            "REFERRED TypeDefinition 'Thing' (other.ns.Thing) +edit@31'\\nimport other.ns'",
             "REFERRED TypeDefinition 'Gadget' (other.ns2.Gadget)",
             "REFERRED TypeDefinition 'other.ns2.Company' (other.ns2.Company)",
         ))
@@ -90,48 +90,48 @@ class test_ReferencesCompletionProvider {
     // other.ns2 is not imported: its Company is qualified because it would clash with my.lang.Company, the import goes after the namespace name
     @Test
     fun in_type() {
-        val sentence = "namespace my.lang\n  references {\n    in "
+        val sentence = "namespace my\n  references lang {\n    in "
         test(sentence, listOf(
             "REFERRED TypeDefinition 'Person' (my.lang.Person)",
             "REFERRED TypeDefinition 'Company' (my.lang.Company)",
-            "REFERRED TypeDefinition 'Thing' (other.ns.Thing) +edit@17'\\nimport other.ns'",
-            "REFERRED TypeDefinition 'Gadget' (other.ns2.Gadget) +edit@17'\\nimport other.ns2'",
+            "REFERRED TypeDefinition 'Thing' (other.ns.Thing) +edit@12'\\nimport other.ns'",
+            "REFERRED TypeDefinition 'Gadget' (other.ns2.Gadget) +edit@12'\\nimport other.ns2'",
             "REFERRED TypeDefinition 'other.ns2.Company' (other.ns2.Company)",
         ))
     }
 
     @Test
     fun scope() {
-        val sentence = "namespace my.lang\n  scope "
+        val sentence = "namespace my\n  references lang {\n    scope "
         test(sentence, listOf(
             "REFERRED TypeDefinition 'Person' (my.lang.Person)",
             "REFERRED TypeDefinition 'Company' (my.lang.Company)",
-            "REFERRED TypeDefinition 'Thing' (other.ns.Thing) +edit@17'\\nimport other.ns'",
-            "REFERRED TypeDefinition 'Gadget' (other.ns2.Gadget) +edit@17'\\nimport other.ns2'",
+            "REFERRED TypeDefinition 'Thing' (other.ns.Thing) +edit@12'\\nimport other.ns'",
+            "REFERRED TypeDefinition 'Gadget' (other.ns2.Gadget) +edit@12'\\nimport other.ns2'",
             "REFERRED TypeDefinition 'other.ns2.Company' (other.ns2.Company)",
         ))
     }
 
     @Test
     fun identify() {
-        val sentence = "namespace my.lang\n  identify "
+        val sentence = "namespace my\n  references lang {\n    identify "
         test(sentence, listOf(
             "REFERRED TypeDefinition 'Person' (my.lang.Person)",
             "REFERRED TypeDefinition 'Company' (my.lang.Company)",
-            "REFERRED TypeDefinition 'Thing' (other.ns.Thing) +edit@17'\\nimport other.ns'",
-            "REFERRED TypeDefinition 'Gadget' (other.ns2.Gadget) +edit@17'\\nimport other.ns2'",
+            "REFERRED TypeDefinition 'Thing' (other.ns.Thing) +edit@12'\\nimport other.ns'",
+            "REFERRED TypeDefinition 'Gadget' (other.ns2.Gadget) +edit@12'\\nimport other.ns2'",
             "REFERRED TypeDefinition 'other.ns2.Company' (other.ns2.Company)",
         ))
     }
 
     @Test
     fun of_type() {
-        val sentence = "namespace my.lang\n  references {\n    in Person {\n      forall x of-type "
+        val sentence = "namespace my\n  references lang {\n    in Person {\n      forall x of-type "
         test(sentence, listOf(
             "REFERRED TypeDefinition 'Person' (my.lang.Person)",
             "REFERRED TypeDefinition 'Company' (my.lang.Company)",
-            "REFERRED TypeDefinition 'Thing' (other.ns.Thing) +edit@17'\\nimport other.ns'",
-            "REFERRED TypeDefinition 'Gadget' (other.ns2.Gadget) +edit@17'\\nimport other.ns2'",
+            "REFERRED TypeDefinition 'Thing' (other.ns.Thing) +edit@12'\\nimport other.ns'",
+            "REFERRED TypeDefinition 'Gadget' (other.ns2.Gadget) +edit@12'\\nimport other.ns2'",
             "REFERRED TypeDefinition 'other.ns2.Company' (other.ns2.Company)",
         ))
     }
@@ -139,19 +139,19 @@ class test_ReferencesCompletionProvider {
     // 'forall x of-type' of an import in a scope
     @Test
     fun import_forall_of_type() {
-        val sentence = "namespace my.lang\n  scope Person {\n    import forall x of-type "
+        val sentence = "namespace my\n  references lang {\n    scope Person {\n    import forall x of-type "
         test(sentence, listOf(
             "REFERRED TypeDefinition 'Person' (my.lang.Person)",
             "REFERRED TypeDefinition 'Company' (my.lang.Company)",
-            "REFERRED TypeDefinition 'Thing' (other.ns.Thing) +edit@17'\\nimport other.ns'",
-            "REFERRED TypeDefinition 'Gadget' (other.ns2.Gadget) +edit@17'\\nimport other.ns2'",
+            "REFERRED TypeDefinition 'Thing' (other.ns.Thing) +edit@12'\\nimport other.ns'",
+            "REFERRED TypeDefinition 'Gadget' (other.ns2.Gadget) +edit@12'\\nimport other.ns2'",
             "REFERRED TypeDefinition 'other.ns2.Company' (other.ns2.Company)",
         ))
     }
 
     @Test
     fun no_context() {
-        val sentence = "namespace my.lang\n  scope "
+        val sentence = "namespace my\n  references lang {\n    scope "
         test(sentence, listOf(), false)
     }
 }

@@ -187,10 +187,10 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
     """.trimIndent()
 
     override val crossReferenceString = """
-        namespace ${NAMESPACE_NAME}.style.api
-          refer-to GrammarRule by name.value
-          refer-to TerminalSymbol by id
-          references {
+        namespace ${NAMESPACE_NAME}.style
+          references api {
+            refer-to GrammarRule by name.value
+            refer-to TerminalSymbol by id
             in AglStyleRuleSelector {
               property grammarRule refers-to GrammarRule
             }

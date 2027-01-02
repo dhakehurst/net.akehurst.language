@@ -79,9 +79,9 @@ class test_ReferencesSemanticAnalyser_forall {
         }
 
         fun refs(inUnit: String) = """
-            namespace test.Test
-                identify Item by id
-                references {
+            namespace test
+                references Test {
+                    identify Item by id
                     in Unit {
                         $inUnit
                     }

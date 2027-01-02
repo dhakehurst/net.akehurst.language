@@ -1854,7 +1854,7 @@ class ReferenceResolverSimple(
      */
     private val _itemsByEntry: IdentityMap<Any, List<Found>> by lazy {
         val map = IdentityMap<Any, List<Found>>()
-        val hasEntries = crossReferenceDomain.declarationsForNamespace.any { d -> d.scopeDefinition.any { sd -> sd.identifiables.any { null != it.entry } } }
+        val hasEntries = crossReferenceDomain.flatDefinition.any { d -> d.scopeDefinition.any { sd -> sd.identifiables.any { null != it.entry } } }
         if (hasEntries) {
             fun visit(s: Scope) {
                 for ((name, byType) in s.items) {

@@ -52,7 +52,7 @@ class test_IdentityDuplicates {
         )
 
         fun processor(body: String): LanguageProcessor<Asm, SentenceContext> =
-            Agl.processorFromStringSimple(grammarDefinitionStr = grammarStr, referenceStr = CrossReferenceString("namespace test.Test\n$body")).let {
+            Agl.processorFromStringSimple(grammarDefinitionStr = grammarStr, referenceStr = CrossReferenceString("namespace test\nreferences Test {\n$body\n}")).let {
                 assertTrue(it.issues.errors.isEmpty(), it.issues.toString())
                 it.processor!!
             }

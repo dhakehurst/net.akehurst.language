@@ -82,15 +82,15 @@ class test_ReferenceResolverSimple_inScopeOtherSentence {
 
         fun referenceStr(rule: String) = CrossReferenceString(
             """
-            namespace test.Test
-                identify Def by id
-                refer-to Port by id in-scope owner
-                identify View by id
-                scope Def { }
-                scope View {
-                    import members-of target.to
-                }
-                references {
+            namespace test
+                references Test {
+                    identify Def by id
+                    refer-to Port by id in-scope owner
+                    identify View by id
+                    scope Def { }
+                    scope View {
+                        import members-of target.to
+                    }
                     in View { property target.to refers-to Def }
                     $rule
                 }

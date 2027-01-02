@@ -60,20 +60,20 @@ class test_LanguageProcessor_definitionErrors {
     fun identify_through_choice_supertype__cast() {
         // 'head' has the type Head (the supertype of the choice alternatives Named and Unnamed), only Named has 'id';
         // the head of the second block is Unnamed, so the cast is expected to fail for it: 'as?' (Q4: a failed 'as' is an ERROR)
-        assertEquals(emptyList(), errorsFor("namespace test.Test\n  identify Block by (head as? Named).id", "block a block _"))
+        assertEquals(emptyList(), errorsFor("namespace test\n  references Test {\n  identify Block by (head as? Named).id\n  }", "block a block _"))
     }
 
     @Test
     fun identify_through_choice_supertype__no_cast_is_error() {
         // EP20: Head has no property 'id' (only its alternative Named has), a static error
-        val processor = Agl.processorFromStringSimple(grammarStr, referenceStr = CrossReferenceString("namespace test.Test\n  identify Block by head.id")).processor!!
+        val processor = Agl.processorFromStringSimple(grammarStr, referenceStr = CrossReferenceString("namespace test\n  references Test {\n  identify Block by head.id\n  }")).processor!!
         val errors = processor.process("block a", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } }).allIssues.errors.map { it.message }
         assertTrue(errors.any { it.contains("'head.id' not found for identifying property of 'Block'") }, errors.toString())
     }
 
     @Test
     fun identify_property_of_no_alternative__error_in_every_process_result() {
-        val processor = processorFor("namespace test.Test\n  identify Block by head.nope")
+        val processor = processorFor("namespace test\n  references Test {\n  identify Block by head.nope\n  }")
         val expected = "In the references definition of the language: In root scope, 'head.nope' not found for identifying property of 'Block'"
         val errors1 = processor.process("block a", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } }).allIssues.errors.map { it.message }
         assertTrue(errors1.contains(expected), errors1.toString())

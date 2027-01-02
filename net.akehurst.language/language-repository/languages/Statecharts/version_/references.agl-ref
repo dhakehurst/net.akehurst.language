@@ -1,5 +1,5 @@
-namespace com.itemis.create.Expressions
-    references {
+namespace com.itemis.create
+    references Expressions {
         in TypeSpecifier {
             property fqn refers-to BuiltInType
         }
@@ -14,25 +14,25 @@ namespace com.itemis.create.Expressions
         }
     }
 
-namespace com.itemis.create.Global
+namespace com.itemis.create
     import external  //imports types AnnotationType, RegularState, BuiltInType
 
-    identify Interface by id
-    identify ImportedName by string
-    identify VariableDeclaration by id
-    identify EventDeclaration by id
-    identify AliasDeclaration by id
-    identify OperationDeclaration by id
-    scope Interface {
+    references Global {
+        identify Interface by id
+        identify ImportedName by string
         identify VariableDeclaration by id
         identify EventDeclaration by id
         identify AliasDeclaration by id
         identify OperationDeclaration by id
-    }
-    scope OperationDeclaration {
-        identify Parameter by id
-    }
-    references {
+        scope Interface {
+            identify VariableDeclaration by id
+            identify EventDeclaration by id
+            identify AliasDeclaration by id
+            identify OperationDeclaration by id
+        }
+        scope OperationDeclaration {
+            identify Parameter by id
+        }
         in Annotation {
             property fqn refers-to AnnotationType
         }
@@ -45,22 +45,22 @@ namespace com.itemis.create.Global
 
     }
 
-namespace com.itemis.create.States
+namespace com.itemis.create
 
 
-namespace com.itemis.create.Transitions
+namespace com.itemis.create
 
 
-namespace com.itemis.create.Statechart
-    //identify Region by name
-    identify State by name
-    //scope Region {
-    //    identify State by name
-    //}
-    //scope State {
-    //    identify Region by name
-   // }
-    references {
+namespace com.itemis.create
+    references Statechart {
+        //identify Region by name
+        identify State by name
+        //scope Region {
+        //    identify State by name
+        //}
+        //scope State {
+        //    identify Region by name
+       // }
         in Statechart {
             forall transitions.transition {
                 property name refers-to State //from regions->{name=='main region'}

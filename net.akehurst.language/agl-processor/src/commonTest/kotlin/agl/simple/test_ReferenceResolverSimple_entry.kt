@@ -53,16 +53,16 @@ class test_ReferenceResolverSimple_entry {
         )
         val referenceStr = CrossReferenceString(
             """
-            namespace test.Test
-                refer-to Def by id entry ${'$'}container
-                refer-to Alias by id alias-for qname
-                identify Use by id
+            namespace test
+                references Test {
+                    refer-to Def by id entry ${'$'}container
+                    refer-to Alias by id alias-for qname
+                    identify Use by id
 
-                scope Def {
-                    import forall item of-type EntryImport entry qname
-                }
+                    scope Def {
+                        import forall item of-type EntryImport entry qname
+                    }
 
-                references {
                     in Alias { property qname refers-to Def }
                     in Pick { property qname refers-to entry Member | Alias }
                     in EntryImport { property qname refers-to entry Member }
@@ -153,9 +153,9 @@ class test_ReferenceResolverSimple_entry {
     fun entry_for_a_type_looked_up_by_identity_index__error() {
         val refs = CrossReferenceString(
             """
-            namespace test.Test
-                globally-identify Def by List(id)
-                references {
+            namespace test
+                references Test {
+                    globally-identify Def by List(id)
                     in Pick { property qname refers-to entry Def }
                 }
             """.trimIndent()
@@ -168,8 +168,10 @@ class test_ReferenceResolverSimple_entry {
     fun entry_with_unknown_property__error() {
         val refs = CrossReferenceString(
             """
-            namespace test.Test
-                refer-to Def by id entry notAProperty
+            namespace test
+                references Test {
+                    refer-to Def by id entry notAProperty
+                }
             """.trimIndent()
         )
         val errors = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(processor.typesDomain), refs).allIssues.errors.map { it.message }

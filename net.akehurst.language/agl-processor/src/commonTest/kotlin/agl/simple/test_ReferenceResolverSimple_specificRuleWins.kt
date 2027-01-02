@@ -57,14 +57,14 @@ class test_ReferenceResolverSimple_specificRuleWins {
 
         fun referenceStr(generic: Boolean) = CrossReferenceString(
             """
-            namespace test.Test
-                identify Def by id
-                refer-to Port by id in-scope owner.ref.&id.reference
-                refer-to Part by id in-scope owner.ref.&id.reference
+            namespace test
+                references Test {
+                    identify Def by id
+                    refer-to Port by id in-scope owner.ref.&id.reference
+                    refer-to Part by id in-scope owner.ref.&id.reference
 
-                scope Def { }
+                    scope Def { }
 
-                references {
                     ${if (generic) "in Ref { property id refers-to Def | Port | Part }" else ""}
                     in Connect {
                         property owner.ref.id refers-to Def

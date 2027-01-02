@@ -52,12 +52,12 @@ class test_ReferenceResolverSimple_scopeImportThroughCast {
         )
         val referenceStr = CrossReferenceString(
             """
-            namespace test.Test
-                identify Def by id
-                identify Sub by id
-                scope Def { identify Def by id }
-                scope Sub { identify Def by id inherit members-of (typeRef as Qref).id }
-                references {
+            namespace test
+                references Test {
+                    identify Def by id
+                    identify Sub by id
+                    scope Def { identify Def by id }
+                    scope Sub { identify Def by id inherit members-of (typeRef as Qref).id }
                     in Qref { property id refers-to Def }
                     in Use { property id refers-to Def }
                 }

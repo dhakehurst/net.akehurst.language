@@ -1,3 +1,5 @@
-namespace net.akehurst.language.m2mTransform.api
-  identify M2mTransformNamespace by qualifiedName.value
-  identify M2mTransformRuleSet by name.value
+namespace net.akehurst.language.m2mTransform
+  references api {
+    identify M2mTransformNamespace by qualifiedName.value
+    identify M2mTransformRuleSet by name.value
+  }

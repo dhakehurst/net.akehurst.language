@@ -212,6 +212,9 @@ abstract class NamespaceAbstract<DT : Definition<DT>>(
 
     protected val _importedNamespaces = mutableMapOf<QualifiedName, Namespace<DT>?>()
 
+    /** the namespaces the imports were resolved to by the last [resolveImports] (imports not found are left out) */
+    val resolvedImportedNamespaces: List<Namespace<DT>> get() = _importedNamespaces.values.filterNotNull()
+
     /**
      * hidden index of [definition] by name (first wins), maintained by [addDefinition] (2_architecture/keyed-collections.md KL3).
      * Reads never change it, so lookups stay safe for parallel use.

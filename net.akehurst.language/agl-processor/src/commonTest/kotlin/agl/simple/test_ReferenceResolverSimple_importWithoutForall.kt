@@ -48,11 +48,11 @@ class test_ReferenceResolverSimple_importWithoutForall {
         fun processor(scopes: String) = Agl.processorFromStringSimple(
             grammarDefinitionStr = grammarStr, referenceStr = CrossReferenceString(
                 """
-                namespace test.Test
-                    identify Def by id
-                    identify Sub by id
-                    $scopes
-                    references {
+                namespace test
+                    references Test {
+                        identify Def by id
+                        identify Sub by id
+                        $scopes
                         in Sub { property id2 refers-to Def }
                         in Use { property id refers-to Def }
                     }

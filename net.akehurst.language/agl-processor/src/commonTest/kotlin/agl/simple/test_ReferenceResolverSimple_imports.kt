@@ -58,23 +58,23 @@ class test_ReferenceResolverSimple_imports {
         )
         val referenceStr = CrossReferenceString(
             """
-            namespace test.Test
-                refer-to Package by id visibility visibility
-                refer-to Def by id visibility visibility
-                refer-to Use by id visibility visibility
-                refer-to Alias by id alias-for qname
+            namespace test
+                references Test {
+                    refer-to Package by id visibility visibility
+                    refer-to Def by id visibility visibility
+                    refer-to Use by id visibility visibility
+                    refer-to Alias by id alias-for qname
 
-                scope Package {
-                    import forall element of-type AllImport members-of qname visibility visibility
-                    import forall element of-type OneImport element qname visibility visibility
-                    import forall element of-type DeepImport members-of qname recursive true visibility visibility
-                }
-                scope Def {
-                    inherit forall specialization members-of qname
-                }
-                scope Use { }
+                    scope Package {
+                        import forall element of-type AllImport members-of qname visibility visibility
+                        import forall element of-type OneImport element qname visibility visibility
+                        import forall element of-type DeepImport members-of qname recursive true visibility visibility
+                    }
+                    scope Def {
+                        inherit forall specialization members-of qname
+                    }
+                    scope Use { }
 
-                references {
                     in Specialization { property qname refers-to Def from ${'$'}owner.${'$'}owner }
                     in Typing {
                         property qname when {

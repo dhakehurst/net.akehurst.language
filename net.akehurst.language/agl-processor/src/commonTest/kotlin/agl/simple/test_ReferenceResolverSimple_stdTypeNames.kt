@@ -53,16 +53,16 @@ class test_ReferenceResolverSimple_stdTypeNames {
 
         fun referenceStr(qualifier: String, imports: String = "") = CrossReferenceString(
             """
-            namespace test.Test
+            namespace test
                 $imports
-                identify Collection by id
-                identify Set by id
+                references Test {
+                    identify Collection by id
+                    identify Set by id
 
-                scope Collection {
-                    import forall element of-type ${qualifier}List members-of qname
-                }
+                    scope Collection {
+                        import forall element of-type ${qualifier}List members-of qname
+                    }
 
-                references {
                     in List { property qname refers-to ${qualifier}Collection }
                     in Collection {
                         forall element of-type ${qualifier}Pair { property qname refers-to ${qualifier}Set }
@@ -135,8 +135,8 @@ class test_ReferenceResolverSimple_stdTypeNames {
         val errs = checkErrors(
             CrossReferenceString(
                 """
-                namespace test.Test
-                    references {
+                namespace test
+                    references Test {
                         in List { property qname refers-to String }
                     }
                 """.trimIndent()
@@ -150,8 +150,8 @@ class test_ReferenceResolverSimple_stdTypeNames {
         val errs = checkErrors(
             CrossReferenceString(
                 """
-                namespace test.Test
-                    references {
+                namespace test
+                    references Test {
                         in List { property qname refers-to std.Collection }
                     }
                 """.trimIndent()
@@ -165,9 +165,9 @@ class test_ReferenceResolverSimple_stdTypeNames {
         val errs = checkErrors(
             CrossReferenceString(
                 """
-                namespace test.Test
+                namespace test
                     import std
-                    references {
+                    references Test {
                         in List { property qname refers-to String }
                     }
                 """.trimIndent()

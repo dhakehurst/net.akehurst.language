@@ -134,8 +134,8 @@ grammar $NAME : Base {
     """
 
     override val crossReferenceString = """
-        namespace net.akehurst.language.asmTransform.api
-          references {
+        namespace net.akehurst.language.asmTransform
+          references api {
             in AsmTransformationRule {
               property grammarRule refers-to GrammarRule
             }

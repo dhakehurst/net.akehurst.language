@@ -49,14 +49,14 @@ class test_ReferenceResolverSimple_alternatives {
         )
         val referenceStr = CrossReferenceString(
             """
-            namespace test.Test
-                refer-to Package by identification.id | identification.shortName.id
-                refer-to Def by identification.id | identification.shortName.id
-                identify Use by id
+            namespace test
+                references Test {
+                    refer-to Package by identification.id | identification.shortName.id
+                    refer-to Def by identification.id | identification.shortName.id
+                    identify Use by id
 
-                scope Package { }
+                    scope Package { }
 
-                references {
                     in Use { property qname refers-to Def }
                 }
             """.trimIndent()

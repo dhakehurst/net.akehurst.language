@@ -49,17 +49,17 @@ class test_ReferenceResolverSimple_fromUnwalked {
         )
         val referenceStr = CrossReferenceString(
             """
-            namespace test.Test
-                identify Package by id
-                identify Def by id
-                identify Member by id
-                scope Package {
+            namespace test
+                references Test {
+                    identify Package by id
                     identify Def by id
-                }
-                scope Def {
                     identify Member by id
-                }
-                references {
+                    scope Package {
+                        identify Def by id
+                    }
+                    scope Def {
+                        identify Member by id
+                    }
                     in TypeRef { property id refers-to Def }
                     in Use { property id refers-to Member from typeRef.id }
                 }

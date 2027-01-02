@@ -128,11 +128,17 @@ fun DeclarationsForNamespace.resolveTypeReferences(
         }
     }
 
-    val unionNamespace = TypeUnionNamespace(QualifiedName("${decl.namespace.qualifiedName.value}.\$typeUnion"))
+    val unionNamespace = TypeUnionNamespace(QualifiedName("${decl.qualifiedName.value}.\$typeUnion"))
     val unionByName = mutableMapOf<SimpleName, UnionType>()
     lateinit var typeOrUnion: (PossiblyQualifiedName, List<SimpleName>) -> TypeDefinition?
+    // a simple union name is the definition's own union, else one of a definition it extends (directly or through others; sentence check T2)
+    val bases by lazy { net.akehurst.language.reference.asm.ReferencesFlattening.allBasesOf(decl) }
+    fun inheritedUnionOrNull(name: SimpleName): UnionType? {
+        val found = bases.mapNotNull { b -> b.typeGroup.firstOrNull { it.isOverride.not() && it.name == name } as? TypeGroupDefault }
+        return found.firstOrNull()?.unionType
+    }
     fun unionOrNull(name: SimpleName, visiting: List<SimpleName>): UnionType? {
-        val grp = decl.findOwnedTypeGroupOrNull(name) ?: return null
+        val grp = decl.typeGroup.firstOrNull { it.name == name && it.isOverride.not() } ?: return inheritedUnionOrNull(name)
         if (grp.name in visiting) onTypeUnionCycle(grp, visiting + grp.name)
         unionByName[name]?.let { return it }
         val union = unionNamespace.findOwnedUnionTypeOrCreate(grp.name) { }
@@ -146,6 +152,7 @@ fun DeclarationsForNamespace.resolveTypeReferences(
                 }
             }
         }
+        (grp as? TypeGroupDefault)?.unionType = union
         return union
     }
     typeOrUnion = { key, visiting -> (if (key is SimpleName) unionOrNull(key, visiting) else null) ?: findType(key) }
@@ -168,7 +175,26 @@ fun DeclarationsForNamespace.resolveTypeReferences(
             }
         }
     }
-    decl.typeGroup.forEach { tg -> unionOrNull(tg.name, emptyList()) }
+    decl.typeGroup.forEach { tg ->
+        when {
+            tg.isOverride.not() -> unionOrNull(tg.name, emptyList())
+            // 'override type-union b.N = ...' (DP119): its members are resolved here; the union it makes stands for 'b.N'
+            // TODO: late binding of the inherited lines that name 'b.N' to this union (DP119 b) is not done yet
+            else -> {
+                val union = unionNamespace.findOwnedUnionTypeOrCreate(SimpleName("override\$" + tg.name.value)) { }
+                tg.typeDefinition.forEach { member ->
+                    when (val t = typeOrUnion(member.key.asPossiblyQualifiedName, emptyList())) {
+                        null -> member.resolutionFailed()
+                        else -> {
+                            member.resolved = t
+                            union.addAlternative(t.type())
+                        }
+                    }
+                }
+                (tg as? TypeGroupDefault)?.unionType = union
+            }
+        }
+    }
     decl.globalIdentifiable.forEach { resolveType(it.typeDefinition) }
     decl.scopeDefinition.forEach { sd ->
         if (CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last != sd.scopeForType.key.asPossiblyQualifiedName) resolveType(sd.scopeForType)
@@ -221,7 +247,7 @@ class CrossReferenceLookup(
 
     /** the top-level 'import-into-scope' declarations of all namespace blocks */
     val importsIntoScope: List<ScopeImport> by lazy {
-        crossReferenceDomain.declarationsForNamespace.flatMap { decl ->
+        crossReferenceDomain.flatDefinition.flatMap { decl ->
             decl.findOwnedScopeDefinitionForTypeOrNull(CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last)?.scopeImports?.filter { it.intoScope } ?: emptyList()
         }
     }
@@ -232,12 +258,16 @@ class CrossReferenceLookup(
     private val _referencesCache = mutableMapOf<QualifiedName, List<CrossReferenceMatch<ReferenceExpression>>>()
 
     init {
-        for (decl in crossReferenceDomain.declarationsForNamespace) {
-            val typesNamespace = typesDomain.findNamespaceOrNull(decl.namespace.qualifiedName)
+        val own = crossReferenceDomain.declarationsForNamespace
+        for (decl in crossReferenceDomain.flatDefinition) {
+            // the types namespace the definition reads is its qualified name (as namespace N with grammar G gives N.G; q29b.3)
+            val typesNamespace = ReferencesExtension.typesNamespaceFor(decl, typesDomain)
             val imported = decl.importedNamespaces.mapNotNull { typesDomain.findNamespaceOrNull(it.asQualifiedName) }
             // the type references (in particular 'refers-to' and 'of-type', read through ofTypeDefinition and refersToTypeDefinition) are resolved
             // against the TypesDomain of this lookup, as the names below are; the definition may not have been analysed with it (e.g. one built in code)
-            decl.resolveTypeReferences(typesDomain, typesNamespace, imported)
+            // a definition of another language (an extended one, shared read-only, q29b.6) was resolved when its language was built
+            val original = (decl as? DeclarationsForNamespaceView)?.original ?: decl
+            if (own.any { it === original }) decl.resolveTypeReferences(typesDomain, typesNamespace, imported)
             val nameContext = NameContext(typesNamespace, imported, decl.globalPrefix)
             decl.scopeDefinition.forEach { sd -> sd.scopeImports.forEach { _nameContext[ByIdentity(it)] = nameContext } }
             decl.references.forEach { ref -> ref.referenceExpressionList.forEach { addNameContext(it, nameContext) } }
@@ -399,7 +429,17 @@ class CrossReferenceLookup(
                         byKey.getOrPut(keyFor(re)) { mutableListOf() }.add(Candidate(listOf(d), re))
                     }
                 }
-                byKey.values.map { CrossReferenceMatch(nearest(it).distinctBy { re -> re.asString() }) }
+                byKey.values.map { cands ->
+                    val found = nearest(cands).distinctBy { re -> re.asString() }
+                    when {
+                        // 'forall' blocks with one header in 'in T' blocks of several definitions (a base and an extending one) are one block:
+                        // a line inside has the key (T, forall..., property), so their lines are merged (Definition refdef)
+                        found.size > 1 && found.all { it is ReferenceExpressionCollection } ->
+                            CrossReferenceMatch(listOf(ReferenceExpressionCollectionView(found.first() as ReferenceExpressionCollection, found.flatMap { (it as ReferenceExpressionCollection).referenceExpressionList })))
+
+                        else -> CrossReferenceMatch(found)
+                    }
+                }
             }
         }
     }

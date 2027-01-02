@@ -52,19 +52,19 @@ class test_ReferenceResolverSimple_importFromUnnamed {
         )
         val referenceStr = CrossReferenceString(
             """
-            namespace test.Test
-                identify Package by id
-                identify Def by id
-                identify Use by id
+            namespace test
+                references Test {
+                    identify Package by id
+                    identify Def by id
+                    identify Use by id
 
-                scope Package {
-                    import forall element of-type FilteredImport members-of filter
-                }
-                scope Filter {
-                    import members-of qname
-                }
+                    scope Package {
+                        import forall element of-type FilteredImport members-of filter
+                    }
+                    scope Filter {
+                        import members-of qname
+                    }
 
-                references {
                     in Typing { property qname refers-to Def }
                     in Filter { property qname refers-to Package }
                 }

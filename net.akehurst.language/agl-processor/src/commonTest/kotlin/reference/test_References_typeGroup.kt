@@ -62,12 +62,12 @@ class test_References_typeGroup {
             return res.allIssues.errors.map { it.message }
         }
 
-        const val REFS = """namespace test.Test
-    type-union Named = Def | Block
-    identify Def by id
-    identify Block by id
-    identify Other by id
-    references {
+        const val REFS = """namespace test
+    references Test {
+        type-union Named = Def | Block
+        identify Def by id
+        identify Block by id
+        identify Other by id
         in Use {
             property id refers-to Named
         }
@@ -119,13 +119,15 @@ class test_References_typeGroup {
     @Test
     fun group_using_group() {
         val refs = """
-            namespace test.Test
-                type-union Named = Def | Block
-                type-union All = Named | Other
-                refer-to Def by id
-                refer-to Block by id
-                refer-to Other by id
-                references { in Use { property id refers-to All } }
+            namespace test
+                references Test {
+                    type-union Named = Def | Block
+                    type-union All = Named | Other
+                    refer-to Def by id
+                    refer-to Block by id
+                    refer-to Other by id
+                    in Use { property id refers-to All }
+                }
             """.trimIndent()
         val res = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(processor.typesDomain), CrossReferenceString(refs))
         assertEquals(emptyList(), res.allIssues.errors.map { it.message })
@@ -138,10 +140,12 @@ class test_References_typeGroup {
     fun group_with_unknown_type__error_where_used() {
         val errors = definitionErrors(
             """
-            namespace test.Test
-                type-union Named = Def | Nope
-                identify Def by id
-                references { in Use { property id refers-to Named } }
+            namespace test
+                references Test {
+                    type-union Named = Def | Nope
+                    identify Def by id
+                    in Use { property id refers-to Named }
+                }
             """.trimIndent()
         )
         assertEquals(1, errors.size, errors.toString())
@@ -152,13 +156,15 @@ class test_References_typeGroup {
     @Test
     fun group_using_group__resolved_types() {
         val refs = """
-            namespace test.Test
-                type-union Named = Def | Block
-                type-union All = Named | Other | Def
-                refer-to Def by id
-                refer-to Block by id
-                refer-to Other by id
-                references { in Use { property id refers-to All | Block } }
+            namespace test
+                references Test {
+                    type-union Named = Def | Block
+                    type-union All = Named | Other | Def
+                    refer-to Def by id
+                    refer-to Block by id
+                    refer-to Other by id
+                    in Use { property id refers-to All | Block }
+                }
             """.trimIndent()
         val res = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(processor.typesDomain), CrossReferenceString(refs))
         assertEquals(emptyList(), res.allIssues.errors.map { it.message })
@@ -172,22 +178,26 @@ class test_References_typeGroup {
     fun globally_identify_twice_for_a_type__error() {
         val errors = definitionErrors(
             """
-            namespace test.Test
-                globally-identify Def by id
-                globally-identify Def by id
+            namespace test
+                references Test {
+                    globally-identify Def by id
+                    globally-identify Def by id
+                }
             """.trimIndent()
         ).filter { it.contains("more than one") }
         assertEquals(1, errors.size, errors.toString())
-        assertTrue(errors[0].startsWith("There is more than one 'globally-identify Def' in namespace 'test.Test'"), errors.toString())
+        assertTrue(errors[0].startsWith("There is more than one 'globally-identify Def' in references 'test.Test'"), errors.toString())
     }
 
     @Test
     fun group_twice__error() {
         val errors = definitionErrors(
             """
-            namespace test.Test
-                type-union Named = Def
-                type-union Named = Block
+            namespace test
+                references Test {
+                    type-union Named = Def
+                    type-union Named = Block
+                }
             """.trimIndent()
         )
         assertEquals(1, errors.size, errors.toString())
@@ -198,9 +208,11 @@ class test_References_typeGroup {
     fun group_using_itself__error() {
         val errors = definitionErrors(
             """
-            namespace test.Test
-                type-union A = Def | B
-                type-union B = A
+            namespace test
+                references Test {
+                    type-union A = Def | B
+                    type-union B = A
+                }
             """.trimIndent()
         )
         assertTrue(errors.isNotEmpty() && errors.all { it.contains("uses itself") }, errors.toString())
