@@ -389,14 +389,16 @@ internal class PreferenceMarks(stateSet: ParserStateSet) {
                 val yL = a.listItem(rule, lastC.separator)!!
                 val fOperand = a.isOperand(yF)
                 val lOperand = a.isOperand(yL)
-                if (fOperand) a.blockOf(yF)?.let { blk ->
+                // the pairs of a list are between its items, never at a separator, also when a separator is its first or
+                // last non-empty child (formal definition Def refused, item 1; second parser review C2-13)
+                if (fOperand && first.separator.not()) a.blockOf(yF)?.let { blk ->
                     val h = blk.lineFor(lam)
                     if (null != h) for (e in first.right) {
                         val el = rankedLine(blk, e) ?: continue
                         if (below(el, h, true) && fits(e, rule, yF) && pair(rule, h, yF, entries)) return refuse()
                     }
                 }
-                if (lOperand) a.blockOf(yL)?.let { blk ->
+                if (lOperand && lastC.separator.not()) a.blockOf(yL)?.let { blk ->
                     val h = blk.lineFor(lam)
                     if (null != h) for (e in lastC.left) {
                         val el = rankedLine(blk, e) ?: continue

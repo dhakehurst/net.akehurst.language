@@ -629,6 +629,9 @@ internal class RuntimeParserAgl(
             growHead(head, possibleEndOfText, growArgs)
             steps++
 
+            // a complete goal head only records the goal and adds no step, so it cannot be part of a loop; it is grown once for
+            // each differently marked root (preference marks), which can be more than the limit (second parser review, C2-9)
+            if (head.isGoal && head.isComplete) continue
             val progStep = progressSteps[head] //FIXME: maybe slow - is there a better way?
             if (progStep > 1000) { //FIXME: make part of config
                 //TODO: include why - which node/rule
