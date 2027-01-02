@@ -999,7 +999,8 @@ class M2mTransformInterpreterCombined(
         val mappedVars = rule.domainTemplateByDomain.map { (k, v) -> v.identifier?.value ?: error("...") }
 
         var executorRef: M2mPatternExecutorCombined? = null
-        val recordMapping = ExecutionStepCombined("Record Mapping", mappedVars + tgtName, emptyList(), { evc ->
+        // TE11a (T2): recorded after the comparisons of initialised 'val's, so that a difference known before the build builds nothing
+        val recordMapping = ExecutionStepCombined("Record Mapping", mappedVars + tgtName + M2mPatternExecutorCombined.INITIALISED_VALS_COMPARED, emptyList(), { evc ->
             val tgtValue = evc.getOrInParent(tgtName) ?: error("Target value '$tgtName' not found in evaluation context.")
             val mapping = srcs + Pair(m2mExecution.targetDomainRef, tgtValue)
             // 'unique domain' (3), (4): a pair against a marker is an ERROR for this binding, nothing more is applied for it

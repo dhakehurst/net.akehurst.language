@@ -107,6 +107,9 @@ class M2mPatternExecutorCombined(
          *  exe1.input contains any of exe2.outputs
          *  exe2.doAfterMe contains exe1
          */
+        /** TE11a (T2): the output of the steps that compare an initialised 'val'; the step that records the binding takes it as an input */
+        const val INITIALISED_VALS_COMPARED = "\$initialisedValsCompared"
+
         private fun compareExecutions(exe1: ExecutionStepCombined, exe2: ExecutionStepCombined): Int {
             return when {
                 //    exe2.doMeBefore.contains(exe1) -> 1 // do exe1 after exe2
@@ -594,8 +597,10 @@ class M2mPatternExecutorCombined(
 
     fun createSetLhsStep(parentName: String?, parentType: TypeInstance, lhsName: String, lhsFullName: String) {
         if (null != parentName && parentType.isCollection.not()) {
+            // TE11a (T2): the comparison of an initialised 'val' comes before the binding is recorded, so that a difference known before the build builds nothing
+            val outputs = if (isInitialisedValOf(parentType, lhsName)) listOf(INITIALISED_VALS_COMPARED) else emptyList()
             // set lhs value in parent
-            createStep("$parentName.$lhsName := $lhsFullName", listOf(parentName, lhsFullName), emptyList(), { evc ->
+            createStep("$parentName.$lhsName := $lhsFullName", listOf(parentName, lhsFullName), outputs, { evc ->
                 setLhsBody(evc, parentName, lhsName, lhsFullName, { o, n -> o.getProperty(n) }) { o, n, v -> o.setProperty(n, v) }
             }, { evc ->
                 setLhsBody(evc, parentName, lhsName, lhsFullName, { o, n -> o.getPropertySuspend(n) }) { o, n, v -> o.setPropertySuspend(n, v) }
@@ -684,6 +689,8 @@ class M2mPatternExecutorCombined(
                 add(objVarName) // If bound, only depend on its identity resolution
             } else {
                 addAll(conArgNames) // needed to physically construct it (or as fallback when harvesting)
+                // DP121a: the template's values for initialised 'val's that an identity may read, when they are computed from known variables only
+                initialisedValTemplateNames(template, objVarName).forEach { if (it !in this) add(it) }
             }
         }
 
@@ -981,6 +988,11 @@ class M2mPatternExecutorCombined(
         var value = givenValue
         targetValueCheck?.check(value, null) { "property '$lhsName' of '${parent.type.typeName.value}'" }
         value = asPropertyKind(parent, lhsName, value)
+        // TE11a (David 2 Jan 2027, Part III "Initialised val"): a 'val' with an initialiser is compared, never written, also on an object this run built
+        if (isInitialisedVal(parent, lhsName)) {
+            compareInitialisedVal(parent, lhsName, value, getProperty)
+            return
+        }
         if (null != partners) {
             // DP58e X4: a call for a 'ref' property that waits gives no value yet; the property is set at the end of the run
             if (accessorMutator.isNothing(value) && partners.isDeferred(parent, lhsName)) return
@@ -1014,6 +1026,56 @@ class M2mPatternExecutorCombined(
         } finally {
             accessorMutator.endStoringResultOf(storing)
         }
+    }
+
+    /**
+     * DP121a: the variables of the property templates of [template] on initialised 'val's of its type whose value is an expression of known variables
+     * only (so the object's construction can wait for them without a circle)
+     */
+    private fun initialisedValTemplateNames(template: ObjectTemplate, objVarName: String): List<String> {
+        val type = template.type ?: return emptyList()
+        return template.propertyTemplate.filter { pt ->
+            val rhs = pt.rhs as? PropertyTemplateExpression ?: return@filter false
+            isInitialisedValOf(type, pt.propertyName.value) && rhs.expression.freeVariables.all { it in _knownVariables }
+        }.map { "$objVarName$${it.propertyName.value}" }
+    }
+
+    /** DP121a: the template's values of initialised 'val's (see [initialisedValTemplateNames]) that are computed already */
+    private fun initialisedValTemplateValues(evc: EvaluationContext, template: ObjectTemplate, objVarName: String): Map<String, TypedObject> {
+        val type = template.type ?: return emptyMap()
+        return template.propertyTemplate.mapNotNull { pt ->
+            if (pt.rhs !is PropertyTemplateExpression || isInitialisedValOf(type, pt.propertyName.value).not()) return@mapNotNull null
+            evc.getOrInParent("$objVarName$${pt.propertyName.value}")?.let { Pair(pt.propertyName.value, it) }
+        }.toMap()
+    }
+
+    /** TE11a: true if [type] declares [lhsName] as a 'val' with an initialiser (Part I W15 (iv)) */
+    private fun isInitialisedValOf(type: TypeInstance, lhsName: String): Boolean {
+        val prop = type.findAllResolvedPropertyOrNull(PropertyName(lhsName)) ?: return false
+        return prop.isReadOnly && null != net.akehurst.language.types.processor.TypesDefiningExpressions.initialiserOf(prop)
+    }
+
+    /** TE11a: true if [parent]'s own type declares [lhsName] as a 'val' with an initialiser (Part I W15 (iv)) */
+    private fun isInitialisedVal(parent: TypedObject, lhsName: String): Boolean {
+        val parentType = accessorMutator.typeFor(accessorMutator.untyped(parent), parent.type)
+        val prop = parentType.findAllResolvedPropertyOrNull(PropertyName(lhsName)) ?: return false
+        return prop.isReadOnly && null != net.akehurst.language.types.processor.TypesDefiningExpressions.initialiserOf(prop)
+    }
+
+    /**
+     * TE11a, DP122a (Part III "Initialised val"): the template's [value] for the initialised 'val' [lhsName] is compared with what the object holds;
+     * the property is never written. Nested partners found in it were already updated by their own templates (step 6), so what is left is the value of
+     * the property itself: another object, or another or an added or removed element, is the Q11 ERROR for the binding.
+     */
+    private inline fun compareInitialisedVal(parent: TypedObject, lhsName: String, value: TypedObject, getProperty: (obj: TypedObject, name: String) -> TypedObject) {
+        val current = harvestRead(parent, lhsName, getProperty)
+        if (AglValueEquality.equalIn(accessorMutator, accessorMutator.untyped(current), accessorMutator.untyped(value))) return
+        val parentType = accessorMutator.typeFor(accessorMutator.untyped(parent), parent.type)
+        val which = if (null != partners && partners.isExisting(parent)) "existing" else "new"
+        abort(
+            M2mTransformIssues.M2M_117_VAL_DIFFERS,
+            "Property '$lhsName' of the $which '${parentType.typeName.value}' is a 'val' with an initialiser, which gives it another value than $bindingText gives it; the property is never set by a template. Give the constructor values that make the initialiser give this value."
+        )
     }
 
     /**
@@ -1203,7 +1265,7 @@ class M2mPatternExecutorCombined(
                 val args = conArgTemplates.associate {
                     val argValName = "$objVarName$${it.propertyName.value}"
                     it.propertyName.value to (evc.getOrInParent(argValName) ?: error("$argValName not found"))
-                }
+                } + initialisedValTemplateValues(evc, template, objVarName) // DP121a: the identity takes the template's value of an initialised 'val'
                 val pivotValues = pivotProps.mapNotNull { (p, v) -> evc.getOrInParent(v)?.let { Pair(p, it) } }.toMap()
                 // DP58e Z2-Z4: the partner of a binding applied as top
                 val answer = when {
@@ -1238,7 +1300,9 @@ class M2mPatternExecutorCombined(
         // in a single-valued property, the object there is the partner of a template whose type has no identity, 'idn' key or pivots
         val existingElement: TypedObject? = when {
             null == partners || boundVar != null || partner != null || null != aborted -> null
-            null == placeContainer || null == placeProperty || partners.isExisting(placeContainer).not() -> null
+            null == placeContainer || null == placeProperty -> null
+            // DP122a, T1: what the initialiser gave an initialised 'val' counts for this template as there before, also on an object built in this run
+            partners.isExisting(placeContainer).not() && isInitialisedVal(placeContainer, placeProperty).not() -> null
             else -> {
                 val col = harvestRead(placeContainer, placeProperty, getProperty)
                 val elements = mutableListOf<TypedObject>()
