@@ -209,11 +209,11 @@ class test_AssociationEnds_reparse {
         // rule 10 (ii) for other sentences: car c's identity reads its owner's name, known only once 'p' is found in file B's step
         val refs = CrossReferenceString(
             """
-            namespace test.model
-              identify Car by owner.name
-              refer-to Person by name
-              refer-to Car by name
-              references {
+            namespace test
+              references model {
+                identify Car by owner.name
+                refer-to Person by name
+                refer-to Car by name
                 in Person { property car refers-to Car }
                 in Car { property owner refers-to Person }
               }
@@ -239,11 +239,11 @@ class test_AssociationEnds_reparse {
         // so c's owner is released and c has no identity any more, in the same step
         val refs = CrossReferenceString(
             """
-            namespace test.model
-              identify Car by owner.name
-              refer-to Person by name
-              refer-to Car by name
-              references {
+            namespace test
+              references model {
+                identify Car by owner.name
+                refer-to Person by name
+                refer-to Car by name
                 in Person { property car refers-to Car }
                 in Car { property owner refers-to Person }
               }

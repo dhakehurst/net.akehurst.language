@@ -192,7 +192,8 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
 
     override val crossReferenceString = """
         namespace $NAMESPACE_NAME
-    """.trimIndent() //TODO:
+          references $NAME { }
+    """.trimIndent() //TODO
 
     override val styleString: String = """
         namespace $NAMESPACE_NAME
@@ -461,7 +462,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
 
     override val crossReferenceDomain: CrossReferenceDomain by lazy {
         crossReferenceDomain(NAME) {
-            declarationsFor(NAMESPACE_NAME) {
+            declarationsFor("$NAMESPACE_NAME.$NAME") {
 
             }
         }
