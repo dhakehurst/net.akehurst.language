@@ -34,27 +34,28 @@ import java.io.File
 import kotlin.test.assertTrue
 
 /**
- * The KerML 'std-metamodel' language (standard grammar, asm-transform onto the metamodel types, references), registered so that the
- * SysML 'std-metamodel' references can extend its references 'KerML.Root.Namespaces' and share its types (the SysML metaclasses included).
+ * A KerML metamodel language ('std-metamodel' or 'agl-metamodel': a grammar, an asm-transform onto the metamodel types, references), registered
+ * so that the SysML references of the same variant can extend its references 'KerML.Root.Namespaces' and share its types (the SysML metaclasses included).
  *
- * Each KerML version is registered in a registry of its own: the KerML versions define references of one qualified name
+ * Each KerML version and variant is registered in a registry of its own: they define references of one qualified name
  * ('KerML.Root.Namespaces') and grammars of the names of the 'agl' variant, so they cannot be in one registry.
  */
-object KerML_stdMetamodel {
+object KerML_metamodel {
 
     class Registered(val registry: LanguageRegistryDefault, val processor: LanguageProcessor<Asm, SentenceContext>)
 
     private val registered = mutableMapOf<String, Registered>()
 
-    /** the KerML [version] (e.g. "v1.1_2026-09") 'std-metamodel' language, registered once in a registry of its own */
-    fun registered(version: String): Registered = registered.getOrPut(version) {
-        val dir = File("../language-repository/languages/KerML/$version/languages/std-metamodel")
+    /** the KerML [version] (e.g. "v1.1_2026-09") [variant] language, registered once in a registry of its own */
+    fun registered(version: String, variant: String = "std-metamodel"): Registered = registered.getOrPut("$version/$variant") {
+        val dir = File("../language-repository/languages/KerML/$version/languages/$variant")
         val registry = LanguageRegistryDefault()
         val def = registry.register(
-            LanguageIdentity("net.akehurst.language.kerML.std_metamodel"),
+            LanguageIdentity("net.akehurst.language.kerML.${variant.replace('-', '_')}"),
             Agl.options { semanticAnalysis { sentenceContext(contextFromRegistryGrammars(registry)) } }, false,
             Agl.configuration(Agl.configurationSimple()) {
                 grammarString(GrammarString(File(dir, "grammar.agl-grm").readText()))
+                targetGrammarName(targetGrammarOf(dir))
                 typesString(TypesString(File(dir, "types.agl-typ").readText()))
                 transformString(AsmTransformString(File(dir, "transform.agl-trf").readText()))
                 crossReferenceString(CrossReferenceString(File(dir, "references.agl-ref").readText()))
@@ -69,6 +70,29 @@ object KerML_stdMetamodel {
         Registered(registry, proc)
     }
 
+    /**
+     * a processor for the SysML [sysmlVersion] [variant] with its types and transform: from its own types file where it has one (no references),
+     * otherwise with the references that bring the types (see [sysmlProcessor])
+     */
+    fun sysmlTypedProcessor(sysmlVersion: String, variant: String, targetGrammar: String? = null): LanguageProcessorResult<Asm, SentenceContext> {
+        val dir = File("../language-repository/languages/SysML/$sysmlVersion/languages/$variant")
+        val typesFile = File(dir, "types.agl-typ")
+        return when {
+            typesFile.exists().not() -> sysmlProcessor(sysmlVersion, variant, targetGrammar = targetGrammar)
+            else -> Agl.processorFromStringSimple(
+                GrammarString(File(dir, "grammar.agl-grm").readText()),
+                typeStr = TypesString(typesFile.readText()),
+                transformStr = AsmTransformString(File(dir, "transform.agl-trf").readText()),
+                styleStr = StyleString(File(dir, "style.agl-sty").readText()),
+                configurationBase = Agl.configuration(Agl.configurationSimple()) { targetGrammarName(targetGrammar) }
+            )
+        }
+    }
+
+    /** the target grammar named in the folder's language.agl-opt ('grammar: ...'), or null */
+    private fun targetGrammarOf(dir: File): String? = File(dir, "language.agl-opt").takeIf { it.exists() }?.readLines()
+        ?.map { it.substringBefore("//").trim() }?.firstOrNull { it.startsWith("grammar:") }?.substringAfter("grammar:")?.trim()
+
     /** the KerML version that the SysML [sysmlVersion] is built on */
     fun kermlVersionOf(sysmlVersion: String): String = when (sysmlVersion) {
         "v2.0_2026-04" -> "v1.0_2026-04"
@@ -77,16 +101,19 @@ object KerML_stdMetamodel {
     }
 
     /**
-     * a processor for the SysML [sysmlVersion] 'std-metamodel' variant: its references extend those of the KerML [kermlVersion] 'std-metamodel'
-     * language, from which its types come
+     * a processor for the SysML [sysmlVersion] [variant]: its references extend those of the KerML [variant] language of [kermlVersion],
+     * from which its types come
      */
-    fun sysmlProcessor(sysmlVersion: String, kermlVersion: String = kermlVersionOf(sysmlVersion)): LanguageProcessorResult<Asm, SentenceContext> {
-        val reg = registered(kermlVersion).registry
-        val dir = File("../language-repository/languages/SysML/$sysmlVersion/languages/std-metamodel")
+    fun sysmlProcessor(
+        sysmlVersion: String, variant: String = "std-metamodel", kermlVersion: String = kermlVersionOf(sysmlVersion), targetGrammar: String? = null
+    ): LanguageProcessorResult<Asm, SentenceContext> {
+        val reg = registered(kermlVersion, variant).registry
+        val dir = File("../language-repository/languages/SysML/$sysmlVersion/languages/$variant")
         val refStr = CrossReferenceString(File(dir, "references.agl-ref").readText())
         return Agl.processorFromString(
             File(dir, "grammar.agl-grm").readText(),
             Agl.configuration(Agl.configurationSimple()) {
+                targetGrammarName(targetGrammar ?: targetGrammarOf(dir))
                 transformString(AsmTransformString(File(dir, "transform.agl-trf").readText()))
                 crossReferenceString(refStr)
                 styleString(StyleString(File(dir, "style.agl-sty").readText()))

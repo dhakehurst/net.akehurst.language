@@ -16,7 +16,7 @@
 package net.akehurst.language.agl.processor.SysML
 
 import net.akehurst.language.agl.Agl
-import net.akehurst.language.agl.processor.KerML.KerML_stdMetamodel
+import net.akehurst.language.agl.processor.KerML.KerML_metamodel
 import net.akehurst.language.api.processor.AsmTransformString
 import net.akehurst.language.api.processor.GrammarString
 import net.akehurst.language.api.processor.TypesString
@@ -60,9 +60,9 @@ class test_SysML_parameterDirection {
         /** (membership type, type of its owned element, direction of that element) of each parameter membership and feature membership */
         fun parameterDirections(language: String, variant: String, version: String, text: String): List<Triple<String, String, String?>> {
             val dir = File("../language-repository/languages/$language/$version/languages/$variant")
-            // SysML 'std-metamodel' has no types of its own: they come with the KerML references that its references extend
+            // a SysML metamodel variant without types of its own ('std-metamodel', and 'agl-metamodel' of v2.0): they come with the KerML references that its references extend
             val res = when {
-                "SysML" == language && "std-metamodel" == variant -> KerML_stdMetamodel.sysmlProcessor(version)
+                "SysML" == language && File(dir, "types.agl-typ").exists().not() -> KerML_metamodel.sysmlProcessor(version, variant)
                 else -> Agl.processorFromStringSimple(
                     GrammarString(File(dir, "grammar.agl-grm").readText()),
                     typeStr = TypesString(File(dir, "types.agl-typ").readText()),

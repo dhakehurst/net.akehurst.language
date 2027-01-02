@@ -16,7 +16,7 @@
 package net.akehurst.language.agl.processor.SysML
 
 import net.akehurst.language.agl.Agl
-import net.akehurst.language.agl.processor.KerML.KerML_stdMetamodel
+import net.akehurst.language.agl.processor.KerML.KerML_metamodel
 import net.akehurst.language.api.processor.AsmTransformString
 import net.akehurst.language.api.processor.GrammarString
 import net.akehurst.language.api.processor.TypesString
@@ -73,9 +73,9 @@ class test_SysML_isComposite {
 
         fun isCompositeByName(variant: String, version: String): Map<String, Any?> {
             val dir = File("../language-repository/languages/SysML/$version/languages/$variant")
-            // 'std-metamodel' has no types of its own: they come with the KerML references that its references extend
-            val res = when (variant) {
-                "std-metamodel" -> KerML_stdMetamodel.sysmlProcessor(version)
+            // a metamodel variant without types of its own ('std-metamodel', and 'agl-metamodel' of v2.0): they come with the KerML references that its references extend
+            val res = when {
+                File(dir, "types.agl-typ").exists().not() -> KerML_metamodel.sysmlProcessor(version, variant)
                 else -> Agl.processorFromStringSimple(
                     GrammarString(File(dir, "grammar.agl-grm").readText()),
                     typeStr = TypesString(File(dir, "types.agl-typ").readText()),

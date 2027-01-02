@@ -14,9 +14,10 @@
  * limitations under the License.
  */
 
-// Backported from SysML v2.1_2026-09 std-metamodel (RK3). SysML references written against the metamodel types (types.agl-typ), for the 'agl-metamodel' variant;
-// used together with the KerML references (../../../../KerML/v1.0_2026-04/languages/agl-metamodel/references.agl-ref),
-// which hold the rules of the KerML part of SysML (names, Namespaces, Types, Features, imports, expressions).
+// Backported from SysML v2.1_2026-09 std-metamodel (RK3). SysML references written against the metamodel types (KerML's types.agl-typ), for the 'agl-metamodel' variant;
+// it extends the KerML references 'KerML.Root.Namespaces' (../../../../KerML/v1.0_2026-04/languages/agl-metamodel/references.agl-ref),
+// which hold the rules of the KerML part of SysML (names, Namespaces, Types, Features, imports, expressions). That KerML language
+// must be registered; its references and the metamodel types (its types.agl-typ, which also holds the SysML metaclasses) are shared.
 // Tested in agl-processor test_SysML_v2_0_2026_04_agl_metamodel_references.
 // OPEN marks what is not (yet) as the spec says.
 //
@@ -54,7 +55,7 @@ namespace SysML.Systems
     import SysML.Systems.VerificationCases
     import SysML.Systems.Views
 
-    references DefinitionAndUsage {
+    references DefinitionAndUsage : KerML.Root.Namespaces {
         // SysML: the names of a Usage are those of an Element (as the KerML references, repeated here, as the nearest identify of a type is used),
         // and the SysML naming features below
         refer-to Usage by declaredName | declaredShortName

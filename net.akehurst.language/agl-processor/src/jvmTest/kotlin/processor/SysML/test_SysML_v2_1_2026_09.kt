@@ -17,7 +17,7 @@ package net.akehurst.language.agl.processor.SysML
 
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.agl.processor.KerML.KerML_v1_1_2026_09
-import net.akehurst.language.agl.processor.KerML.KerML_stdMetamodel
+import net.akehurst.language.agl.processor.KerML.KerML_metamodel
 import net.akehurst.language.agl.processor.ProcessResultDefault
 import net.akehurst.language.agl.processor.contextFromGrammarRegistry
 import net.akehurst.language.agl.semanticAnalyser.contextFromTypesDomain
@@ -301,10 +301,10 @@ class test_SysML_v2_1_2026_09_std_metamodel_references {
     }
 
     // the KerML std-metamodel language, registered: the SysML references extend its references and share its types
-    private val kermlProcessor = KerML_stdMetamodel.registered("v1.1_2026-09").processor
+    private val kermlProcessor = KerML_metamodel.registered("v1.1_2026-09").processor
 
     private val processor: LanguageProcessor<Asm, SentenceContext> by lazy {
-        val res = KerML_stdMetamodel.sysmlProcessor("v2.1_2026-09", "v1.1_2026-09")
+        val res = KerML_metamodel.sysmlProcessor("v2.1_2026-09")
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         res.processor!!
     }
