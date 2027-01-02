@@ -188,8 +188,17 @@ with no source is (with what it contains, its links with no written name unlinke
 it or to anything in it. Otherwise the binding gets an error (M2M-141), nothing is deleted, and the old object stands at its place as before. The
 same happens when nothing is deleted because the run has an error, or because the end re-check undoes the deletions: the new object, with what
 it holds, is not in the result, and what referred to it lets go (a name is unresolved again, a link or collection entry is removed). An
-old object held by its owner in a `val` or non-nullable single-valued property, or linked at an association end that unlinking would change, is
-not replaced: the binding gets an error at once (M2M-140).
+old object held by its owner in a `val` or non-nullable single-valued property, or linked at an association end that unlinking would change, or
+standing in a property whose type does not admit the new object, is not replaced: the binding gets an error at once (M2M-140).
+
+While an object is replaced, neither it nor anything in it is found by a partner search, a lookup or the resolution of names at the end of the
+run (see [Unmatched targets and the deletion switch](#unmatched-targets-and-the-deletion-switch)), and a write that would put it, or anything
+in it, in another owned place is an error (EXP-162), also for an object at the top level: it is given back if the replacement is undone.
+A replacement that is undone is undone completely, the last one first: the old object takes its place again; an object that was at the top
+level, or that the run did not build, and was put in the new object stays in the result where it was; and a link of the old object that the new
+one took (e.g. the new object's template sets `owner == p` where `p` holds one car) is given back, a written name with its text. What cannot be
+given back, because its place has since been given to another object, is named in an error (M2M-143). After the undo the names are resolved
+again; an error of a name that made the run fail stays, as the reason for the undo, even if the name is resolved now.
 
 Two bindings that give the same identity get one object. What happens to existing objects that are the partner of no binding is
 decided by the deletion switch, see [Unmatched targets and the deletion switch](#unmatched-targets-and-the-deletion-switch).
@@ -236,6 +245,11 @@ With the switch on, an element or object with no source is not deleted (and gets
 An association link with no written name (an entry of an `owned` end, or of an end set by a write rather than by a name in the text) does not keep
 an object with no source: deleting the object unlinks it on both sides, so the kept object no longer navigates to it. A name written on the kept
 object (a reference parsed from its text) keeps the object, as any reference does (M2M-129).
+
+At the end of a run the names in the target that are not resolved yet, those the run wrote (`&p == 'a'`, `&p := 'a'`) and older ones, are
+resolved with the target's references definition, in the target alone (the given model with what the run built); a name already resolved is not
+looked up again. This comes before deletion and the end re-check, so a name that the run wrote on a kept object keeps the object it finds. A name
+that finds nothing is an error and stays unresolved, so nothing is deleted. Without a references definition for the target, names stay as written.
 
 An element of a related `ref` collection that no source relates to is removed from the collection (the object itself is deleted only if it has no
 source at its own place); in a collection that cannot be changed (a `val` or `idn` property, or a property of a `value` type) it stays (M2M-131).
@@ -447,6 +461,16 @@ again on the final models; if its answer, or a value it bound, has changed, that
 
 When the semantic analysis sees that a `when` reached through `where` may ask about another binding of its own unit,
 it gives a warning (M2M-056).
+
+A lookup property (a `drv` property defined by `lookup(..)` in the types) that a target template reads searches the target, which the run is still
+building. Only the property whose value reads it waits: in `Link { name == a  toLabel == (DiscKey(context := 'x', name := b) {}).disc.label }`
+the `Link` is built at once, and `toLabel` is set once no rule that has not run yet could still build or change a `Disc` (judged by type). Until
+then `toLabel` is not yet known: a `when` of another binding that reads it waits for it, and another binding that gives it a value has that value
+set with it (different values are an error, M2M-118). A constructor value of the rule's own target object that reads such a lookup makes the whole
+binding wait, as a `when` does. If the values wait for each other, e.g. the `Disc` is built by a rule whose `when` reads `toLabel`, that is an
+error (M2M-142): copy the value (`type == t`) instead of reading the lookup in the template.
+The same holds for a mapping: in `domain d l: Link := Link(name := a) { toLabel := (DiscKey(context := 'x', name := b) {}).disc.label }`
+the `Link` is built at once and `toLabel` waits.
 
 ## table
 

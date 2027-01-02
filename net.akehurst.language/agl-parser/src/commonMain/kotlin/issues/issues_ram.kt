@@ -124,6 +124,12 @@ class IssueHolder(
         this.addAll(other.all)
     }
 
+    /** removes [issues] (those held); how many issues have been raised ([raisedCount]) is not changed */
+    fun remove(issues: Collection<LanguageIssue>) {
+        val set = issues.toSet()
+        locked { _issues.removeAll { it in set } }
+    }
+
     /** what this holder holds now, and how many issues of each kind have been raised to it */
     fun mark(): IssueMark = locked { IssueMark(_issues.toSet(), _raised.copyOf()) }
 

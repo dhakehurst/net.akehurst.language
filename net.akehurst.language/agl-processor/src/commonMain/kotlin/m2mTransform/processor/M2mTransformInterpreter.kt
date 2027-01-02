@@ -457,6 +457,9 @@ class M2mTransformExecution(
     /** enforce: the source objects given to the transform, the models a 'related'/'mapped' call asks */
     var enforceDomainGraphs: Map<DomainReference, List<TypedObject>> = emptyMap()
 
+    /** DP105a: the domain a lookup read in a source template searches, per source domain (its given objects) */
+    internal val sourceLookupRoots = HashMap<DomainReference, M2mLiveRoots>()
+
     /** #93 enforce: the target model (the objects given in the target domain and those built), to find and update existing partners */
     internal var targetPartners: M2mTargetPartners? = null
 
@@ -548,6 +551,9 @@ class M2mTransformExecution(
     /** enforce: the top bindings (by source values) of each top rule already tried in the first pass (applied, not applying, or waiting) */
     internal val topBindingsDone = mutableMapOf<M2mTransformRule, MutableSet<Map<DomainReference, M2mTraceKey>>>()
 
+    /** speed only: per top rule, how many of its top bindings, from the first, are done ([topBindingsDone] only grows) */
+    internal val topBindingsDonePrefix = mutableMapOf<M2mTransformRule, Int>()
+
     /** enforce: the possible top bindings of a top rule: one input object of a fitting type per source domain (cache) */
     internal val topRuleBindingsCache = mutableMapOf<M2mTransformRule, List<Map<DomainReference, TypedObject>>>()
 
@@ -570,6 +576,111 @@ class M2mTransformExecution(
     class PostponedUnit(val rule: M2mTransformRule, val source: Map<DomainReference, List<TypedObject>>, val ruleArguments: Map<String, TypedObject>)
 
     val postponedUnits = mutableListOf<PostponedUnit>()
+
+    /** DP110a: a binding's value for a property that waits for a lookup: how to compute it again and how to set it */
+    class LookupWish(
+        val evaluate: () -> Pair<TypedObject, net.akehurst.language.agl.m2mTransform.processor.interpreter.LookupReads>,
+        val apply: (TypedObject) -> Unit,
+        val bindingText: String
+    )
+
+    /**
+     * DP109a, DP110a (David 1 January 2027): a property of [obj] whose value reads a lookup of the target: set when its own wait ends;
+     * [unit] is the top unit that set it (its deferred questions about an ancestor read it as it is); [wishes] the values bindings want for it, first its own
+     */
+    class PendingLookup(val obj: TypedObject, val property: String, val unit: Pair<M2mTransformRule, Map<DomainReference, TypedObject>>?, val wishes: MutableList<LookupWish>) {
+        /** what the values read when last computed: the lookup types, and whether a property that waits */
+        var types: List<net.akehurst.language.types.api.TypeInstance> = emptyList()
+        var readPending: Boolean = false
+        /** [lookupSettled] when the values were last computed */
+        var computedAt: Int = -1
+
+        /** false once it is no longer in [pendingLookups] */
+        var alive: Boolean = true
+
+        /** its place in the order of [pendingLookups] */
+        var seq: Int = 0
+    }
+
+    /** DP109a: steps of a binding skipped because a constructor value (not of a top unit's root object) waits for a lookup */
+    class PendingSteps(
+        val unit: Pair<M2mTransformRule, Map<DomainReference, TypedObject>>?,
+        val place: Pair<TypedObject, String>?,
+        var reads: net.akehurst.language.agl.m2mTransform.processor.interpreter.LookupReads,
+        val rerun: () -> Pair<Boolean, net.akehurst.language.agl.m2mTransform.processor.interpreter.LookupReads>
+    ) {
+        /** [lookupSettled] when they were handed over */
+        var computedAt: Int = -1
+    }
+
+    val pendingSteps = mutableListOf<PendingSteps>()
+
+    /** DP109a: the last settling, when every unit is finished: values that wait are read as they are */
+    var lookupsFinal = false
+
+    /** DP109a: the 'where' call just reached waits (its arguments read a lookup that may still change): what they read */
+    var stepWaitReads: net.akehurst.language.agl.m2mTransform.processor.interpreter.LookupReads? = null
+
+    /** DP109a: the 'where' call about to run is a step of a pattern executor (only such a call can wait for a lookup) */
+    var whereFromStep = false
+
+    /** DP109a: skipped steps are being run again (the rest of their unit is done) */
+    var lookupsRerun = false
+
+    /** DP110a: how many properties that waited have been set so far */
+    var lookupSettled = 0
+
+    /** DP110a: the properties that wait for a lookup, in the order they began to wait */
+    val pendingLookups = mutableListOf<PendingLookup>()
+
+    /** speed only: the [pendingLookups] by their object (as [M2mTraceKey.same]), and every one added, in order */
+    internal val pendingLookupsByObject = HashMap<M2mTraceKey, MutableList<PendingLookup>>()
+    internal val pendingLookupLog = mutableListOf<PendingLookup>()
+
+    /**
+     * speed only (a match waits for a property that waits): per property name, how much of [pendingLookupLog] is indexed, and the pending lookups by the
+     * hash of the value of that property of their object (a constructor value: it never changes)
+     */
+    internal val pendingLookupsByValue = HashMap<String, Pair<IntArray, HashMap<Int, MutableList<PendingLookup>>>>()
+
+    /** speed only: the [pendingLookups] by the lookup types their values read, when last computed ([PendingLookup.types]) */
+    internal val pendingLookupsByTypes = LinkedHashMap<List<net.akehurst.language.types.api.TypeInstance>, LinkedHashSet<PendingLookup>>()
+
+    /** sets [PendingLookup.types] of [p], keeping [pendingLookupsByTypes] */
+    fun setPendingTypes(p: PendingLookup, types: List<net.akehurst.language.types.api.TypeInstance>) {
+        if (p.alive) ungroup(p)
+        p.types = types
+        if (p.alive) pendingLookupsByTypes.getOrPut(types) { LinkedHashSet() }.add(p)
+    }
+
+    private fun ungroup(p: PendingLookup) {
+        pendingLookupsByTypes[p.types]?.let { g ->
+            g.remove(p)
+            if (g.isEmpty()) pendingLookupsByTypes.remove(p.types)
+        }
+    }
+
+    fun addPendingLookup(p: PendingLookup) {
+        p.seq = pendingLookupLog.size
+        pendingLookupsByTypes.getOrPut(p.types) { LinkedHashSet() }.add(p)
+        pendingLookups.add(p)
+        pendingLookupLog.add(p)
+        pendingLookupsByObject.getOrPut(M2mTraceKey(M2mTraceKey.traceValue(p.obj))) { mutableListOf() }.add(p)
+    }
+
+    fun removePendingLookup(p: PendingLookup) {
+        pendingLookups.remove(p)
+        ungroup(p)
+        p.alive = false
+        pendingLookupsByObject[M2mTraceKey(M2mTraceKey.traceValue(p.obj))]?.remove(p)
+    }
+
+    /** the pending lookup of [property] of [obj], if any */
+    fun pendingLookupOf(obj: TypedObject, property: String): PendingLookup? =
+        pendingLookupsByObject[M2mTraceKey(M2mTraceKey.traceValue(obj))]?.firstOrNull { it.property == property }
+
+    /** DP109a: the root constructor value of the binding just applied read a lookup that may still change: the binding waits */
+    var bodyWaitedForLookup = false
 
     /** enforce: B2 point 4, the bindings left wait only for each other; a wait not under 'not' is false, under 'not' an ERROR */
     var finalRound = false
@@ -700,6 +811,29 @@ class M2mTransformExecution(
         lists.places.add(place)
         lists.tops.add(top)
     }
+
+    /**
+     * DP114a step (3) (DP114 review A7): removes the trace entries whose partner in the target domain is one of [gone] (by sameness), in every rule's
+     * record; an entry recorded for several rules goes from each
+     */
+    fun removeEntriesWithTargetIn(gone: Collection<TypedObject>) {
+        if (gone.isEmpty()) return
+        val og = targetAccessorMutator
+        val keys = net.akehurst.language.agl.simple.IdentitySet<Any>().also { s -> gone.forEach { s.add(og.untyped(it)) } }
+        recordLists.values.forEach { l ->
+            val drop = l.alternatives.indices.filter { i -> l.alternatives[i][targetDomainRef]?.let { t -> og.isNothing(t).not() && keys.contains(og.untyped(t)) } == true }
+            drop.asReversed().forEach { i ->
+                l.alternatives.removeAt(i); l.arguments.removeAt(i); l.entryIds.removeAt(i); l.places.removeAt(i); l.tops.removeAt(i)
+            }
+            if (drop.isNotEmpty()) _recordsVersion++
+        }
+    }
+
+    /** DP114a (W3): the reports of identity rule 10 made at the end of the run, withdrawn where they no longer hold after an undo */
+    var rule10Reports: List<net.akehurst.language.issues.api.LanguageIssue> = emptyList()
+
+    /** DP94a, DP114a (A8, W3): the reports of the resolution of names made at the end of the run, withdrawn where they no longer hold after an undo */
+    var resolutionReports: List<net.akehurst.language.issues.api.LanguageIssue> = emptyList()
 
     /** a new entry for 'rule'; 'arguments' are the values of the rule's parameters the rule was applied with */
     /**
