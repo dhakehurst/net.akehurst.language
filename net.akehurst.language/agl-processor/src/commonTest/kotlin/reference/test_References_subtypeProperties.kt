@@ -58,10 +58,10 @@ class test_References_subtypeProperties {
     @Test
     fun identify_supertype_by_property_of_subtypes() {
         val refs = """
-            namespace test.Test
-                identify Def by id
-                identify Ext by id
-                references {
+            namespace test
+                references Test {
+                    identify Def by id
+                    identify Ext by id
                     in Use { property id refers-to Ext }
                 }
         """
@@ -72,9 +72,9 @@ class test_References_subtypeProperties {
     @Test
     fun in_supertype_property_of_subtypes() {
         val refs = """
-            namespace test.Test
-                identify Def by id
-                references {
+            namespace test
+                references Test {
+                    identify Def by id
                     in Ext { property id2 refers-to Def }
                 }
         """
@@ -85,12 +85,12 @@ class test_References_subtypeProperties {
     @Test
     fun scope_import_of_supertype_property_of_subtypes() {
         val refs = """
-            namespace test.Test
-                identify Def by id
-                identify Ext by id
-                scope Def { identify Def by id }
-                scope Ext { import members-of id2 }
-                references {
+            namespace test
+                references Test {
+                    identify Def by id
+                    identify Ext by id
+                    scope Def { identify Def by id }
+                    scope Ext { import members-of id2 }
                     in Ext { property id2 refers-to Def }
                     in Use { property id refers-to Def }
                 }
@@ -102,11 +102,11 @@ class test_References_subtypeProperties {
     @Test
     fun property_of_no_subtype__error() {
         val refs = """
-            namespace test.Test
-                identify Def by id
-                identify Ext by name
-                scope Ext { import members-of other }
-                references {
+            namespace test
+                references Test {
+                    identify Def by id
+                    identify Ext by name
+                    scope Ext { import members-of other }
                     in Ext { property nope refers-to Def }
                 }
         """

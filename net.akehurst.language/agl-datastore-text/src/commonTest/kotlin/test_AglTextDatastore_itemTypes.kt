@@ -52,8 +52,10 @@ class test_AglTextDatastore_itemTypes {
         """.trimIndent()
 
         val crossReferenceStr = """
-            namespace test.Reqs
-                identify Requirement by id
+            namespace test
+                references Reqs {
+                    identify Requirement by id
+                }
         """.trimIndent()
 
         val textA = """
@@ -191,10 +193,12 @@ class test_AglTextDatastore_itemTypes {
         val sut = sut(
             listOf("Requirement"),
             crossReferenceText = """
-                namespace test.Reqs
-                    identify Requirement by id
-                    scope Section {
+                namespace test
+                    references Reqs {
                         identify Requirement by id
+                        scope Section {
+                            identify Requirement by id
+                        }
                     }
             """.trimIndent()
         )
@@ -299,8 +303,10 @@ class test_AglTextDatastore_itemTypes {
     @Test
     fun identity_from_an_identify_expression_that_uses_container() = runTest {
         val xref = """
-            namespace test.Reqs
-                identify Requirement by (${'$'}container as? Section).text
+            namespace test
+                references Reqs {
+                    identify Requirement by (${'$'}container as? Section).text
+                }
         """.trimIndent()
         val sut = sut(listOf("Requirement"), crossReferenceText = xref)
         val actual = read(sut, "s" to textSections)

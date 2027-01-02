@@ -71,9 +71,9 @@ class test_ReferenceResolverSimple_reportsIssues {
         )
         val referenceStr = CrossReferenceString(
             """
-            namespace test.Test
-                identify Def by id
-                references {
+            namespace test
+                references Test {
+                    identify Def by id
                     in Use { property target.to refers-to Def }
                 }
             """.trimIndent()

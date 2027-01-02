@@ -79,10 +79,10 @@ class test_ReferenceResolverSimple_associationEnds {
             ),
             referenceStr = CrossReferenceString(
                 """
-                namespace test.model
-                  refer-to Person by name
-                  refer-to Car by name
-                  references {
+                namespace test
+                  references model {
+                    refer-to Person by name
+                    refer-to Car by name
                     in Person { property car refers-to Car }
                     in Car { property owner refers-to Person }
                   }

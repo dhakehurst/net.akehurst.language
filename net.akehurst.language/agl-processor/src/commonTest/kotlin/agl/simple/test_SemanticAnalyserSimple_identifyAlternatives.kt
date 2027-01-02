@@ -43,9 +43,9 @@ class test_SemanticAnalyserSimple_identifyAlternatives {
         )
         val crossReferenceStr = CrossReferenceString(
             """
-            namespace test.Test
-                refer-to Primitive by id | shortName.id
-                references {
+            namespace test
+                references Test {
+                    refer-to Primitive by id | shortName.id
                     in Use {
                       property id refers-to Primitive
                     }

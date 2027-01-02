@@ -69,8 +69,10 @@ class test_ReferencesSemanticAnalyser_containerType {
         // a Thing is contained only by a Holder or a Holder2, both have 'vis'
         val errors = errorsFor(
             """
-            namespace test.Test
-                refer-to Thing by id visibility ${'$'}container.vis
+            namespace test
+                references Test {
+                    refer-to Thing by id visibility ${'$'}container.vis
+                }
             """.trimIndent()
         )
         assertEquals(emptyList(), errors)
@@ -81,8 +83,10 @@ class test_ReferencesSemanticAnalyser_containerType {
         // an Item is contained by a PkgMember or an Other; only PkgMember has 'vis'
         val errors = errorsFor(
             """
-            namespace test.Test
-                refer-to Item by id visibility ${'$'}container.vis
+            namespace test
+                references Test {
+                    refer-to Item by id visibility ${'$'}container.vis
+                }
             """.trimIndent()
         )
         assertEquals(1, errors.size, errors.toString())
@@ -92,8 +96,10 @@ class test_ReferencesSemanticAnalyser_containerType {
     fun not_all_containers_have_the_property__cast() {
         val errors = errorsFor(
             """
-            namespace test.Test
-                refer-to Item by id visibility (${'$'}container as? PkgMember).vis
+            namespace test
+                references Test {
+                    refer-to Item by id visibility (${'$'}container as? PkgMember).vis
+                }
             """.trimIndent()
         )
         assertEquals(emptyList(), errors)

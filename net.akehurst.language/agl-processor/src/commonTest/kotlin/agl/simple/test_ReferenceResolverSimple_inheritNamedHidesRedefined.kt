@@ -52,19 +52,19 @@ class test_ReferenceResolverSimple_inheritNamedHidesRedefined {
 
         fun referenceStr(inherits: String) = CrossReferenceString(
             """
-            namespace test.Test
-                identify Package by id
-                identify Def by id
-                identify PartDef by id
-                identify Use by id
-                scope Package { }
-                scope Def {
-                    inherit forall specialization members-of qname
-                }
-                scope PartDef {
-                    $inherits
-                }
-                references {
+            namespace test
+                references Test {
+                    identify Package by id
+                    identify Def by id
+                    identify PartDef by id
+                    identify Use by id
+                    scope Package { }
+                    scope Def {
+                        inherit forall specialization members-of qname
+                    }
+                    scope PartDef {
+                        $inherits
+                    }
                     in Specialization { property qname refers-to Def from ${'$'}owner.${'$'}owner }
                     in Use { property qname refers-to Def|PartDef }
                 }

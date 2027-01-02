@@ -53,11 +53,11 @@ class test_ReferenceResolverSimple_namedByReferenceEvaluated {
             grammarDefinitionStr = grammarStr,
             referenceStr = CrossReferenceString(
                 """
-                namespace test.Test
-                    refer-to Def by id
-                    refer-to Perform by $identifyPerform
-                    scope Def { }
-                    references {
+                namespace test
+                    references Test {
+                        refer-to Def by id
+                        refer-to Perform by $identifyPerform
+                        scope Def { }
                         in Ref { property id refers-to Def|Perform }
                     }
                 """.trimIndent()

@@ -133,9 +133,9 @@ class test_SemanticAnalyserSimple_keysAtResolution {
         )
         val referenceStr = CrossReferenceString(
             """
-            namespace $NS
-              refer-to KkNode by name
-              references {
+            namespace ${NS.substringBeforeLast('.')}
+              references ${NS.substringAfterLast('.')} {
+                refer-to KkNode by name
                 in KkLink { property target refers-to KkNode }
               }
             """.trimIndent()

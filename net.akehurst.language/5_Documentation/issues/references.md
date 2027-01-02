@@ -11,32 +11,30 @@ The examples use the [Shapes language](../GETTING_STARTED.md#the-example-languag
 
 ### REF-001
 
-**The references of a namespace are given a second time (error).**
-Hint: Put all references of a namespace in one `namespace` block.
+**A namespace has two references definitions with the same name (error).**
+Hint: Rename one of the definitions, or merge them into one.
 
-The second definition is ignored. (A references domain built in code, with two definitions for one namespace,
+The second definition is ignored. (A references domain built in code, with two definitions of one name,
 gets this code too, with the message "Namespace '...' already contains a definition named '...'".)
 
 ### REF-002
 
-**More than one `scope T { }` block for the same type in a namespace (error).**
+**More than one `scope T { }` block for the same type in a references definition (error).**
 Hint: Merge the blocks into one.
 
 ### REF-003
 
-**More than one `in T { }` block for the same type in a namespace (error).**
+**More than one `in T { }` block for the same type in a references definition (error).**
 Hint: Merge the blocks into one.
 
 ```agl
-references {
-    in Connection { property source refers-to Circle }
-    in Connection { property target refers-to Circle }   // REF-003
-}
+in Connection { property source refers-to Circle }
+in Connection { property target refers-to Circle }   // REF-003
 ```
 
 ### REF-004
 
-**More than one `type-union` with the same name in a namespace (error).**
+**More than one `type-union` with the same name in a references definition (error).**
 Hint: Rename one of them, or merge them.
 
 ```agl
@@ -46,7 +44,7 @@ type-union Shape = Circle          // REF-004
 
 ### REF-005
 
-**More than one `global-prefix` in a namespace (error).**
+**More than one `global-prefix` in a references definition (error).**
 Hint: Keep one `global-prefix`.
 
 ### REF-006
@@ -56,7 +54,7 @@ Hint: Give a non-empty prefix, or remove the `global-prefix`.
 
 ### REF-007
 
-**More than one `globally-identify` for the same type in a namespace (error).**
+**More than one `globally-identify` for the same type in a references definition (error).**
 Hint: Keep one `globally-identify` for the type.
 
 ### REF-008
@@ -75,6 +73,9 @@ Hint: Move the `else` option to the end.
 
 **A namespace to import is not found (error).**
 Hint: Check the qualified name of the imported namespace.
+
+A references definition whose qualified name is no types namespace is not an error: its lines find their types through the imports
+(see [the references DSL](../dsl/references.md#example)).
 
 ### REF-011
 
@@ -613,3 +614,112 @@ A type with a `globally-identify` line is unique in the whole domain: two files 
 Only the outermost pair is reported: when two parents are duplicates, their children with equal identities are not reported again.
 Objects of a `shared` type (rule 8) with the same runtime type are parts of one object, not duplicates.
 This error replaces REF-032 for types that have an identity. See [Identity](../dsl/references.md#identity).
+
+## Extending references definitions
+
+See [Extending references definitions](../dsl/references.md#extending-references-definitions).
+
+### REF-080
+
+**A references definition named after `:` is not found (error).**
+Hint: Check the qualified name, and that the language defining it is registered (see 'Extending references definitions' in the references documentation).
+
+```agl
+namespace example
+    references More : Base { }   // REF-080 if no 'example.Base' is in the text or registered
+```
+
+### REF-081
+
+**A references definition named after `:` is found more than once (error).**
+Hint: Give the definitions different qualified names (see 'Extending references definitions' in the references documentation).
+
+Found in the text and in a registered language, or in two registered languages. A registered definition is never hidden by one of the text.
+
+### REF-082
+
+**A references definition extends itself, directly or through others (error).**
+Hint: Remove one of the extensions that make the cycle (see 'Extending references definitions' in the references documentation).
+
+```agl
+references A : B { }
+references B : A { }   // REF-082
+```
+
+### REF-083
+
+**A line has the key of an inherited line but is not marked `override` (error).**
+Hint: Mark the line 'override' to replace the inherited one (see 'Extending references definitions' in the references documentation).
+
+```agl
+references Base { identify Circle by name }
+references More : Base { identify Circle by id }   // REF-083, write 'override identify Circle by id'
+```
+
+### REF-084
+
+**A line marked `override` replaces no inherited line (error).**
+Hint: Remove 'override' (see 'Extending references definitions' in the references documentation).
+
+### REF-085
+
+**Two extended definitions give different lines with the same key (error).**
+Hint: Write an 'override' line with that key (see 'Extending references definitions' in the references documentation).
+
+```agl
+references A { identify Circle by name }
+references B { identify Circle by id }
+references C : A, B { }   // REF-085, add 'override identify Circle by ...'
+```
+
+Also raised when several definitions of a text are extended by no other and no target is named: the language uses their union.
+
+### REF-086
+
+**`override` on a whole `scope` or `in` block, or on a line without a key (error).**
+Hint: Put 'override' on the single lines that replace inherited ones (see 'Extending references definitions' in the references documentation).
+
+### REF-087
+
+**A new line takes over from an inherited line with another key, for a type of the extended language (warning).**
+Hint: Mark the line 'override' if it is meant (see 'Extending references definitions' in the references documentation).
+
+For example a `refer-to Usage` in the extending definition, where the extended definition has `refer-to Element` and `Usage` is a subtype of `Element`;
+or a `refer-to` over an inherited `identify`, or a line in a scope over an inherited top-level line.
+
+### REF-088
+
+**A line gives a target to a property of a shared type that is not a `ref` property of a wide enough type (error).**
+Hint: Make the property 'ref', of a type the targets conform to, in the base language (see 'Extending references definitions' in the references documentation).
+
+The types of an extended language are shared read-only, so the extending references cannot change a property into a reference.
+
+### REF-089
+
+**The target references definition named in the configuration is not found (error).**
+Hint: Name a references definition of the language's references text (see 'Extending references definitions' in the references documentation).
+
+The target is named by `crossReference:` in `language.agl-opt`, or by `targetCrossReferenceName(..)`.
+
+### REF-090
+
+**A references definition extends one that has errors (error).**
+Hint: Correct the errors of the extended definition first (see 'Extending references definitions' in the references documentation).
+
+### REF-091
+
+**A types namespace of an extended definition of another language is also defined by this language (error).**
+Hint: Remove this language's copy of the namespace: the extended language's types are shared (see 'Extending references definitions' in the references documentation).
+
+### REF-092
+
+**Two lines of one references definition have the same key (error).**
+Hint: Remove one of them, or merge them (see 'Extending references definitions' in the references documentation).
+
+```agl
+identify Circle by name
+identify Circle by name   // REF-092
+```
+
+A duplicate that an older check already reports is not reported again: two 'property' lines for one property in one block (REF-015),
+two 'type-union' of one name (REF-004), two 'globally-identify' lines (REF-007), two identity lines with different expressions (REF-063).

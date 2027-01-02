@@ -30,8 +30,15 @@ import net.akehurst.kotlinx.utils.ResolvableReference
 
 interface CrossReferenceDomain : Domain<CrossReferenceNamespace, DeclarationsForNamespace> {
 
-    /** the declarations of each namespace, in namespace order */
+    /** the references definitions of this domain (as written), in namespace order */
     val declarationsForNamespace: List<DeclarationsForNamespace>
+
+    /**
+     * The lines the language uses (Definition refdef, q29b): the flat form of its target references definition, as the definitions that contribute lines
+     * (extended ones first, also of other languages), each without the lines an 'override' replaces. Every lookup below reads these.
+     * Without extensions, and with one definition, it is [declarationsForNamespace].
+     */
+    val flatDefinition: List<DeclarationsForNamespace> get() = declarationsForNamespace
 
     fun findDeclarationsForNamespaceByQualifiedNameOrNull(namespaceQualifiedName: QualifiedName): DeclarationsForNamespace?
 
@@ -114,17 +121,29 @@ data class CrossReferenceMatch<T>(
     val singleOrNull: T? get() = candidates.singleOrNull()
 }
 
-interface CrossReferenceNamespace : Namespace<DeclarationsForNamespace> {
-    val declarationsForNamespace: DeclarationsForNamespace
-}
+/** a namespace of references definitions ('references Name { ... }', q29b.3) */
+interface CrossReferenceNamespace : Namespace<DeclarationsForNamespace>
 
 /** 'type-union name = A | B | ...': the declaration a UnionType is made from (TP22) */
 interface TypeGroup {
     val name: SimpleName
     val typeDefinition: List<ResolvableReference<ReferenceKey, TypeDefinition>>
+
+    /** 'override type-union b.N = ...' (q29b.5): replaces the union 'N' of an extended references definition, whose qualified name [overriddenName] gives */
+    val isOverride: Boolean get() = false
+
+    /** the name as written after 'override type-union' (may be qualified); [name] is its last part */
+    val overriddenName: PossiblyQualifiedName get() = name
 }
 
+/**
+ * A references definition, 'references Name : A, B { ... }' in a namespace (q29b.3, q29b.4, David 1 January 2027).
+ * Its qualified name (namespace and name) is the types namespace its lines read, as namespace N with grammar G gives the types namespace N.G.
+ */
 interface DeclarationsForNamespace : Definition<DeclarationsForNamespace> {
+
+    /** the references definitions this one extends (': A, B'), found in the same text or among those of the registered languages */
+    val extends: List<DefinitionReference<DeclarationsForNamespace>> get() = emptyList()
 
     val importedNamespaces: List<Import>
 
@@ -222,6 +241,9 @@ interface SharedDeclaration : Formatable {
 interface GlobalIdentifiable : Formatable {
     val typeDefinition: ResolvableReference<ReferenceKey, TypeDefinition>
     val identifiedBy: Expression
+
+    /** marked 'override' (q29b.5): replaces the line with the same key of an extended references definition */
+    val isOverride: Boolean get() = false
 }
 
 interface Identifiable  : Formatable {
@@ -240,6 +262,9 @@ interface Identifiable  : Formatable {
 
     /** 'identify shared T by e' (rule 8): objects of the same runtime type with equal qualified identities are parts of one */
     val shared: Boolean get() = false
+
+    /** marked 'override' (q29b.5): replaces the line with the same key of an extended references definition */
+    val isOverride: Boolean get() = false
 
     /**
      * 'identify T by a | b': the identifying expressions, in order (identifiedBy is the first).
@@ -403,6 +428,9 @@ interface ReferenceExpressionProperty : ReferenceExpression {
 
     /** the position of this reference expression in the options of a 'property p when { ... }' (one of [ReferenceExpressionPropertyWhen.optionAsProperty]), -1 if it is not an option of one */
     val whenOptionIndex: Int get() = -1
+
+    /** marked 'override' (q29b.5): replaces the line for the same property of an extended references definition */
+    val isOverride: Boolean get() = false
 }
 
 /**
@@ -420,6 +448,9 @@ interface ReferenceExpressionPropertyWhen : ReferenceExpression {
      * the navigation of this object and the parts of the options, they are not part of the model)
      */
     val optionAsProperty: List<ReferenceExpressionProperty>
+
+    /** marked 'override' (q29b.5): replaces the line for the same property of an extended references definition */
+    val isOverride: Boolean get() = false
 }
 
 /** one option of a 'property p when { ... }': 'c -> refers-to ...', or 'else -> refers-to ...' (no condition) */

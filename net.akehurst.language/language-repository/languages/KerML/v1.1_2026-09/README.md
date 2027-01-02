@@ -11,7 +11,8 @@ Two variants of the language, each in `languages/<variant>` with its grammar and
   Rule names and structure are as in the specification. Changes to the specification BNF are marked `// AGL:` in the grammar.
 - `agl` - tailored for AGL: split into modular grammars that extend each other, wrapper rules inlined,
   separated lists, and operator precedence given by a preference rule.
-  It also has `references.agl-ref` (identify, scope and references rules).
+  It also has `references.agl-ref` (identify, scope and references rules), the references definition `net.akehurst.language.kerML.KerMLv1_1`,
+  which the SysML references extend.
 
 Both grammars set `#scanner: Classic`, because KerML reserves its keywords (KerML 8.2.2.6).
 

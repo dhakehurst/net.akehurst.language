@@ -54,13 +54,13 @@ class test_SemanticAnalyserSimple_globalIdentity {
 
         fun referenceStr(globalLine: String) = CrossReferenceString(
             """
-            namespace test.Test
-                $globalLine
-                identify Package by id
-                refer-to Def by id
-                identify Use by id
-                scope Package { }
-                references {
+            namespace test
+                references Test {
+                    $globalLine
+                    identify Package by id
+                    refer-to Def by id
+                    identify Use by id
+                    scope Package { }
                     in Use { property ref refers-to Def }
                 }
             """.trimIndent()
@@ -174,16 +174,20 @@ class test_SemanticAnalyserSimple_globalIdentity {
         // GI3
         val e = definitionErrors(
             """
-            namespace test.Test
-                globally-identify Def by id
+            namespace test
+                references Test {
+                    globally-identify Def by id
+                }
             """
         )
         assertEquals(1, e.size, e.toString())
         assertTrue(e[0].contains("it must be a List<String>"), e.toString())
         assertEquals(emptyList(), definitionErrors(
             """
-            namespace test.Test
-                globally-identify Def by List(id)
+            namespace test
+                references Test {
+                    globally-identify Def by List(id)
+                }
             """
         ))
     }
@@ -192,8 +196,10 @@ class test_SemanticAnalyserSimple_globalIdentity {
     fun definition__type_not_found() {
         val e = definitionErrors(
             """
-            namespace test.Test
-                globally-identify Unknown by List('a')
+            namespace test
+                references Test {
+                    globally-identify Unknown by List('a')
+                }
             """
         )
         assertEquals(1, e.size, e.toString())
@@ -204,8 +210,10 @@ class test_SemanticAnalyserSimple_globalIdentity {
     fun definition__property_not_found() {
         val e = definitionErrors(
             """
-            namespace test.Test
-                globally-identify Def by nope
+            namespace test
+                references Test {
+                    globally-identify Def by nope
+                }
             """
         )
         assertTrue(e.isNotEmpty() && e.all { it.contains("globally-identify Def") }, e.toString())
@@ -215,9 +223,11 @@ class test_SemanticAnalyserSimple_globalIdentity {
     fun definition__one_per_type() {
         val e = definitionErrors(
             """
-            namespace test.Test
-                globally-identify Def by qname
-                globally-identify Def by List(id)
+            namespace test
+                references Test {
+                    globally-identify Def by qname
+                    globally-identify Def by List(id)
+                }
             """
         )
         assertEquals(1, e.size, e.toString())

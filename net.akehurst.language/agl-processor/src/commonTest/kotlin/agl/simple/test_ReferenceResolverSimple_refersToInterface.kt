@@ -74,11 +74,11 @@ class test_ReferenceResolverSimple_refersToInterface {
         )
         val referenceStr = CrossReferenceString(
             """
-            namespace test.Test
-              refer-to Def by name
-              refer-to Kind by name
-              refer-to Other by name
-              references {
+            namespace test
+              references Test {
+                refer-to Def by name
+                refer-to Kind by name
+                refer-to Other by name
                 in Def { property general refers-to Thing }
               }
             """.trimIndent()

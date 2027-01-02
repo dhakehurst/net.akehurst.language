@@ -52,19 +52,19 @@ class test_ReferenceResolverSimple_rootScope {
         )
         val referenceStr = CrossReferenceString(
             """
-            namespace test.Test
-                identify Package by id
-                identify Def by id
-                identify Use by id
+            namespace test
+                references Test {
+                    identify Package by id
+                    identify Def by id
+                    identify Use by id
 
-                scope Unit {
-                    import forall elementList of-type AllImport members-of qname
-                }
-                scope Package {
-                    import forall element of-type AllImport members-of qname
-                }
+                    scope Unit {
+                        import forall elementList of-type AllImport members-of qname
+                    }
+                    scope Package {
+                        import forall element of-type AllImport members-of qname
+                    }
 
-                references {
                     in Use { property qname refers-to Def }
                     in AllImport { property qname refers-to Package }
                 }

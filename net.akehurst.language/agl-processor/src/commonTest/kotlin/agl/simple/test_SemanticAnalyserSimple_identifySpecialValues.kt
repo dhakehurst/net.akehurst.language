@@ -54,10 +54,10 @@ class test_SemanticAnalyserSimple_identifySpecialValues {
         }
 
         fun refs(identifyDef: String) = """
-            namespace test.Test
-                identify Block by id
-                scope Block { $identifyDef }
-                references {
+            namespace test
+                references Test {
+                    identify Block by id
+                    scope Block { $identifyDef }
                     in Use { property id refers-to Def }
                 }
         """.trimIndent()

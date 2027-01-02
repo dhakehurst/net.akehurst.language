@@ -27,8 +27,8 @@ import net.akehurst.language.issues.api.LanguageIssueDefinition
 object ReferencesIssues {
     // --- the references definition ---
 
-    /** The references of a namespace are given a second time; the second definition is ignored. */
-    val REF_001_NAMESPACE_DEFINED_TWICE = LanguageIssueDefinition("REF-001", "Put all references of a namespace in one 'namespace' block.")
+    /** A namespace has two references definitions with the same name; the second is ignored. */
+    val REF_001_NAMESPACE_DEFINED_TWICE = LanguageIssueDefinition("REF-001", "Rename one of the definitions, or merge them into one.")
 
     /** More than one 'scope T { }' block for the same type in a namespace. */
     val REF_002_DUPLICATE_SCOPE = LanguageIssueDefinition("REF-002", "Merge the blocks into one.")
@@ -260,4 +260,45 @@ object ReferencesIssues {
 
     /** identity rule 7 (Part D): two different objects of one domain have equal qualified identities (only the outermost pair is reported), unless their type is shared (rule 8). */
     val REF_077_DUPLICATE_IDENTITY = LanguageIssueDefinition("REF-077", "Make the identity or its parent distinguish them (see 'Identity' in the references documentation).")
+
+    // --- references definitions that extend others (q29b) ---
+
+    /** A references definition named after ':' is found neither in the same text nor among the registered languages. */
+    val REF_080_EXTENDED_NOT_FOUND = LanguageIssueDefinition("REF-080", "Check the qualified name, and that the language defining it is registered (see 'Extending references definitions' in the references documentation).")
+
+    /** A references definition named after ':' is found more than once (in the text and in the registry, or in two registered languages). */
+    val REF_081_EXTENDED_AMBIGUOUS = LanguageIssueDefinition("REF-081", "Give the definitions different qualified names (see 'Extending references definitions' in the references documentation).")
+
+    /** A references definition extends itself, directly or through others. */
+    val REF_082_EXTENDS_ITSELF = LanguageIssueDefinition("REF-082", "Remove one of the extensions that make the cycle (see 'Extending references definitions' in the references documentation).")
+
+    /** A line has the key of an inherited line but is not marked 'override'. */
+    val REF_083_INHERITED_LINE_NOT_OVERRIDDEN = LanguageIssueDefinition("REF-083", "Mark the line 'override' to replace the inherited one (see 'Extending references definitions' in the references documentation).")
+
+    /** A line marked 'override' replaces no inherited line. */
+    val REF_084_OVERRIDE_NOTHING = LanguageIssueDefinition("REF-084", "Remove 'override' (see 'Extending references definitions' in the references documentation).")
+
+    /** Two extended references definitions give different lines with the same key, and no own 'override' line replaces them. */
+    val REF_085_INHERITED_CONFLICT = LanguageIssueDefinition("REF-085", "Write an 'override' line with that key (see 'Extending references definitions' in the references documentation).")
+
+    /** 'override' is written on a whole 'scope' or 'in' block, or on a line that has no key. */
+    val REF_086_OVERRIDE_NOT_ON_A_LINE = LanguageIssueDefinition("REF-086", "Put 'override' on the single lines that replace inherited ones (see 'Extending references definitions' in the references documentation).")
+
+    /** (WARNING) DP120a: a new line takes over, for a type of an extended language, from an inherited line with another key. */
+    val REF_087_TAKES_OVER_INHERITED = LanguageIssueDefinition("REF-087", "Mark the line 'override' if it is meant (see 'Extending references definitions' in the references documentation).")
+
+    /** V1: a line gives a target to a property of a type of an extended language that is not a 'ref' property of a wide enough type. */
+    val REF_088_SHARED_PROPERTY_TARGET = LanguageIssueDefinition("REF-088", "Make the property 'ref', of a type the targets conform to, in the base language (see 'Extending references definitions' in the references documentation).")
+
+    /** The target references definition named in the configuration ('crossReference:' in language.agl-opt) is not found. */
+    val REF_089_TARGET_NOT_FOUND = LanguageIssueDefinition("REF-089", "Name a references definition of the language's references text (see 'Extending references definitions' in the references documentation).")
+
+    /** A references definition extends one that has errors, so it has no lines. */
+    val REF_090_EXTENDS_DEFINITION_WITH_ERRORS = LanguageIssueDefinition("REF-090", "Correct the errors of the extended definition first (see 'Extending references definitions' in the references documentation).")
+
+    /** A types namespace of an extended references definition (of another language) is also defined by this language, with other types. */
+    val REF_091_SHARED_TYPES_NAMESPACE_CLASH = LanguageIssueDefinition("REF-091", "Remove this language's copy of the namespace: the extended language's types are shared (see 'Extending references definitions' in the references documentation).")
+
+    /** Two lines of one references definition have the same key. */
+    val REF_092_TWO_LINES_ONE_KEY = LanguageIssueDefinition("REF-092", "Remove one of them, or merge them (see 'Extending references definitions' in the references documentation).")
 }

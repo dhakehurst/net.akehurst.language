@@ -1,3 +1,5 @@
-namespace net.akehurst.language.grammar.api
-  identify GrammarNamespace by qualifiedName.value
-  identify Grammar by name.value
+namespace net.akehurst.language.grammar
+  references api {
+    identify GrammarNamespace by qualifiedName.value
+    identify Grammar by name.value
+  }

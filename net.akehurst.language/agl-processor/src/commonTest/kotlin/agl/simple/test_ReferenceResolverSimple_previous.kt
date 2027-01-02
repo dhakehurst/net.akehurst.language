@@ -53,16 +53,16 @@ class test_ReferenceResolverSimple_previous {
         )
         val referenceStr = CrossReferenceString(
             """
-            namespace test.Test
-                identify Def by id
-                identify Use by id
+            namespace test
+                references Test {
+                    identify Def by id
+                    identify Use by id
 
-                scope Def { }
-                scope Use {
-                    inherit forall typing.qualifiedName members-of name
-                }
+                    scope Def { }
+                    scope Use {
+                        inherit forall typing.qualifiedName members-of name
+                    }
 
-                references {
                     in QualifiedName { property name refers-to Def|Use }
                     in Subsets {
                         forall chain {

@@ -26,6 +26,12 @@ import net.akehurst.language.agl.processor.LanguageDefinitionFromAsm
 import net.akehurst.language.agl.processor.ProcessResultDefault
 import net.akehurst.language.agl.processor.contextFromGrammarAndTypesDomain
 import net.akehurst.language.agl.processor.contextFromRegistryGrammars
+import net.akehurst.language.agl.processor.contextForCrossReferences
+import net.akehurst.language.agl.processor.extendedCrossReferencesFromRegistry
+import net.akehurst.language.base.api.PossiblyQualifiedName
+import net.akehurst.language.reference.api.CrossReferenceDomain
+import net.akehurst.language.reference.asm.ReferencesExtension
+import net.akehurst.language.reference.processor.ReferencesSemanticAnalyser
 import net.akehurst.language.agl.semanticAnalyser.contextFromTypesDomain
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
 import net.akehurst.language.api.processor.*
@@ -84,6 +90,9 @@ internal enum class DefinitionKind(val extension: String) {
  *   so is any other definition defined in more than one of the files a language is built from (LF4);
  * - the optional file 'language.agl-opt' in a folder gives 'identity', 'grammar' (the target grammar) and 'goal' (the default goal rule) (LF8);
  * - the identity of a language is, by default, the qualified name of its target grammar (LF7).
+ * - a references definition that extends a definition of another folder's language uses that language as it is registered, shared and
+ *   read-only (q29b.6): the other folder is built first, but none of its files are part of this language; 'crossReference' in
+ *   'language.agl-opt' names the target references definition (q29b.8).
  */
 internal class LanguageFolderLoader(
     private val registry: LanguageRegistry
@@ -94,7 +103,8 @@ internal class LanguageFolderLoader(
         const val OPTION_IDENTITY = "identity"
         const val OPTION_GRAMMAR = "grammar"
         const val OPTION_GOAL = "goal"
-        private val OPTION_KEYS = setOf(OPTION_IDENTITY, OPTION_GRAMMAR, OPTION_GOAL)
+        const val OPTION_CROSS_REFERENCE = "crossReference"
+        private val OPTION_KEYS = setOf(OPTION_IDENTITY, OPTION_GRAMMAR, OPTION_GOAL, OPTION_CROSS_REFERENCE)
     }
 
     private class DefinitionFile(val identity: String, val kind: DefinitionKind, val text: String) {
@@ -109,6 +119,10 @@ internal class LanguageFolderLoader(
         val file = mutableListOf<DefinitionFile>()
         val options = mutableMapOf<String, String>()
         val dependency = mutableSetOf<Folder>()
+
+        /** the folders whose registered language this one uses without their files (a references definition extends one of theirs, q29b.6) */
+        val usesRegistered = mutableSetOf<Folder>()
+        val allUsed: Set<Folder> get() = dependency + usesRegistered
         var failed = false
         fun fileOf(kind: DefinitionKind) = file.filter { it.kind == kind }
         override fun toString(): String = path
@@ -133,9 +147,9 @@ internal class LanguageFolderLoader(
         for (folder in ordered) {
             when {
                 folder.failed -> Unit
-                folder.dependency.any { it.failed } -> {
+                folder.allUsed.any { it.failed } -> {
                     folder.failed = true
-                    issues.error(null, AglIssues.AGL_013_DEPENDENCY_FAILED, "The language of folder '${folder.path}' is not built, because a language it uses has errors: ${folder.dependency.filter { it.failed }.joinToString { "'${it.path}'" }}")
+                    issues.error(null, AglIssues.AGL_013_DEPENDENCY_FAILED, "The language of folder '${folder.path}' is not built, because a language it uses has errors: ${folder.allUsed.filter { it.failed }.sortedBy { it.index }.joinToString { "'${it.path}'" }}")
                 }
 
                 else -> build(folder, registryGrammarContext)?.let { built.add(it) }
@@ -253,6 +267,8 @@ internal class LanguageFolderLoader(
         // definitions and namespaces of each kind, by folder
         val grammarDefiner = mutableMapOf<QualifiedName, Folder>()
         all.forEach { f -> f.fileOf(DefinitionKind.GRAMMAR).forEach { file -> grammarsOf(file).forEach { grammarDefiner[it.qualifiedName] = f } } }
+        val referencesDefiner = mutableMapOf<QualifiedName, Folder>()
+        all.forEach { f -> f.fileOf(DefinitionKind.REFERENCES).forEach { file -> file.ownDomain?.allDefinitions?.forEach { referencesDefiner[it.qualifiedName] = f } } }
         val namespaceDefiners = mutableMapOf<Pair<DefinitionKind, QualifiedName>, MutableSet<Folder>>()
         all.forEach { f ->
             f.file.forEach { file ->
@@ -265,6 +281,14 @@ internal class LanguageFolderLoader(
                 grammarsOf(file).forEach { g ->
                     (g.extends + g.allGrammarReferencesInRules).forEach { ref ->
                         candidateNames(ref).firstNotNullOfOrNull { grammarDefiner[it] }?.let { if (it !== f) f.dependency.add(it) }
+                    }
+                }
+            }
+            // a references definition extended by one of this folder's: that folder's language is used as registered (q29b.6)
+            f.fileOf(DefinitionKind.REFERENCES).forEach { file ->
+                (file.ownDomain as? CrossReferenceDomain)?.let { domain ->
+                    ReferencesExtension.extendedNamesNotInText(domain).forEach { names ->
+                        names.firstNotNullOfOrNull { n -> referencesDefiner[n] }?.let { if (it !== f && it !in f.dependency) f.usesRegistered.add(it) }
                     }
                 }
             }
@@ -300,7 +324,7 @@ internal class LanguageFolderLoader(
 
                 else -> {
                     onPath.add(f)
-                    f.dependency.sortedBy { it.index }.forEach { visit(it) }
+                    f.allUsed.sortedBy { it.index }.forEach { visit(it) }
                     onPath.removeAt(onPath.size - 1)
                     done.add(f)
                     result.add(f)
@@ -359,15 +383,19 @@ internal class LanguageFolderLoader(
         var source: Pair<LanguageFolderLoader, Map<DefinitionKind, List<DefinitionFile>>>? = Pair(this, DefinitionKind.entries.associateWith { filesOf(it) })
         val built = mutableMapOf<DefinitionKind, ProcessResult<Domain<*, *>>>()
         fun hasFiles(kind: DefinitionKind) = source!!.second[kind]!!.isNotEmpty()
+        val targetCrossReference = folder.options[OPTION_CROSS_REFERENCE]?.asPossiblyQualifiedName
+        val reg = registry
         fun process(kind: DefinitionKind, context: SentenceContext?): ProcessResult<Domain<*, *>> {
             val (loader, files) = source ?: error("Internal error: the definition files of a language built by Agl.registerLanguage are no longer available")
-            return loader.processFiles(kind, files[kind]!!, context)
+            val target = if (DefinitionKind.REFERENCES == kind) targetCrossReference else null
+            return loader.processFiles(kind, files[kind]!!, context, target)
         }
         fun result(kind: DefinitionKind, context: () -> SentenceContext?): ProcessResult<Domain<*, *>> = built.getOrPut(kind) { process(kind, context()) }
 
         val config = Agl.configuration(Agl.configurationSimple()) {
             targetGrammarName(target.qualifiedName.value)
             defaultGoalRuleName(folder.options[OPTION_GOAL])
+            targetCrossReferenceName(folder.options[OPTION_CROSS_REFERENCE])
             val typesFiles = hasFiles(DefinitionKind.TYPES)
             typesResolver { p ->
                 val name = p.targetGrammar?.name ?: p.grammarDomain!!.name
@@ -383,7 +411,12 @@ internal class LanguageFolderLoader(
             if (hasFiles(DefinitionKind.TRANSFORM)) {
                 transformResolver { p -> cast(result(DefinitionKind.TRANSFORM) { contextFromGrammarAndTypesDomain(p.grammarDomain!!, p.baseTypesDomain) }) }
             } // else the default: the transform is generated from the grammar
-            crossReferenceResolver(if (hasFiles(DefinitionKind.REFERENCES).not()) null else { p -> cast(result(DefinitionKind.REFERENCES) { contextFromTypesDomain(p.typesDomain) }) })
+            crossReferenceResolver(if (hasFiles(DefinitionKind.REFERENCES).not()) null else { p -> cast(result(DefinitionKind.REFERENCES) { contextForCrossReferences(p) }) })
+            // q29b.6: read before the transform, so that the types of the definitions extended from registered languages are in the base types
+            val referencesText = source!!.second[DefinitionKind.REFERENCES]!!.joinToString("\n") { it.text }
+            crossReferenceExtendedResolver(if (hasFiles(DefinitionKind.REFERENCES).not()) null else { _ ->
+                extendedCrossReferencesFromRegistry(reg, CrossReferenceString(referencesText), identity)
+            })
             styleResolver(if (hasFiles(DefinitionKind.STYLE).not()) null else { p -> cast(result(DefinitionKind.STYLE) { contextFromGrammar(p.grammarDomain!!).union(contextFromTypesDomain(p.typesDomain)) }) })
             formatResolver(if (hasFiles(DefinitionKind.FORMAT).not()) null else { p -> cast(result(DefinitionKind.FORMAT) { contextFromTypesDomain(p.typesDomain) }) })
             completionResolver(if (hasFiles(DefinitionKind.COMPLETION).not()) null else { p -> cast(result(DefinitionKind.COMPLETION) { p.grammarDomain?.let { contextFromGrammar(it) } }) })
@@ -449,7 +482,7 @@ internal class LanguageFolderLoader(
      * Builds one domain from several definition files of one kind (LF10 a): each file's syntax analysis adds to the domain of the files before it,
      * then the whole domain is analysed in [context]. Each file is parsed once, its parse tree is reused for every language built from it.
      */
-    private fun processFiles(kind: DefinitionKind, files: List<DefinitionFile>, context: SentenceContext?): ProcessResult<Domain<*, *>> {
+    private fun processFiles(kind: DefinitionKind, files: List<DefinitionFile>, context: SentenceContext?, targetCrossReferenceName: PossiblyQualifiedName? = null): ProcessResult<Domain<*, *>> {
         @Suppress("UNCHECKED_CAST")
         val proc = processorFor(kind) as LanguageProcessor<Domain<*, *>, SentenceContext>
         val resIssues = IssueHolder(LanguageProcessorPhase.ALL)
@@ -471,6 +504,7 @@ internal class LanguageFolderLoader(
                     semanticAnalysis {
                         context?.let { sentenceContext(it) }
                         locationMap(locationMap)
+                        targetCrossReferenceName?.let { option(ReferencesSemanticAnalyser.OPTION_TARGET_CROSS_REFERENCE_NAME, it) }
                     }
                 })
                 resIssues.addAllFrom(sem.issues)

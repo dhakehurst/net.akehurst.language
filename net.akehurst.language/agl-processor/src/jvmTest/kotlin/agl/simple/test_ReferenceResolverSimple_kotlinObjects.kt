@@ -187,16 +187,16 @@ class test_ReferenceResolverSimple_kotlinObjects {
         )
         val referenceStr = CrossReferenceString(
             """
-            namespace $NS
-              refer-to KPkg by name
-              refer-to KUse by name
-              refer-to KDep by name
-              scope KPkg {
+            namespace ${NS.substringBeforeLast('.')}
+              references ${NS.substringAfterLast('.')} {
                 refer-to KPkg by name
                 refer-to KUse by name
                 refer-to KDep by name
-              }
-              references {
+                scope KPkg {
+                  refer-to KPkg by name
+                  refer-to KUse by name
+                  refer-to KDep by name
+                }
                 in KUse { property type refers-to KPkg }
                 in KDep { property client refers-to KPkg }
               }

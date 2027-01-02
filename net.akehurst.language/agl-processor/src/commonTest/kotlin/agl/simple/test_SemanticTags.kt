@@ -51,10 +51,10 @@ class test_SemanticTags {
             }
         """.trimIndent()
         val REFERENCES = """
-            namespace example.Shapes
-                identify Circle by name
-                identify Square by name
-                references {
+            namespace example
+                references Shapes {
+                    identify Circle by name
+                    identify Square by name
                     in Connection {
                         property source refers-to Circle|Square
                         property target refers-to Circle|Square

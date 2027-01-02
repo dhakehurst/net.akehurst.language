@@ -67,8 +67,10 @@ class test_References_unionTypes {
     fun bar_after_as__is_part_of_the_union_type() {
         val exprs = identifyingExpressions(
             """
-            namespace test.Test
-                refer-to Def by id as String | Other
+            namespace test
+                references Test {
+                    refer-to Def by id as String | Other
+                }
             """.trimIndent()
         )
         assertEquals(1, exprs.size)
@@ -80,8 +82,10 @@ class test_References_unionTypes {
     fun grouped_cast__then_bar_separates_expressions() {
         val exprs = identifyingExpressions(
             """
-            namespace test.Test
-                refer-to Def by (id as String) | id
+            namespace test
+                references Test {
+                    refer-to Def by (id as String) | id
+                }
             """.trimIndent()
         )
         assertEquals(2, exprs.size)
@@ -91,8 +95,10 @@ class test_References_unionTypes {
     fun bar_after_is__is_part_of_the_union_type() {
         val exprs = identifyingExpressions(
             """
-            namespace test.Test
-                refer-to Def by id is String | Other
+            namespace test
+                references Test {
+                    refer-to Def by id is String | Other
+                }
             """.trimIndent()
         )
         assertEquals(1, exprs.size)
@@ -104,8 +110,10 @@ class test_References_unionTypes {
     fun three_alternatives() {
         val exprs = identifyingExpressions(
             """
-            namespace test.Test
-                refer-to Def by id as String | Other | Def
+            namespace test
+                references Test {
+                    refer-to Def by id as String | Other | Def
+                }
             """.trimIndent()
         )
         assertEquals(1, exprs.size)
@@ -118,8 +126,10 @@ class test_References_unionTypes {
         val res = CrossReferenceDomainDefault.fromString(
             contextFromTypesDomain(processor.typesDomain), CrossReferenceString(
                 """
-                namespace test.Test
-                    refer-to Def by id as String | id
+                namespace test
+                    references Test {
+                        refer-to Def by id as String | id
+                    }
                 """.trimIndent()
             )
         )

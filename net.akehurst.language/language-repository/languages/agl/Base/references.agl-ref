@@ -1,3 +1,5 @@
-namespace net.akehurst.language.base.api
-  identify Namespace by qualifiedName.value
-  identify Definition by name.value
+namespace net.akehurst.language.base
+  references api {
+    identify Namespace by qualifiedName.value
+    identify Definition by name.value
+  }

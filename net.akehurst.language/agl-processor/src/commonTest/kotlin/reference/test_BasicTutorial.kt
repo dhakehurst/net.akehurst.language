@@ -62,9 +62,9 @@ class test_BasicTutorial {
         """.trimIndent()
 
         val referencesStr = """
-            namespace net.akehurst.language.example.BasicTutorial
-                identify TargetDef by name   
-                references {
+            namespace net.akehurst.language.example
+                references BasicTutorial {
+                    identify TargetDef by name   
                     in Greeting {
                         forall greetingTargetList of-type TargetRef {
                             property name refers-to TargetDef

@@ -55,19 +55,19 @@ class test_ReferenceResolverSimple_importIntoScope {
         )
         val referenceStr = CrossReferenceString(
             """
-            namespace test.Test
-                identify Package by id
-                refer-to Def by id visibility visibility
-                identify Use by id
-                import-into-scope AllImport members-of qname visibility visibility
-                import-into-scope OneImport element qname visibility visibility
-                import-into-scope DeepImport members-of qname recursive true visibility visibility
+            namespace test
+                references Test {
+                    identify Package by id
+                    refer-to Def by id visibility visibility
+                    identify Use by id
+                    import-into-scope AllImport members-of qname visibility visibility
+                    import-into-scope OneImport element qname visibility visibility
+                    import-into-scope DeepImport members-of qname recursive true visibility visibility
 
-                scope Package { }
-                scope Def { }
-                scope Use { }
+                    scope Package { }
+                    scope Def { }
+                    scope Use { }
 
-                references {
                     in Typing { property qname refers-to Def }
                     in AllImport { property qname refers-to Package|Def }
                     in OneImport { property qname refers-to Package|Def }
@@ -100,9 +100,11 @@ class test_ReferenceResolverSimple_importIntoScope {
     @Test
     fun type_not_found__error() {
         val refs = """
-            namespace test.Test
-                identify Def by id
-                import-into-scope NoSuchType members-of qname
+            namespace test
+                references Test {
+                    identify Def by id
+                    import-into-scope NoSuchType members-of qname
+                }
         """.trimIndent()
         val res = Agl.registry.agl.crossReference.processor!!.process(refs, Agl.options { semanticAnalysis { sentenceContext(contextFromTypesDomain(processor.typesDomain)) } })
         assertTrue(res.allIssues.errors.any { it.message == "For 'import-into-scope', the type 'NoSuchType' is not found" }, res.allIssues.toString())

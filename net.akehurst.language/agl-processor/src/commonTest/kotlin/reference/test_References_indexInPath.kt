@@ -50,9 +50,9 @@ class test_References_indexInPath {
     fun index_in_referring_property_path() {
         val references = CrossReferenceString(
             """
-            namespace test.Test
-                identify Def by id
-                references {
+            namespace test
+                references Test {
+                    identify Def by id
                     in Use { property target[0].id refers-to Def }
                 }
             """.trimIndent()
@@ -76,9 +76,9 @@ class test_References_indexInPath {
     fun index_on_a_property_that_is_not_a_list_is_an_error() {
         val references = CrossReferenceString(
             """
-            namespace test.Test
-                identify Def by id
-                references {
+            namespace test
+                references Test {
+                    identify Def by id
                     in Def { property id[0].x refers-to Def }
                 }
             """.trimIndent()

@@ -51,14 +51,14 @@ class test_ReferenceResolverSimple_referringValue {
         )
         val referenceStr = CrossReferenceString(
             """
-            namespace test.Test
-                identify Package by id.removeSurrounding('\'')
-                identify Def by id.removeSurrounding('\'')
-                identify Use by id
-                identify Ref by id
-                import-into-scope OneImport element qname
-                scope Package { }
-                references {
+            namespace test
+                references Test {
+                    identify Package by id.removeSurrounding('\'')
+                    identify Def by id.removeSurrounding('\'')
+                    identify Use by id
+                    identify Ref by id
+                    import-into-scope OneImport element qname
+                    scope Package { }
                     in Use { property qname.map({ n -> n.removeSurrounding('\'') }) refers-to Package|Def }
                     in Ref { property id2.removeSurrounding('\'') refers-to Def }
                     in OneImport { property qname.map({ n -> n.removeSurrounding('\'') }) refers-to Package|Def }

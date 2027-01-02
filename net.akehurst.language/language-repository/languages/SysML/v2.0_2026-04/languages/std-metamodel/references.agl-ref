@@ -27,7 +27,7 @@
 //
 // Spec references: SysML 2.0 (2026-04).
 
-namespace SysML.Systems.DefinitionAndUsage
+namespace SysML.Systems
     import KerML.Root.Namespaces
     import KerML.Core.Types
     import KerML.Core.Features
@@ -54,115 +54,115 @@ namespace SysML.Systems.DefinitionAndUsage
     import SysML.Systems.VerificationCases
     import SysML.Systems.Views
 
-    // SysML: the names of a Usage are those of an Element (as the KerML references, repeated here, as the nearest identify of a type is used),
-    // and the SysML naming features below
-    refer-to Usage by declaredName | declaredShortName
-        | when { $self is Feature -> when {
-                ownedRelationship.filter({ r -> r is Redefinition }).size == 0 -> $nothing
-                // before resolution the name is the written name of the reference (its last part); after it, the resolved Feature (its declared name)
-                (ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).ownedRelatedElement.size > 0 -> when { (((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).chainingFeature is Feature) -> (((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).chainingFeature as Feature).declaredName else -> ((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).&chainingFeature.reference.part.last }
-                else -> when { ((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).general is Feature) -> ((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).general as Feature).declaredName else -> (ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).&general.reference.part.last }
-            } else -> $nothing }
-        // SysML 8.3.6.4 Usage::namingFeature, 8.3.17.14 PerformActionUsage, 8.3.20.4 ConstraintUsage, 8.3.26.6 RenderingUsage: a variant
-        // (owned by a VariantMembership), a PerformActionUsage ('perform a.b', also exhibit / include), a ConstraintUsage owned by a
-        // RequirementConstraintMembership ('assume c') and a RenderingUsage owned by a ViewRenderingMembership ('render r') without
-        // a declared name are named by the feature their ownedReferenceSubsetting refers to (the last feature of a chain)
-        // (written name before resolution, the declared name of the resolved Feature after it, as the KerML redefinition naming)
-        // OPEN: the payload parameter of a TransitionUsage (8.3.6.3, named by the payload of its trigger) is not named
-        | when {
-            ownedRelationship.filter({ r -> r is ReferenceSubsetting }).size == 0 -> $nothing
-            when {
-                $container is VariantMembership -> true
-                $self is PerformActionUsage -> true
-                $container is ViewRenderingMembership -> true
-                $container is RequirementConstraintMembership -> ($self is ConstraintUsage)
-                else -> false
-            } -> when {
-                (ownedRelationship.filter({ r -> r is ReferenceSubsetting }).first as ReferenceSubsetting).ownedRelatedElement.size > 0 -> when { ((((ownedRelationship.filter({ r -> r is ReferenceSubsetting }).first as ReferenceSubsetting).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).chainingFeature) is Feature) -> (((ownedRelationship.filter({ r -> r is ReferenceSubsetting }).first as ReferenceSubsetting).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).chainingFeature as Feature).declaredName else -> ((ownedRelationship.filter({ r -> r is ReferenceSubsetting }).first as ReferenceSubsetting).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).&chainingFeature.reference.part.last }
-                ((ownedRelationship.filter({ r -> r is ReferenceSubsetting }).first as ReferenceSubsetting).general is Feature) -> ((ownedRelationship.filter({ r -> r is ReferenceSubsetting }).first as ReferenceSubsetting).general as Feature).declaredName
-                else -> (ownedRelationship.filter({ r -> r is ReferenceSubsetting }).first as ReferenceSubsetting).&general.reference.part.last
+    references DefinitionAndUsage {
+        // SysML: the names of a Usage are those of an Element (as the KerML references, repeated here, as the nearest identify of a type is used),
+        // and the SysML naming features below
+        refer-to Usage by declaredName | declaredShortName
+            | when { $self is Feature -> when {
+                    ownedRelationship.filter({ r -> r is Redefinition }).size == 0 -> $nothing
+                    // before resolution the name is the written name of the reference (its last part); after it, the resolved Feature (its declared name)
+                    (ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).ownedRelatedElement.size > 0 -> when { (((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).chainingFeature is Feature) -> (((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).chainingFeature as Feature).declaredName else -> ((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).&chainingFeature.reference.part.last }
+                    else -> when { ((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).general is Feature) -> ((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).general as Feature).declaredName else -> (ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).&general.reference.part.last }
+                } else -> $nothing }
+            // SysML 8.3.6.4 Usage::namingFeature, 8.3.17.14 PerformActionUsage, 8.3.20.4 ConstraintUsage, 8.3.26.6 RenderingUsage: a variant
+            // (owned by a VariantMembership), a PerformActionUsage ('perform a.b', also exhibit / include), a ConstraintUsage owned by a
+            // RequirementConstraintMembership ('assume c') and a RenderingUsage owned by a ViewRenderingMembership ('render r') without
+            // a declared name are named by the feature their ownedReferenceSubsetting refers to (the last feature of a chain)
+            // (written name before resolution, the declared name of the resolved Feature after it, as the KerML redefinition naming)
+            // OPEN: the payload parameter of a TransitionUsage (8.3.6.3, named by the payload of its trigger) is not named
+            | when {
+                ownedRelationship.filter({ r -> r is ReferenceSubsetting }).size == 0 -> $nothing
+                when {
+                    $container is VariantMembership -> true
+                    $self is PerformActionUsage -> true
+                    $container is ViewRenderingMembership -> true
+                    $container is RequirementConstraintMembership -> ($self is ConstraintUsage)
+                    else -> false
+                } -> when {
+                    (ownedRelationship.filter({ r -> r is ReferenceSubsetting }).first as ReferenceSubsetting).ownedRelatedElement.size > 0 -> when { ((((ownedRelationship.filter({ r -> r is ReferenceSubsetting }).first as ReferenceSubsetting).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).chainingFeature) is Feature) -> (((ownedRelationship.filter({ r -> r is ReferenceSubsetting }).first as ReferenceSubsetting).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).chainingFeature as Feature).declaredName else -> ((ownedRelationship.filter({ r -> r is ReferenceSubsetting }).first as ReferenceSubsetting).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).&chainingFeature.reference.part.last }
+                    ((ownedRelationship.filter({ r -> r is ReferenceSubsetting }).first as ReferenceSubsetting).general is Feature) -> ((ownedRelationship.filter({ r -> r is ReferenceSubsetting }).first as ReferenceSubsetting).general as Feature).declaredName
+                    else -> (ownedRelationship.filter({ r -> r is ReferenceSubsetting }).first as ReferenceSubsetting).&general.reference.part.last
+                }
+                else -> $nothing
             }
-            else -> $nothing
-        }
-        visibility when { $container is Membership -> ($container as Membership).visibility else -> $nothing }
-        entry when { $container is Membership -> $container else -> $nothing }
+            visibility when { $container is Membership -> ($container as Membership).visibility else -> $nothing }
+            entry when { $container is Membership -> $container else -> $nothing }
 
-    // SysML 8.2.2.12 (Note 1), 8.3.12.2 ConjugatedPortDefinition::effectiveName: the ConjugatedPortDefinition owned by a PortDefinition P
-    // is named '~' followed by the name of P (Element::name = effectiveName()); it has no name if P has none
-    refer-to ConjugatedPortDefinition by '~' + ($owner as? PortDefinition).declaredName
-        visibility when { $container is Membership -> ($container as Membership).visibility else -> $nothing }
-        entry when { $container is Membership -> $container else -> $nothing }
+        // SysML 8.2.2.12 (Note 1), 8.3.12.2 ConjugatedPortDefinition::effectiveName: the ConjugatedPortDefinition owned by a PortDefinition P
+        // is named '~' followed by the name of P (Element::name = effectiveName()); it has no name if P has none
+        refer-to ConjugatedPortDefinition by '~' + ($owner as? PortDefinition).declaredName
+            visibility when { $container is Membership -> ($container as Membership).visibility else -> $nothing }
+            entry when { $container is Membership -> $container else -> $nothing }
 
-    // SysML (Semantic Library, as the Pilot Implementation's ImplicitGeneralizationMap, the 'base' kinds): a Definition / Usage of each kind
-    // (also) specializes the default library type of its kind, so it has the members of that type too.
-    // OPEN: the other implicit specializations (e.g. a PartUsage owned by a Part subsets Items::Item::subparts) are not added;
-    // the spec adds the implicit specialization only when the type has no owned specialization of that kind.
-    scope AcceptActionUsage { inherit named Actions.acceptActions }
-    scope ActionDefinition { inherit named Actions.Action }
-    scope ActionUsage { inherit named Actions.actions }
-    scope AllocationDefinition { inherit named Allocations.Allocation }
-    scope AllocationUsage { inherit named Allocations.allocations }
-    scope AnalysisCaseDefinition { inherit named AnalysisCases.AnalysisCase }
-    scope AnalysisCaseUsage { inherit named AnalysisCases.analysisCases }
-    scope AssertConstraintUsage { inherit named Constraints.assertedConstraintChecks }
-    scope AssignmentActionUsage { inherit named Actions.assignmentActions }
-    scope AttributeDefinition { inherit named Base.DataValue }
-    scope AttributeUsage { inherit named Base.dataValues }
-    scope BindingConnectorAsUsage { inherit named Links.selfLinks }
-    scope CalculationDefinition { inherit named Calculations.Calculation }
-    scope CalculationUsage { inherit named Calculations.calculations }
-    scope CaseDefinition { inherit named Cases.Case }
-    scope CaseUsage { inherit named Cases.cases }
-    scope ConcernDefinition { inherit named Requirements.ConcernCheck }
-    scope ConcernUsage { inherit named Requirements.concernChecks }
-    scope ConnectionDefinition { inherit named Connections.Connection }
-    scope ConnectionUsage { inherit named Connections.connections }
-    scope ConstraintDefinition { inherit named Constraints.ConstraintCheck }
-    scope ConstraintUsage { inherit named Constraints.constraintChecks }
-    scope FlowDefinition { inherit named Flows.MessageAction }
-    scope FlowUsage { inherit named Flows.flows }
-    scope ForLoopActionUsage { inherit named Actions.forLoopActions }
-    scope IfActionUsage { inherit named Actions.ifThenActions }
-    scope InterfaceDefinition { inherit named Interfaces.Interface }
-    scope InterfaceUsage { inherit named Interfaces.interfaces }
-    scope ItemDefinition { inherit named Items.Item }
-    scope ItemUsage { inherit named Items.items }
-    scope MetadataDefinition { inherit named Metadata.MetadataItem }
-    scope MetadataUsage { inherit named Metadata.metadataItems }
-    scope OccurrenceDefinition { inherit named Occurrences.Occurrence }
-    scope OccurrenceUsage { inherit named Occurrences.occurrences }
-    scope PartDefinition { inherit named Parts.Part }
-    scope PartUsage { inherit named Parts.parts }
-    scope PortDefinition { inherit named Ports.Port }
-    scope PortUsage { inherit named Ports.ports }
-    scope RenderingDefinition { inherit named Views.Rendering }
-    scope RenderingUsage { inherit named Views.renderings }
-    scope RequirementDefinition { inherit named Requirements.RequirementCheck }
-    scope RequirementUsage { inherit named Requirements.requirementChecks }
-    scope SatisfyRequirementUsage { inherit named Requirements.satisfiedRequirementChecks }
-    scope SendActionUsage { inherit named Actions.sendActions }
-    scope StateDefinition { inherit named States.StateAction }
-    scope StateUsage { inherit named States.stateActions }
-    scope SuccessionAsUsage { inherit named Occurrences.happensBeforeLinks }
-    scope SuccessionFlowUsage { inherit named Flows.successionFlows }
-    scope TerminateActionUsage { inherit named Actions.terminateActions }
-    scope TransitionUsage { inherit named Actions.transitionActions }
-    scope UseCaseDefinition { inherit named UseCases.UseCase }
-    scope UseCaseUsage { inherit named UseCases.useCases }
-    scope VerificationCaseDefinition { inherit named VerificationCases.VerificationCase }
-    scope VerificationCaseUsage { inherit named VerificationCases.verificationCases }
-    scope ViewDefinition { inherit named Views.View }
-    scope ViewUsage { inherit named Views.views }
-    scope ViewpointDefinition { inherit named Views.ViewpointCheck }
-    scope ViewpointUsage { inherit named Views.viewpointChecks }
-    scope WhileLoopActionUsage { inherit named Actions.whileLoopActions }
+        // SysML (Semantic Library, as the Pilot Implementation's ImplicitGeneralizationMap, the 'base' kinds): a Definition / Usage of each kind
+        // (also) specializes the default library type of its kind, so it has the members of that type too.
+        // OPEN: the other implicit specializations (e.g. a PartUsage owned by a Part subsets Items::Item::subparts) are not added;
+        // the spec adds the implicit specialization only when the type has no owned specialization of that kind.
+        scope AcceptActionUsage { inherit named Actions.acceptActions }
+        scope ActionDefinition { inherit named Actions.Action }
+        scope ActionUsage { inherit named Actions.actions }
+        scope AllocationDefinition { inherit named Allocations.Allocation }
+        scope AllocationUsage { inherit named Allocations.allocations }
+        scope AnalysisCaseDefinition { inherit named AnalysisCases.AnalysisCase }
+        scope AnalysisCaseUsage { inherit named AnalysisCases.analysisCases }
+        scope AssertConstraintUsage { inherit named Constraints.assertedConstraintChecks }
+        scope AssignmentActionUsage { inherit named Actions.assignmentActions }
+        scope AttributeDefinition { inherit named Base.DataValue }
+        scope AttributeUsage { inherit named Base.dataValues }
+        scope BindingConnectorAsUsage { inherit named Links.selfLinks }
+        scope CalculationDefinition { inherit named Calculations.Calculation }
+        scope CalculationUsage { inherit named Calculations.calculations }
+        scope CaseDefinition { inherit named Cases.Case }
+        scope CaseUsage { inherit named Cases.cases }
+        scope ConcernDefinition { inherit named Requirements.ConcernCheck }
+        scope ConcernUsage { inherit named Requirements.concernChecks }
+        scope ConnectionDefinition { inherit named Connections.Connection }
+        scope ConnectionUsage { inherit named Connections.connections }
+        scope ConstraintDefinition { inherit named Constraints.ConstraintCheck }
+        scope ConstraintUsage { inherit named Constraints.constraintChecks }
+        scope FlowDefinition { inherit named Flows.MessageAction }
+        scope FlowUsage { inherit named Flows.flows }
+        scope ForLoopActionUsage { inherit named Actions.forLoopActions }
+        scope IfActionUsage { inherit named Actions.ifThenActions }
+        scope InterfaceDefinition { inherit named Interfaces.Interface }
+        scope InterfaceUsage { inherit named Interfaces.interfaces }
+        scope ItemDefinition { inherit named Items.Item }
+        scope ItemUsage { inherit named Items.items }
+        scope MetadataDefinition { inherit named Metadata.MetadataItem }
+        scope MetadataUsage { inherit named Metadata.metadataItems }
+        scope OccurrenceDefinition { inherit named Occurrences.Occurrence }
+        scope OccurrenceUsage { inherit named Occurrences.occurrences }
+        scope PartDefinition { inherit named Parts.Part }
+        scope PartUsage { inherit named Parts.parts }
+        scope PortDefinition { inherit named Ports.Port }
+        scope PortUsage { inherit named Ports.ports }
+        scope RenderingDefinition { inherit named Views.Rendering }
+        scope RenderingUsage { inherit named Views.renderings }
+        scope RequirementDefinition { inherit named Requirements.RequirementCheck }
+        scope RequirementUsage { inherit named Requirements.requirementChecks }
+        scope SatisfyRequirementUsage { inherit named Requirements.satisfiedRequirementChecks }
+        scope SendActionUsage { inherit named Actions.sendActions }
+        scope StateDefinition { inherit named States.StateAction }
+        scope StateUsage { inherit named States.stateActions }
+        scope SuccessionAsUsage { inherit named Occurrences.happensBeforeLinks }
+        scope SuccessionFlowUsage { inherit named Flows.successionFlows }
+        scope TerminateActionUsage { inherit named Actions.terminateActions }
+        scope TransitionUsage { inherit named Actions.transitionActions }
+        scope UseCaseDefinition { inherit named UseCases.UseCase }
+        scope UseCaseUsage { inherit named UseCases.useCases }
+        scope VerificationCaseDefinition { inherit named VerificationCases.VerificationCase }
+        scope VerificationCaseUsage { inherit named VerificationCases.verificationCases }
+        scope ViewDefinition { inherit named Views.View }
+        scope ViewUsage { inherit named Views.views }
+        scope ViewpointDefinition { inherit named Views.ViewpointCheck }
+        scope ViewpointUsage { inherit named Views.viewpointChecks }
+        scope WhileLoopActionUsage { inherit named Actions.whileLoopActions }
 
-    // SysML 8.2.2.12 (Note 1): a PortDefinition P owns a ConjugatedPortDefinition (named as above), which has the (conjugated) features of P
-    scope ConjugatedPortDefinition { inherit members-of $owner }
-    // a Usage typed by a conjugated port definition '~P' has its members, i.e. the members of P
-    scope Usage { inherit forall ownedRelationship of-type ConjugatedPortTyping members-of conjugatedPortDefinition }
+        // SysML 8.2.2.12 (Note 1): a PortDefinition P owns a ConjugatedPortDefinition (named as above), which has the (conjugated) features of P
+        scope ConjugatedPortDefinition { inherit members-of $owner }
+        // a Usage typed by a conjugated port definition '~P' has its members, i.e. the members of P
+        scope Usage { inherit forall ownedRelationship of-type ConjugatedPortTyping members-of conjugatedPortDefinition }
 
-    references {
         // SysML 8.2.2.12 (Note 2): '~P' is resolved by resolving P (to a PortDefinition) as usual, the local Namespace is the
         // owningNamespace of the typed Usage (as for a FeatureTyping, KerML 8.2.3.5.2), and taking the ConjugatedPortDefinition of P;
         // the transform writes '~P' as P::'~P' (CN10), so P is resolved as usual and '~P' is its member named above

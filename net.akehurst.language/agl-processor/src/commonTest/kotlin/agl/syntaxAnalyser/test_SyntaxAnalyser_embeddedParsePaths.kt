@@ -56,9 +56,9 @@ class test_SyntaxAnalyser_embeddedParsePaths {
         )
         val referenceStr = CrossReferenceString(
             """
-            namespace test.Struct
-                identify Ent by name
-                references {
+            namespace test
+                references Struct {
+                    identify Ent by name
                     in Use { property name refers-to Ent }
                 }
             """.trimIndent()

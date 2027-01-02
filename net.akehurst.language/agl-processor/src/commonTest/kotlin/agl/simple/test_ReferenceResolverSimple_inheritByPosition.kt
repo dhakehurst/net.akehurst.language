@@ -51,22 +51,22 @@ class test_ReferenceResolverSimple_inheritByPosition {
         )
         val referenceStr = CrossReferenceString(
             """
-            namespace test.Test
-                identify Def by id
-                identify Use by id
-                identify Param by id
-                identify Feat by id
-                scope Def {
-                    inherit forall supertype members-of id
-                }
-                scope Param {
-                    inherit forall typing members-of id
-                    inherit by-position when ${'$'}self is Param
-                }
-                scope Feat {
-                    inherit forall typing members-of id
-                }
-                references {
+            namespace test
+                references Test {
+                    identify Def by id
+                    identify Use by id
+                    identify Param by id
+                    identify Feat by id
+                    scope Def {
+                        inherit forall supertype members-of id
+                    }
+                    scope Param {
+                        inherit forall typing members-of id
+                        inherit by-position when ${'$'}self is Param
+                    }
+                    scope Feat {
+                        inherit forall typing members-of id
+                    }
                     in Supertype { property id refers-to Def }
                     in Typing { property id refers-to Def }
                 }

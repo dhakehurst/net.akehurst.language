@@ -50,18 +50,19 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
 
             grammar $NAME : Expressions {
             
-                override namespace = 'namespace' possiblyQualifiedName import* declarations ;
-                declarations = rootDeclaration* scope* references? ;
+                override definition = 'references' IDENTIFIER extends? '{' rootDeclaration* scope* referenceDefinition* '}' ;
+                extends = ':' [possiblyQualifiedName / ',']+ ;
+                override = 'override' ;
                 rootDeclaration = globalPrefix | typeGroup | globalIdentifiable | identifiable | referTo | sharedDeclaration | importIntoScope ;
                 globalPrefix = 'global-prefix' STRING ;
-                globalIdentifiable = 'globally-identify' possiblyQualifiedTypeReference 'by' expression ;
-                typeGroup = 'type-union' IDENTIFIER '=' typeReferences ;
-                scope = 'scope' possiblyQualifiedTypeReference '{' scopeItem* scopeImport* '}' ;
+                globalIdentifiable = override? 'globally-identify' possiblyQualifiedTypeReference 'by' expression ;
+                typeGroup = override? 'type-union' possiblyQualifiedName '=' typeReferences ;
+                scope = override? 'scope' possiblyQualifiedTypeReference '{' scopeItem* scopeImport* '}' ;
                 scopeItem = identifiable | referTo ;
-                identifiable = 'identify' shared? possiblyQualifiedTypeReference 'by' expression ;
+                identifiable = override? 'identify' shared? possiblyQualifiedTypeReference 'by' expression ;
                 shared = 'shared' ;
                 sharedDeclaration = 'shared' possiblyQualifiedTypeReference ;
-                referTo = 'refer-to' possiblyQualifiedTypeReference 'by' identifyingExpressions inScope? visibility? aliasFor? entry? ;
+                referTo = override? 'refer-to' possiblyQualifiedTypeReference 'by' identifyingExpressions inScope? visibility? aliasFor? entry? ;
                 identifyingExpressions = [expression / '|']+ ;
                 inScope = 'in-scope' expression ;
                 visibility = 'visibility' expression ;
@@ -79,11 +80,10 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                 namedPath = [namedSegment / '.']+ ;
                 namedSegment = IDENTIFIER | STRING ;
             
-                references = 'references' '{' referenceDefinition* '}' ;
-                referenceDefinition = 'in' possiblyQualifiedTypeReference '{' referenceExpression* '}' ;
+                referenceDefinition = override? 'in' possiblyQualifiedTypeReference '{' referenceExpression* '}' ;
                 referenceExpression = propertyReferenceExpression | propertyReferenceWhen | collectionReferenceExpression ;
-                propertyReferenceExpression = 'property' rootOrNavigation 'refers-to' refersToEntry? typeReferences identifiedBy? from? condition? ;
-                propertyReferenceWhen = 'property' rootOrNavigation 'when' '{' propertyWhenItem+ '}' ;
+                propertyReferenceExpression = override? 'property' rootOrNavigation 'refers-to' refersToEntry? typeReferences identifiedBy? from? condition? ;
+                propertyReferenceWhen = override? 'property' rootOrNavigation 'when' '{' propertyWhenItem+ '}' ;
                 propertyWhenItem = propertyWhenOption | propertyWhenElse ;
                 propertyWhenOption = expression '->' 'refers-to' refersToEntry? typeReferences identifiedBy? from? ;
                 propertyWhenElse = 'else' '->' 'refers-to' refersToEntry? typeReferences identifiedBy? from? ;
@@ -93,7 +93,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                 from = 'from' fromInherited? rootOrNavigation fromElse? ;
                 fromInherited = 'inherited' ;
                 fromElse = 'else' rootOrNavigation ;
-                collectionReferenceExpression = 'forall' rootOrNavigation ofType? condition? '{' referenceExpression* '}' ;
+                collectionReferenceExpression = override? 'forall' rootOrNavigation ofType? condition? '{' referenceExpression* '}' ;
                 ofType = 'of-type' typeReferences ;
                 
                 rootOrNavigation = rootExpression | navigationExpression ;
@@ -119,24 +119,26 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             val str qualifiedName: QualifiedName
           }
           data DeclarationsForNamespace : Definition<DeclarationsForNamespace> {
-            constructor(namespace: CrossReferenceNamespace, options: OptionHolder)
+            constructor(namespace: CrossReferenceNamespace, name: SimpleName, extends: List<DefinitionReference<DeclarationsForNamespace>>, options: OptionHolder)
+            cmp val str extends: List<DefinitionReference<DeclarationsForNamespace>>
             cmp var str typeGroup: List<TypeGroup>
             var str globalPrefix: String?
             cmp var str globalIdentifiable: List<GlobalIdentifiable>
             cmp var str sharedDeclaration: List<SharedDeclaration>
             cmp var str references: List<ReferenceDefinition>
             cmp var str scopeDefinition: List<ScopeDefinition>
-            drv name: SimpleName
+            val str name: SimpleName
             ref val str namespace: CrossReferenceNamespace
             cmp val str options: OptionHolder
           }
           data GlobalIdentifiable : Formatable {
-            constructor(typeDefinition: TypeDefinition, identifiedBy: Expression)
+            constructor(typeDefinition: TypeDefinition, identifiedBy: Expression, isOverride: Boolean)
             ref val str typeDefinition: TypeDefinition
             cmp val str identifiedBy: Expression
+            val str isOverride: Boolean
           }
           data Identifiable : Formatable {
-            constructor(typeDefinition: TypeDefinition, identifiedByAlternatives: List<Expression>, visibility: Expression, aliasFor: NavigationExpression, inScope: Expression, entry: Expression, referTo: Boolean, shared: Boolean)
+            constructor(typeDefinition: TypeDefinition, identifiedByAlternatives: List<Expression>, visibility: Expression, aliasFor: NavigationExpression, inScope: Expression, entry: Expression, referTo: Boolean, shared: Boolean, isOverride: Boolean)
             ref val str typeDefinition: TypeDefinition
             drv identifiedBy: Expression
             cmp val str identifiedByAlternatives: List<Expression>
@@ -146,6 +148,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             cmp val str entry: Expression?
             val str referTo: Boolean
             val str shared: Boolean
+            val str isOverride: Boolean
           }
           data SharedDeclaration : Formatable {
             constructor(typeDefinition: TypeDefinition)
@@ -165,7 +168,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             cmp var str referenceExpressionList: List<ReferenceExpression>
           }
           data ReferenceExpressionProperty : ReferenceExpression {
-            constructor(referringPropertyNavigation: NavigationExpression, refersTo: List<TypeDefinition>, fromNavigation: NavigationExpression, condition: Expression, fromElseNavigation: NavigationExpression, fromInherited: Boolean, whenOptionIndex: Integer, refersToEntry: Boolean, identifiedBy: Expression)
+            constructor(referringPropertyNavigation: NavigationExpression, refersTo: List<TypeDefinition>, fromNavigation: NavigationExpression, condition: Expression, fromElseNavigation: NavigationExpression, fromInherited: Boolean, whenOptionIndex: Integer, refersToEntry: Boolean, identifiedBy: Expression, isOverride: Boolean)
             cmp val str fromNavigation: NavigationExpression?
             cmp val str fromElseNavigation: NavigationExpression?
             val str fromInherited: Boolean
@@ -176,11 +179,13 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             drv refersToTypeDefinition: List<TypeDefinition>
             cmp val str condition: Expression?
             val str whenOptionIndex: Integer
+            val str isOverride: Boolean
           }
           data ReferenceExpressionPropertyWhen : ReferenceExpression {
-            constructor(referringPropertyNavigation: NavigationExpression, option: List<ReferenceWhenOption>)
+            constructor(referringPropertyNavigation: NavigationExpression, option: List<ReferenceWhenOption>, isOverride: Boolean)
             cmp val str referringPropertyNavigation: NavigationExpression
             cmp val str option: List<ReferenceWhenOption>
+            val str isOverride: Boolean
           }
           data ReferenceWhenOption : Formatable {
             constructor(condition: Expression, refersTo: List<TypeDefinition>, fromNavigation: NavigationExpression, fromElseNavigation: NavigationExpression, fromInherited: Boolean, refersToEntry: Boolean, identifiedBy: Expression)
@@ -214,9 +219,11 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             val str byPosition: Boolean
           }
           data TypeGroup {
-            constructor(name: SimpleName, typeDefinition: List<TypeDefinition>)
+            constructor(name: SimpleName, typeDefinition: List<TypeDefinition>, isOverride: Boolean, overriddenName: PossiblyQualifiedName)
             val str name: SimpleName
             ref val str typeDefinition: List<TypeDefinition>
+            val str isOverride: Boolean
+            cmp val str overriddenName: PossiblyQualifiedName
           }
           enum ScopeImportKind { IMPORT_MEMBERS, IMPORT_ELEMENT, IMPORT_ENTRY, INHERIT }
           interface ReferenceExpression : Formatable {
@@ -227,6 +234,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
     override val kompositeString = """
         namespace net.akehurst.language.reference.api
             interface DeclarationsForNamespace {
+                cmp extends
                 cmp scopeDefinition
                 cmp references
                 cmp options
@@ -288,10 +296,10 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
     """.trimIndent()
 
     override val crossReferenceString = """
-        namespace ${NAMESPACE_NAME}.reference.api
-          refer-to TypeDefinition by name.value
-          refer-to TypeGroup by name.value
-          references {
+        namespace ${NAMESPACE_NAME}.reference
+          references api {
+            refer-to TypeDefinition by name.value
+            refer-to TypeGroup by name.value
             in ScopeDefinition {
               property scopeForType refers-to TypeDefinition
             }
@@ -345,14 +353,13 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             namespace(NAMESPACE_NAME) {
                 grammar(NAME) {
                     extendsGrammar(AglExpressions.defaultTargetGrammar.selfReference)
-                    concatenation("namespace", overrideKind = OverrideKind.REPLACE) {
-                        lit("namespace"); ref("possiblyQualifiedName")
-                        lst(0, -1) { ref("import") }
-                        ref("declarations")
+                    concatenation("definition", overrideKind = OverrideKind.REPLACE) {
+                        lit("references"); ref("IDENTIFIER"); opt { ref("extends") }; lit("{")
+                        lst(0, -1) { ref("rootDeclaration") }; lst(0, -1) { ref("scope") }; lst(0, -1) { ref("referenceDefinition") }
+                        lit("}")
                     }
-                    concatenation("declarations") {
-                        lst(0, -1) { ref("rootDeclaration") }; lst(0, -1) { ref("scope") }; opt { ref("references") }
-                    }
+                    concatenation("extends") { lit(":"); spLst(1, -1) { ref("possiblyQualifiedName"); lit(",") } }
+                    concatenation("override") { lit("override") }
                     choice("rootDeclaration") {
                         ref("globalPrefix")
                         ref("typeGroup")
@@ -363,19 +370,19 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         ref("importIntoScope")
                     }
                     concatenation("globalPrefix") { lit("global-prefix"); ref("STRING") }
-                    concatenation("globalIdentifiable") { lit("globally-identify"); ref("possiblyQualifiedTypeReference"); lit("by"); ref("expression") }
-                    concatenation("typeGroup") { lit("type-union"); ref("IDENTIFIER"); lit("="); ref("typeReferences") }
+                    concatenation("globalIdentifiable") { opt { ref("override") }; lit("globally-identify"); ref("possiblyQualifiedTypeReference"); lit("by"); ref("expression") }
+                    concatenation("typeGroup") { opt { ref("override") }; lit("type-union"); ref("possiblyQualifiedName"); lit("="); ref("typeReferences") }
                     concatenation("scope") {
-                        lit("scope"); ref("possiblyQualifiedTypeReference"); lit("{"); lst(0, -1) { ref("scopeItem") }; lst(0, -1) { ref("scopeImport") }; lit("}")
+                        opt { ref("override") }; lit("scope"); ref("possiblyQualifiedTypeReference"); lit("{"); lst(0, -1) { ref("scopeItem") }; lst(0, -1) { ref("scopeImport") }; lit("}")
                     }
                     choice("scopeItem") { ref("identifiable"); ref("referTo") }
                     concatenation("identifiable") {
-                        lit("identify"); opt { ref("shared") }; ref("possiblyQualifiedTypeReference"); lit("by"); ref("expression")
+                        opt { ref("override") }; lit("identify"); opt { ref("shared") }; ref("possiblyQualifiedTypeReference"); lit("by"); ref("expression")
                     }
                     concatenation("shared") { lit("shared") }
                     concatenation("sharedDeclaration") { lit("shared"); ref("possiblyQualifiedTypeReference") }
                     concatenation("referTo") {
-                        lit("refer-to"); ref("possiblyQualifiedTypeReference"); lit("by"); ref("identifyingExpressions"); opt { ref("inScope") }; opt { ref("visibility") }; opt { ref("aliasFor") }; opt { ref("entry") }
+                        opt { ref("override") }; lit("refer-to"); ref("possiblyQualifiedTypeReference"); lit("by"); ref("identifyingExpressions"); opt { ref("inScope") }; opt { ref("visibility") }; opt { ref("aliasFor") }; opt { ref("entry") }
                     }
                     separatedList("identifyingExpressions", 1, -1) { ref("expression"); lit("|") }
                     concatenation("inScope") { lit("in-scope"); ref("expression") }
@@ -416,11 +423,8 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         ref("IDENTIFIER")
                         ref("STRING")
                     }
-                    concatenation("references") {
-                        lit("references"); lit("{"); lst(0, -1) { ref("referenceDefinition") }; lit("}")
-                    }
                     concatenation("referenceDefinition") {
-                        lit("in"); ref("possiblyQualifiedTypeReference"); lit("{"); lst(0, -1) { ref("referenceExpression") }; lit("}")
+                        opt { ref("override") }; lit("in"); ref("possiblyQualifiedTypeReference"); lit("{"); lst(0, -1) { ref("referenceExpression") }; lit("}")
                     }
                     choice("referenceExpression") {
                         ref("propertyReferenceExpression")
@@ -428,7 +432,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         ref("collectionReferenceExpression")
                     }
                     concatenation("propertyReferenceWhen") {
-                        lit("property"); ref("rootOrNavigation"); lit("when"); lit("{"); lst(1, -1) { ref("propertyWhenItem") }; lit("}")
+                        opt { ref("override") }; lit("property"); ref("rootOrNavigation"); lit("when"); lit("{"); lst(1, -1) { ref("propertyWhenItem") }; lit("}")
                     }
                     // 'else' is also an expression (a navigation), last option wins, so 'else -> ...' is a propertyWhenElse
                     choice("propertyWhenItem") {
@@ -442,7 +446,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         lit("else"); lit("->"); lit("refers-to"); opt { ref("refersToEntry") }; ref("typeReferences"); opt { ref("identifiedBy") }; opt { ref("from") }
                     }
                     concatenation("propertyReferenceExpression") {
-                        lit("property"); ref("rootOrNavigation"); lit("refers-to"); opt { ref("refersToEntry") }; ref("typeReferences"); opt { ref("identifiedBy") }; opt { ref("from") }; opt { ref("condition") }
+                        opt { ref("override") }; lit("property"); ref("rootOrNavigation"); lit("refers-to"); opt { ref("refersToEntry") }; ref("typeReferences"); opt { ref("identifiedBy") }; opt { ref("from") }; opt { ref("condition") }
                     }
                     concatenation("identifiedBy") { lit("by"); ref("expression") }
                     concatenation("refersToEntry") { lit("entry") }
@@ -451,7 +455,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     concatenation("fromInherited") { lit("inherited") }
                     concatenation("fromElse") { lit("else"); ref("rootOrNavigation") }
                     concatenation("collectionReferenceExpression") {
-                        lit("forall"); ref("rootOrNavigation"); opt { ref("ofType") }; opt { ref("condition") }; lit("{"); lst(0, -1) { ref("referenceExpression") }; lit("}")
+                        opt { ref("override") }; lit("forall"); ref("rootOrNavigation"); opt { ref("ofType") }; opt { ref("condition") }; lit("{"); lst(0, -1) { ref("referenceExpression") }; lit("}")
                     }
                     concatenation("ofType") { lit("of-type"); ref("typeReferences") }
                     choice("rootOrNavigation") {
@@ -533,6 +537,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     }
                     propertyOf(setOf(VAL, CMP, STR), "condition", "Expression", true)
                     propertyOf(setOf(VAL, STR), "whenOptionIndex", "Integer", false)
+                    propertyOf(setOf(VAL, STR), "isOverride", "Boolean", false)
                     constructor_ {
                         parameter(setOf(), "referringPropertyNavigation", "NavigationExpression")
                         parameter(setOf(), "refersTo", "List") { typeArgument("TypeDefinition") }
@@ -543,6 +548,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         parameter(setOf(), "whenOptionIndex", "Integer")
                         parameter(setOf(), "refersToEntry", "Boolean")
                         parameter(setOf(), "identifiedBy", "Expression")
+                        parameter(setOf(), "isOverride", "Boolean")
                     }
                 }
                 data("ReferenceExpressionPropertyWhen", ReferenceExpressionPropertyWhenDefault::class) {
@@ -551,9 +557,11 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     propertyOf(setOf(VAL, CMP, STR), "option", "List", false) {
                         typeArgument("ReferenceWhenOption")
                     }
+                    propertyOf(setOf(VAL, STR), "isOverride", "Boolean", false)
                     constructor_ {
                         parameter(setOf(), "referringPropertyNavigation", "NavigationExpression")
                         parameter(setOf(), "option", "List") { typeArgument("ReferenceWhenOption") }
+                        parameter(setOf(), "isOverride", "Boolean")
                     }
                 }
                 data("ReferenceWhenOption", ReferenceWhenOptionDefault::class) {
@@ -628,6 +636,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     propertyOf(setOf(VAL, CMP, STR), "entry", "Expression", true)
                     propertyOf(setOf(VAL, STR), "referTo", "Boolean", false)
                     propertyOf(setOf(VAL, STR), "shared", "Boolean", false)
+                    propertyOf(setOf(VAL, STR), "isOverride", "Boolean", false)
                     constructor_ {
                         parameter(setOf(), "typeDefinition", "TypeDefinition")
                         parameter(setOf(), "identifiedByAlternatives", "List") { typeArgument("Expression") }
@@ -637,6 +646,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         parameter(setOf(), "entry", "Expression")
                         parameter(setOf(), "referTo", "Boolean")
                         parameter(setOf(), "shared", "Boolean")
+                        parameter(setOf(), "isOverride", "Boolean")
                     }
                 }
                 data("SharedDeclaration", SharedDeclarationDefault::class) {
@@ -650,9 +660,11 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     supertype("Formatable")
                     propertyOf(setOf(VAL, REF, STR), "typeDefinition", "TypeDefinition", false, kotlinHoldsReference = true)
                     propertyOf(setOf(VAL, CMP, STR), "identifiedBy", "Expression", false)
+                    propertyOf(setOf(VAL, STR), "isOverride", "Boolean", false)
                     constructor_ {
                         parameter(setOf(), "typeDefinition", "TypeDefinition")
                         parameter(setOf(), "identifiedBy", "Expression")
+                        parameter(setOf(), "isOverride", "Boolean")
                     }
                 }
                 data("TypeGroup", TypeGroupDefault::class) {
@@ -660,13 +672,20 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     propertyOf(setOf(VAL, REF, STR), "typeDefinition", "List", false, kotlinHoldsReference = true){
                         typeArgument("TypeDefinition")
                     }
+                    propertyOf(setOf(VAL, STR), "isOverride", "Boolean", false)
+                    propertyOf(setOf(VAL, CMP, STR), "overriddenName", "PossiblyQualifiedName", false)
                     constructor_ {
                         parameter(setOf(), "name", "SimpleName")
                         parameter(setOf(), "typeDefinition", "List") { typeArgument("TypeDefinition") }
+                        parameter(setOf(), "isOverride", "Boolean")
+                        parameter(setOf(), "overriddenName", "PossiblyQualifiedName")
                     }
                 }
                 data("DeclarationsForNamespace", DeclarationsForNamespaceDefault::class) {
                     supertype("Definition"){ ref("DeclarationsForNamespace") }
+                    propertyOf(setOf(VAL, CMP, STR), "extends", "List", false) {
+                        typeArgument("DefinitionReference") { typeArgument("DeclarationsForNamespace") }
+                    }
                     propertyOf(setOf(VAR, CMP, STR), "typeGroup", "List", false){
                         typeArgument("TypeGroup")
                     }
@@ -685,9 +704,11 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     }
                     constructor_ {
                         parameter(setOf(), "namespace", "CrossReferenceNamespace")
+                        parameter(setOf(), "name", "SimpleName")
+                        parameter(setOf(), "extends", "List") { typeArgument("DefinitionReference") { typeArgument("DeclarationsForNamespace") } }
                         parameter(setOf(), "options", "OptionHolder")
                     }
-                    propertyOf(setOf(VAL, DER), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(VAL, REF, STR), "namespace", "CrossReferenceNamespace", false)
                     propertyOf(setOf(VAL, CMP, STR), "options", "OptionHolder", false)
                 }
@@ -721,20 +742,20 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     //TODO: the other rules, currently only what completion (of references definitions) needs:
                     // the assignments say which property the type names give a value to
                     importTypes("net.akehurst.language.base.api", "net.akehurst.language.reference.api")
-                    createObject("scope", "ScopeDefinition") { /* custom SyntaxAnalyser */ assignment("scopeForType", "child[1]") }
-                    createObject("identifiable", "Identifiable") { /* custom SyntaxAnalyser */ assignment("typeDefinition", "child[2]") }
-                    createObject("referTo", "Identifiable") { /* custom SyntaxAnalyser */ assignment("typeDefinition", "child[1]") }
+                    createObject("scope", "ScopeDefinition") { /* custom SyntaxAnalyser */ assignment("scopeForType", "child[2]") }
+                    createObject("identifiable", "Identifiable") { /* custom SyntaxAnalyser */ assignment("typeDefinition", "child[3]") }
+                    createObject("referTo", "Identifiable") { /* custom SyntaxAnalyser */ assignment("typeDefinition", "child[2]") }
                     createObject("sharedDeclaration", "SharedDeclaration") { /* custom SyntaxAnalyser */ assignment("typeDefinition", "child[1]") }
-                    createObject("globalIdentifiable", "GlobalIdentifiable") { /* custom SyntaxAnalyser */ assignment("typeDefinition", "child[1]") }
-                    createObject("typeGroup", "TypeGroup") { /* custom SyntaxAnalyser */ assignment("typeDefinition", "child[3]") }
+                    createObject("globalIdentifiable", "GlobalIdentifiable") { /* custom SyntaxAnalyser */ assignment("typeDefinition", "child[2]") }
+                    createObject("typeGroup", "TypeGroup") { /* custom SyntaxAnalyser */ assignment("typeDefinition", "child[4]") }
                     // 'forall elements of-type T' of an import or inherit
                     createObject("scopeForall", "ScopeImport") { /* custom SyntaxAnalyser */ assignment("ofType", "child[2]") }
                     createObject("importIntoScope", "ScopeImport") { /* custom SyntaxAnalyser */ assignment("ofType", "child[1]") }
-                    createObject("referenceDefinition", "ReferenceDefinition") { /* custom SyntaxAnalyser */ assignment("inType", "child[1]") }
-                    createObject("propertyReferenceExpression", "ReferenceExpressionProperty") { /* custom SyntaxAnalyser */ assignment("refersTo", "child[4]") }
+                    createObject("referenceDefinition", "ReferenceDefinition") { /* custom SyntaxAnalyser */ assignment("inType", "child[2]") }
+                    createObject("propertyReferenceExpression", "ReferenceExpressionProperty") { /* custom SyntaxAnalyser */ assignment("refersTo", "child[5]") }
                     createObject("propertyWhenOption", "ReferenceWhenOption") { /* custom SyntaxAnalyser */ assignment("refersTo", "child[4]") }
                     createObject("propertyWhenElse", "ReferenceWhenOption") { /* custom SyntaxAnalyser */ assignment("refersTo", "child[4]") }
-                    createObject("collectionReferenceExpression", "ReferenceExpressionCollection") { /* custom SyntaxAnalyser */ assignment("ofType", "child[2]") }
+                    createObject("collectionReferenceExpression", "ReferenceExpressionCollection") { /* custom SyntaxAnalyser */ assignment("ofType", "child[3]") }
                     transToListOf("ofType", "PossiblyQualifiedName", "child[1]")
                     transToListOf("typeReferences", "PossiblyQualifiedName", "children")
                     transRule("possiblyQualifiedTypeReference", "PossiblyQualifiedName", "child[0]")

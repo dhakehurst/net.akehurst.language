@@ -207,9 +207,9 @@ class test_SyntaxAnalyser_valuesMatchTypes {
     """.trimIndent()
 
     private val refReferences = """
-        namespace test.Test
-            identify Def by id
-            references {
+        namespace test
+            references Test {
+                identify Def by id
                 in TypeRef { property id refers-to Def }
             }
     """.trimIndent()
@@ -291,7 +291,7 @@ class test_SyntaxAnalyser_valuesMatchTypes {
         // rule types review Q7: 's = x?' has no type S; a references definition naming S is an ERROR that says why
         val res = Agl.processorFromStringSimple(
             GrammarString(optionalRuleGrammar),
-            referenceStr = CrossReferenceString("namespace test.Test\n    identify S by name")
+            referenceStr = CrossReferenceString("namespace test\n  references Test {\n    identify S by name\n  }")
         )
         val errors = res.issues.errors + (res.processor?.process("u ;")?.allIssues?.errors ?: emptyList())
         val issue = errors.firstOrNull { it.code?.value == "REF-011" }

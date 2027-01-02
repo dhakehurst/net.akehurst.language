@@ -59,10 +59,10 @@ class test_ReferenceResolverSimple_resolutionState {
 
         val referenceStr = CrossReferenceString(
             """
-            namespace test.Test
-                identify Def by id
-                identify Use by id
-                references {
+            namespace test
+                references Test {
+                    identify Def by id
+                    identify Use by id
                     in Use { property id2 refers-to Def }
                 }
             """.trimIndent()

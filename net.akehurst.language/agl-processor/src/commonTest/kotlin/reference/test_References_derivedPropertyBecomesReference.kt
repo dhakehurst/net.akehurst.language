@@ -66,10 +66,10 @@ class test_References_derivedPropertyBecomesReference {
     fun derived_property__becomes_ref_of_the_referred_to_type() {
         val res = processor(
             """
-            namespace test.Test
-                identify A by id
-                identify B by id
-                references {
+            namespace test
+                references Test {
+                    identify A by id
+                    identify B by id
                     in Use { property id refers-to A | B }
                     in One { property id refers-to A }
                 }
@@ -98,9 +98,9 @@ class test_References_derivedPropertyBecomesReference {
     fun derived_property__is_ref_when_typesDomain_is_read_first() {
         val res = processor(
             """
-            namespace test.Test
-                identify A by id
-                references {
+            namespace test
+                references Test {
+                    identify A by id
                     in One { property id refers-to A }
                 }
             """
@@ -116,9 +116,9 @@ class test_References_derivedPropertyBecomesReference {
     fun given_type__referring_property_not_ref__error() {
         val res = processor(
             """
-            namespace test.Test
-                identify A by id
-                references {
+            namespace test
+                references Test {
+                    identify A by id
                     in One { property id refers-to A }
                 }
             """,
@@ -143,8 +143,10 @@ class test_References_derivedPropertyBecomesReference {
     fun ampersand_on_property_not_ref__error() {
         val res = processor(
             """
-            namespace test.Test
-                identify A by &id
+            namespace test
+                references Test {
+                    identify A by &id
+                }
             """
         )
         val proc = res.processor!!
@@ -170,9 +172,9 @@ class test_References_derivedPropertyBecomesReference {
             ),
             referenceStr = CrossReferenceString(
                 """
-                namespace test.Test
-                    identify A by id
-                    references {
+                namespace test
+                    references Test {
+                        identify A by id
                         in Usage { property target refers-to A }
                     }
                 """.trimIndent()
@@ -217,9 +219,9 @@ class test_References_derivedPropertyBecomesReference {
             ),
             referenceStr = CrossReferenceString(
                 """
-                namespace test.Test
-                    identify A by id
-                    references {
+                namespace test
+                    references Test {
+                        identify A by id
                         in Usage { property target refers-to A }
                     }
                 """.trimIndent()

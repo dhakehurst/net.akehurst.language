@@ -248,7 +248,8 @@ abstract class CompletionProviderAbstract<AsmType : Any, ContextType : Any> : Co
         }
 
         /**
-         * the [VisibleNamespaces] from the ASM of the sentence (when it is a [Domain]): its last namespace (the one that holds the completion position).
+         * the [VisibleNamespaces] from the ASM of the sentence (when it is a [Domain]): its last namespace (the one that holds the completion position),
+         * for a references domain the types namespace of its last definition.
          * An import is inserted after the last import of that namespace, else after its name.
          */
         fun visibleNamespacesOf(sentenceAsm: Any?, sentenceLocationMap: LocationMap?): VisibleNamespaces? {
@@ -259,7 +260,12 @@ abstract class CompletionProviderAbstract<AsmType : Any, ContextType : Any> : Co
                 null != lastImport -> sentenceLocationMap[lastImport]
                 else -> sentenceLocationMap[ns.qualifiedName] ?: sentenceLocationMap[SimpleName(ns.qualifiedName.value)]
             }
-            return VisibleNamespaces(ns.qualifiedName.value, ns.import.map { it.value }, loc?.let { it.position + it.length })
+            // a references definition N.G reads the types namespace N.G (q29b.3), so that is the own namespace of its lines
+            val own = when (sentenceAsm) {
+                is CrossReferenceDomain -> ns.definition.lastOrNull()?.qualifiedName?.value ?: ns.qualifiedName.value
+                else -> ns.qualifiedName.value
+            }
+            return VisibleNamespaces(own, ns.import.map { it.value }, loc?.let { it.position + it.length })
         }
 
         /**

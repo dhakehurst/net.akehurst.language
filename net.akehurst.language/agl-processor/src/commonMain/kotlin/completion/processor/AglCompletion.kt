@@ -167,10 +167,10 @@ object AglCompletion : LanguageObjectAbstract<AglCompletionDomain, SentenceConte
     """.trimIndent()
 
     override val crossReferenceString = """
-        namespace $NAMESPACE_NAME.completion.api
-          refer-to GrammarRule by name.value
-          refer-to TerminalSymbol by id
-          references {
+        namespace $NAMESPACE_NAME.completion
+          references api {
+            refer-to GrammarRule by name.value
+            refer-to TerminalSymbol by id
             in CompletionRule {
               property forItem refers-to GrammarRule | TerminalSymbol
               property context refers-to GrammarRule

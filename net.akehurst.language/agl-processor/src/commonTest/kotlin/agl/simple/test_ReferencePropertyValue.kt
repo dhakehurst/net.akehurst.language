@@ -59,10 +59,10 @@ class test_ReferencePropertyValue {
         )
         val referenceStr = CrossReferenceString(
             """
-            namespace test.Test
-                refer-to Def by id
-                refer-to Red by qref.&path.reference.part.last
-                references {
+            namespace test
+                references Test {
+                    refer-to Def by id
+                    refer-to Red by qref.&path.reference.part.last
                     in Qref { property path refers-to Def }
                 }
             """.trimIndent()

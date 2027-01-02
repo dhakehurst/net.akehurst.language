@@ -19,6 +19,8 @@ package net.akehurst.language.reference.processor
 import net.akehurst.language.base.api.ReferenceKeyExt.asReferenceKey
 import net.akehurst.language.base.api.ReferenceKeyExt.asPossiblyQualifiedName
 import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
+import net.akehurst.kotlinx.utils.ResolvableReference
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.base.api.key
 import net.akehurst.language.base.processor.unquoteAglString
 import net.akehurst.language.agl.syntaxAnalyser.SyntaxAnalyserByMethodRegistrationAbstract
@@ -52,6 +54,9 @@ import net.akehurst.language.expressions.asm.RootExpressionDefault
 import net.akehurst.language.expressions.processor.ExpressionsSyntaxAnalyser
 import net.akehurst.language.reference.api.CrossReferenceDomain
 import net.akehurst.language.reference.api.CrossReferenceNamespace
+import net.akehurst.language.reference.api.DeclarationsForNamespace
+import net.akehurst.language.base.api.DefinitionReference
+import net.akehurst.language.base.asm.DefinitionReferenceDefault
 import net.akehurst.language.reference.api.ScopeImportKind
 import net.akehurst.language.reference.asm.*
 import net.akehurst.language.sentence.api.Sentence
@@ -63,7 +68,9 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
     override fun registerHandlers() {
         super.register(this::unit)
         super.register(this::namespace)
-        super.register(this::declarations)
+        super.register(this::definition)
+        super.register(this::extends)
+        super.register(this::override)
         super.register(this::rootDeclaration)
         super.register(this::importIntoScope)
         super.register(this::scopeForall)
@@ -91,8 +98,6 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         super.register(this::namedPath)
         super.register(this::namedSegment)
         super.register(this::fromInherited)
-        super.register(this::referencesOpt)
-        super.register(this::references)
         super.register(this::referenceDefinition)
         super.register(this::referenceExpression)
         super.register(this::propertyReferenceExpression)
@@ -132,88 +137,119 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         }
     }
 
-    // override namespace = namespace = 'namespace' possiblyQualified import* declarations  ;
+    // namespace = 'namespace' possiblyQualifiedName option* import* definition* ; (from Base)
     private fun namespace(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): CrossReferenceNamespace {
         val qualifiedName = children[1] as PossiblyQualifiedName
-        //TODO: parse options
-        val imports = children[2] as List<Import>
-        val declarations = children[3] as (CrossReferenceNamespace) -> DeclarationsForNamespaceDefault
+        val options = (children[2] as List<Pair<String, Any>>?) ?: emptyList()
+        val imports = (children[3] as List<Import>?) ?: emptyList()
+        val definitions = (children[4] as List<(CrossReferenceNamespace) -> Unit>?) ?: emptyList()
 
         val nsLocation = locationForNode(sentence, nodeInfo.node)
-        val ns = namespaceFor(qualifiedName.asQualifiedName(null), emptyMap(), imports, nsLocation) { optHolder, imps ->
+        val ns = namespaceFor(qualifiedName.asQualifiedName(null), options.toMap(), imports, nsLocation) { optHolder, imps ->
             CrossReferenceNamespaceDefault(qualifiedName = qualifiedName.asQualifiedName(null), options = optHolder, import = imps)
         }
-        when {
-            // the references of a namespace are one definition, they are given once (in one block, of one file)
-            ns.definition.isNotEmpty() -> issues.error(nsLocation, ReferencesIssues.REF_001_NAMESPACE_DEFINED_TWICE, "The references of namespace '${ns.qualifiedName.value}' are already given, these are ignored")
-            else -> {
-                locationMap[qualifiedName]?.let { locationMap.add(ParsePath(), PropertyValue(ns, "qualifiedName"), it) }
-                declarations.invoke(ns)
-            }
-        }
+        locationMap[qualifiedName]?.let { locationMap.add(ParsePath(), PropertyValue(ns, "qualifiedName"), it) }
+        definitions.forEach { it.invoke(ns) }
         return ns
     }
 
-    // declarations = rootDeclaration* scope* references? ;
-    private fun declarations(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (CrossReferenceNamespace) -> DeclarationsForNamespaceDefault {
-        val rootDeclarations = (children[0] as List<Any>?) ?: emptyList()
+    // override definition = 'references' IDENTIFIER extends? '{' rootDeclaration* scope* referenceDefinition* '}' ;
+    private fun definition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (CrossReferenceNamespace) -> Unit {
+        val name = SimpleName(children[1] as String)
+        val extendsLambda = children[2] as ((CrossReferenceNamespace) -> List<DefinitionReference<DeclarationsForNamespace>>)?
+        val rootDeclarations = (children[4] as List<Any>?) ?: emptyList()
         val rootIdentifiables = rootDeclarations.filterIsInstance<IdentifiableDefault>()
         val importsIntoScope = rootDeclarations.filterIsInstance<ScopeImportDefault>()
         val typeGroups = rootDeclarations.filterIsInstance<TypeGroupDefault>()
         val globalPrefixes = rootDeclarations.filterIsInstance<GlobalPrefix>()
         val globalIdentifiables = rootDeclarations.filterIsInstance<GlobalIdentifiableDefault>()
         val sharedDeclarations = rootDeclarations.filterIsInstance<SharedDeclarationDefault>()
-        val scopes = children[1] as List<ScopeDefinitionDefault>
-        val referencesOpt = children[2] as List<ReferenceDefinitionDefault>?
+        val scopes = (children[5] as List<ScopeDefinitionDefault>?) ?: emptyList()
+        val referenceDefinitions = (children[6] as List<ReferenceDefinitionDefault>?) ?: emptyList()
+        val location = locationForNode(sentence, nodeInfo.node)
+        // the location of the definition's name (issues about the definition as a whole point at it)
+        val nameLocation = Regex("references\\s+(${Regex.escape(name.value)})").find(sentence.textAt(location.position, location.length))
+            ?.let { m -> sentence.locationFor(location.position + m.groups[1]!!.range.first, name.value.length) } ?: location
         return { ns ->
-            val decl = DeclarationsForNamespaceDefault(ns)
-            (decl.findOwnedScopeDefinitionForTypeOrNull(CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last)?.identifiables as MutableList?)?.addAll(rootIdentifiables)
-            // top-level 'import-into-scope' declarations are held by the root scope definition (like top-level 'identify')
-            (decl.findOwnedScopeDefinitionForTypeOrNull(CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last)?.scopeImports as MutableList?)?.addAll(importsIntoScope)
-            scopes.forEach {
-                // one 'scope' block per type: a second block for the same type is an error (it would replace the first)
-                if (null != decl.findOwnedScopeDefinitionForTypeOrNull(it.scopeForType.key.asPossiblyQualifiedName)) {
-                    issues.error(locationMap[it.scopeForType.key.asPossiblyQualifiedName], ReferencesIssues.REF_002_DUPLICATE_SCOPE, "There is more than one 'scope ${it.scopeForType.key.asString(".")} { }' block in namespace '${ns.qualifiedName.value}', only one is allowed for a type", data = null)
-                }
-                decl.setScopeDefinition(it)
-            }
-            referencesOpt?.let {
-                // one 'in' block per type: a second block for the same type is an error, the first is kept (DN4)
-                val seen = mutableSetOf<PossiblyQualifiedName>()
-                referencesOpt.forEach {
-                    if (seen.add(it.inType.key.asPossiblyQualifiedName)) {
-                        decl.references.add(it)
-                    } else {
-                        issues.error(locationMap[it.inType.key.asPossiblyQualifiedName], ReferencesIssues.REF_003_DUPLICATE_IN, "There is more than one 'in ${it.inType.key.asString(".")} { }' block in namespace '${ns.qualifiedName.value}', only one is allowed for a type", data = null)
+            when {
+                // a second definition with the same name is reported, not added (the first one is kept)
+                null != ns.findOwnedDefinitionOrNull(name) -> issues.error(
+                    nameLocation, ReferencesIssues.REF_001_NAMESPACE_DEFINED_TWICE,
+                    "Namespace '${ns.qualifiedName.value}' already has a references definition named '${name.value}', this one is ignored"
+                )
+
+                else -> {
+                    val decl = DeclarationsForNamespaceDefault(ns, name, extendsLambda?.invoke(ns) ?: emptyList())
+                    locationMap.add(ParsePath(), decl, nameLocation)
+                    val where = "references '${decl.qualifiedName.value}'"
+                    (decl.findOwnedScopeDefinitionForTypeOrNull(CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last)?.identifiables as MutableList?)?.addAll(rootIdentifiables)
+                    // top-level 'import-into-scope' declarations are held by the root scope definition (like top-level 'identify')
+                    (decl.findOwnedScopeDefinitionForTypeOrNull(CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last)?.scopeImports as MutableList?)?.addAll(importsIntoScope)
+                    scopes.forEach {
+                        // one 'scope' block per type: a second block for the same type is an error (it would replace the first)
+                        if (null != decl.findOwnedScopeDefinitionForTypeOrNull(it.scopeForType.key.asPossiblyQualifiedName)) {
+                            issues.error(locationMap[it.scopeForType.key.asPossiblyQualifiedName], ReferencesIssues.REF_002_DUPLICATE_SCOPE, "There is more than one 'scope ${it.scopeForType.key.asString(".")} { }' block in $where, only one is allowed for a type", data = null)
+                        }
+                        decl.setScopeDefinition(it)
                     }
+                    // one 'in' block per type: a second block for the same type is an error, the first is kept (DN4)
+                    val seen = mutableSetOf<PossiblyQualifiedName>()
+                    referenceDefinitions.forEach {
+                        if (seen.add(it.inType.key.asPossiblyQualifiedName)) {
+                            decl.references.add(it)
+                        } else {
+                            issues.error(locationMap[it.inType.key.asPossiblyQualifiedName], ReferencesIssues.REF_003_DUPLICATE_IN, "There is more than one 'in ${it.inType.key.asString(".")} { }' block in $where, only one is allowed for a type", data = null)
+                        }
+                    }
+                    typeGroups.forEach {
+                        if (it.isOverride.not() && null != decl.typeGroup.firstOrNull { tg -> tg.isOverride.not() && tg.name == it.name }) {
+                            issues.error(locationMap[it], ReferencesIssues.REF_004_DUPLICATE_TYPE_UNION, "There is more than one 'type-union ${it.name.value}' in $where", data = null)
+                        }
+                        decl.setTypeGroup(it)
+                    }
+                    globalPrefixes.drop(1).forEach {
+                        issues.error(locationMap[it], ReferencesIssues.REF_005_DUPLICATE_GLOBAL_PREFIX, "There is more than one 'global-prefix' in $where, only one is allowed", data = null)
+                    }
+                    globalPrefixes.firstOrNull()?.let { gp ->
+                        when {
+                            gp.prefix.isEmpty() -> issues.error(locationMap[gp], ReferencesIssues.REF_006_EMPTY_GLOBAL_PREFIX, "In $where, the 'global-prefix' must not be empty", data = null)
+                            else -> decl.globalPrefix = gp.prefix
+                        }
+                    }
+                    globalIdentifiables.forEach { gid ->
+                        // one 'globally-identify' per type
+                        if (decl.globalIdentifiable.any { it.typeDefinition.key == gid.typeDefinition.key }) {
+                            issues.error(locationMap[gid], ReferencesIssues.REF_007_DUPLICATE_GLOBALLY_IDENTIFY, "There is more than one 'globally-identify ${gid.typeDefinition.key.asString(".")}' in $where, only one is allowed for a type", data = null)
+                        } else {
+                            decl.globalIdentifiable.add(gid)
+                        }
+                    }
+                    decl.sharedDeclaration.addAll(sharedDeclarations)
+                    setLocationFor(decl, nodeInfo, sentence)
                 }
             }
-            typeGroups.forEach {
-                if (null != decl.findOwnedTypeGroupOrNull(it.name)) {
-                    issues.error(locationMap[it], ReferencesIssues.REF_004_DUPLICATE_TYPE_UNION, "There is more than one 'type-union ${it.name.value}' in namespace '${ns.qualifiedName.value}'", data = null)
-                }
-                decl.setTypeGroup(it)
-            }
-            globalPrefixes.drop(1).forEach {
-                issues.error(locationMap[it], ReferencesIssues.REF_005_DUPLICATE_GLOBAL_PREFIX, "There is more than one 'global-prefix' in namespace '${ns.qualifiedName.value}', only one is allowed", data = null)
-            }
-            globalPrefixes.firstOrNull()?.let { gp ->
-                when {
-                    gp.prefix.isEmpty() -> issues.error(locationMap[gp], ReferencesIssues.REF_006_EMPTY_GLOBAL_PREFIX, "In namespace '${ns.qualifiedName.value}', the 'global-prefix' must not be empty", data = null)
-                    else -> decl.globalPrefix = gp.prefix
-                }
-            }
-            globalIdentifiables.forEach { gid ->
-                // one 'globally-identify' per type
-                if (decl.globalIdentifiable.any { it.typeDefinition.key == gid.typeDefinition.key }) {
-                    issues.error(locationMap[gid], ReferencesIssues.REF_007_DUPLICATE_GLOBALLY_IDENTIFY, "There is more than one 'globally-identify ${gid.typeDefinition.key.asString(".")}' in namespace '${ns.qualifiedName.value}', only one is allowed for a type", data = null)
-                } else {
-                    decl.globalIdentifiable.add(gid)
-                }
-            }
-            decl.sharedDeclaration.addAll(sharedDeclarations)
-            decl.also { setLocationFor(it,nodeInfo,sentence) }
         }
+    }
+
+    // extends = ':' [possiblyQualifiedName / ',']+ ;
+    private fun extends(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (CrossReferenceNamespace) -> List<DefinitionReference<DeclarationsForNamespace>> {
+        val names = (children[1] as List<Any>).toSeparatedList<Any, PossiblyQualifiedName, String>().items
+        return { ns ->
+            names.map { pqn ->
+                DefinitionReferenceDefault<DeclarationsForNamespace>(ns, pqn).also { ref -> locationMap[pqn]?.let { loc -> locationMap.add(ParsePath(), ref, loc) } }
+            }
+        }
+    }
+
+    // override = 'override' ;
+    private fun override(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Boolean = true
+
+    /** C1 (Definition refdef): 'override' stands on single lines only, not on a whole 'scope', 'in' or 'forall' block */
+    private fun overrideOnBlock(isOverride: Boolean, nodeInfo: SpptDataNodeInfo, sentence: Sentence, block: String) {
+        if (isOverride) issues.error(
+            locationForNode(sentence, nodeInfo.node), ReferencesIssues.REF_086_OVERRIDE_NOT_ON_A_LINE,
+            "'override' is written on the block '$block', it stands on single lines only (each keyed line inside that replaces an inherited one)", data = null
+        )
     }
 
     /** the value of a 'global-prefix' line (an object, so that its location can be recorded) */
@@ -225,9 +261,10 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
 
     // globalIdentifiable = 'globally-identify' possiblyQualifiedTypeReference 'by' expression ;
     private fun globalIdentifiable(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): GlobalIdentifiableDefault {
-        val typeName = children[1] as PossiblyQualifiedName
-        val expression = children[3] as Expression
-        val gid = GlobalIdentifiableDefault(typeName, expression)
+        val isOverride = true == children[0]
+        val typeName = children[2] as PossiblyQualifiedName
+        val expression = children[4] as Expression
+        val gid = GlobalIdentifiableDefault(typeName, expression, isOverride)
         setLocationFor(gid, nodeInfo, sentence)
         locationMap[typeName]?.let { locationMap.add(ParsePath(), PropertyValue(gid, "typeDefinition"), it) }
         locationMap[expression]?.let { locationMap.add(ParsePath(), PropertyValue(gid, "identifiedBy"), it) }
@@ -239,19 +276,28 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         else -> s
     }
 
-    // typeGroup = 'type-union' IDENTIFIER '=' typeReferences ;
-    private fun typeGroup(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): TypeGroupDefault =
-        TypeGroupDefault(SimpleName(children[1] as String), (children[3] as List<PossiblyQualifiedName>).map { ResolvableReferenceDefault(it.asReferenceKey) }).also { setLocationFor(it, nodeInfo, sentence) }
+    // typeGroup = override? 'type-union' possiblyQualifiedName '=' typeReferences ;
+    // the name of a new union is a simple name; 'override type-union b.N' names the union of an extended definition it replaces (DP119)
+    private fun typeGroup(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): TypeGroupDefault {
+        val isOverride = true == children[0]
+        val name = children[2] as PossiblyQualifiedName
+        val members: List<ResolvableReference<ReferenceKey, net.akehurst.language.types.api.TypeDefinition>> = (children[4] as List<PossiblyQualifiedName>).map { ResolvableReferenceDefault<ReferenceKey, net.akehurst.language.types.api.TypeDefinition>(it.asReferenceKey) }
+        if (isOverride.not() && name is QualifiedName) {
+            issues.error(locationForNode(sentence, nodeInfo.node), ReferencesIssues.REF_004_DUPLICATE_TYPE_UNION, "The name of a new 'type-union' is a simple name, '${name.value}' is qualified (only 'override type-union' names the union of an extended definition)", data = null)
+        }
+        return TypeGroupDefault(name.simpleName, members, isOverride, name).also { setLocationFor(it, nodeInfo, sentence) }
+    }
 
     // rootDeclaration = identifiable | importIntoScope ;
     private fun rootDeclaration(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Any =
         children[0] as Any
 
-    // scope = 'scope' possiblyQualifiedTypeReference '{' identifiable* scopeImport* '}' ;
+    // scope = override? 'scope' possiblyQualifiedTypeReference '{' identifiable* scopeImport* '}' ;
     private fun scope(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): ScopeDefinitionDefault {
-        val simpleTypeName = children[1] as PossiblyQualifiedName
-        val identifiables = (children[3] as List<IdentifiableDefault>?) ?: emptyList()
-        val scopeImports = (children[4] as List<ScopeImportDefault>?) ?: emptyList()
+        val simpleTypeName = children[2] as PossiblyQualifiedName
+        overrideOnBlock(true == children[0], nodeInfo, sentence, "scope ${simpleTypeName.value}")
+        val identifiables = (children[4] as List<IdentifiableDefault>?) ?: emptyList()
+        val scopeImports = (children[5] as List<ScopeImportDefault>?) ?: emptyList()
         val scope = ScopeDefinitionDefault(simpleTypeName)
         scope.identifiables.addAll(identifiables)
         scope.scopeImports.addAll(scopeImports)
@@ -281,10 +327,11 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
 
     // identifiable = 'identify' shared? possiblyQualifiedTypeReference 'by' expression ;
     private fun identifiable(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): IdentifiableDefault {
-        val shared = true == children[1]
-        val simpleTypeName = children[2] as PossiblyQualifiedName
-        val expression = children[4] as Expression
-        val identifiable = IdentifiableDefault(simpleTypeName, listOf(expression), shared = shared)
+        val isOverride = true == children[0]
+        val shared = true == children[2]
+        val simpleTypeName = children[3] as PossiblyQualifiedName
+        val expression = children[5] as Expression
+        val identifiable = IdentifiableDefault(simpleTypeName, listOf(expression), shared = shared, isOverride = isOverride)
         setLocationFor(identifiable, nodeInfo, sentence)
         locationMap.add(ParsePath(), PropertyValue(identifiable, "simpleTypeName"), locationMap[simpleTypeName]!!)
         locationMap[expression]?.let { locationMap.add(ParsePath(), PropertyValue(identifiable, "expression"), it) }
@@ -293,14 +340,15 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
 
     // referTo = 'refer-to' possiblyQualifiedTypeReference 'by' identifyingExpressions inScope? visibility? aliasFor? entry? ;
     private fun referTo(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): IdentifiableDefault {
-        val simpleTypeName = children[1] as PossiblyQualifiedName
-        val alternatives = unionAfterTypeOperator(children[3] as List<Expression>)
+        val isOverride = true == children[0]
+        val simpleTypeName = children[2] as PossiblyQualifiedName
+        val alternatives = unionAfterTypeOperator(children[4] as List<Expression>)
         val expression = alternatives.first()
-        val inScope = children[4] as Expression?
-        val visibility = children[5] as Expression?
-        val aliasFor = children[6] as NavigationExpression?
-        val entry = children[7] as Expression?
-        val identifiable = IdentifiableDefault(simpleTypeName, alternatives, visibility, aliasFor, inScope, entry, referTo = true)
+        val inScope = children[5] as Expression?
+        val visibility = children[6] as Expression?
+        val aliasFor = children[7] as NavigationExpression?
+        val entry = children[8] as Expression?
+        val identifiable = IdentifiableDefault(simpleTypeName, alternatives, visibility, aliasFor, inScope, entry, referTo = true, isOverride = isOverride)
         setLocationFor(identifiable, nodeInfo, sentence)
         inScope?.let { locationMap[it]?.let { loc -> locationMap.add(ParsePath(), PropertyValue(identifiable, "inScope"), loc) } }
         locationMap.add(ParsePath(), PropertyValue(identifiable, "simpleTypeName"), locationMap[simpleTypeName]!!)
@@ -477,18 +525,11 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         }
     }
 
-    // referencesOpt = references?
-    private fun referencesOpt(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<ReferenceDefinitionDefault>? =
-        children[0] as List<ReferenceDefinitionDefault>?
-
-    // references = 'references' '{' referenceDefinition* '}' ;
-    private fun references(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<ReferenceDefinitionDefault> =
-        (children[2] as List<ReferenceDefinitionDefault>?) ?: emptyList()
-
     // referenceDefinition = 'in' possiblyQualifiedTypeReference '{' referenceExpression* '}' ;
     private fun referenceDefinition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): ReferenceDefinitionDefault {
-        val inTypeName = children[1] as PossiblyQualifiedName
-        val referenceExpressionList = flatReferenceExpressions(children[3])
+        val inTypeName = children[2] as PossiblyQualifiedName
+        overrideOnBlock(true == children[0], nodeInfo, sentence, "in ${inTypeName.value}")
+        val referenceExpressionList = flatReferenceExpressions(children[4])
         val def = ReferenceDefinitionDefault(inTypeName, referenceExpressionList)
 //        locationMap[PropertyValue(def, "in")] = locationMap[inTypeName]!!
         locationMap.add(ParsePath(), PropertyValue(def, "in"), locationMap[inTypeName]!!)
@@ -510,17 +551,18 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
     // propertyReferenceWhen = 'property' rootOrNavigation 'when' '{' propertyWhenItem+ '}' ;
     // one object that owns the navigation and the options, in order ('else' has no condition); the first option whose condition holds is used
     private fun propertyReferenceWhen(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): ReferenceExpressionPropertyWhenDefault {
-        val navigation = asNavigation(children[1] as Expression)
-        val options = children[4] as List<WhenOption>
+        val isOverride = true == children[0]
+        val navigation = asNavigation(children[2] as Expression)
+        val options = children[5] as List<WhenOption>
         options.dropLast(1).filter { null == it.condition }.forEach {
             issues.error(locationMap[navigation], ReferencesIssues.REF_009_ELSE_NOT_LAST, "In 'property ${navigation.asString()} when { }', 'else' must be the last option", data = null)
         }
         val whenExpr = ReferenceExpressionPropertyWhenDefault(navigation, options.map { opt ->
             ReferenceWhenOptionDefault(opt.condition, opt.typeReferences.asTypeOrGroupReferences(), opt.from?.first, opt.from?.second, opt.from?.third ?: false, opt.refersToEntry, opt.identifiedBy)
-        })
+        }, isOverride)
         // the options seen as reference expressions for the property are where their issues are reported
         whenExpr.optionAsProperty.forEachIndexed { i, it ->
-            locationMap[children[1]]?.let { loc -> locationMap.add(ParsePath(), PropertyValue(it, "propertyReference"), loc) }
+            locationMap[children[2]]?.let { loc -> locationMap.add(ParsePath(), PropertyValue(it, "propertyReference"), loc) }
             options[i].typeReferences.forEachIndexed { j, n ->
                 locationMap.add(ParsePath(), PropertyValue(it, "typeReferences[$j]"), locationMap[n]!!)
             }
@@ -559,12 +601,13 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
 
     //propertyReferenceExpression = 'property' rootOrNavigation 'refers-to' refersToEntry? typeReferences identifiedBy? from? condition? ;
     private fun propertyReferenceExpression(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): ReferenceExpressionPropertyDefault {
-        val expr = children[1] as Expression
-        val refersToEntry = (children[3] as Boolean?) ?: false
-        val typeReferences = children[4] as List<PossiblyQualifiedName>
-        val identifiedBy = children[5] as Expression?
-        val from = children[6] as Triple<NavigationExpression, NavigationExpression?, Boolean>?
-        val condition = children[7] as Expression?
+        val isOverride = true == children[0]
+        val expr = children[2] as Expression
+        val refersToEntry = (children[4] as Boolean?) ?: false
+        val typeReferences = children[5] as List<PossiblyQualifiedName>
+        val identifiedBy = children[6] as Expression?
+        val from = children[7] as Triple<NavigationExpression, NavigationExpression?, Boolean>?
+        val condition = children[8] as Expression?
 
         val navigation = when (expr) {
             is NavigationExpression -> expr
@@ -574,7 +617,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
                 NavigationExpressionDefault(RootExpressionDefault.ERROR, emptyList())
             }
         }
-        return ReferenceExpressionPropertyDefault(navigation, typeReferences.asTypeOrGroupReferences(), from?.first, condition, from?.second, from?.third ?: false, refersToEntry = refersToEntry, identifiedBy = identifiedBy).also {
+        return ReferenceExpressionPropertyDefault(navigation, typeReferences.asTypeOrGroupReferences(), from?.first, condition, from?.second, from?.third ?: false, refersToEntry = refersToEntry, identifiedBy = identifiedBy, isOverride = isOverride).also {
             locationMap[expr]?.let { loc -> locationMap.add(ParsePath(), PropertyValue(it, "propertyReference"), loc) }
             typeReferences.forEachIndexed { i, n ->
 //                locationMap[PropertyValue(it, "typeReferences[$i]")] = locationMap[n]!!
@@ -597,10 +640,11 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
 
     // collectionReferenceExpression = 'forall' rootOrNavigation ofType? condition? '{' referenceExpression* '}' ;
     private fun collectionReferenceExpression(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): ReferenceExpressionCollectionDefault {
-        val rootOrNavigation = children[1] as Expression
-        val ofType = (children[2] as List<PossiblyQualifiedName>?) ?: emptyList()
-        val condition = children[3] as Expression?
-        val referenceExpression = flatReferenceExpressions(children[5])
+        val rootOrNavigation = children[2] as Expression
+        overrideOnBlock(true == children[0], nodeInfo, sentence, "forall ${rootOrNavigation.asString()}")
+        val ofType = (children[3] as List<PossiblyQualifiedName>?) ?: emptyList()
+        val condition = children[4] as Expression?
+        val referenceExpression = flatReferenceExpressions(children[6])
         return ReferenceExpressionCollectionDefault(rootOrNavigation, ofType.asTypeOrGroupReferences(), referenceExpression, condition)
     }
 

@@ -51,12 +51,12 @@ class test_ReferenceResolverSimple_orderedSetContainment {
         )
         val referenceStr = CrossReferenceString(
             """
-            namespace test.Test
-                identify Def by id
-                scope Def {
-                    identify Member by id
-                }
-                references {
+            namespace test
+                references Test {
+                    identify Def by id
+                    scope Def {
+                        identify Member by id
+                    }
                     in TypeRef { property id refers-to Def }
                     in Use { property id refers-to Member from typeRef.id }
                     in Ref { property id refers-to Def from ${'$'}container }

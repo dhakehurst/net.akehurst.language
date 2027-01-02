@@ -96,8 +96,10 @@ class test_SemanticAnalyserSimple_supertypes {
     fun scope_for_supertype_applies_to_subtypes() {
         val (crd, td) = lookup(
             """
-            namespace test.Test
-                scope Decl { }
+            namespace test
+                references Test {
+                    scope Decl { }
+                }
             """.trimIndent()
         )
         assertTrue(crd.isScopeDefinedFor(td, Pkg))
@@ -110,8 +112,10 @@ class test_SemanticAnalyserSimple_supertypes {
     fun scope_with_qualified_name() {
         val (crd, td) = lookup(
             """
-            namespace test.Test
-                scope test.Test.Decl { }
+            namespace test
+                references Test {
+                    scope test.Test.Decl { }
+                }
             """.trimIndent()
         )
         assertTrue(crd.isScopeDefinedFor(td, Pkg))
@@ -121,9 +125,11 @@ class test_SemanticAnalyserSimple_supertypes {
     fun toplevel_identify_applies_in_every_scope() {
         val (crd, td) = lookup(
             """
-            namespace test.Test
-                identify Cls by id
-                scope Pkg { }
+            namespace test
+                references Test {
+                    identify Cls by id
+                    scope Pkg { }
+                }
             """.trimIndent()
         )
         assertEquals("id", crd.identifyingExpressionFor(td, ROOT, Cls).singleOrNull?.identifiedBy?.asString())
@@ -135,10 +141,12 @@ class test_SemanticAnalyserSimple_supertypes {
     fun scope_identify_wins_over_toplevel() {
         val (crd, td) = lookup(
             """
-            namespace test.Test
-                identify Cls by id
-                scope Pkg {
-                    identify Cls by name
+            namespace test
+                references Test {
+                    identify Cls by id
+                    scope Pkg {
+                        identify Cls by name
+                    }
                 }
             """.trimIndent()
         )
@@ -150,12 +158,14 @@ class test_SemanticAnalyserSimple_supertypes {
     fun nearest_scope_wins() {
         val (crd, td) = lookup(
             """
-            namespace test.Test
-                scope Decl {
-                    identify Cls by id
-                }
-                scope Pkg {
-                    identify Cls by name
+            namespace test
+                references Test {
+                    scope Decl {
+                        identify Cls by id
+                    }
+                    scope Pkg {
+                        identify Cls by name
+                    }
                 }
             """.trimIndent()
         )
@@ -169,12 +179,14 @@ class test_SemanticAnalyserSimple_supertypes {
     fun equally_near_scopes_are_ambiguous() {
         val (crd, td) = lookup(
             """
-            namespace test.Test
-                scope Decl {
-                    identify Cls by id
-                }
-                scope Member {
-                    identify Cls by name
+            namespace test
+                references Test {
+                    scope Decl {
+                        identify Cls by id
+                    }
+                    scope Member {
+                        identify Cls by name
+                    }
                 }
             """.trimIndent()
         )
@@ -188,12 +200,14 @@ class test_SemanticAnalyserSimple_supertypes {
     fun equally_near_scopes_with_same_expression_are_not_ambiguous() {
         val (crd, td) = lookup(
             """
-            namespace test.Test
-                scope Decl {
-                    identify Cls by id
-                }
-                scope Member {
-                    identify Cls by id
+            namespace test
+                references Test {
+                    scope Decl {
+                        identify Cls by id
+                    }
+                    scope Member {
+                        identify Cls by id
+                    }
                 }
             """.trimIndent()
         )
@@ -207,8 +221,10 @@ class test_SemanticAnalyserSimple_supertypes {
         val (_, td) = lookup("namespace test.Test")
         val result = Agl.registry.agl.crossReference.processor!!.process(
             """
-            namespace test.Test
-                identify Decl by id
+            namespace test
+                references Test {
+                    identify Decl by id
+                }
             """.trimIndent(),
             Agl.options { semanticAnalysis { sentenceContext(contextFromTypesDomain(td)) } }
         )
@@ -220,8 +236,10 @@ class test_SemanticAnalyserSimple_supertypes {
         val (_, td) = lookup("namespace test.Test")
         val result = Agl.registry.agl.crossReference.processor!!.process(
             """
-            namespace test.Test
-                identify Decl by nope
+            namespace test
+                references Test {
+                    identify Decl by nope
+                }
             """.trimIndent(),
             Agl.options { semanticAnalysis { sentenceContext(contextFromTypesDomain(td)) } }
         )
@@ -232,11 +250,13 @@ class test_SemanticAnalyserSimple_supertypes {
     fun nested_scopes_from_supertype() {
         val (scope, errors) = scopeOf(
             """
-            namespace test.Test
-                identify Pkg by id
-                identify Cls by id
-                identify Fld by id
-                scope Decl { }
+            namespace test
+                references Test {
+                    identify Pkg by id
+                    identify Cls by id
+                    identify Fld by id
+                    scope Decl { }
+                }
             """.trimIndent(),
             "package p { class a : A { field f } package q { class b : B { } } }"
         )
@@ -261,13 +281,15 @@ class test_SemanticAnalyserSimple_supertypes {
     fun ambiguous_identification_is_an_error() {
         val (_, errors) = scopeOf(
             """
-            namespace test.Test
-                identify Cls by id
-                scope Decl {
+            namespace test
+                references Test {
                     identify Cls by id
-                }
-                scope Member {
-                    identify Cls by name
+                    scope Decl {
+                        identify Cls by id
+                    }
+                    scope Member {
+                        identify Cls by name
+                    }
                 }
             """.trimIndent(),
             "class a : A { class b : B { } }"

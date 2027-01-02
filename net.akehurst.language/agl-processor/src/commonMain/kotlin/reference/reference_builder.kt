@@ -46,13 +46,24 @@ class CrossReferenceDomainBuilder(
 
     private var _namespaces = mutableListOf<CrossReferenceNamespaceDefault>()
 
-    fun declarationsFor(namespaceQualifiedName: String, init: DeclarationsForNamespaceBuilder.() -> Unit) {
-        val ns = CrossReferenceNamespaceDefault(QualifiedName(namespaceQualifiedName))
-        val b = DeclarationsForNamespaceBuilder(ns)
+    /**
+     * the references definition whose qualified name is [qualifiedName] (q29b.3): the types namespace its lines read, as namespace N with grammar G gives N.G;
+     * it is 'references G' in namespace N (a name of one part is the definition 'references' of that namespace)
+     */
+    fun declarationsFor(qualifiedName: String, init: DeclarationsForNamespaceBuilder.() -> Unit) {
+        val qn = QualifiedName(qualifiedName)
+        val (nsName, defName) = when {
+            qn.parts.size > 1 -> Pair(qn.front, qn.last)
+            else -> Pair(qn, SimpleName("references"))
+        }
+        val ns = _namespaces.firstOrNull { it.qualifiedName == nsName } ?: CrossReferenceNamespaceDefault(nsName).also { _namespaces.add(it) }
+        // a one-part name is a types namespace with a one-part name: the definition 'qn.references' reads its types through an import of it
+        // (David 2 January 2027, the lines find their types only through the imports)
+        if (qn.parts.size == 1 && ns.import.none { it.asQualifiedName == qn }) ns.addImport(Import(qn.value))
+        val b = DeclarationsForNamespaceBuilder(ns, defName)
         b.init()
-        val (_, imps) =b.build()
-        imps.forEach { ns.addImport(it) }
-        _namespaces.add(ns)
+        val (_, imps) = b.build()
+        imps.forEach { if (ns.import.none { i -> i == it }) ns.addImport(it) }
     }
 
     fun build(): CrossReferenceDomain {
@@ -63,7 +74,8 @@ class CrossReferenceDomainBuilder(
 
 @CrossReferenceModelBuilderMarker
 class DeclarationsForNamespaceBuilder(
-    private val namespace: CrossReferenceNamespace
+    private val namespace: CrossReferenceNamespace,
+    private val name: SimpleName
 ) {
     private val _importedNamespaces = mutableListOf<Import>()
     private val _rootIdentifiables = mutableListOf<Identifiable>()
@@ -120,7 +132,7 @@ class DeclarationsForNamespaceBuilder(
     }
 
     fun build(): Pair<DeclarationsForNamespace, List<Import>> {
-        val result = DeclarationsForNamespaceDefault(namespace)
+        val result = DeclarationsForNamespaceDefault(namespace, name)
         (result.findOwnedScopeDefinitionForTypeOrNull(CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last)?.identifiables as MutableList?)?.addAll(_rootIdentifiables)
         _scopes.forEach { result.setScopeDefinition(it) }
         result.references.addAll(_references)

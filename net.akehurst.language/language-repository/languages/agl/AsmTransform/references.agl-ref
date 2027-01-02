@@ -1,3 +1,5 @@
-namespace net.akehurst.language.asmTransform.api
-  identify AsmTransformNamespace by qualifiedName.value
-  identify AsmTransformRuleSet by name.value
+namespace net.akehurst.language.asmTransform
+  references api {
+    identify AsmTransformNamespace by qualifiedName.value
+    identify AsmTransformRuleSet by name.value
+  }

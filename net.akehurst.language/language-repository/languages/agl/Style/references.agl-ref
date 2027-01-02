@@ -1,3 +1,5 @@
-namespace net.akehurst.language.style.api
-  identify StyleNamespace by qualifiedName.value
-  identify StyleSet by name.value
+namespace net.akehurst.language.style
+  references api {
+    identify StyleNamespace by qualifiedName.value
+    identify StyleSet by name.value
+  }

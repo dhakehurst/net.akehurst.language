@@ -47,8 +47,10 @@ class test_methodExceptionIsError {
         )
         val referenceStr = CrossReferenceString(
             """
-            namespace test.Test
-                identify Section by requirement[0].id
+            namespace test
+                references Test {
+                    identify Section by requirement[0].id
+                }
             """.trimIndent()
         )
     }

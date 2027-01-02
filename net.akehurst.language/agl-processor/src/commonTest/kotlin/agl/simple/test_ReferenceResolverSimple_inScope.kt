@@ -55,14 +55,14 @@ class test_ReferenceResolverSimple_inScope {
         )
         val referenceStr = CrossReferenceString(
             """
-            namespace test.Test
-                identify Def by id
-                refer-to Port by id in-scope &owner.reference
-                refer-to Part by id in-scope &owner.reference
+            namespace test
+                references Test {
+                    identify Def by id
+                    refer-to Port by id in-scope &owner.reference
+                    refer-to Part by id in-scope &owner.reference
 
-                scope Def { }
+                    scope Def { }
 
-                references {
                     in Port { property owner refers-to Def }
                     in Part {
                         property owner refers-to Def
@@ -179,9 +179,11 @@ class test_ReferenceResolverSimple_inScope {
     fun in_scope_not_a_name_path__error() {
         val errs = referenceErrors(
             """
-            namespace test.Test
-                identify Def by id
-                refer-to Port by id in-scope 1
+            namespace test
+                references Test {
+                    identify Def by id
+                    refer-to Port by id in-scope 1
+                }
             """.trimIndent()
         )
         assertEquals(listOf("In root scope, in-scope of 'Port', '1' has type 'std.Integer', it must be a String, a List<String> or a ReferenceKey (a name path)"), errs)
@@ -191,9 +193,11 @@ class test_ReferenceResolverSimple_inScope {
     fun in_scope_unknown_property__error() {
         val errs = referenceErrors(
             """
-            namespace test.Test
-                identify Def by id
-                refer-to Port by id in-scope nosuch
+            namespace test
+                references Test {
+                    identify Def by id
+                    refer-to Port by id in-scope nosuch
+                }
             """.trimIndent()
         )
         assertEquals(1, errs.size, errs.toString())
@@ -204,11 +208,11 @@ class test_ReferenceResolverSimple_inScope {
     fun in_scope_string__one_name() {
         val refs = CrossReferenceString(
             """
-            namespace test.Test
-                identify Def by id
-                refer-to Port by id in-scope owner
-                scope Def { }
-                references {
+            namespace test
+                references Test {
+                    identify Def by id
+                    refer-to Port by id in-scope owner
+                    scope Def { }
                     in Connect {
                         property owner refers-to Def
                         property portRef refers-to Port from owner

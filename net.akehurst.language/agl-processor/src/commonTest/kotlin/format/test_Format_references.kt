@@ -53,9 +53,9 @@ class test_Format_references {
 
         val referenceStr = CrossReferenceString(
             """
-            namespace test.Refs
-                identify Def by id
-                references {
+            namespace test
+                references Refs {
+                    identify Def by id
                     in Use {
                         property ref refers-to Def
                     }

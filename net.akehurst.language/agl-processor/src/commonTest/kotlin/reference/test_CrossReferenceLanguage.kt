@@ -188,8 +188,10 @@ class test_CrossReferenceLanguage {
             """.trimIndent()
 
         val sentence = """
-            namespace test.Test
-                scope Rule1 { }
+            namespace test
+                references Test {
+                    scope Rule1 { }
+                }
         """.trimIndent()
 
         val expected = crossReferenceDomain("Test") {
@@ -212,8 +214,10 @@ class test_CrossReferenceLanguage {
             """.trimIndent()
 
         val sentence = """
-            namespace test.Test
-                scope RuleX { }
+            namespace test
+                references Test {
+                    scope RuleX { }
+                }
         """.trimIndent()
 
         val expected = crossReferenceDomain("Test") {
@@ -224,7 +228,7 @@ class test_CrossReferenceLanguage {
         val expIssues = setOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(30, 11, 2, 5, null), ReferencesIssues.REF_011_TYPE_NOT_FOUND.code,
+                InputLocation(51, 15, 3, 5, null), ReferencesIssues.REF_011_TYPE_NOT_FOUND.code,
                 "Scope type 'RuleX' not found", ReferencesIssues.REF_011_TYPE_NOT_FOUND.hint
             )
         )
@@ -244,9 +248,11 @@ class test_CrossReferenceLanguage {
             """.trimIndent()
 
         val sentence = """
-            namespace test.Test
-                scope Rule1 {
-                    identify Rule2 by rule3
+            namespace test
+                references Test {
+                    scope Rule1 {
+                        identify Rule2 by rule3
+                    }
                 }
         """.trimIndent()
 
@@ -273,9 +279,11 @@ class test_CrossReferenceLanguage {
             """.trimIndent()
 
         val sentence = """
-            namespace test.Test
-                scope Rule1 {
-                    identify RuleX by rule3
+            namespace test
+                references Test {
+                    scope Rule1 {
+                        identify RuleX by rule3
+                    }
                 }
         """.trimIndent()
 
@@ -290,7 +298,7 @@ class test_CrossReferenceLanguage {
             LanguageIssue(
                 LanguageIssueKind.ERROR,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(55, 18, 3, 5, null), ReferencesIssues.REF_011_TYPE_NOT_FOUND.code,
+                InputLocation(80, 22, 4, 5, null), ReferencesIssues.REF_011_TYPE_NOT_FOUND.code,
                 "Type to identify 'RuleX' not found", ReferencesIssues.REF_011_TYPE_NOT_FOUND.hint
             )
         )
@@ -312,9 +320,11 @@ class test_CrossReferenceLanguage {
 
 
         val sentence = """
-            namespace test.Test
-                scope Rule1 {
-                    identify Rule2 by ruleX
+            namespace test
+                references Test {
+                    scope Rule1 {
+                        identify Rule2 by ruleX
+                    }
                 }
         """.trimIndent()
 
@@ -329,13 +339,13 @@ class test_CrossReferenceLanguage {
             LanguageIssue(
                 LanguageIssueKind.ERROR,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(64, 27, 3, 5, null), ExpressionsIssues.EXP_001_NO_PROPERTY.code,
+                InputLocation(89, 31, 4, 5, null), ExpressionsIssues.EXP_001_NO_PROPERTY.code,
                 "Type 'Rule2' has no property 'ruleX'"
             , ExpressionsIssues.EXP_001_NO_PROPERTY.hint),
             LanguageIssue(
                 LanguageIssueKind.ERROR,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(64, 27, 3, 5, null), ReferencesIssues.REF_013_PROPERTY_NOT_FOUND.code,
+                InputLocation(89, 31, 4, 5, null), ReferencesIssues.REF_013_PROPERTY_NOT_FOUND.code,
                 "In scope for type 'Rule1', 'ruleX' not found for identifying property of 'Rule2'", ReferencesIssues.REF_013_PROPERTY_NOT_FOUND.hint
             )
         )
@@ -356,9 +366,9 @@ class test_CrossReferenceLanguage {
         """.trimIndent()
 
         val sentence = """
-            namespace test.Test
-                refer-to Rule1 by rule2.rule3
-                references {
+            namespace test
+                references Test {
+                    refer-to Rule1 by rule2.rule3
                     in Rule2 {
                         property rule3 refers-to Rule1
                     }
@@ -390,8 +400,8 @@ class test_CrossReferenceLanguage {
         """.trimIndent()
 
         val sentence = """
-            namespace test.Test
-                references {
+            namespace test
+                references Test {
                     in RuleX {
                         property ruleY refers-to RuleZ|RuleW
                     }
@@ -431,11 +441,11 @@ class test_CrossReferenceLanguage {
 
         // rule 9 (REF-072): each referred type needs an identity or a 'refer-to' line; Rule1's only property is the reference itself
         val sentence = """
-            namespace test.Test
-                refer-to Rule1 by 'x'
-                refer-to Rule2 by rule3
-                refer-to Rule3 by 'y'
-                references {
+            namespace test
+                references Test {
+                    refer-to Rule1 by 'x'
+                    refer-to Rule2 by rule3
+                    refer-to Rule3 by 'y'
                     in Rule1 {
                         property rule2 refers-to Rule1|Rule2|Rule3
                     }
@@ -469,8 +479,8 @@ class test_CrossReferenceLanguage {
             """.trimIndent()
 
         val sentence = """
-            namespace test.Test
-                references {
+            namespace test
+                references Test {
                     in Rule2 {
                         property rule3 refers-to AnExternalType1 | AnExternalType2
                     }
@@ -520,11 +530,11 @@ class test_CrossReferenceLanguage {
         }
 
         val sentence = """
-            namespace test.Test
+            namespace test
                 import external
-                refer-to AnExternalType1 by name
-                refer-to AnExternalType2 by name
-                references {
+                references Test {
+                    refer-to AnExternalType1 by name
+                    refer-to AnExternalType2 by name
                     in Rule2 {
                         property rule3 refers-to AnExternalType1 | AnExternalType2
                     }

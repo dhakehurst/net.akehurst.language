@@ -85,9 +85,9 @@ class test_ReferenceResolverSimple_setMerge {
             // a Decl is found by its name and by its value
             referenceStr = CrossReferenceString(
                 """
-                namespace test.model
-                  refer-to Decl by name | value
-                  references {
+                namespace test
+                  references model {
+                    refer-to Decl by name | value
                     in Rule { property used refers-to Decl }
                   }
                 """.trimIndent()

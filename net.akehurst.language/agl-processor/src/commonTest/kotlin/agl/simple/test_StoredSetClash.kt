@@ -89,10 +89,10 @@ class test_StoredSetClash {
             // a Link's identity is the name of the Cls it refers to: known only once the reference is resolved
             referenceStr = CrossReferenceString(
                 """
-                namespace test.model
-                  identify Cls by name
-                  identify Link by target.name
-                  references {
+                namespace test
+                  references model {
+                    identify Cls by name
+                    identify Link by target.name
                     in Link { property target refers-to Cls }
                   }
                 """.trimIndent()

@@ -51,18 +51,18 @@ class test_ReferenceResolverSimple_scopes {
         )
         val referenceStr = CrossReferenceString(
             """
-            namespace test.Test
-                identify Package by id
-                identify Def by id
-                identify Use by id
-                identify Useq by id
-                scope Package {
+            namespace test
+                references Test {
                     identify Package by id
                     identify Def by id
                     identify Use by id
                     identify Useq by id
-                }
-                references {
+                    scope Package {
+                        identify Package by id
+                        identify Def by id
+                        identify Use by id
+                        identify Useq by id
+                    }
                     in Use { property ref refers-to Def }
                     in Useq { property qname refers-to Def }
                 }

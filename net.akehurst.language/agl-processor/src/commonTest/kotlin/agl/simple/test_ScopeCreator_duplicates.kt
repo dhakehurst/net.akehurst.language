@@ -43,10 +43,10 @@ class test_ScopeCreator_duplicates {
         )
         val crossReferenceStr = CrossReferenceString(
             """
-            namespace test.Test
-                identify Block by id
-                scope Block { identify Block by id }
-                references {
+            namespace test
+                references Test {
+                    identify Block by id
+                    scope Block { identify Block by id }
                     in Use { property id refers-to Block }
                 }
         """.trimIndent()

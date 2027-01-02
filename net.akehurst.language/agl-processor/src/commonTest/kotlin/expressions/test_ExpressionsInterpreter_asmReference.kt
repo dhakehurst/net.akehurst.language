@@ -62,9 +62,9 @@ class test_ExpressionsInterpreter_asmReference {
         )
         val referencesStr = CrossReferenceString(
             """
-            namespace test.Test
-                identify Requirement by id
-                references {
+            namespace test
+                references Test {
+                    identify Requirement by id
                     in Link {
                         property target refers-to Requirement
                     }

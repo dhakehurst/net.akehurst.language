@@ -43,6 +43,7 @@ import net.akehurst.language.m2mTransformTest.api.M2mTransformTestDomain
 import net.akehurst.language.m2mTransformTest.processor.M2mTransformTest
 import net.akehurst.language.reference.api.CrossReferenceDomain
 import net.akehurst.language.reference.api.DeclarationsForNamespace
+import net.akehurst.language.reference.asm.ReferencesExtension
 import net.akehurst.language.reference.processor.AglCrossReference
 import net.akehurst.language.style.api.AglStyleDomain
 import net.akehurst.language.style.api.StyleSet
@@ -115,6 +116,53 @@ fun contextFromLanguageDefinition(languageList: Iterable<LanguageDefinition<*, *
         }
     }
     return context
+}
+
+/**
+ * q29b.6: the references definitions of registered languages (other than [exclude]) that [referencesText] extends, with the definitions they extend.
+ * The text is read (parsed, without semantic analysis) for its 'extends' entries that name no definition of the text itself;
+ * only the languages whose references could hold such a definition are built (a language whose references text is given as a string
+ * is built only if that string has a definition of the name).
+ */
+fun extendedCrossReferencesFromRegistry(registry: LanguageRegistry, referencesText: CrossReferenceString?, exclude: LanguageIdentity?): List<DeclarationsForNamespace> {
+    if (null == referencesText || referencesText.value.isBlank()) return emptyList()
+    // cheap check first: no ':' after a definition name, nothing is extended
+    if (Regex("references\\s+\\w+\\s*:").containsMatchIn(referencesText.value).not()) return emptyList()
+    val proc = registry.agl.crossReference.processor ?: return emptyList()
+    val res = proc.process(referencesText.value, Agl.options { semanticAnalysis { enabled(false) } })
+    val domain = res.asm ?: return emptyList()
+    val wanted = ReferencesExtension.extendedNamesNotInText(domain).flatten().distinct()
+    if (wanted.isEmpty()) return emptyList()
+    val found = mutableListOf<DeclarationsForNamespace>()
+    registry.languages.values.filter { it.identity != exclude }.forEach { lang ->
+        val text = lang.crossReferenceString?.value
+        val mayHold = null == text || wanted.any { qn -> Regex("references\\s+${Regex.escape(qn.last.value)}\\b").containsMatchIn(text) }
+        if (mayHold) {
+            lang.crossReferenceDomain?.allDefinitions?.forEach { d -> if (d.qualifiedName in wanted && found.none { it === d }) found.add(d) }
+        }
+    }
+    return ReferencesExtension.withBases(found)
+}
+
+/** the references definitions [definitions] as items of a context (type 'DeclarationsForNamespace'), found by their qualified names */
+fun contextFromCrossReferenceDefinitions(definitions: List<DeclarationsForNamespace>): SentenceContext {
+    val context = SentenceContextAny()
+    definitions.forEach { def ->
+        context.addToScope(null, def.qualifiedName.parts.map { it.value }, QualifiedName(DeclarationsForNamespace::class.simpleName!!), null, def)
+    }
+    return context
+}
+
+/**
+ * the context of a references definition of the language of [processor]: its types (as [contextFromTypesDomain]) and the definitions of other
+ * languages that it extends (q29b.6, [LanguageProcessorConfiguration.crossReferenceExtendedResolver])
+ */
+fun contextForCrossReferences(processor: LanguageProcessor<*, *>): SentenceContext {
+    val extended = (processor as? LanguageProcessorAbstract<*, *>)?.extendedCrossReferenceDefinitions ?: emptyList()
+    return when {
+        extended.isEmpty() -> contextFromTypesDomain(processor.typesDomain)
+        else -> contextFromTypesDomain(processor.typesDomain).union(contextFromCrossReferenceDefinitions(extended))
+    }
 }
 
 fun contextFromLanguageObject(languages: List<LanguageObject<*, *>>): SentenceContext {

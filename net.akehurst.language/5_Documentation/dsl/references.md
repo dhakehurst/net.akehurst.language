@@ -10,10 +10,10 @@ The errors and warnings, with their codes and remedies, are explained in [Refere
 For the [Shapes language](../GETTING_STARTED.md#the-example-language), a connection refers to shapes by name:
 
 ```agl
-namespace example.Shapes
-    identify Circle by name
-    identify Square by name
-    references {
+namespace example
+    references Shapes {
+        identify Circle by name
+        identify Square by name
         in Connection {
             property source refers-to Circle|Square
             property target refers-to Circle|Square
@@ -21,7 +21,12 @@ namespace example.Shapes
     }
 ```
 
-The namespace is the namespace of the types (for types generated from a grammar: `<grammar namespace>.<grammar name>`).
+A references definition is named, inside a namespace, like a grammar. Its qualified name (namespace and name) is the types namespace
+its lines read: for types generated from a grammar, the grammar's qualified name (`example.Shapes` here).
+A namespace `import` brings the type names of another types namespace. If there is no types namespace with the qualified name of the definition
+(for example, the types are in a namespace with a one-part name, such as `namespace drawing`), that is not an error: the lines find their
+types only through the imports, e.g. `namespace refs  import drawing  references Drawing { identify Disc by label }`.
+A definition can extend others, see [Extending references definitions](#extending-references-definitions).
 
 ```kotlin
 val processor = Agl.processorFromStringSimple(
@@ -46,13 +51,13 @@ In the ASM, a resolved reference prints as `source := &{ 'scope:c' : example.Sha
 | `refer-to T by a \| b` | alternatives: the value of the first alternative that has a value (not `$nothing`) is the name of the object, the values of the others are more names for it (the same value is used once). There is no warning when an alternative is `$nothing`. A `|` after `as` or `is` is part of a union type: `e as A \| B` is one alternative, write `(e as A) \| b` for two ([REF-046](../issues/references.md#ref-046)) |
 | `scope T { identify U by expr ... }` | an object of type `T` is a scope; the `U` objects inside it are identified there, not in the root scope. In the block, the `identify` and `refer-to` lines come first, then the `import`/`inherit` lines |
 | `refer-to T by expr in-scope p` | the object is added to the scope reached by the name path `p` (a String, or a List of Strings, evaluated on the object), starting from the scope it would otherwise be added to, instead of to that scope. For a language whose elements name their owner rather than being contained in it (e.g. one statement per sentence: `port power of Heater` is a member of `Heater`). See below |
-| `references { in T { ... } }` | the reference properties of type `T` |
+| `in T { ... }` | the reference properties of type `T` |
 | `property p refers-to A\|B` | property `p` is a reference to an `A` or a `B` |
 | `property p refers-to I` (an interface) | property `p` is a reference to an object of any type that implements `I` (e.g. a metamodel's abstract class `Element`); a target type is a data type, an interface, or a union of those (see `test_ReferenceResolverSimple_refersToInterface`) |
 | `property p refers-to A` (`p` holds a collection of names) | each name in the collection is a reference to an `A`, resolved on its own (e.g. `Dependency.client`, declared `ref var client: OrderedSet<Element>`, given `List<List<String>>`). A collection of Strings only is one qualified name; at least one element must be a qualified name (`List<String>`) or a reference. An unresolved name is an error for that element only; an empty collection has nothing to resolve (see `test_ReferenceResolverSimple_kotlinObjects`) |
-| `type-union N = A\|B` | a name for the union type `A \| B` (see [Union types](types.md#union-types)), unions are structural, so `N` is the same type as `A \| B`; used as `refers-to N` (also with other names: `refers-to N\|C`) and as `of-type N`; a type union may use other type unions. It is a union type of its types (made by the references processor in a types namespace of its own, not added to the language's types domain), so `N` stands for any of its types. Declared with the top-level `identify` lines (before the `scope` blocks), visible in that namespace only |
-| `global-prefix '$'` | (top level, at most one per namespace block) a referring name whose first part is `$` is looked up from the root scopes only, without that part (e.g. KerML/SysML `$::A::B` given as the parts `$`, `A`, `B`; C# `global::System`). It applies to every reference of the namespace block; a name of one part is never global. The prefix must not be a real name part (see `test_ReferenceResolverSimple_globalPrefix`) |
-| `globally-identify T by e` | (top level, at most one per type in a namespace block, optional) the global identity (`semanticQualifiedPath`) of an object of type `T` (or a subtype: the nearest declared type wins, equally near is an error) is the value of `e`, which must have the type `List<String>` (e.g. `List(qualifiedName)`, `List(schema.name, name)`). It is the identity only: where the object is found by name (its scopes) does not change. Without it the identity is deduced from the scopes: the names of the scope-owning objects it is in, outermost first, then its own name. `e` is evaluated after the references are resolved, so it may use them. No value is not an error by itself (the object keeps the deduced identity, or none); it is an error only where a global identity is needed; a declared identity that is also the identity of another object of the sentence is an error (see `test_SemanticAnalyserSimple_globalIdentity`) |
+| `type-union N = A\|B` | a name for the union type `A \| B` (see [Union types](types.md#union-types)), unions are structural, so `N` is the same type as `A \| B`; used as `refers-to N` (also with other names: `refers-to N\|C`) and as `of-type N`; a type union may use other type unions. It is a union type of its types (made by the references processor in a types namespace of its own, not added to the language's types domain), so `N` stands for any of its types. Declared with the top-level `identify` lines (before the `scope` blocks), visible in that references definition and the definitions that extend it |
+| `global-prefix '$'` | (top level, at most one per references definition) a referring name whose first part is `$` is looked up from the root scopes only, without that part (e.g. KerML/SysML `$::A::B` given as the parts `$`, `A`, `B`; C# `global::System`). It applies to every line of the references definition (not to inherited lines, which keep their own); a name of one part is never global. The prefix must not be a real name part (see `test_ReferenceResolverSimple_globalPrefix`) |
+| `globally-identify T by e` | (top level, at most one per type in a references definition, optional) the global identity (`semanticQualifiedPath`) of an object of type `T` (or a subtype: the nearest declared type wins, equally near is an error) is the value of `e`, which must have the type `List<String>` (e.g. `List(qualifiedName)`, `List(schema.name, name)`). It is the identity only: where the object is found by name (its scopes) does not change. Without it the identity is deduced from the scopes: the names of the scope-owning objects it is in, outermost first, then its own name. `e` is evaluated after the references are resolved, so it may use them. No value is not an error by itself (the object keeps the deduced identity, or none); it is an error only where a global identity is needed; a declared identity that is also the identity of another object of the sentence is an error (see `test_SemanticAnalyserSimple_globalIdentity`) |
 | `property p refers-to T by e` | the text of `p` is matched against the value of `e` on each `T` that the reference can see in its scopes, instead of against their names (e.g. `property target refers-to State by shortLabel`). `e` must give a String ([REF-075](../issues/references.md#ref-075)). For a qualified text `a.b` only the last part is matched by `e`. See [Lookup](#lookup) |
 | `property p refers-to T` (`T` has a `globally-identify`) | found through the identity index: the text of `p` is the global identity of the target (see [Lookup](#lookup)). `from` and `refers-to entry` cannot be used then (static errors). A reference that is generated (e.g. by an m2m transform) for such a property has the declared global identity of its target as its text (an error if the target has none); one generated for any other reference property has the absolute scope path of its target (where it is found by name), with the `global-prefix` first when one is declared, so each generated reference reads back (see `test_CreatedObjectIdentity`) |
 | `property p.m(...) refers-to A` | the navigation may end with method calls: the value of the whole expression is looked up, and property `p` becomes the reference (e.g. `property name.removeSurrounding('\'') refers-to A`, where `'a'` and `a` are the same name; for a list of names `name.map({ n -> n.removeSurrounding('\'') })`) |
@@ -69,7 +74,7 @@ with `in Ref { property id refers-to Named }` (a generic rule for every `Ref`) a
 the `id` of the `Ref` in `portRef` is resolved only by the `Connect` rule (also when it is not found there); a `Ref` that no such rule covers uses the generic rule.
 The same holds for a `forall` of a containing element (see `test_ReferenceResolverSimple_specificRuleWins.kt`).
 
-There is at most one `scope T { }` block and one `in T { }` block per type in a namespace,
+There is at most one `scope T { }` block and one `in T { }` block per type in a references definition,
 and a property appears at most once in a block (use `property p when { ... }` to choose between targets); otherwise it is an error.
 A property used for a type `T` (in `identify T`, a `scope T { }` block or an `in T { }` block), and each property after it in a navigation,
 must be a property of the type before it or of a supertype of it, otherwise it is an error (strong typing).
@@ -147,8 +152,8 @@ See `test_ReferenceResolverSimple_tupleField`.
 ### Type names
 
 Each type name written in a references definition (`in`, `scope`, `identify`, `globally-identify`, the members of a `type-union`, `refers-to`, `of-type`) is a reference to a type definition.
-A simple name is looked up in the language's types namespace of the same name as the `namespace` block, then in the namespaces it imports (e.g. of extended or embedded grammars) except std,
-then in the `import`s of the block (std last); a qualified name is looked up as it is.
+A simple name is looked up in the language's types namespace with the qualified name of the references definition, then in the namespaces it imports (e.g. of extended or embedded grammars) except std,
+then in the `import`s of the namespace (std last); a qualified name is looked up as it is.
 The name of a `type-union` refers to the union type made from it, whose alternatives are its types (a type union in it gives a union type in turn).
 The names are resolved by the semantic analysis of the references definition (which reports those not found) and again for the types domain the definition is used with when references are resolved
 (a definition built in code is not analysed).
@@ -262,6 +267,60 @@ A complete worked example (packages, imports, specialization, redefinition, alia
 `agl-processor/src/commonTest/kotlin/agl/simple/test_ReferenceResolverSimple_imports.kt`;
 `inherit named`, `when` on imports and inheritance, and `$owner` are in `test_ReferenceResolverSimple_inheritNamed.kt`; `inherit by-position` in `test_ReferenceResolverSimple_inheritByPosition.kt`;
 `import-into-scope` is in `test_ReferenceResolverSimple_importIntoScope.kt`; method calls at the end of a referring navigation are in `test_ReferenceResolverSimple_referringValue.kt`.
+
+## Extending references definitions
+
+A references definition can extend others, as a grammar extends grammars: `references SysMLv2_1 : net.akehurst.language.kerML.KerMLv1_1 { ... }`.
+A name after `:` is a definition of the same text or of a registered language (simple names are looked up in the namespace, then in its imports).
+Not found is an error ([REF-080](../issues/references.md#ref-080)), and so is a name found more than once, also once in the text and once in the registry
+([REF-081](../issues/references.md#ref-081)); a cycle is an error ([REF-082](../issues/references.md#ref-082)).
+Namespaces do not extend namespaces.
+
+The extending definition has all the lines of the definitions it extends. Each keyed line says one thing about one type:
+
+| Line | Key |
+|---|---|
+| top-level `identify T`, `identify shared T`, `globally-identify T` | the identity of `T` |
+| top-level `refer-to T` | the `refer-to` of `T` |
+| `type-union N` | the union `N` of its own definition (so two definitions can each have a union called `N`) |
+| `identify U` / `refer-to U` in `scope S { }` | that line for `U` in scopes of `S` |
+| `property p ...` in `in T { }`, also in a `forall` | the property path `p` of `T` (inside `forall`s, with their headers) |
+
+`scope S { }` blocks themselves, their `import`/`inherit` lines, `import-into-scope` and `shared T` lines have no key: those of all definitions are added together.
+An own line with the key of an inherited line must be marked `override`, and then replaces it (otherwise [REF-083](../issues/references.md#ref-083));
+`override` on a line that replaces nothing is an error ([REF-084](../issues/references.md#ref-084)), and `override` is written on single lines only,
+not on a `scope` or `in` block ([REF-086](../issues/references.md#ref-086)):
+
+```agl
+namespace example
+    references Base {
+        identify Circle by name
+        in Connection { property source refers-to Circle }
+    }
+    references More : Base {
+        override identify Circle by id
+        in Connection {
+            override property source refers-to Circle|Square
+            property target refers-to Circle|Square
+        }
+    }
+```
+
+Two extended definitions that give different lines with one key are an error, unless the extending definition overrides that line ([REF-085](../issues/references.md#ref-085)).
+A line that takes over from an inherited line with another key, for a type of the extended language (a `refer-to` over an `identify`, a line in a scope over a top-level line,
+a line for a subtype over one for its supertype), is a warning unless it is marked `override` ([REF-087](../issues/references.md#ref-087)).
+`override type-union b.N = ...` replaces the union `N` of the extended definition for the inherited lines too.
+
+An extended definition of another registered language is used as that language built it, shared and read-only, with the types namespaces its lines use:
+those namespaces become part of the extending language's types, before its transform is built, so its own types definition must not have a copy of them
+([REF-091](../issues/references.md#ref-091)). A line that gives a target to a property of such a shared type may refer only to types that conform to the
+property's declared type, and the property must already be `ref` ([REF-088](../issues/references.md#ref-088)).
+`Agl.processorFromStringSimple` looks for extended definitions in `Agl.registry`; `Agl.registerLanguage` builds a folder whose references extend
+a definition of another folder after that folder, from its own files only.
+
+The language uses its target definition: the one named by `crossReference:` in `language.agl-opt` or by `targetCrossReferenceName(..)` in the configuration
+(not found is [REF-089](../issues/references.md#ref-089)); otherwise the definition of the text that no other extends; if there are several, their union,
+as if one definition extended them all.
 
 ## Domains
 

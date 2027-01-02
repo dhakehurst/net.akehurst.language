@@ -50,6 +50,8 @@ class LanguageProcessorConfigurationBuilder<AsmType : Any, ContextType : Any>(
     private var _scannerKind: ScannerKind = base.scannerKind
     private var _targetGrammarName: PossiblyQualifiedName? = base.targetGrammarName
     private var _defaultGoalRuleName: GrammarRuleName? = base.defaultGoalRuleName
+    private var _targetCrossReferenceName: PossiblyQualifiedName? = base.targetCrossReferenceName
+    private var _crossReferenceExtendedResolver: CrossReferenceExtendedResolver<AsmType, ContextType>? = base.crossReferenceExtendedResolver
     private var _scannerResolver: ScannerResolver<AsmType, ContextType>? = base.scannerResolver
     private var _parserResolver: ParserResolver<AsmType, ContextType>? = base.parserResolver
     private var _asmTransformResolver: TransformResolver<AsmType, ContextType>? = base.transformResolver
@@ -66,6 +68,11 @@ class LanguageProcessorConfigurationBuilder<AsmType : Any, ContextType : Any>(
 
     fun targetGrammarName(value: String?) {
         _targetGrammarName = value?.asPossiblyQualifiedName
+    }
+
+    /** the target references definition (q29b.8) */
+    fun targetCrossReferenceName(value: String?) {
+        _targetCrossReferenceName = value?.asPossiblyQualifiedName
     }
 
     fun defaultGoalRuleName(value: String?) {
@@ -138,6 +145,10 @@ class LanguageProcessorConfigurationBuilder<AsmType : Any, ContextType : Any>(
         _crossReferenceModelResolver = func
     }
 
+    fun crossReferenceExtendedResolver(func: CrossReferenceExtendedResolver<AsmType, ContextType>?) {
+        _crossReferenceExtendedResolver = func
+    }
+
     fun syntaxAnalyserResolver(func: SyntaxAnalyserResolver<AsmType, ContextType>?) {
         _syntaxAnalyserResolver = func
     }
@@ -174,6 +185,7 @@ class LanguageProcessorConfigurationBuilder<AsmType : Any, ContextType : Any>(
         return LanguageProcessorConfigurationEmpty<AsmType, ContextType>(
             targetGrammarName = _targetGrammarName,
             defaultGoalRuleName = _defaultGoalRuleName,
+            targetCrossReferenceName = _targetCrossReferenceName,
             grammarString = _grammarString,
             typesString = _typesString,
             asmTransformString =  _Asm_transformString,
@@ -190,6 +202,7 @@ class LanguageProcessorConfigurationBuilder<AsmType : Any, ContextType : Any>(
             transformResolver = _asmTransformResolver,
             //        _asmFactoryResolver,
             crossReferenceResolver = _crossReferenceModelResolver,
+            crossReferenceExtendedResolver = _crossReferenceExtendedResolver,
             syntaxAnalyserResolver = _syntaxAnalyserResolver,
             semanticAnalyserResolver = _semanticAnalyserResolver,
             formatResolver = _formatModelResolver,

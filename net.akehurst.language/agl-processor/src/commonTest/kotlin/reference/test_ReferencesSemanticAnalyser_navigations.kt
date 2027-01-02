@@ -63,10 +63,10 @@ class test_ReferencesSemanticAnalyser_navigations {
         }
 
         fun refs(lines: String, refLines: String = "") = """
-            namespace test.Test
-                identify Block by id
-                $lines
-                references {
+            namespace test
+                references Test {
+                    identify Block by id
+                    $lines
                     in Use { property id refers-to Block $refLines }
                     in Imp { property id refers-to Block }
                     in Target { property id refers-to Block }
