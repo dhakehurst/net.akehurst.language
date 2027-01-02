@@ -57,7 +57,9 @@ data class M2MTransformResult(
     /** #93: the objects given in the target domain (the existing target model), in their order */
     val existingTargets: List<TypedObject> = emptyList(),
     /** DP58e X6: targets of called bindings that no object of the target model contains; they are top-level objects of the model, after the others */
-    val unownedTargets: List<TypedObject> = emptyList()
+    val unownedTargets: List<TypedObject> = emptyList(),
+    /** DP99a: objects built to replace a partner of another type whose replacement failed (the old object stands at its place): not in the model */
+    val withdrawnTargets: List<TypedObject> = emptyList()
 ) {
     /**
      * the target model after the transform: the objects given in the target domain ([existingTargets]), then the targets of the top rules that are not among them
@@ -109,7 +111,7 @@ data class M2MTransformResult(
                     sameHash.add(b); res.add(b)
                 }
             }
-            return res
+            return if (withdrawnTargets.isEmpty()) res else res.filter { r -> withdrawnTargets.none { it.untyped === r.untyped } }
         }
 
     fun asString(indent: Indent = Indent()): String {

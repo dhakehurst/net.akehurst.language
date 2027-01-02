@@ -1013,6 +1013,8 @@ class M2mPatternExecutorCombined(
         val placeContainer = fromCaller?.first ?: placeOwner?.let { evc.getOrInParent(it.first) }?.takeIf { accessorMutator.isNothing(it).not() }
         val placeProperty = fromCaller?.second ?: placeOwner?.second
         var identified = false
+        // DP99a: the partner by identity of another runtime type that the object built here replaces (deletion switch on)
+        var replacing: TypedObject? = null
         val isTopRoot = isRootObject && null != rootTopCandidates && null == fromCaller
         if (isTopRoot && null == boundVar && null != placeContainer && null != placeProperty) {
             rootOwnPlace = Pair(placeContainer, placeProperty)
@@ -1049,6 +1051,11 @@ class M2mPatternExecutorCombined(
                     is PartnerAnswer.Found -> answer.partner
                     is PartnerAnswer.None -> {
                         identified = answer.identified
+                        null
+                    }
+                    is PartnerAnswer.Replace -> {
+                        identified = true
+                        replacing = answer.old
                         null
                     }
                     is PartnerAnswer.Failed -> {
@@ -1102,6 +1109,9 @@ class M2mPatternExecutorCombined(
                 evc.setNamedValue(objVarName, existingElement)
                 existingElement
             }
+
+            // DP99a: the object that replaces the partner of another type is built at once
+            null != replacing -> objectTemplateConstructFresh(evc, tplType, conArgTemplates, objVarName, createStructureValue)
 
             // Try harvest source first if it exists
             shouldHarvestFromSource && harvestSourceParentName != null && harvestSourcePropName != null -> {
@@ -1199,6 +1209,7 @@ class M2mPatternExecutorCombined(
                 partners.isExisting(resolvedObj) -> partners.matched(resolvedObj)
                 else -> partners.built(resolvedObj, placeContainer)
             }
+            replacing?.let { partners.replaced(it, resolvedObj) }
             if (isTopRoot && partners.isExisting(resolvedObj).not()) partners.builtForTop(resolvedObj, placeContainer, placeProperty)
         }
         evc.setNamedValue(lhsFullName, resolvedObj)
