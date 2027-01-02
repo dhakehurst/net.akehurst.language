@@ -1703,7 +1703,10 @@ class ExpressionTypeResolver(
         val rhsNothing = rhs == StdLibDefault.NothingType
         // an operand whose type is not known (already reported) is not checked
         val unknown = (lhsNothing.not() && null == lhs.resolvedDefinitionOrNull) || (rhsNothing.not() && null == rhs.resolvedDefinitionOrNull)
-        val nullable = lhsNothing || rhsNothing || lhs.isNullable || rhs.isNullable
+        // Q25 (David 1 Jan 2027, Part II T-Op): an operand typed by a type parameter counts as nullable, since the parameter may be
+        // instantiated with a nullable type and the body is typed once for every instantiation ('x: T', '"v=" + x' is String?);
+        // a union with a type-parameter alternative at the top level is split into its alternatives before this (see typeOfInfixOperator)
+        val nullable = lhsNothing || rhsNothing || lhs.isNullable || rhs.isNullable || lhs is TypeParameterReference || rhs is TypeParameterReference
         fun result(t: TypeInstance) = if (nullable) t.nullable() else t
         // an operand is a T: of type T or T?, or \$nothing
         fun isA(t: TypeInstance, st: TypeInstance) = t == StdLibDefault.NothingType || (null != t.resolvedDefinitionOrNull && t.notNullable().conformsTo(st))

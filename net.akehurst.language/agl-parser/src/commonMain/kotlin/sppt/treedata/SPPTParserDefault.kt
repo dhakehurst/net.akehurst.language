@@ -310,7 +310,7 @@ internal class TreeParser(
         val rrs = this.runtimeRuleSetInUse.pop()
         val treeData = this.treeDataStack.pop()
         val gr = rrs.goalRuleFor[userGoalNode.rule]!!
-        val pseudoRoot = CompleteTreeDataNode(gr, userGoalNode.startPosition, userGoalNode.nextInputPosition, userGoalNode.nextInputNoSkip, RulePosition.OPTION_NONE,emptyList())
+        val pseudoRoot = CompleteTreeDataNode(gr, userGoalNode.startPosition, userGoalNode.nextInputPosition, userGoalNode.nextInputNoSkip, RulePosition.OPTION_NONE)
         treeData.setChildren(pseudoRoot, listOf(userGoalNode), false)
         treeData.setRootTo(pseudoRoot)
         return treeData
@@ -318,18 +318,18 @@ internal class TreeParser(
 
     private fun emptyLeaf(startPosition: Int, nextInputPosition: Int): CompleteTreeDataNode {
         val terminalRule = RuntimeRuleSet.EMPTY
-        return CompleteTreeDataNode(terminalRule, startPosition, nextInputPosition, nextInputPosition, RulePosition.OPTION_NONE,emptyList())
+        return CompleteTreeDataNode(terminalRule, startPosition, nextInputPosition, nextInputPosition, RulePosition.OPTION_NONE)
     }
 
     private fun emptyListLeaf(startPosition: Int, nextInputPosition: Int): CompleteTreeDataNode {
         val terminalRule = RuntimeRuleSet.EMPTY_LIST
-        return CompleteTreeDataNode(terminalRule, startPosition, nextInputPosition, nextInputPosition, RulePosition.OPTION_NONE,emptyList())
+        return CompleteTreeDataNode(terminalRule, startPosition, nextInputPosition, nextInputPosition, RulePosition.OPTION_NONE)
     }
 
     private fun leaf(tag: String, text: String, startPosition: Int, nextInputPosition: Int) {
         _sentenceBuilder.append(text)
         val terminalRule = this.runtimeRuleSetInUse.peek().findTerminalRule(tag)
-        val leaf = CompleteTreeDataNode(terminalRule, startPosition, nextInputPosition, nextInputPosition, RulePosition.OPTION_NONE,emptyList())
+        val leaf = CompleteTreeDataNode(terminalRule, startPosition, nextInputPosition, nextInputPosition, RulePosition.OPTION_NONE)
         childrenStack.peek().add(leaf)
     }
 
@@ -350,18 +350,18 @@ internal class TreeParser(
 
         val tn = when {
             rr.isOptional -> when {
-                children[0].rule.isEmptyTerminal -> CompleteTreeDataNode(rr, startPosition, nextInputPosition, nextInputNoSkip, RulePosition.OPTION_OPTIONAL_EMPTY, emptyList())
-                else -> CompleteTreeDataNode(rr, startPosition, nextInputPosition, nextInputNoSkip, RulePosition.OPTION_OPTIONAL_ITEM, emptyList())
+                children[0].rule.isEmptyTerminal -> CompleteTreeDataNode(rr, startPosition, nextInputPosition, nextInputNoSkip, RulePosition.OPTION_OPTIONAL_EMPTY)
+                else -> CompleteTreeDataNode(rr, startPosition, nextInputPosition, nextInputNoSkip, RulePosition.OPTION_OPTIONAL_ITEM)
             }
             rr.isListSimple -> when {
-                children[0].rule.isEmptyListTerminal -> CompleteTreeDataNode(rr, startPosition, nextInputPosition, nextInputNoSkip, RulePosition.OPTION_MULTI_EMPTY, emptyList())
-                else -> CompleteTreeDataNode(rr, startPosition, nextInputPosition, nextInputNoSkip, RulePosition.OPTION_MULTI_ITEM, emptyList())
+                children[0].rule.isEmptyListTerminal -> CompleteTreeDataNode(rr, startPosition, nextInputPosition, nextInputNoSkip, RulePosition.OPTION_MULTI_EMPTY)
+                else -> CompleteTreeDataNode(rr, startPosition, nextInputPosition, nextInputNoSkip, RulePosition.OPTION_MULTI_ITEM)
             }
             rr.isListSeparated -> when {
-                children[0].rule.isEmptyListTerminal -> CompleteTreeDataNode(rr, startPosition, nextInputPosition, nextInputNoSkip, RulePosition.OPTION_SLIST_EMPTY, emptyList())
-                else -> CompleteTreeDataNode(rr, startPosition, nextInputPosition, nextInputNoSkip, RulePosition.OPTION_SLIST_ITEM_OR_SEPERATOR, emptyList())
+                children[0].rule.isEmptyListTerminal -> CompleteTreeDataNode(rr, startPosition, nextInputPosition, nextInputNoSkip, RulePosition.OPTION_SLIST_EMPTY)
+                else -> CompleteTreeDataNode(rr, startPosition, nextInputPosition, nextInputNoSkip, RulePosition.OPTION_SLIST_ITEM_OR_SEPERATOR)
             }
-            else -> CompleteTreeDataNode(rr, startPosition, nextInputPosition, nextInputNoSkip, lastNodeStart.option, emptyList())
+            else -> CompleteTreeDataNode(rr, startPosition, nextInputPosition, nextInputNoSkip, lastNodeStart.option)
         }
         val isAlternative = this.treeDataStack.peek().childrenFor(tn).isNotEmpty()
         this.treeDataStack.peek().setChildren(tn, children, isAlternative)
@@ -405,7 +405,7 @@ internal class TreeParser(
         val startPosition = emRoot.startPosition
         val nextInputPosition = emRoot.nextInputPosition
         val nextInputNoSkip = emRoot.nextInputNoSkip
-        val leaf = CompleteTreeDataNode(terminalRule, startPosition, nextInputPosition, nextInputNoSkip, RulePosition.OPTION_NONE,emptyList())
+        val leaf = CompleteTreeDataNode(terminalRule, startPosition, nextInputPosition, nextInputNoSkip, RulePosition.OPTION_NONE)
         childrenStack.peek().add(leaf)
         this.treeDataStack.peek().setEmbeddedTreeFor(leaf, embTreeData)
         return embTreeData

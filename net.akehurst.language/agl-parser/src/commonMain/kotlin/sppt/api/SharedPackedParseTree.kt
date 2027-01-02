@@ -25,7 +25,6 @@ interface SpptDataNode {
     val nextInputPosition: Int
     val nextInputNoSkip: Int
     val option: OptionNum
-    val dynamicPriority: List<Int>
 
     /**
      * true for a zero-width leaf of a terminal that parse error recovery inserted (issue #20, RC10):

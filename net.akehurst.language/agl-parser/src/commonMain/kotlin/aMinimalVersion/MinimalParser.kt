@@ -218,8 +218,7 @@ class CompleteNodeForMinimal(
     override val startPosition: Int,
     override val nextInputPosition: Int,
     override val nextInputNoSkip: Int, // not part of definition, just easy way to pass it to SPPF
-    override val option: OptionNum, // not part of definition, just easy way to pass it to SPPF
-    override val dynamicPriority: List<Int>
+    override val option: OptionNum // not part of definition, just easy way to pass it to SPPF
 ) : SpptDataNode {
 
     private val _hashCode_cache = arrayOf(rule, startPosition, nextInputPosition).contentHashCode()
@@ -270,7 +269,7 @@ class MinimalParser private constructor(
             }
         }
 
-        private val GSSNodeForMinimal.complete get() = CompleteNodeForMinimal(this.state.rp.rule, this.sp, this.nip, this.nibs, this.state.rp.option, emptyList()) //TODO: dynamicPriority!
+        private val GSSNodeForMinimal.complete get() = CompleteNodeForMinimal(this.state.rp.rule, this.sp, this.nip, this.nibs, this.state.rp.option)
 
         private fun GraphStructuredStack<GSSNodeForMinimal>.setRoot(
             state: StateForMinimal,
