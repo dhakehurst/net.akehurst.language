@@ -51,14 +51,19 @@ internal data class PrefEntry(val place: RuntimeRule?, val parent: RuntimeRule?)
     override fun toString(): String = "E(${place?.tag ?: "-"},${parent?.tag ?: "-"})"
 }
 
-/** the mark of a complete node: elements of its left-most and right-most spines, its pending entries, the operators it read */
+/**
+ * the mark of a complete node: elements of its left-most and right-most spines, its pending entries, and, for a node whose symbol
+ * cannot reach a named rule, the operators of lines it read ([ops]) and whether it read a terminal that is neither a literal nor an
+ * operator of a line ([foreign]); these are what it can contribute to the operators read by its parent (Def prefrule, C2-3)
+ */
 internal data class PrefMarkComplete(
     val left: Set<PrefElem>,
     val right: Set<PrefElem>,
     val entries: Set<PrefEntry>,
-    val ops: Set<RuntimeRule>
+    val ops: Set<RuntimeRule>,
+    val foreign: Boolean = false
 ) {
-    override fun toString(): String = "PM(L=$left,R=$right${if (entries.isEmpty()) "" else ",E=$entries"}${if (ops.isEmpty()) "" else ",O=${ops.map { it.tag }}"})"
+    override fun toString(): String = "PM(L=$left,R=$right${if (entries.isEmpty()) "" else ",E=$entries"}${if (ops.isEmpty()) "" else ",O=${ops.map { it.tag }}"}${if (foreign) ",F" else ""})"
 }
 
 /**
@@ -82,7 +87,8 @@ internal data class PrefChild(
 /** the mark of an incomplete node that is not a list: the operators read so far and its children */
 internal data class PrefMarkIncomplete(
     val ops: Set<RuntimeRule>,
-    val children: List<PrefChild>
+    val children: List<PrefChild>,
+    val foreign: Boolean = false
 ) {
     override fun toString(): String = "PI(${children.joinToString(" ")}${if (ops.isEmpty()) "" else ",O=${ops.map { it.tag }}"})"
 }
@@ -100,7 +106,8 @@ internal data class PrefMarkList(
     val first: PrefListChild?,
     val last: PrefListChild?,
     val middleLeft: Set<PrefElem>,
-    val middleRight: Set<PrefElem>
+    val middleRight: Set<PrefElem>,
+    val foreign: Boolean = false
 ) {
     companion object {
         val EMPTY = PrefMarkList(emptySet(), null, null, emptySet(), emptySet())

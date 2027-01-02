@@ -182,4 +182,10 @@ object AglGrammarIssues {
 
     /** A preference line is never part of a pair of nodes that the block can compare, nor makes an alternative win by "later line wins", so it has no effect. */
     val GRM_046_PREFERENCE_LINE_NO_EFFECT = LanguageIssueDefinition("GRM-046", "Remove the line, or put it in the block of a rule that the alternative can be an operand of.")
+
+    /**
+     * No node of the alternative that a preference line names can read any of the line's operators: an operator counts only if it is a
+     * leaf of the node, or is read by a child that cannot contain a rule named in a preference block.
+     */
+    val GRM_047_PREFERENCE_OPERATORS_NOT_READ = LanguageIssueDefinition("GRM-047", "Name operators that the alternative reads itself, or through a rule that contains no alternative named in a preference block.")
 }

@@ -572,3 +572,14 @@ A line that makes an alternative of `E` win over another alternative that may re
 so without a pair it still gets the warning. Whether two alternatives may read the same text is judged by their
 first characters, so a line can escape the warning when the two never actually read the same text.
 See [Preference rules](../dsl/grammar.md#preference-rules).
+
+### GRM-047
+
+**No node of the alternative can read the operators of a preference line (warning).**
+Hint: Name operators that the alternative reads itself, or through a rule that contains no alternative named in a preference block.
+
+A line ranks a node by the operators the node reads: its own terminals, and the terminals read by a child whose rule cannot
+contain an alternative named in a preference block (an operator rule such as `OP = '+' | '*'`), when every terminal that child
+read is a literal or an operator of a line of the alternative. An operand, such as `E` in `add = E '+' E`, never contributes its
+operators. A line whose operators no node of its alternative can read in this way never ranks a node, so it does nothing.
+See [Preference rules](../dsl/grammar.md#preference-rules).

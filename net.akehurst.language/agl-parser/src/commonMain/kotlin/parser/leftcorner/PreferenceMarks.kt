@@ -64,17 +64,26 @@ internal class PreferenceMarks(stateSet: ParserStateSet) {
 
     // ---------------- children ----------------
 
-    /** what a parent keeps of the complete [head] as a child, and the operators it contributes to the parent (Def prefrule: operators read) */
-    private fun asChild(head: GrowingNodeIndex): Pair<PrefChild, Set<RuntimeRule>> {
+    /**
+     * what a parent of rule [parent] keeps of the complete [head] as a child, the operators it contributes to the parent and whether
+     * it makes the parent read a foreign terminal (Def prefrule: operators read, repaired 01/01/2027, C2-3). A leaf child is always
+     * read. A node of a symbol that can reach a named rule reads the operators that its children contribute by conditions (i) and (ii);
+     * a node of any other symbol collects all operators of lines read below it and the foreign flag, to hand them to its parent.
+     */
+    private fun asChild(head: GrowingNodeIndex, parent: RuntimeRule): Triple<PrefChild, Set<RuntimeRule>, Boolean> {
         val nonEmpty = head.isEmptyMatch.not()
         val rule = head.state.firstRule
+        val collects = a.passesOperators(parent)
         if (rule.isTerminal) {
-            val ops = if (a.operatorTerminals.contains(rule)) setOf(rule) else emptySet()
-            return Pair(if (nonEmpty) PrefChild.PLAIN else PrefChild.EMPTY, ops)
+            val isOp = a.operatorTerminals.contains(rule)
+            val ops = if (isOp) setOf(rule) else emptySet()
+            val foreign = collects && nonEmpty && isOp.not() && rule.isEmptyTerminal.not() && rule.isEmptyListTerminal.not() && a.isLiteral(rule).not()
+            return Triple(if (nonEmpty) PrefChild.PLAIN else PrefChild.EMPTY, ops, foreign)
         }
-        val m = head.prefMark as? PrefMarkComplete ?: return Pair(if (nonEmpty) PrefChild.PLAIN else PrefChild.EMPTY, emptySet())
-        // the operators read by a child whose item symbol derives a finite set of texts; m.ops is empty for the others
-        return Pair(PrefChild(nonEmpty, m.left, m.right, m.entries), m.ops)
+        val m = head.prefMark as? PrefMarkComplete ?: return Triple(if (nonEmpty) PrefChild.PLAIN else PrefChild.EMPTY, emptySet(), false)
+        val child = PrefChild(nonEmpty, m.left, m.right, m.entries)
+        // m.ops and m.foreign are empty for a child that can reach a named rule: it contributes nothing (condition (i))
+        return if (collects) Triple(child, m.ops, m.foreign) else Triple(child, a.contributes(parent, m.ops, m.foreign), false)
     }
 
     /** the elements with no place yet get the place [place] and the parent rule [parent]: the chain of their node stops here */
@@ -95,26 +104,26 @@ internal class PreferenceMarks(stateSet: ParserStateSet) {
     fun height(head: GrowingNodeIndex, target: ParserState): Any? {
         val rp = target.rulePosition.first()
         val rule = rp.rule as RuntimeRule
-        val (child, ops) = asChild(head)
+        val (child, ops, foreign) = asChild(head, rule)
         val place = head.state.firstRule
         return when {
             rule.isList -> {
                 // the chain of a child stops at a list
                 if (decides(child.entries, place, rule)) return refuse()
                 val lc = if (child.nonEmpty) PrefListChild(false, placed(child.left, place, rule), placed(child.right, place, rule)) else null
-                val m = PrefMarkList(ops, lc, null, emptySet(), emptySet())
+                val m = PrefMarkList(ops, lc, null, emptySet(), emptySet(), foreign)
                 if (target.isAtEnd) completeList(rule, rp.option, m) else m
             }
 
             rule.isOptional -> {
                 if (decides(child.entries, place, rule)) return refuse()
-                completeNonList(rule, rp.option, PrefMarkIncomplete(ops, listOf(child)))
+                completeNonList(rule, rp.option, PrefMarkIncomplete(ops, listOf(child), foreign))
             }
 
             else -> {
                 if (child.nonEmpty && fitsAtOnce(child.entries, place)) return refuse()
                 if (child.nonEmpty && target.isAtEnd.not() && firstOperandRefusedAtHeight(target, child)) return refuse()
-                val m = PrefMarkIncomplete(ops, listOf(child))
+                val m = PrefMarkIncomplete(ops, listOf(child), foreign)
                 if (target.isAtEnd) completeNonList(rule, rp.option, m) else m
             }
         }
@@ -206,14 +215,14 @@ internal class PreferenceMarks(stateSet: ParserStateSet) {
     fun graft(previous: GrowingNodeIndex, head: GrowingNodeIndex, target: ParserState): Any? {
         val rp = target.rulePosition.first()
         val rule = rp.rule as RuntimeRule
-        val (child, ops) = asChild(head)
+        val (child, ops, foreign) = asChild(head, rule)
         val place = head.state.firstRule
         return when {
             rule.isList -> {
                 val pm = previous.prefMark as? PrefMarkList ?: PrefMarkList.EMPTY
                 if (decides(child.entries, place, rule)) return refuse()
                 val sep = rule.isListSeparated && 1 == previous.numNonSkipChildren % 2
-                val m0 = if (ops.isEmpty()) pm else pm.copy(ops = pm.ops + ops)
+                val m0 = if (ops.isEmpty() && foreign.not()) pm else pm.copy(ops = pm.ops + ops, foreign = pm.foreign || foreign)
                 val m = if (child.nonEmpty) {
                     val lc = PrefListChild(sep, placed(child.left, place, rule), placed(child.right, place, rule))
                     when {
@@ -238,7 +247,7 @@ internal class PreferenceMarks(stateSet: ParserStateSet) {
                         c = child.copy(entries = child.entries.filterTo(HashSet()) { null != it.parent })
                     } else if (fitsAtOnce(child.entries, place)) return refuse()
                 }
-                val m = PrefMarkIncomplete(if (ops.isEmpty()) pm.ops else pm.ops + ops, pm.children + c)
+                val m = PrefMarkIncomplete(if (ops.isEmpty()) pm.ops else pm.ops + ops, pm.children + c, pm.foreign || foreign)
                 if (target.isAtEnd) completeNonList(rule, rp.option, m) else m
             }
         }
@@ -298,8 +307,8 @@ internal class PreferenceMarks(stateSet: ParserStateSet) {
         }
     }
 
-    private fun result(left: Set<PrefElem>, right: Set<PrefElem>, entries: Set<PrefEntry>, ops: Set<RuntimeRule>): PrefMarkComplete? =
-        if (left.isEmpty() && right.isEmpty() && entries.isEmpty() && ops.isEmpty()) null else PrefMarkComplete(left, right, entries, ops)
+    private fun result(left: Set<PrefElem>, right: Set<PrefElem>, entries: Set<PrefEntry>, ops: Set<RuntimeRule>, foreign: Boolean): PrefMarkComplete? =
+        if (left.isEmpty() && right.isEmpty() && entries.isEmpty() && ops.isEmpty() && foreign.not()) null else PrefMarkComplete(left, right, entries, ops, foreign)
 
     /** the node of [rule], [option] with the children of [inc] completes: its mark, or [REFUSED] */
     private fun completeNonList(rule: RuntimeRule, option: OptionNum, inc: PrefMarkIncomplete): Any? {
@@ -371,7 +380,7 @@ internal class PreferenceMarks(stateSet: ParserStateSet) {
                 if (lOperand) right = right + PrefElem(rule, option, lam, l, null, null)
             }
         }
-        return result(left, right, entries, if (a.isFinite(rule)) ops else emptySet())
+        return if (a.passesOperators(rule)) result(left, right, entries, ops, inc.foreign) else result(left, right, entries, emptySet(), false)
     }
 
     /** the list node of [rule], [option] with the mark [m] completes: its mark, or [REFUSED] */
@@ -420,6 +429,6 @@ internal class PreferenceMarks(stateSet: ParserStateSet) {
                 if (lOperand) right = right + PrefElem(rule, option, lam, if (lastC.separator) 1 else 0, null, null)
             }
         }
-        return result(left, right, entries, if (a.isFinite(rule)) m.ops else emptySet())
+        return if (a.passesOperators(rule)) result(left, right, entries, m.ops, m.foreign) else result(left, right, entries, emptySet(), false)
     }
 }

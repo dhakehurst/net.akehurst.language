@@ -164,13 +164,17 @@ preference E {
 `a+b/c` parses as `add(a, div(b, c))`, `a/b+c` as `add(div(a, b), c)` and `a+b+c` as `add(add(a, b), c)`.
 Each line is `<alternative> on <terminals> left|right` (associativity).
 
-The block `preference E` compares nodes where an `E` is an operand. An operand is a part of an alternative whose rule matches
-infinitely many texts, such as each `E` in `add = E '+' E`; a terminal, or a rule such as `OP = '+' | '-'`, is not.
+The block `preference E` compares nodes where an `E` is an operand, such as each `E` in `add = E '+' E`.
+An operand is a part of an alternative that is a rule; a part such as `OP = '+' | '-'` is a rule too, but no node named in a
+block can stand there, so it is never compared.
 A node of an earlier line is not taken as the first or last operand of a node of a later line.
 For two nodes of the same line, `left` nests them on the left (`(a+b)+c`) and `right` on the right (`a^(b^c)` for a line `pow on '^' right`).
 
 The terminals after `on` matter only where several lines name the same alternative: a node takes the line of the operator it read
-(the earliest of those lines, if it read operators of several).
+(the earliest of those lines, if it read operators of several). A node reads its own terminals, and the terminals read by a part
+whose rule cannot contain an alternative named in a preference block (such as `OP = '+' | '*'`), provided each of those is a
+literal or an operator of a line of the alternative: `OP = '+' | '*' | NAME` counts `+` and `*`, but nothing when it read a `NAME`.
+An operand never contributes its terminals. A line whose operators no node of its alternative can read gets a warning (GRM-047).
 
 For an alternative that is a list (`add = [E / '+']2+`), write `add ITEM on '+' left`. The list stays flat: `a+b+c` is one `add`
 with three items, and a node of an earlier line is not taken as its first or last item (for a list with a minimum of at most 2, not as any item).

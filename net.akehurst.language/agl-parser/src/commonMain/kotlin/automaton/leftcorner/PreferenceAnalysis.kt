@@ -286,11 +286,55 @@ internal class PreferenceAnalysis(val runtimeRuleSet: RuntimeRuleSet) {
         nonTerms.filter { r -> reachOf(r).any { sources.contains(it) } }.toSet()
     }
 
-    /** a child with item symbol [item] is an operand: a non-terminal, not embedded, that derives infinitely many texts (Def spine) */
-    fun isOperand(item: RuntimeRule): Boolean = infinite.contains(item)
+    /**
+     * a child with item symbol [item] is an operand: a non-terminal that is not embedded (Def spine; repaired 01/01/2027, C2-3 of the
+     * second parser review; earlier: one that derives infinitely many texts). The fit conditions of a pair do the rest.
+     */
+    fun isOperand(item: RuntimeRule): Boolean = item.isNonTerminal && item.isEmbedded.not() && item.isGoal.not()
 
-    /** [symbol] derives a finite set of texts: the operators that a node of it read are part of its mark (Def prefrule, Def marks) */
-    fun isFinite(symbol: RuntimeRule): Boolean = infinite.contains(symbol).not()
+    /** the symbols that can reach a rule named in a line ([symbol] ⇒* α B β for a named B), the named rules included */
+    private val reachesNamed: Set<RuntimeRule> by lazy {
+        val named = linesByRule.keys
+        val res = HashSet<RuntimeRule>(named)
+        var changed = true
+        val nonTerms = allRules.filter { it.hasRhs && it.isNonTerminal && it.isEmbedded.not() }
+        while (changed) {
+            changed = false
+            for (r in nonTerms) if (res.contains(r).not() && itemsOfRule(r).any { res.contains(it) }) { res.add(r); changed = true }
+        }
+        res
+    }
+
+    /**
+     * a child with item symbol [symbol] can contribute the terminals read in its subtree to the operators read by its parent:
+     * [symbol] cannot reach a rule named in a block (Def prefrule, condition (i)); condition (ii) is checked at the parent ([contributes])
+     */
+    fun passesOperators(symbol: RuntimeRule): Boolean = symbol.isNonTerminal && symbol.isEmbedded.not() && reachesNamed.contains(symbol).not()
+
+    private val _isLiteral = HashMap<RuntimeRule, Boolean>()
+
+    /** [terminal] is a literal: it matches only finitely many strings (Def kwkey) */
+    fun isLiteral(terminal: RuntimeRule): Boolean = _isLiteral.getOrPut(terminal) {
+        when (val rhs = terminal.rhs) {
+            is RuntimeRuleRhsLiteral -> true
+            is RuntimeRuleRhsPattern -> try { net.akehurst.language.regex.agl.regexMatcher(rhs.matchable.expression.escapedForRegex).maxLength >= 0 } catch (e: Throwable) { false }
+            else -> false
+        }
+    }
+
+    private val lineOperatorsOf = HashMap<RuntimeRule, Set<RuntimeRule>>()
+
+    /**
+     * the operators that a child contributes to a node of [parent], when the child read [ops] (the operators of lines it read, a
+     * child that [passesOperators]) and [foreign] (it also read a terminal that is neither a literal nor an operator of any line):
+     * all of [ops] if every terminal it read is a literal or an operator of a line of [parent] (Def prefrule, condition (ii)), else none
+     */
+    fun contributes(parent: RuntimeRule, ops: Set<RuntimeRule>, foreign: Boolean): Set<RuntimeRule> {
+        if (foreign) return emptySet()
+        if (ops.isEmpty()) return ops
+        val own = lineOperatorsOf.getOrPut(parent) { linesByRule[parent]?.flatMap { it.operators }?.toSet() ?: emptySet() }
+        return if (ops.all { isLiteral(it) || own.contains(it) }) ops else emptySet()
+    }
 
     /**
      * Later line wins (PF4, Def refused): the rank of the alternative [option] of a choice node of [choice] in the block of [choice],
@@ -569,24 +613,72 @@ internal class PreferenceAnalysis(val runtimeRuleSet: RuntimeRuleSet) {
             res.add(PreferenceRuleIssue(PreferenceRuleIssue.Kind.ORDER_CYCLE, refs.first(), refs.drop(1)))
         }
 
-        // later line wins (PF4): the line that gives an option of the block's choice its rank decides against another option that may
-        // read the same text and ranks lower (or has no line), so it has an effect
+        // later line wins (PF4, repaired with C2-4/C2-7): a line that can rank the node of an option o of the block's choice (it names the
+        // choice with o, or the rule of o's single item) has an effect if another option may read the same text as o (Def prefblocks)
         for ((choice, block) in blocks) {
             val rhs = choice.rhs as? RuntimeRuleRhsChoice ?: continue
             val opts = rhs.options.indices.map { OptionNum(it) }
-            val decider = opts.associateWith { o -> choiceOptionLine(block, choice, o) }
             for (o in opts) {
-                val d = decider[o] ?: continue
-                val wins = opts.any { o2 ->
-                    o2 != o && (decider[o2]?.let { it.rank < d.rank } ?: true) && maySameText(body(choice, o) ?: emptyList(), body(choice, o2) ?: emptyList())
-                }
-                if (wins) effective.add(d.line.id)
+                val item = body(choice, o)?.singleOrNull()
+                val ranking = block.lines.filter { bl -> (bl.line.rule == choice && bl.line.names(o)) || (null != item && bl.line.rule == item) }
+                if (ranking.isEmpty()) continue
+                val wins = opts.any { o2 -> o2 != o && maySameText(body(choice, o) ?: emptyList(), body(choice, o2) ?: emptyList()) }
+                if (wins) ranking.forEach { effective.add(it.line.id) }
             }
+        }
+
+        // a line k of a rule that has another line k', where a node of the rule can read an operator of both: k can lower the rank of
+        // such a node without being in a pair itself (C2-7), so it gets no warning (over-approximation)
+        for ((_, ls) in lines.groupBy { it.rule }) {
+            if (ls.size < 2) continue
+            for (k in ls) for (k2 in ls) {
+                if (k === k2) continue
+                val opts = namedOptions(k.rule, k.option).filter { o -> namedOptions(k2.rule, k2.option).contains(o) }
+                val readable = opts.flatMap { readableOperators(k.rule, it) }.toSet()
+                if (k.operators.any { readable.contains(it) } && k2.operators.any { readable.contains(it) }) effective.add(k.id)
+            }
+        }
+
+        // a line whose operators no node of the rule it names can read (Def prefrule, C2-3; over-approximation: condition (ii) is not checked)
+        for (o in occs) {
+            val line = o.bl.line
+            val readable = namedOptions(line.rule, line.option).flatMap { readableOperators(line.rule, it) }.toSet()
+            if (line.operators.none { readable.contains(it) }) res.add(PreferenceRuleIssue(PreferenceRuleIssue.Kind.OPERATORS_NOT_READ, o.ref, emptyList()))
         }
 
         // a line that is never part of a pair, nor decides a choice by "later line wins", has no effect
         for (o in occs) {
             if (effective.contains(o.bl.line.id).not()) res.add(PreferenceRuleIssue(PreferenceRuleIssue.Kind.NO_EFFECT, o.ref, emptyList()))
+        }
+        return res
+    }
+
+    /** every terminal below [symbol] (itself if it is a terminal), embedded grammars excluded */
+    private fun terminalsBelow(symbol: RuntimeRule): Set<RuntimeRule> {
+        val res = HashSet<RuntimeRule>()
+        val seen = HashSet<RuntimeRule>()
+        val todo = ArrayDeque(listOf(symbol))
+        while (todo.isNotEmpty()) {
+            val x = todo.removeFirst()
+            if (seen.add(x).not()) continue
+            if (x.isTerminal) res.add(x) else if (x.isEmbedded.not()) itemsOfRule(x).forEach { todo.add(it) }
+        }
+        return res
+    }
+
+    /**
+     * the terminals that a node of [rule] with [option] may read (Def prefrule): its leaf children, and the terminals below a child
+     * whose symbol cannot reach a named rule (condition (i)); an over-approximation, since condition (ii) is not checked
+     */
+    private fun readableOperators(rule: RuntimeRule, option: OptionNum): Set<RuntimeRule> {
+        val items = body(rule, option) ?: listItems(rule)
+        val res = HashSet<RuntimeRule>()
+        for (it in items) {
+            when {
+                it.isTerminal -> res.add(it)
+                passesOperators(it) -> res.addAll(terminalsBelow(it))
+                else -> Unit
+            }
         }
         return res
     }

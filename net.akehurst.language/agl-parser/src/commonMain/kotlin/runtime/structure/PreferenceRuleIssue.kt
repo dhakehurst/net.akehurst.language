@@ -38,6 +38,9 @@ data class PreferenceRuleIssue(val kind: Kind, val at: PreferenceLineRef, val re
         ORDER_CYCLE,
 
         /** WARNING: the line is never part of a pair, nor makes an alternative win by "later line wins", so it has no effect */
-        NO_EFFECT
+        NO_EFFECT,
+
+        /** WARNING: no node of the rule that the line names can read any of the line's operators (Def prefrule, C2-3), so the line never ranks a node */
+        OPERATORS_NOT_READ
     }
 }
