@@ -47,7 +47,7 @@ internal object FamilyTreeMapper {
             val own = rs.family?.toOwn(rule) ?: rule
             val cn = n as? CompleteTreeDataNode
             val versionOf = cn?.versionOf?.let { rs.family?.toOwn(it as RuntimeRule) ?: it }
-            CompleteTreeDataNode(own, n.startPosition, n.nextInputPosition, n.nextInputNoSkip, n.option, n.dynamicPriority, n.isRepair, n.contextTag, versionOf, cn?.versionIs ?: false)
+            CompleteTreeDataNode(own, n.startPosition, n.nextInputPosition, n.nextInputNoSkip, n.option, n.isRepair, n.contextTag, versionOf, cn?.versionIs ?: false)
         }
 
         val r = TreeDataComplete2(td.forStateSetNumber)
