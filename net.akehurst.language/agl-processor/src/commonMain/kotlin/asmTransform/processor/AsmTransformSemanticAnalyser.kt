@@ -1187,6 +1187,12 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                             _locationMap?.get(ass) ?: locationOfRuleName(trr), AsmTransformIssues.ATR_019_DERIVED_PROPERTY_SET,
                             "Property '${st.name.value}.${pd.name.value}' is derived, it cannot be set (in the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}')"
                         )
+                    } else if (pd.isReadOnly && null != net.akehurst.language.types.processor.TypesDefiningExpressions.initialiserOf(pd)) {
+                        // issue #84 (TE5, W15 iv; Part IV modify clauses): an initialised 'val' is set by its initialiser only
+                        _issues.error(
+                            _locationMap?.get(ass) ?: locationOfRuleName(trr), ExpressionsIssues.EXP_154_INITIALISED_VAL_SET,
+                            "Property '${st.name.value}.${pd.name.value}' is a 'val' with an initialiser, so it cannot be set (in the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}')"
+                        )
                     } else if (pd.isIdentity || st is ValueType) {
                         // B25-E check A1 (F6): only the constructor sets an 'idn' property or a property of a value type
                         _issues.error(

@@ -347,7 +347,7 @@ See [Syntax](../dsl/types.md#syntax).
 ### TYP-030
 
 **A property marked `idn` that cannot be part of the identity (error).**
-Hint: Make it a 'val' set by the constructor (a constructor parameter 'val idn p: T'), or remove 'idn' (see 'Equality' in the expressions documentation).
+Hint: Make it a 'val' set by the constructor (a constructor parameter 'val idn p: T') or by an initialiser ('val idn p: T = e'), or remove 'idn' (see 'Equality' in the expressions documentation).
 
 ```
 data Item {
@@ -356,8 +356,9 @@ data Item {
 ```
 
 The `idn` properties of a `data` type decide `==` on its objects, so their values must be known when an object is constructed and never change:
-an `idn` property is a stored `val` set by a constructor parameter, or a derived property implemented in Kotlin. A `var`, a `ref`, a stored property
-that no constructor parameter sets, or a derived property with no Kotlin implementation is an error. See [Equality](../dsl/expressions.md#equality).
+an `idn` property is a stored `val` set by a constructor parameter or by an initialiser, or a derived property with a derivation or implemented in Kotlin.
+A `var`, a `ref`, a stored property that neither a constructor parameter nor an initialiser sets, or a derived property with neither a derivation nor
+a Kotlin implementation is an error. See [Equality](../dsl/expressions.md#equality).
 
 ### TYP-031
 

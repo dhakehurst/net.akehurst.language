@@ -817,6 +817,8 @@ See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-target
 Hint: Declare the property 'var', or remove the object from the target model so that it is built again (see 'Updating existing targets' in the m2m documentation).
 
 A `val` property of an existing object is not changed: the object is left unchanged and nothing more is applied for the binding.
+A `val` that has an initialiser is never set by a template, also on an object the binding builds: a template value other than the initialiser's is
+this error (where the value is known before the build, nothing is built). Give the constructor values that make the initialiser give that value.
 See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets).
 
 ### M2M-118

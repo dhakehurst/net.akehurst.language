@@ -153,4 +153,70 @@ class test_AsmTransform_storeCheck {
         assertEquals(2, atr031.size, proc.allIssues.toString())
         atr031.forEach { assertEquals(AsmTransformIssues.ATR_031_CONSTRUCTOR_ONLY_PROPERTY.hint, it.hint) }
     }
+
+    @Test
+    fun initialised_val_set_in_creation_block_and_modify_clause__EXP_154() {
+        // issue #84 (TE5, W15 iv): only the initialiser sets an initialised 'val'
+        val types = """
+            namespace test.model
+              import std
+              data Unit {
+                cmp var item: List<K>
+              }
+              data K {
+                constructor(n: String)
+                val v: String = n + '!'
+                var w: String = n
+              }
+        """.trimIndent()
+        val trf = """
+            namespace test
+            asm-transform Test {
+                import-types test.model
+                unit: Unit() { item := children as List<K> }
+                item: child[0] as K
+                a: K(n := child[1]) { w := 'set' }
+                b: K(n := child[1]) { v := 'other' }
+                c: K(n := child[1]) { }
+                    modify (${'$'}result) { k: K -> v := 'again' }
+            }
+        """.trimIndent()
+        val proc = Agl.processorFromStringSimple(GrammarString(GRAMMAR), typeStr = TypesString(types), transformStr = AsmTransformString(trf)).processor!!
+        proc.transformDomain // the transform is checked when it is first used
+        val exp154 = proc.allIssues.errors.filter { it.code == ExpressionsIssues.EXP_154_INITIALISED_VAL_SET.code }
+        assertEquals(2, exp154.size, proc.allIssues.toString())
+        assertTrue(exp154.all { it.message.contains("'test.model.K.v'") || it.message.contains("'K.v'") || it.message.contains("'v'") }, exp154.toString())
+    }
+
+    @Test
+    fun modify_clause__property_initialised_val_in_the_runtime_type__not_set() {
+        // issue #84 (TE5) with Part IV L2: the subtype redefines the property as a 'val' with an initialiser
+        val types = """
+            namespace test.model
+              import std
+              data Unit {
+                cmp var item: List<A>
+              }
+              data A {
+                var name: String
+                val p: Any
+                val q: String?
+              }
+              data B : A {
+                val p: String
+              }
+              data C : A {
+                val q: String? = 'init'
+              }
+        """.trimIndent()
+        val proc = Agl.processorFromStringSimple(GrammarString(GRAMMAR), typeStr = TypesString(types), transformStr = AsmTransformString(transform($$"modify ($result.item) { u: A -> q := 'set' }")))
+            .also { assertTrue(it.issues.errors.isEmpty(), it.issues.toString()) }.processor!!
+        val res = proc.process("a x c z")
+        val errors = res.allIssues.errors.toList()
+        assertEquals(listOf(ExpressionsIssues.EXP_149_PROPERTY_NOT_SETTABLE.code), errors.map { it.code }, errors.toString())
+        assertTrue(errors[0].message.contains("initialiser"), errors[0].message)
+        val asm = res.asm!!.asString()
+        assertEquals(1, Regex("q := 'set'").findAll(asm).count(), asm)
+        assertEquals(1, Regex("q := 'init'").findAll(asm).count(), asm)
+    }
 }
