@@ -75,13 +75,28 @@ abstract class SentenceAbstract(
             0 == position -> InputLocation(position, 1, 1, length, identity)
             eolPositions.isEmpty() -> InputLocation(position, position + 1, 1, length, identity)
             else -> {
-                val line = eolPositions.indexOfLast { it < position }
+                val line = indexOfLastEolBefore(position)
                 when (line) {
                     -1 -> InputLocation(position, position + 1, 1, length, identity)
                     else -> locationInLine(line + 1, position, length)
                 }
             }
         }
+    }
+
+    /**
+     * index of the last end-of-line position that is before the given position, -1 if there is none.
+     * Same result as eolPositions.indexOfLast { it < position }, found by binary search (eolPositions is ascending).
+     */
+    private fun indexOfLastEolBefore(position: Int): Int {
+        val eols = eolPositions
+        var low = 0
+        var high = eols.size // first index with eols[index] >= position is in low..high
+        while (low < high) {
+            val mid = (low + high) ushr 1
+            if (eols[mid] < position) low = mid + 1 else high = mid
+        }
+        return low - 1
     }
 
     override fun contextInText(position: Int): String {
