@@ -174,4 +174,20 @@ class test_AglGrammar_asString {
         """
     )
 
+    @Test
+    fun preferenceRule_none() = test(
+        """
+        namespace test
+          grammar Test {
+            skip leaf WS = "\s+" ;
+            expression = ID | less ;
+            less = expression '<' expression ;
+            leaf ID = "[a-z]+" ;
+            preference expression {
+              less on '<' none
+            }
+          }
+        """
+    )
+
 }

@@ -214,6 +214,7 @@ internal class ConverterToRuntimeRules(
             val assoc = when (it.associativity) {
                 Associativity.LEFT -> Assoc.LEFT
                 Associativity.RIGHT -> Assoc.RIGHT
+                Associativity.NONE -> Assoc.NONE
             }
             RuntimePreferenceRule.RuntimePreferenceOption(prec, tgtSpine, optionNum, terminals, assoc)
         }

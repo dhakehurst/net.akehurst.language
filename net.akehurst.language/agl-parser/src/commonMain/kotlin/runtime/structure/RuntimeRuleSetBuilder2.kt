@@ -267,11 +267,15 @@ internal class PrecedenceRuleBuilder(
     private val _rules = mutableListOf<Quad<List<String>, OptionNum, Set<String>, Assoc>>()
 
     /**
-     * indicate that @param ruleName is left-associative
+     * indicate that the nodes of @param spine are not associative: neither nesting of two of them is refused
      */
-   // override fun none(ruleName: String) {
-   //     _rules.add(Quad(ruleName, RulePosition.OPTION_NONE, emptySet(), RuntimePreferenceRule.Assoc.NONE))
-   // }
+    override fun none(spine: List<String>, operatorRuleNames: Set<String>) {
+        _rules.add(Quad(spine, RulePosition.OPTION_NONE, operatorRuleNames, Assoc.NONE))
+    }
+
+    override fun noneOption(spine: List<String>, option: OptionNum, operatorRuleNames: Set<String>) {
+        _rules.add(Quad(spine, option, operatorRuleNames, Assoc.NONE))
+    }
 
     /**
      * indicate that @param ruleName is left-associative

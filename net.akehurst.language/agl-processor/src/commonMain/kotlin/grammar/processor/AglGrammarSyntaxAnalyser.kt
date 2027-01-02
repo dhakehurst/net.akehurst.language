@@ -488,6 +488,7 @@ internal class AglGrammarSyntaxAnalyser(
         val associativity = when (assStr) {
             "left" -> Associativity.LEFT
             "right" -> Associativity.RIGHT
+            "none" -> Associativity.NONE
             else -> error("Internal Error: associativity value '$assStr' not supported")
         }
         return { grm ->
@@ -518,7 +519,7 @@ internal class AglGrammarSyntaxAnalyser(
         return slist.items
     }
 
-    // associativity = 'left' | 'right' ;
+    // associativity = 'left' | 'right' | 'none' ;
     private fun associativity(target: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): String =
         children[0] as String
 

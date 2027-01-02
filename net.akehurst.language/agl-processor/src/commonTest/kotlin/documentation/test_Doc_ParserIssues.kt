@@ -23,6 +23,7 @@ import net.akehurst.language.api.processor.LanguageProcessor
 import net.akehurst.language.issues.api.IssueCollection
 import net.akehurst.language.issues.api.LanguageIssue
 import net.akehurst.language.issues.api.LanguageIssueDefinition
+import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.parser.api.ParseOptions
 import net.akehurst.language.parser.api.ParseStreamListener
 import net.akehurst.language.parser.leftcorner.ParseInterruptDefault
@@ -30,6 +31,7 @@ import net.akehurst.language.parsermessages.ParserIssues
 import net.akehurst.language.sppt.api.SpptDataNode
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
@@ -38,6 +40,9 @@ import kotlin.test.fail
 class test_Doc_ParserIssues {
 
     private companion object {
+        const val HINT_GLUED = "Add a space after '!' (line 1, column 4): it can start a longer token, so it is taken on its own " +
+                "only before a space, and the preference rules may leave no other reading."
+
         val DECLS = """
             namespace example
             grammar Decls {
@@ -85,6 +90,35 @@ class test_Doc_ParserIssues {
     fun PRS_001_with_recovery() {
         val issues = issuesOf(DECLS, "def a def b;") { errorRecoveryMaxRepairs(10) }
         assertIn(ParserIssues.PRS_001_PARSE_FAILED, issues, "Possible fix: insert ';'")
+    }
+
+    @Test
+    fun PRS_001_glued_token() {
+        // parser.md, PRS-001 "A token that can start a longer one"
+        val grammar = """
+            namespace example
+            grammar Glue {
+                skip leaf WS = "\s+" ;
+                S = E '=' v ;
+                E = v | neg | post | cmp ;
+                neg = '-' E ;
+                post = E '!' ;
+                cmp = '-' E '!=' v ;
+                leaf v = "[a-z]+" ;
+                preference E {
+                    neg on '-' left
+                    post on '!' left
+                }
+            }
+        """.trimIndent()
+        val found = assertIn(ParserIssues.PRS_001_PARSE_FAILED, issuesOf(grammar, "-v!=v"), HINT_GLUED)
+        assertEquals(1, found.size)
+        // with error recovery, the hint follows the repair found
+        val rec = issuesOf(grammar, "-v!=v") { errorRecoveryMaxRepairs(10) }.filter { it.code == ParserIssues.PRS_001_PARSE_FAILED.code }
+        assertTrue(rec.isNotEmpty() && rec.all { it.hint?.endsWith(HINT_GLUED) == true }, rec.joinToString("\n"))
+        assertTrue(issuesOf(grammar, "-v! =v").none { it.kind == LanguageIssueKind.ERROR })
+        // without the preference block the text is accepted
+        assertTrue(issuesOf(grammar.substringBefore("preference") + "}", "-v!=v").none { it.kind == LanguageIssueKind.ERROR })
     }
 
     @Test

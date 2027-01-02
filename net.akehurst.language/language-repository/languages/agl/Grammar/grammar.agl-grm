@@ -66,7 +66,7 @@ namespace net.akehurst.language.repository
     choiceNumber = NATURAL | CHOICE_INDICATOR ;
     terminalList = [simpleItem / ',']+ ;
     spine = [nonTerminal / '<-']+ ;
-    associativity = 'left' | 'right' ;
+    associativity = 'left' | 'right' | 'none' ;
     leaf CHOICE_INDICATOR = "EMPTY|ITEM" ;
   }
 

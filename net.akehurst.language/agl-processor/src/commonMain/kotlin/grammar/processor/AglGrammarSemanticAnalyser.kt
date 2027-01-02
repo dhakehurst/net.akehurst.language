@@ -1198,6 +1198,11 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                     po, AglGrammarIssues.GRM_046_PREFERENCE_LINE_NO_EFFECT,
                     "Preference option $line has no effect: a node of the alternative is never compared with another node in this block, nor can it read the same text as a lower ranked alternative"
                 )
+
+                PreferenceRuleIssue.Kind.OPERATORS_NOT_READ -> issueWarn(
+                    po, AglGrammarIssues.GRM_047_PREFERENCE_OPERATORS_NOT_READ,
+                    "Preference option $line: no node of the alternative can read any of its operators, so the line never ranks a node"
+                )
             }
         }
     }

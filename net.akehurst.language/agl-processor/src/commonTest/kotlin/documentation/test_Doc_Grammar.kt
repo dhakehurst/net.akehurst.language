@@ -290,6 +290,24 @@ class test_Doc_Grammar {
     }
 
     @Test
+    fun preference_none() {
+        // grammar.md: "Preference rules", `none` prefers neither nesting: both trees stay and the tree order chooses one
+        val grammar = """
+            namespace example
+            grammar Expr {
+                E = v | less ;
+                less = E '<' E ;
+                leaf v = "[a-z]+" ;
+
+                preference E {
+                    less on '<' none
+                }
+            }
+        """
+        assertEquals("E { less { E { less { E { v : 'a' } '<' E { v : 'b' } } } '<' E { v : 'c' } } }", flat(grammar, "a<b<c"))
+    }
+
+    @Test
     fun preference_list() {
         // grammar.md: "Preference rules", a list alternative stays flat
         val grammar = """
