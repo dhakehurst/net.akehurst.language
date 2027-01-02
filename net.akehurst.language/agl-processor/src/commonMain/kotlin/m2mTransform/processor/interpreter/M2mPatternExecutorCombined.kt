@@ -228,6 +228,9 @@ class M2mPatternExecutorCombined(
         traversePropertyTemplateRhs(false, null, StdLibDefault.NothingType, tgtName, tgtType, template)
     }
 
+    /** DP112b: the number of the expression evaluation whose result a variable of this template holds (0: none, e.g. read from the model) */
+    private val _evaluationOfVariable = mutableMapOf<String, Long>()
+
     fun execute(evc: EvaluationContext, tgtName: String): TypedObject {
         val sorted = executionPlan
         val evcExecution = evc.child()
@@ -371,8 +374,10 @@ class M2mPatternExecutorCombined(
                 val freeVars = expressionFreeVars
                 createStep("$vn := ${template.expression.asString()}", freeVars, listOf(vn), { evc ->
                     evc.setNamedValue(vn, _exprInterp.evaluateExpression(evc, template.expression))
+                    _evaluationOfVariable[vn] = accessorMutator.lastEvaluation
                 }, { evc ->
                     evc.setNamedValue(vn, _exprInterp.evaluateExpressionSuspend(evc, template.expression))
+                    _evaluationOfVariable[vn] = accessorMutator.lastEvaluation
                 })
                 inputs.add(vn)
                 vn
@@ -450,13 +455,16 @@ class M2mPatternExecutorCombined(
             val freeVars = expressionFreeVariableNames(template.expression)
             createStep("$expressionVarName := ${template.expression.asString()}", freeVars, listOf(expressionVarName), { evc ->
                 evc.setNamedValue(expressionVarName, _exprInterp.evaluateExpression(evc, template.expression))
+                _evaluationOfVariable[expressionVarName] = accessorMutator.lastEvaluation
             }, { evc ->
                 evc.setNamedValue(expressionVarName, _exprInterp.evaluateExpressionSuspend(evc, template.expression))
+                _evaluationOfVariable[expressionVarName] = accessorMutator.lastEvaluation
             })
 
             createStep("$lhsFullName := $expressionVarName", listOf(expressionVarName), listOf(lhsFullName)) { evc ->
                 val exprValue = evc.getOrInParent(expressionVarName) ?: error("$expressionVarName not found")
                 evc.setNamedValue(lhsFullName, exprValue)
+                _evaluationOfVariable[lhsFullName] = _evaluationOfVariable[expressionVarName] ?: 0L
             }
         }
 
@@ -789,6 +797,7 @@ class M2mPatternExecutorCombined(
                 evc.setNamedValue(rootExprName, modelValue)
             }
             evc.setNamedValue(lhsFullName, modelValue)
+            _evaluationOfVariable[lhsFullName] = 0L
         } else {
             // FIX: Look up the value from the expression variable ("b"), NEVER the unbound target variable ("r")!
             val sourceValue = evc.getOrInParent(expressionVarName) ?: error("$expressionVarName not found")
@@ -803,6 +812,8 @@ class M2mPatternExecutorCombined(
             }
 
             evc.setNamedValue(lhsFullName, sourceValue)
+            // DP112b: the value is an evaluation's result only when it comes from the expression's own variable, not from an m2m variable
+            _evaluationOfVariable[lhsFullName] = if (expressionVarName.endsWith("\$rhs")) _evaluationOfVariable[expressionVarName] ?: 0L else 0L
         }
     }
 
@@ -844,7 +855,13 @@ class M2mPatternExecutorCombined(
             }
             partners.touched(parent, lhsName, bindingText, value)
         }
-        setProperty(parent, lhsName, value)
+        // DP112b (the definition thread, 1 Jan 2027): this write stores the evaluation's result directly, marked so that no other write counts
+        val storing = accessorMutator.beginStoringResultOf(_evaluationOfVariable[lhsFullName] ?: 0L)
+        try {
+            setProperty(parent, lhsName, value)
+        } finally {
+            accessorMutator.endStoringResultOf(storing)
+        }
     }
 
     /**

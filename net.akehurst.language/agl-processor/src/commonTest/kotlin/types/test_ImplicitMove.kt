@@ -40,6 +40,9 @@ class test_ImplicitMove {
               data Part { }
               data Whole { }
               data Keyed { constructor(cmp val idn key: Part) }
+              data Tag { constructor(cmp val label: Part?) }
+              data Pack { var item: List<TupleType<cmp p: Part>>  var one: TupleType<cmp p: Part>?  var two: List<TupleType<cmp p: Part, cmp q: Part>> }
+              data Labelled { constructor(cmp val tag: Tag)  drv idn k: Part? = tag.label }
               association { end cmp var part: List<Part>  end ref var whole: Whole? }
         """.trimIndent()
 
@@ -325,5 +328,107 @@ class test_ImplicitMove {
         am.setProperty(b, "child", am.list(x))
         am.endEndWriteJournal(mark, false)
         assertEquals(listOf("EXP-158"), codes(issues))
+    }
+
+    // the definition thread (1 Jan 2027): any identity definition that reads the place counts, through any path, not only the owner's own
+    @Test
+    fun a_place_read_through_a_path_by_another_types_identity_keeps_its_part__EXP_158() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        am.beginStep()
+        val p = am.new("Part")
+        val tag = am.new("Tag", mapOf("label" to p)) // a temporary: no Labelled holds it, the declaration decides
+        val bin = am.new("Bin")
+        am.setProperty(bin, "content", p)
+        assertEquals(listOf("EXP-158"), codes(issues))
+        assertTrue(issues.errors.first().message.contains("identity"), issues.toString())
+        assertEquals(listOf(am.u(p)), am.objects(tag, "label"))
+    }
+
+    // DP81a (the definition thread, 1 Jan 2027): the write that made a take-out is undone with it, also in an object built before the caught part
+    @Test
+    fun an_undo_also_undoes_the_write_into_an_older_object__DP81a() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        am.beginStep()
+        val tmp = am.new("Node")
+        val older = am.new("Node") // built before the caught part
+        val y = am.new("Node")
+        val x = am.new("Node")
+        am.setProperty(older, "child", am.list(y))
+        am.setProperty(tmp, "child", am.list(x))
+        val mark = am.beginEndWriteJournal()
+        am.setProperty(older, "child", am.list(x)) // takes x out of tmp
+        assertEquals(emptyList(), am.objects(tmp, "child"))
+        am.endEndWriteJournal(mark, true)
+        assertEquals(listOf(am.u(x)), am.objects(tmp, "child"))
+        assertEquals(listOf(am.u(y)), am.objects(older, "child"))
+        val stepIssues = IssueHolder()
+        am.endOfStep(stepIssues, listOf(older, tmp))
+        assertTrue(stepIssues.errors.isEmpty(), stepIssues.toString())
+    }
+
+    // the definition thread (1 Jan 2027, limit 4): a 'cmp' tuple field is an owned place (Part I, moving out of a temporary)
+    @Test
+    fun a_part_in_a_cmp_tuple_field_moves_and_the_tuple_goes() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        am.beginStep()
+        val tmp = am.new("Pack")
+        val p = am.new("Part")
+        am.setProperty(tmp, "item", am.list(am.createTupleValue(mapOf("p" to p))))
+        val bin = am.new("Bin")
+        am.setProperty(bin, "content", p)
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+        assertEquals(emptyList(), am.objects(tmp, "item"))
+        assertEquals(listOf(am.u(p)), am.objects(bin, "content"))
+    }
+
+    @Test
+    fun a_single_tuple_place_is_unset() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        am.beginStep()
+        val tmp = am.new("Pack")
+        val p = am.new("Part")
+        am.setProperty(tmp, "one", am.createTupleValue(mapOf("p" to p)))
+        val bin = am.new("Bin")
+        am.setProperty(bin, "content", p)
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+        assertEquals(emptyList(), am.objects(tmp, "one"))
+    }
+
+    @Test
+    fun a_part_in_a_cmp_tuple_field_of_an_earlier_step_is_owned__EXP_158() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        am.beginStep()
+        val a = am.new("Pack")
+        val p = am.new("Part")
+        am.setProperty(a, "item", am.list(am.createTupleValue(mapOf("p" to p))))
+        am.endOfStep(IssueHolder(), listOf(a))
+        am.beginStep()
+        val bin = am.new("Bin")
+        am.setProperty(bin, "content", p)
+        assertEquals(listOf("EXP-158"), codes(issues))
+        assertEquals(emptyList(), am.objects(bin, "content"))
+    }
+
+    @Test
+    fun parts_lost_with_a_tuple_are_reported__EXP_159() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        am.beginStep()
+        val kept = am.new("Pack")
+        val p = am.new("Part")
+        val q = am.new("Part")
+        am.setProperty(kept, "two", am.list(am.createTupleValue(mapOf("p" to p, "q" to q))))
+        val bin = am.new("Bin")
+        am.setProperty(bin, "content", p)
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+        val stepIssues = IssueHolder()
+        am.endOfStep(stepIssues, listOf(kept, bin))
+        assertEquals(listOf("EXP-159", "EXP-159"), codes(stepIssues))
+        assertTrue(stepIssues.errors.any { it.message.contains("lost") }, stepIssues.toString())
     }
 }

@@ -330,6 +330,22 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
     fun endEndWriteJournal(mark: Int, undo: Boolean) {}
 
     /**
+     * DP112b: the number of the last outermost expression evaluation (the outermost part of [beginEndWriteJournal]) made through this
+     * accessor-mutator (any of its fronts), 0 if none; an m2m run gives it to [storingResultOf] for the write that stores that evaluation's result
+     */
+    val lastEvaluation: Long get() = 0L
+
+    /**
+     * DP112b: the writes made until [endStoringResultOf] store the result of the expression evaluation [evaluation] (from [lastEvaluation])
+     * directly; in an m2m run a part may move in them as inside the evaluation. 0: they store no evaluation's result. Returns a mark for
+     * [endStoringResultOf].
+     */
+    fun beginStoringResultOf(evaluation: Long): Long = 0L
+
+    /** DP112b: the end of the writes started by [beginStoringResultOf], which gave [mark] */
+    fun endStoringResultOf(mark: Long) {}
+
+    /**
      * End of a step (Part I, Def. Domains; GL10: processing one sentence, or one m2m check or enforce run), after resolution and m2m deletion:
      * the tests of the end of a step are made on what this accessor-mutator wrote during the step (DP78a: a non-nullable single-valued
      * association end that the step emptied, or that is on an object the step built, and that is still empty, is an ERROR), and the step's

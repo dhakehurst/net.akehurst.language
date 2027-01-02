@@ -249,4 +249,20 @@ class test_TypesDomain_definingExpressionChecks {
     fun inherited_initialiser_parameter_type_per_constructor() = assertRaises(
         TypesIssues.TYP_047_INITIALISER_PARAMETER_MISSING, "interface Base {\n  val a: Integer = n\n}\ndata A : Base {\n  constructor(n: Integer)\n  constructor(m: Integer)\n}"
     )
+
+    // Q25 (David 1 Jan 2027, Part II T-Op): an operand typed by a type parameter counts as nullable for the operator's result
+    @Test
+    fun operator_on_type_parameter_operand_is_nullable() = assertRaisesCode(
+        "EXP-026", "data Box<T> {\n  constructor(val x: T)\n  drv s: String = 'v=' + x\n}"
+    )
+
+    @Test
+    fun operator_on_type_parameter_operand_nullable_declared() = assertNoErrors(
+        "data Box<T> {\n  constructor(val x: T)\n  drv s: String? = 'v=' + x\n}"
+    )
+
+    @Test
+    fun operator_on_nullable_instantiation_of_type_parameter() = assertNoErrors(
+        "data Box<T> {\n  constructor(val x: T)\n  drv s: String? = 'v=' + x\n}\ndata User {\n  constructor(cmp val b: Box<Integer?>)\n  drv t: String? = b.s\n}"
+    )
 }

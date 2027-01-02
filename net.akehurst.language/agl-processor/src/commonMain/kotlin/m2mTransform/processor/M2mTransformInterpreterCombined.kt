@@ -3644,15 +3644,19 @@ class M2mTransformInterpreterCombined(
         partner: TypedObject, assignments: List<net.akehurst.language.expressions.api.VariableAssignmentStatement>, evc: EvaluationContext
     ): Boolean {
         val og = m2mExecution.targetAccessorMutator
-        val values = assignments.associate { a -> Pair(a.variable.name, evaluate(m2mExecution, og, evc, a.rhs)) }
-        return updateMappingPartnerValues(m2mExecution, partner, values, mappingBindingText(m2mExecution, rule, source))
+        // DP112b: the evaluation whose result each value is, for the write that stores it
+        val evaluations = mutableMapOf<String, Long>()
+        val values = assignments.associate { a -> Pair(a.variable.name, evaluate(m2mExecution, og, evc, a.rhs).also { evaluations[a.variable.name] = og.lastEvaluation }) }
+        return updateMappingPartnerValues(m2mExecution, partner, values, mappingBindingText(m2mExecution, rule, source), evaluations)
     }
 
     /**
      * #93: gives the existing [partner] the [values]: one it already has is not changed; a differing 'val' is the Q11 ERROR (M2M-117);
      * another binding's different value is the F13 ERROR (M2M-118). False after an ERROR (nothing more is set).
      */
-    private fun updateMappingPartnerValues(m2mExecution: M2mTransformExecution, partner: TypedObject, values: Map<String, TypedObject>, bindingText: String): Boolean {
+    private fun updateMappingPartnerValues(
+        m2mExecution: M2mTransformExecution, partner: TypedObject, values: Map<String, TypedObject>, bindingText: String, evaluations: Map<String, Long> = emptyMap()
+    ): Boolean {
         val partners = m2mExecution.targetPartners ?: return true
         val og = m2mExecution.targetAccessorMutator
         val type = og.typeFor(og.untyped(partner), partner.type)
@@ -3671,7 +3675,13 @@ class M2mTransformInterpreterCombined(
                 return false
             }
             partners.touched(partner, name, bindingText, value)
-            og.setProperty(partner, name, value)
+            // DP112b: the write that stores an evaluation's result directly
+            val storing = og.beginStoringResultOf(evaluations[name] ?: 0L)
+            try {
+                og.setProperty(partner, name, value)
+            } finally {
+                og.endStoringResultOf(storing)
+            }
         }
         return true
     }
