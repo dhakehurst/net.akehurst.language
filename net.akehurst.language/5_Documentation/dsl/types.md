@@ -169,7 +169,10 @@ An *initialiser* is evaluated when the object is created, before the object exis
 properties initialised before it, those of the supertypes first, then the type's own in the order written. Reading a property initialised later,
 itself, or a property that is not initialised is an error ([TYP-046](../issues/types.md#typ-046)). Each constructor parameter an initialiser reads
 (also one inherited from a supertype) must be a parameter of every constructor of the type created ([TYP-047](../issues/types.md#typ-047)).
-A redefined property is initialised once, by the redefinition's initialiser. An initialised `val` is never set by anything else.
+A redefined property is initialised once, by the redefinition's initialiser. An initialised `val` is never set by anything else: setting it in a
+creation block, an asm-transform rule, a modify rule or a modify clause is an error ([EXP-154](../issues/expressions.md#exp-154),
+[EXP-149](../issues/expressions.md#exp-149)), and an m2m template only compares it
+(see [Updating existing targets](m2m-transform.md#updating-existing-targets)).
 
 A type that inherits different expressions for one member (two supertypes with different derivations, bodies or initialisers, neither redefining the
 other, or one declaration under different type arguments) must redefine the member ([TYP-049](../issues/types.md#typ-049)).

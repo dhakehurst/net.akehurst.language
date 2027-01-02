@@ -58,8 +58,14 @@ class test_m2mTransform_initialisedVal {
                 val kind: String = 'disc'
                 var size: String?
                 cmp val mark: Mark = Mark() { }
+                cmp val marks: List<Mark> = List(Mark() { })
+                cmp val keys: List<Key> = List(Key(key := 'k') { })
               }
               data Mark {
+                var size: String?
+              }
+              data Key {
+                constructor(val idn key: String)
                 var size: String?
               }
         """.trimIndent()
@@ -192,5 +198,48 @@ class test_m2mTransform_initialisedVal {
         val res = run(targetGraph(), rules2, "circle c r 7")
         assertTrue(codes(res).contains("M2M-117"), res.issues.toString())
         assertEquals(0, res.targets.size, text(res).toString())
+    }
+
+    @Test
+    fun bare_variable_as_the_value__not_computable() {
+        // A7: a variable that stands alone as the template's value and that nothing else gives is not bound from the initialiser's value
+        val res = run(targetGraph(), rules("kind == k  size == r"), "circle c r 5")
+        assertTrue(codes(res).contains("M2M-015"), res.issues.toString())
+        assertEquals(0, res.targets.size, text(res).toString())
+    }
+
+    @Test
+    fun collection_template__element_with_identity_the_initialiser_made_is_updated() {
+        // DP122a, T1: elements that the initialiser gave count for this template as elements that were there before; step 6 finds it by its identity
+        val res = run(targetGraph(), rules("keys == [ k: Key { key == 'k'  size == r } ]"), "circle c r 5")
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertEquals(1, res.targets.size, text(res).toString())
+        val keys = (res.targets[0].untyped as AsmStructure).getProperty(PropertyValueName("keys")) as List<*>
+        assertEquals(1, keys.size, text(res).toString())
+        assertEquals("5", (keys[0] as AsmStructure).getProperty(PropertyValueName("size")).toString())
+    }
+
+    @Test
+    fun collection_template__element_without_identity_that_matches_the_whole_template_is_kept() {
+        // DP122a, T1: an element without identity is reused where it already matches the whole template, as for a plain 'val' of a found partner
+        val res = run(targetGraph(), rules("marks == [ m: Mark { } ]  size == r"), "circle c r 5")
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        val marks = (res.targets[0].untyped as AsmStructure).getProperty(PropertyValueName("marks")) as List<*>
+        assertEquals(1, marks.size, text(res).toString())
+    }
+
+    @Test
+    fun collection_template__element_without_identity_that_does_not_match__Q11() {
+        // another element would be needed (the one there does not match the whole template): another value of the property itself
+        val res = run(targetGraph(), rules("marks == [ m: Mark { size == r } ]"), "circle c r 5")
+        assertTrue(codes(res).contains("M2M-117"), res.issues.toString())
+        assertEquals(0, res.targets.size, text(res).toString())
+    }
+
+    @Test
+    fun collection_template__another_element__Q11() {
+        // DP122a: an added element needs another value of the property itself
+        val res = run(targetGraph(), rules("keys == [ k: Key { key == 'k' }, k2: Key { key == 'other' } ]"), "circle c r 5")
+        assertTrue(codes(res).contains("M2M-117"), res.issues.toString())
     }
 }

@@ -1300,7 +1300,9 @@ class M2mPatternExecutorCombined(
         // in a single-valued property, the object there is the partner of a template whose type has no identity, 'idn' key or pivots
         val existingElement: TypedObject? = when {
             null == partners || boundVar != null || partner != null || null != aborted -> null
-            null == placeContainer || null == placeProperty || partners.isExisting(placeContainer).not() -> null
+            null == placeContainer || null == placeProperty -> null
+            // DP122a, T1: what the initialiser gave an initialised 'val' counts for this template as there before, also on an object built in this run
+            partners.isExisting(placeContainer).not() && isInitialisedVal(placeContainer, placeProperty).not() -> null
             else -> {
                 val col = harvestRead(placeContainer, placeProperty, getProperty)
                 val elements = mutableListOf<TypedObject>()
