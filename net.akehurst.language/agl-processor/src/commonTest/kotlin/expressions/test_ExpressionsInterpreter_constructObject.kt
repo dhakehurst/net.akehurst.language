@@ -90,7 +90,7 @@ class test_ExpressionsInterpreter_constructObject {
             Mode.SUSPEND -> ExpressionsInterpreterOverTypedObjectCombined(og).evaluateStrSuspend(evc, "Node() { label := 'l' }")
         }
         assertTrue(og.isNothing(actual), actual.toString())
-        assertTrue(issues.errors.any { it.message.contains("has no declared constructor with 0 parameters") }, issues.toString())
+        assertTrue(issues.errors.any { it.code?.value == "EXP-123" && it.message.contains("Constructor not found for") }, issues.toString())
     }
 
     @Test

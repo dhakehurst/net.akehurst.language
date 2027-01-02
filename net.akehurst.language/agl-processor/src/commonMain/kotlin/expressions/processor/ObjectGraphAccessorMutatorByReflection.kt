@@ -1341,7 +1341,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
 
     override fun endEndWriteJournal(mark: Int, undo: Boolean) {
         val (takeOutMark, allocationMark) = _takeOutMarks.removeLast()
-        _endWriteJournal.end(mark, undo, associationEndStore)
+        // Q28: only links that reach an object that existed before the part are undone; links between two objects built meanwhile stay
+        _endWriteJournal.end(mark, undo, associationEndStore) { o -> (core.allocation[o] ?: 0L) > allocationMark }
         if (undo) undoTakeOuts(takeOutMark, allocationMark)
         _journalDepth--
         core.evaluationDepth--

@@ -22,6 +22,7 @@ import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
 import net.akehurst.language.api.processor.TypesString
 import net.akehurst.language.asm.simple.AnyExt.asString
 import net.akehurst.language.base.api.QualifiedName
+import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
@@ -80,6 +81,10 @@ class test_PartII_Q26_Q31 {
             val t = ExpressionTypeResolver(td, td.findNamespaceOrNull(QualifiedName("test"))!!, issues, true).typeOfExpressionStr(expression, holder)
             return Pair(t, issues)
         }
+
+        /** the names of the alternatives of a union type (or of the type itself) */
+        fun alternativeNames(t: TypeInstance): Set<String> =
+            t.signature(null, 0).removeSuffix("?").trim('(', ')').split("|").map { it.trim().removeSuffix("?").substringAfterLast('.') }.toSet()
 
         fun eval(expression: String): Pair<String, IssueHolder> {
             val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
@@ -145,6 +150,36 @@ class test_PartII_Q26_Q31 {
     }
 
     @Test
+    fun q29_string_plus_nothing_is_nullable_string() {
+        val (t, issues) = typeOf("'a' + \$nothing")
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+        assertEquals(StdLibDefault.String.nullable(), t)
+    }
+
+    @Test
+    fun b18_nothing_plus_integer_is_the_join_of_the_selected_results() {
+        val (t, issues) = typeOf("\$nothing + 1")
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+        assertTrue(t.isNullable, t.toString())
+        assertEquals(setOf("Integer", "Real", "String"), alternativeNames(t))
+    }
+
+    @Test
+    fun b18_integer_plus_nothing_is_integer_or_real() {
+        val (t, issues) = typeOf("1 + \$nothing")
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+        assertTrue(t.isNullable, t.toString())
+        assertEquals(setOf("Integer", "Real"), alternativeNames(t))
+    }
+
+    @Test
+    fun b18_nothing_less_than_integer_is_nullable_boolean() {
+        val (t, issues) = typeOf("\$nothing < 1")
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+        assertEquals(StdLibDefault.Boolean.nullable(), t)
+    }
+
+    @Test
     fun q29_nothing_plus_nothing_is_nothing() {
         val (t, _) = typeOf("\$nothing + \$nothing")
         assertEquals(StdLibDefault.NothingType, t)
@@ -159,25 +194,37 @@ class test_PartII_Q26_Q31 {
         assertEquals("Set(1,2,3)", v.replace(Regex("\\s+"), ""))
     }
 
-    // ---- Q31 (a): absent Real? operand ----
+    // ---- Q31 (a): absent Real? operand; A30 with the operand's static type (the expression is typed first, as a processor does) ----
 
-    @Test
-    fun q31_absent_real_times_zero_is_nothing() {
-        val (v, issues) = eval("(Holder() { }).r * 0")
+    /** [expression] typed on 'Holder', then evaluated on a Holder with nothing set */
+    private fun evalTypedOnHolder(expression: String): String {
+        val parsed = net.akehurst.language.agl.Agl.registry.agl.expressions.processor!!.process(expression).asm!!
+        val typeIssues = IssueHolder(LanguageProcessorPhase.ALL)
+        with(ExpressionTypeResolver(td, td.findNamespaceOrNull(QualifiedName("test"))!!, typeIssues, true)) { parsed.typeOfExpressionFor(holder.type()) }
+        assertTrue(typeIssues.errors.isEmpty(), typeIssues.toString())
+        val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
+        val og = objectGraphSimpleAsm(td, null, issues, LocationMapDefault())
+        val h = og.createStructureValue("test.Holder".asPossiblyQualifiedName, emptyMap())
+        val res = ExpressionsInterpreterOverTypedObjectCombined(og).evaluateExpression(EvaluationContext.ofSelf(h), parsed)
         assertTrue(issues.errors.isEmpty(), issues.toString())
-        assertEquals("\$nothing", v)
+        return res.self.asString()
     }
 
     @Test
-    fun q31_absent_integer_times_zero_is_zero() {
-        val (v, issues) = eval("(Holder() { }).n * 0")
-        assertTrue(issues.errors.isEmpty(), issues.toString())
-        assertEquals("0", v)
-    }
+    fun q31_absent_real_times_zero_is_nothing() = assertEquals("\$nothing", evalTypedOnHolder("r * 0"))
 
     @Test
-    fun q31_absent_real_mod_one_is_nothing() {
-        val (v, _) = eval("(Holder() { }).r % 1")
-        assertEquals("\$nothing", v)
-    }
+    fun a30_absent_integer_times_zero_is_zero() = assertEquals("0", evalTypedOnHolder("n * 0"))
+
+    @Test
+    fun a30_zero_times_absent_integer_is_zero() = assertEquals("0", evalTypedOnHolder("0 * n"))
+
+    @Test
+    fun q31_absent_integer_times_real_zero_is_nothing() = assertEquals("\$nothing", evalTypedOnHolder("n * 0.0"))
+
+    @Test
+    fun a30_absent_integer_mod_one_is_zero() = assertEquals("0", evalTypedOnHolder("n % 1"))
+
+    @Test
+    fun q31_absent_real_mod_one_is_nothing() = assertEquals("\$nothing", evalTypedOnHolder("r % 1"))
 }

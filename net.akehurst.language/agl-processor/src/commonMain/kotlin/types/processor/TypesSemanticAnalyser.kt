@@ -1256,6 +1256,19 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                 ns.ownedTypes.forEach { dtd ->
                     // the supertypes are resolved in the complete domain (with std and the grammar namespaces) when there is one
                     val td = complete?.findTypeByQualifiedNameOrNull(dtd.qualifiedName) ?: dtd
+                    // Q26 (David 2 January 2027, Part II 'Which constructor'): a creation chooses its constructor by the names of its arguments,
+                    // so two constructors with the same set of parameter names can never be told apart
+                    val constructors = when (dtd) {
+                        is DataType -> dtd.constructors
+                        is ValueType -> dtd.constructors
+                        else -> emptyList()
+                    }
+                    constructors.groupBy { c -> c.parameters.map { it.name.value }.toSet() }.filter { it.value.size > 1 }.forEach { (names, same) ->
+                        issues.error(
+                            locationMap?.get(dtd), TypesIssues.TYP_060_SAME_CONSTRUCTOR_NAMES,
+                            "Type '${dtd.name.value}' has ${same.size} constructors with the same parameter names (${names.joinToString()}), so a creation cannot choose between them"
+                        )
+                    }
                     td.supertypes.forEach { st ->
                         val sd = st.resolvedDefinitionOrNull ?: return@forEach
                         val isStd = sd.namespace.qualifiedName == StdLibDefault.qualifiedName

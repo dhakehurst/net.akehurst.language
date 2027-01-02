@@ -627,12 +627,16 @@ Hint: none.
 
 ### EXP-123
 
-**No constructor of the type takes the arguments given (error).**
-Hint: Give the arguments of one of the constructors listed in the message.
+**No constructor of the type takes the arguments given, or several do (error).**
+Hint: Give the arguments of one of the constructors listed in the message (see 'Which constructor' in the types documentation).
 
 ```
 Circle(colour := 'red') { }
 ```
+
+The constructor is chosen by the names of the arguments written: the one whose parameter names include all of them and whose parameters
+without a default are all written. When two constructors fit (their other parameters have defaults), give an argument that tells them apart.
+See [Which constructor](../dsl/types.md#which-constructor).
 
 ### EXP-124
 

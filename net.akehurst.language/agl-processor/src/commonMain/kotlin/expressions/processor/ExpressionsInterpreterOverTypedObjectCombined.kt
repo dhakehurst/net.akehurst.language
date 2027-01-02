@@ -888,11 +888,14 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         else -> null
     }
 
-    /** A30: the zero of the result for an absent operand of number kind [kind] with the number [other]: Integer 0 for two Integers, else Real 0.0; \$nothing if [kind] is not known */
+    /**
+     * A30: the zero of the result for an absent operand of number kind [kind] with the number [other]: Integer 0 for two Integers; otherwise \$nothing,
+     * because the result would not be the same value for every value the operand could have had: with a Real in it, 0.0 and -0.0 differ as values
+     * (Q31, David 2 January 2027: an absent Real? operand gives \$nothing, also in 'x * 0'); \$nothing also if [kind] is not known
+     */
     private fun zeroFor(kind: TypeInstance?, other: TypedObject): TypedObject = when {
-        null == kind -> objectGraph.nothing()
         StdLibDefault.Integer == kind && other.type.conformsTo(StdLibDefault.Integer) -> objectGraph.createPrimitiveValue(StdLibDefault.Integer.qualifiedTypeName, 0L)
-        else -> objectGraph.createPrimitiveValue(StdLibDefault.Real.qualifiedTypeName, 0.0)
+        else -> objectGraph.nothing()
     }
 
     private fun isNumber(v: TypedObject): Boolean = v.type.conformsTo(StdLibDefault.Integer) || v.type.conformsTo(StdLibDefault.Real)
@@ -1031,8 +1034,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         }
 
         "*" -> when {
-            // EP7, A30 (David 28 Dec 2026): 0 * x is 0 for every Integer x and 0.0 for every Real x (a Real is finite),
-            // so an absent operand gives that zero when its static type is Integer? or Real?; otherwise (Nothing, not typed) \$nothing
+            // EP7, A30 (David 28 Dec 2026): 0 * x is 0 for every Integer x, so an absent operand gives 0 when its static type is Integer? and the
+            // other is an Integer 0; with a Real the result could be 0.0 or -0.0 (Q31), and without a static type it could be anything: \$nothing
             objectGraph.isNothing(lhs) && isNumberZero(rhs) -> zeroFor(numberKindOf(staticTypes?.first), rhs)
             objectGraph.isNothing(rhs) && isNumberZero(lhs) -> zeroFor(numberKindOf(staticTypes?.second), lhs)
             objectGraph.isNothing(lhs) || objectGraph.isNothing(rhs) -> objectGraph.nothing()
@@ -2191,40 +2194,37 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             else -> emptyList()
         }
         val declared = { constructors.joinToString { c -> "(${c.parameters.joinToString { p -> "${p.name.value}: ${p.typeInstance.signature(null, 0)}" }})" } }
-        return when {
-            args.isEmpty() -> when {
-                constructors.isEmpty() -> Pair(null, emptyMap())
-                constructors.any { c -> c.parameters.all { null != it.defaultValue } } -> Pair(constructors.first { c -> c.parameters.all { null != it.defaultValue } }, emptyMap())
-                else -> null.also { issueError(expression, ExpressionsIssues.EXP_123_CONSTRUCTOR_NOT_FOUND, "Type '${typeDef.qualifiedName.value}' has no declared constructor with 0 parameters, declared constructors are: ${declared()}") } // EC3
-            }
-
-            else -> {
-                val argsByName = argNames.zip(args).toMap()
-                val byName = constructors.firstOrNull { cons ->
-                    argsByName.keys.all { n -> cons.parameters.any { it.name.value == n } } && cons.parameters.all { p ->
-                        argsByName[p.name.value]?.let { a -> conforms(a, p) } ?: (null != p.defaultValue)
-                    }
-                }
-                when {
-                    null != byName -> Pair(byName, byName.parameters.filter { argsByName.containsKey(it.name.value) }.associate { p -> Pair(p.name.value, argsByName[p.name.value]!!) })
-                    else -> {
-                        val byPosition = constructors.firstOrNull { cons ->
-                            cons.parameters.size >= args.size
-                                    && cons.parameters.zip(args).all { (p, a) -> conforms(a, p) }
-                                    && cons.parameters.drop(args.size).all { null != it.defaultValue }
-                        } ?: run {
-                            // EC3: an issue, not an exception
-                            if (reportNotFound) issueError(
-                                expression, ExpressionsIssues.EXP_123_CONSTRUCTOR_NOT_FOUND,
-                                "Constructor not found for '${typeDef.qualifiedName.value}' with arguments (${argNames.zip(args).joinToString { (n, a) -> "$n: ${a.type.signature(null, 0)}" }}), declared constructors are: ${declared()}"
-                            )
-                            return null
-                        }
-                        Pair(byPosition, byPosition.parameters.zip(args).associate { (pd, a) -> Pair(pd.name.value, a) })
-                    }
-                }
+        // Q26 (David 2 January 2027, Part II 'Which constructor'): the constructor is the one whose parameter names include every argument name
+        // written and whose parameters without a default are all written, as the type resolver chose it; it does not depend on the argument types
+        // or values, nor on the order of declaration (the type resolver reports none or several statically; here they fail the creation)
+        if (constructors.isEmpty()) {
+            return if (args.isEmpty()) Pair(null, emptyMap()) else {
+                if (reportNotFound) issueError(expression, ExpressionsIssues.EXP_123_CONSTRUCTOR_NOT_FOUND, "Type '${typeDef.qualifiedName.value}' declares no constructor, so it takes no arguments (${argNames.joinToString()})")
+                null
             }
         }
+        val argsByName = argNames.zip(args).toMap()
+        val fitting = constructors.filter { cons ->
+            argsByName.keys.all { n -> cons.parameters.any { it.name.value == n } } && cons.parameters.all { p -> argsByName.containsKey(p.name.value) || null != p.defaultValue }
+        }
+        val chosen = fitting.singleOrNull() ?: run {
+            if (reportNotFound) issueError(
+                expression, ExpressionsIssues.EXP_123_CONSTRUCTOR_NOT_FOUND,
+                when {
+                    fitting.isEmpty() -> "Constructor not found for '${typeDef.qualifiedName.value}' with arguments (${argNames.zip(args).joinToString { (n, a) -> "$n: ${a.type.signature(null, 0)}" }}), declared constructors are: ${declared()}"
+                    else -> "${fitting.size} constructors of '${typeDef.qualifiedName.value}' take the arguments (${argNames.joinToString()}), declared constructors are: ${declared()}"
+                }
+            )
+            return null
+        }
+        chosen.parameters.firstOrNull { p -> argsByName[p.name.value]?.let { a -> conforms(a, p).not() } ?: false }?.let { p ->
+            if (reportNotFound) issueError(
+                expression, ExpressionsIssues.EXP_123_CONSTRUCTOR_NOT_FOUND,
+                "Constructor argument '${p.name.value}' of '${typeDef.qualifiedName.value}' has type '${p.typeInstance.withTypeArguments(subst).signature(null, 0)}' but the value has type '${argsByName[p.name.value]!!.type.signature(null, 0)}'"
+            )
+            return null
+        }
+        return Pair(chosen, chosen.parameters.filter { argsByName.containsKey(it.name.value) }.associate { p -> Pair(p.name.value, argsByName[p.name.value]!!) })
     }
 
     /**

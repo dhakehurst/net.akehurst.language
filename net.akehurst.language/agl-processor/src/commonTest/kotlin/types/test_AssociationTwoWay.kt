@@ -262,6 +262,24 @@ class test_AssociationTwoWay {
         assertEquals(listOf(untypedOf(am, c)), am.objects(p1, "car"))
     }
 
+    // Q28 (David 2 January 2027): the undo removes only links that reach an object that existed before; links between two new objects stay
+    @Test
+    fun an_undo_keeps_the_links_between_new_objects__Q28() {
+        val issues = IssueHolder()
+        val am = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        am.beginStep()
+        val c = am.new("Car") // built before the caught part
+        val mark = am.beginEndWriteJournal()
+        val x = am.new("Person")
+        val q = am.new("Car")
+        am.setProperty(x, "car", am.list(c, q))
+        assertEquals(listOf(untypedOf(am, x)), am.objects(c, "owner"))
+        am.endEndWriteJournal(mark, true)
+        assertEquals(emptyList(), am.objects(c, "owner"), "the old car leaves the new person")
+        assertEquals(listOf(untypedOf(am, q)), am.objects(x, "car"), "the link between the two new objects stays")
+        assertEquals(listOf(untypedOf(am, x)), am.objects(q, "owner"))
+    }
+
     @Test
     fun an_emptied_required_end_is_reported_at_the_end_of_the_step__DP78a() {
         val issues = IssueHolder()
