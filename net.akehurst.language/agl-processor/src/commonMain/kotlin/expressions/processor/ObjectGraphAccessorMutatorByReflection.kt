@@ -876,7 +876,6 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         }
         // DP115a, Part III Z5: an object being replaced, or under one, is not given another owned place
         placedWhileReplacedOrNull(placements)?.let { (child, pl) ->
-            writeMade()
             issuePlacedWhileReplaced(child, pl)
             return false
         }
@@ -2064,7 +2063,6 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             }
             // DP115a, Part III Z5: an object being replaced, or under one, is not given another owned place
             placedWhileReplacedOrNull(placements)?.let { (child, pl) ->
-                writeMade()
                 issuePlacedWhileReplaced(child, pl)
                 return nothing()
             }
@@ -2501,7 +2499,6 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                             val placement = listOf(OwnedPlacement(obj, propertyName, children))
                             // DP115a, Part III Z5: an object being replaced, or under one, is not given another owned place
                             placedWhileReplacedOrNull(placement)?.let { (child, pl) ->
-                                writeMade()
                                 issuePlacedWhileReplaced(child, pl)
                                 return
                             }
