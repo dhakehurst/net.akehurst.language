@@ -316,7 +316,7 @@ object ExpressionsIssues {
     /** Issue #84 (TE5, W15 iv): a 'val' that has an initialiser is assigned in a creation block, an asm-transform or an m2m rule. */
     val EXP_154_INITIALISED_VAL_SET = LanguageIssueDefinition("EXP-154", "Remove the assignment: the initialiser sets the property. To set it from outside, make it a 'var', or a constructor parameter without an initialiser (see 'Defining expressions' in the types documentation).")
 
-    /** L2, F7: a modify clause or rule sets a property that the run-time type of the object declares derived, 'idn', or as a property of a value type. */
+    /** L2, F7: a modify clause or rule sets a property that the run-time type of the object declares derived, 'idn', an initialised 'val' (issue #84, TE5), or as a property of a value type. */
     val EXP_149_PROPERTY_NOT_SETTABLE = LanguageIssueDefinition("EXP-149", "Modify only objects whose type lets the property be set, e.g. name a narrower type in the clause ('u: T -> ...') (see 'Setting properties' in the expressions documentation).")
 
     /** Q5, F7: the store check, a value that does not fit the property's type in the run-time type of the object (a subtype may narrow a 'val'). */

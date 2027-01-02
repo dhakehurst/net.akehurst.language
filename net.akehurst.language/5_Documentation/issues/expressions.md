@@ -840,12 +840,13 @@ Hint: Remove the assignment: the initialiser sets the property. To set it from o
 data A { constructor(n: Integer)  val a: Integer = n }
 ```
 
-`A(n := 1) { a := 2 }` is an error: `a` is set only by its initialiser. An initialised `var` may be assigned afterwards.
+`A(n := 1) { a := 2 }` is an error: `a` is set only by its initialiser. The same holds where an asm-transform sets `a`: in a rule,
+a modify rule or a modify clause (`modify ($result.item) { u: A -> a := 2 }`). An initialised `var` may be assigned afterwards.
 See [Defining expressions](../dsl/types.md#defining-expressions).
 
 ### EXP-149
 
-**A modify rule or modify clause sets a property that the object's own type declares derived or `idn`, or that belongs to a `value` type (error).**
+**A modify rule or modify clause sets a property that the object's own type declares derived, `idn` or as a `val` with an initialiser, or that belongs to a `value` type (error).**
 Hint: Modify only objects whose type lets the property be set, e.g. name a narrower type in the clause ('u: T -> ...') (see 'Setting properties' in the expressions documentation).
 
 With `data A { val q: String? }` and `data C : A { drv q: String? }`, the asm-transform clause

@@ -2311,6 +2311,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             val why = when {
                 pd.isDerived -> "derived"
                 pd.isIdentity -> "'idn'"
+                // issue #84 (TE5, W15 iv): an initialised 'val' is set by its initialiser only
+                pd.isReadOnly && null != net.akehurst.language.types.processor.TypesDefiningExpressions.initialiserOf(pd) -> "a 'val' with an initialiser"
                 runtimeType.resolvedDefinitionOrNull is ValueType -> "a property of a value type"
                 else -> null
             }
