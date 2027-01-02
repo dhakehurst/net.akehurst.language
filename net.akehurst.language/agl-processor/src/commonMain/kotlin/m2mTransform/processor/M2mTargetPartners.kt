@@ -308,6 +308,10 @@ internal class M2mTargetPartners(
         val td = type.resolvedDefinitionOrNull ?: return Wanted.NoDefinition
         val scratch = AsmStructureSimple(td.qualifiedName)
         constructorArgs.forEach { (n, v) -> scratch.setProperty(PropertyValueName(n), og.untyped(v)) }
+        // DP121a (David 2 Jan 2027): an identity that reads an initialised 'val' takes the template's value (given in [constructorArgs]), else the initialiser's
+        (og as? net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByReflection)?.initialiserValuesFor(td, constructorArgs)?.forEach { (n, v) ->
+            if (n !in constructorArgs) scratch.setProperty(PropertyValueName(n), og.untyped(v))
+        }
         if (og.typeFor(scratch, StdLibDefault.NothingType).resolvedDefinitionOrNull !== td) {
             return Wanted.NotComputable("objects of '${td.qualifiedName.value}' in the target are not AsmStructures, so the identity cannot be computed before the object is built")
         }

@@ -1302,7 +1302,8 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                             p.isReadWrite -> "a 'var' property can't be 'idn' (the identity is fixed when the constructor ends)"
                             // TE8, W9: a derived 'idn' needs a derivation (checked by TypesDefiningExpressionsCheck, TYP-050) or a Kotlin implementation
                             p.isDerived && null == td.implementation && null == TypesDefiningExpressions.derivationOf(p) -> "a derived 'idn' property needs a derivation ('drv idn ${p.name.value}: T = e') or a Kotlin implementation"
-                            p.isStored && p.isConstructor.not() -> "a stored 'idn' property must be set by the constructor"
+                            // W9 (a): an initialised 'val' counts as set by the constructor (issue #84, W15)
+                            p.isStored && p.isConstructor.not() && null == TypesDefiningExpressions.initialiserOf(p) -> "a stored 'idn' property must be set by the constructor or by an initialiser"
                             else -> null
                         }
                         if (null != why) issues.error(

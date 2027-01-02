@@ -414,6 +414,27 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
      */
     internal var initialisersRunByCaller: Boolean = false
 
+    /**
+     * issue #84, DP121a (Part III "Initialised val"): the values the initialisers of [typeDef] (supertypes first) give for the constructor values [args],
+     * without building an object; an initialised property that [args] already gives (a template's value, for an identity) keeps that value.
+     * Used to compute the identity an object would have before it is built.
+     */
+    fun initialiserValuesFor(typeDef: TypeDefinition, args: Map<String, TypedObject>): Map<String, TypedObject> {
+        val order = net.akehurst.language.types.processor.TypesDefiningExpressions.initialiserOrder(typeDef)
+        if (order.isEmpty()) return emptyMap()
+        val env = args.toMutableMap()
+        val result = mutableMapOf<String, TypedObject>()
+        order.forEach { (name, decl) ->
+            val v = args[name] ?: run {
+                val e = net.akehurst.language.types.processor.TypesDefiningExpressions.parse(decl.initialiser!!) ?: return@forEach
+                _definingInterpreter.evaluateExpression(EvaluationContext.of(env), e)
+            }
+            env[name] = v
+            result[name] = v
+        }
+        return result
+    }
+
     private fun runInitialisers(typeDef: TypeDefinition, created: TypedObject, args: Map<String, TypedObject>) {
         val order = net.akehurst.language.types.processor.TypesDefiningExpressions.initialiserOrder(typeDef)
         if (order.isEmpty()) return
