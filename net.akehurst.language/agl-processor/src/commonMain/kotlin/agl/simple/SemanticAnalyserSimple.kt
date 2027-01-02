@@ -553,6 +553,7 @@ class SemanticAnalyserSimple(
      * from the old root) are released by the objects of the other sentences of the context, and release what they hold of them.
      * Gives, by sentence, the objects of other sentences that were touched, for their names to be resolved again in this step.
      */
+    // TODO #97 remove one sentence from a context without parsing it again
     private fun releaseOldObjectsOf(sentenceIdentity: Any?, context: SentenceContext): List<Pair<Any, List<Any>>> {
         val acc = _accessor as? ObjectGraphAccessorMutatorByReflection ?: return emptyList()
         val sid = sentenceIdentity ?: NULL_SENTENCE_IDENTIFIER
