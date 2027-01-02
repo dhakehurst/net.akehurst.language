@@ -26,6 +26,7 @@ import net.akehurst.language.automaton.leftcorner.LookaheadSet
 import net.akehurst.language.automaton.leftcorner.LookaheadSetPart
 import net.akehurst.language.automaton.leftcorner.ResolvedLookaheadMemo
 import net.akehurst.language.automaton.leftcorner.ParserState
+import net.akehurst.language.automaton.leftcorner.PreferenceAnalysis
 import net.akehurst.kotlinx.collections.binaryHeap
 import net.akehurst.language.scanner.api.Scanner
 import net.akehurst.language.scanner.common.ScannerClassic
@@ -37,6 +38,7 @@ import net.akehurst.language.sppt.treedata.TreeDataGrowing
 import net.akehurst.language.sppt.treedata.ChildChain
 import net.akehurst.language.sppt.treedata.compareGrowingAlternatives
 import net.akehurst.language.sppt.treedata.listKindOf
+import net.akehurst.language.sppt.treedata.NOT_A_LIST
 import net.akehurst.language.sppt.treedata.sameTreeNode
 import net.akehurst.language.sppt.treedata.TreeDataComplete2
 import net.akehurst.language.sppt.treedata.CompleteTreeDataNode
@@ -59,13 +61,12 @@ internal class ParseGraph(
      * block of the choice rule, null when no line names it. A ranked alternative comes before an unranked one, a later line before an
      * earlier one; otherwise the option order decides.
      */
-    private val choiceOptionRank: ((RuntimeRule, OptionNum) -> Int?)? = null
+    private val choiceOptionRank: ((RuntimeRule, OptionNum) -> Int?)? = null,
+    /** the preference blocks of the grammar, when it has any: criterion 2 of Choose reads the line that ranks a node (Def treeorder, C2-4) */
+    private val preference: PreferenceAnalysis? = null
 ) {
 
     companion object {
-        /** bound on the depth of [compareSelectedTrees]: a same-span repetition gives no order */
-        private const val MAX_SELECTED_TREE_DEPTH = 64
-
         data class ToProcessPrevious(
             val previous: GrowingNodeIndex?,
             val remainingHeads: Set<GrowingNodeIndex>
@@ -451,6 +452,9 @@ internal class ParseGraph(
         _kwResolved.clear()
         _kwChainBest.clear()
         _rfTree.clear()
+        _chooseNodes.clear()
+        _passInfo.clear()
+        _cycleKey.clear()
         _contextual = false
         return accepted
     }
@@ -487,34 +491,18 @@ internal class ParseGraph(
         // in a contextual forest only a tree whose children have repetition-free trees (Theorem exact (b), F2)
         val nodePath = if ((node.rule as RuntimeRule).isOnSameSpanCycle) listOf(node) else emptyList()
         val ok = cands.indices.filter {
-            (it == current || leadsBackTo(node, lists[it]).not()) && (_contextual.not() || lists[it].all { c -> cycleChildHasTree(c, node, nodePath) })
+            (it == current || leadsBackTo(node, lists[it]).not()) && ((_contextual.not() && lists[it].none { c -> isVersion(c) }) || lists[it].all { c -> cycleChildHasTree(c, node, nodePath) })
         }
         if (ok.isEmpty()) return
         val keys = keywordKeys(ok.map { lists[it] })
         var maxKey = keys[0]
         for (k in keys) if (compareKeywordKeys(k, maxKey) > 0) maxKey = k
         val top = ok.indices.filter { compareKeywordKeys(keys[it], maxKey) == 0 }.map { ok[it] }
-        val rule = node.rule as RuntimeRule
-        val isAmbiguousChoice = rule.isChoice && (rule.rhs as? RuntimeRuleRhsChoice)?.choiceKind == RuntimeRuleChoiceKind.AMBIGUOUS
-        val chosen: List<Pair<OptionNum, List<SpptDataNode>>>
-        val preferredInstance: SpptDataNode?
-        if (isAmbiguousChoice) {
-            // keyword key first, then exactly one tree per option: the greatest by the merge order within the option (Def treeorder)
-            chosen = top.groupBy { cands[it].option }.values.map { g ->
-                val best = g.reduce { b, x -> if (kwCompareC2(cands[x], lists[x], cands[b], lists[b]) > 0) x else b }
-                Pair(cands[best].option, lists[best])
-            }.sortedBy { it.first }
-            preferredInstance = null
-        } else {
-            // the greatest by the merge order over the trees as read out now: a chain can have been extended before a better
-            // chain reached one of its growing nodes, so the tree chosen during the parse can be out of date (W15); it wins a tie
-            val best = top.reduce { b, x ->
-                val c = kwCompareC2(cands[x], lists[x], cands[b], lists[b])
-                if (c > 0 || (0 == c && x == current)) x else b
-            }
-            chosen = listOf(Pair(cands[best].option, lists[best]))
-            preferredInstance = if (cands[best].option == cands[best].parent.option) cands[best].parent else null
-        }
+        // steps (ii)-(v) of Choose on the trees with the greatest key (Def treeorder): one tree, or one per option at an ambiguous choice
+        val alts = top.map { ChooseAlt(cands[it].parent, cands[it].option, lists[it]) }
+        val kept = chooseOnSet(node.rule as RuntimeRule, alts, nodePath).map { g -> canonicalOf(alts, g) }
+        val chosen = kept.map { Pair(alts[it].option, alts[it].children) }.sortedBy { it.first }
+        val preferredInstance = if (1 == kept.size && alts[kept[0]].option == alts[kept[0]].owner.option) alts[kept[0]].owner else null
         if (chosen != stored) {
             keepTreesForRepetitionCheck(node)
             (this.treeData.complete as TreeDataComplete2).replaceAlternatives(node, preferredInstance, chosen)
@@ -660,8 +648,36 @@ internal class ParseGraph(
     /** true if the child [c] of [n] has a repetition-free tree, [p] being the path of the children of [n] of its span */
     private fun cycleChildHasTree(c: SpptDataNode, n: SpptDataNode, p: List<SpptDataNode>): Boolean = when {
         cycleSameSpan(c, n) -> cycleHasTree(c, p)
-        _contextual -> cycleHasTree(c, emptyList())
+        // a version of a node (self-nested items of a list) can have trees only through a repetition, as a node of a contextual forest can
+        _contextual || isVersion(c) -> cycleHasTree(c, emptyList())
         else -> true
+    }
+
+    private fun isVersion(c: SpptDataNode) = null != (c as? CompleteTreeDataNode)?.versionOf
+
+    // the greatest keyword key of a node on a path (see cycleKey)
+    private val _cycleKey = hashMapOf<Pair<SpptDataNode, List<SpptDataNode>>, List<Pair<Int, Int>>>()
+
+    /**
+     * The greatest keyword key of the trees of [n] that repeat no node of the path [path] (Def kwkey with Def deriv, F4): for a node on a
+     * same-span cycle the key depends on the path, since a tree that leads back to a node of the path is not a tree there.
+     */
+    private fun cycleKey(n: SpptDataNode, path: List<SpptDataNode>): List<Pair<Int, Int>> {
+        val r = n.rule as RuntimeRule
+        if (r.isTerminal || r.isEmbedded || r.isOnSameSpanCycle.not()) return keywordKey(listOf(n), false)
+        if (n.startPosition == n.nextInputNoSkip) return emptyList()
+        val memoKey = Pair(n, path)
+        _cycleKey[memoKey]?.let { return it }
+        val p = path + n
+        var best: List<Pair<Int, Int>>? = null
+        for ((_, ch) in cycleAlternatives(n)) {
+            if (ch.all { c -> cycleChildHasTree(c, n, p) }.not()) continue
+            val k = ch.flatMap { c -> cycleKey(c, if (cycleSameSpan(c, n)) p else emptyList()) }
+            if (null == best || compareKeywordKeys(k, best) > 0) best = k
+        }
+        val res = best ?: emptyList()
+        _cycleKey[memoKey] = res
+        return res
     }
 
     /** the choice of [n] on the path [path] (see [cycleReadOut]); its stored trees are replaced by it */
@@ -671,95 +687,242 @@ internal class ParseGraph(
         val p = path + n
         val ok = alts.filter { (_, ch) -> ch.all { c -> cycleChildHasTree(c, n, p) } }
         if (ok.isEmpty()) return stored // cannot happen for a node on a tree of the root (it has a repetition-free tree)
-        val keys = keywordKeys(ok.map { it.second })
+        // the key of a child of the same span depends on the path: its trees that repeat a node of the path are not trees here
+        val keys = ok.map { it.second.flatMap { c -> cycleKey(c, if (cycleSameSpan(c, n)) p else emptyList()) } }
         var maxKey = keys[0]
         for (k in keys) if (compareKeywordKeys(k, maxKey) > 0) maxKey = k
         val top = ok.indices.filter { compareKeywordKeys(keys[it], maxKey) == 0 }.map { ok[it] }
-        val rule = n.rule as RuntimeRule
-        val isAmbiguousChoice = rule.isChoice && (rule.rhs as? RuntimeRuleRhsChoice)?.choiceKind == RuntimeRuleChoiceKind.AMBIGUOUS
-        val chosen: List<Pair<OptionNum, List<SpptDataNode>>>
-        val preferredInstance: SpptDataNode?
-        if (isAmbiguousChoice) {
-            // keyword key first, then exactly one tree per option: the greatest by the merge order within the option (Def treeorder)
-            chosen = top.groupBy { it.first.option }.values.map { g ->
-                val best = g.reduce { b, x -> if (kwCompareC2(x.first, x.second, b.first, b.second) > 0) x else b }
-                Pair(best.first.option, best.second)
-            }.sortedBy { it.first }
-            preferredInstance = null
-        } else {
-            // the greatest by the merge order; the stored tree wins a tie (as in kwResolve)
-            val isStored = { a: Pair<KwCandidate, List<SpptDataNode>> -> stored.size == 1 && stored[0].first == a.first.option && stored[0].second == a.second }
-            // two options of a choice over the same span: the higher option wins (Def treeorder, criterion 2); the node instance
-            // of a stored tree carries the option of the preferred tree, so kwCompareC2 cannot be used for it
-            val compare = { a: Pair<KwCandidate, List<SpptDataNode>>, b: Pair<KwCandidate, List<SpptDataNode>> ->
-                if (rule.isChoice && a.first.option != b.first.option) a.first.option.compareTo(b.first.option)
-                else kwCompareC2(a.first, a.second, b.first, b.second)
-            }
-            val best = top.reduce { b, x ->
-                val c = compare(x, b)
-                if (c > 0 || (0 == c && isStored(x))) x else b
-            }
-            chosen = listOf(Pair(best.first.option, best.second))
-            preferredInstance = if (best.first.option == best.first.parent.option) best.first.parent else null
-        }
+        // steps (ii)-(v) of Choose on the trees with the greatest key (Def treeorder), as in kwResolve
+        val calts = top.map { ChooseAlt(it.first.parent, it.first.option, it.second) }
+        val kept = chooseOnSet(n.rule as RuntimeRule, calts, p).map { g -> canonicalOf(calts, g) }
+        val chosen = kept.map { Pair(calts[it].option, calts[it].children) }.sortedBy { it.first }
+        val preferredInstance = if (1 == kept.size && calts[kept[0]].option == calts[kept[0]].owner.option) calts[kept[0]].owner else null
         if (chosen != stored) (this.treeData.complete as TreeDataComplete2).replaceAlternatives(n, preferredInstance, chosen)
         return chosen
     }
 
-    /** the merge decisions (formal proof C2) between two trees of the same node: > 0 prefers [a] */
-    private fun kwCompareC2(a: KwCandidate, aChildren: List<SpptDataNode>, b: KwCandidate, bChildren: List<SpptDataNode>): Int {
-        if (a.parent.option == a.option && b.parent.option == b.option) {
-            val md = this.mergeDecision(b.parent, a.parent)
-            when (md.choice) {
-                MergeChoice.PREFER_NEW -> return 1
-                MergeChoice.PREFER_EXISTING -> return -1
-                else -> Unit
+    // ---------------- Choose on sets of trees (formal definition Def treeorder, repaired 01/01/2027; second parser review C2-10, C2-4) ----------------
+
+    /** an alternative of a node: its option and children; [owner] is the node it belongs to (Choose can run over nodes of one symbol and span) */
+    private class ChooseAlt(val owner: SpptDataNode, val option: OptionNum, val children: List<SpptDataNode>)
+
+    /**
+     * Steps (ii)-(v) of Choose on the alternatives [alts] of one node, or of nodes of one symbol and span, all with the greatest keyword
+     * key (step (i) is made by the caller): the alternatives are grouped by option (all in one group at a
+     * node of a list); in each group the best by criterion 1 or 3 are kept,
+     * then child by child those whose child is the one that Choose takes among the children the group has at that place; between the
+     * groups, criterion 2: the line that ranks the node of the group's tree (a later line wins, an unranked node is below a ranked one),
+     * then the higher option. Returns, for each group kept, the indices of the alternatives left (they give one tree): one group, or one
+     * per option at an ambiguous choice. No two alternatives are compared with criterion 2 one against the other, so no cycle can arise,
+     * and the result does not depend on the order of [alts].
+     */
+    private fun chooseOnSet(rule: RuntimeRule, alts: List<ChooseAlt>, path: List<SpptDataNode>): List<List<Int>> {
+        val listKind = listKindOf(rule)
+        // at a node of a list criterion 1 replaces criteria 2 and 3: all its alternatives are one group (an empty list and a list with
+        // items have different options)
+        if (NOT_A_LIST != listKind) return listOf(chooseInGroup(listKind, alts, alts.indices.toList(), path))
+        val groups = alts.indices.groupBy { alts[it].option }.entries.sortedBy { optionOrder(it.key) }.map { chooseInGroup(listKind, alts, it.value, path) }
+        if (groups.size <= 1) return groups
+        val isAmbiguousChoice = rule.isChoice && (rule.rhs as? RuntimeRuleRhsChoice)?.choiceKind == RuntimeRuleChoiceKind.AMBIGUOUS
+        if (isAmbiguousChoice) return groups
+        // the groups are in option order, so of two with the same rank the later (higher option) wins
+        var best = groups[0]
+        var bestRank = groupRank(rule, alts[canonicalOf(alts, best)])
+        for (i in 1 until groups.size) {
+            val r = groupRank(rule, alts[canonicalOf(alts, groups[i])])
+            if (r >= bestRank) {
+                best = groups[i]
+                bestRank = r
             }
         }
-        return readOutCompare(aChildren, bChildren, listKindOf(a.parent.rule))
+        return listOf(best)
+    }
+
+    /** the order of the options for criterion 2 (ii): the higher wins; of an optional the empty option is the higher (formal definition Section lists) */
+    private fun optionOrder(o: OptionNum): Int = when (o) {
+        RulePosition.OPTION_OPTIONAL_EMPTY -> Int.MAX_VALUE
+        RulePosition.OPTION_OPTIONAL_ITEM -> Int.MAX_VALUE - 1
+        else -> o.value
     }
 
     /**
-     * The tree order between two children lists of one node when the tree is read out (formal definition Def treeorder): as during the
-     * parse ([compareGrowingAlternatives]), and when every child has the same original symbol and span, the children's own selected trees,
-     * from left to right ([compareSelectedTrees]).
+     * Steps (iii) and (iv) of Choose in one group (one option) of [alts], the alternatives [idxs]: the best by criterion 1 (a list) or by the
+     * spans and versions of criterion 3, a total order that reads only the children; then, for each child position from left to right,
+     * those whose child is the one Choose takes among the children that the remaining alternatives have there.
+     * [path] holds the ancestors of the same span on a same-span cycle, the owner included (see [cycleReadOut]): a tree of a child that
+     * repeats one of them is not a tree there.
      */
-    private fun readOutCompare(a: List<SpptDataNode>, b: List<SpptDataNode>, listKind: Int): Int {
-        val c = compareGrowingAlternatives(a, b, listKind)
-        if (0 != c || a == b || a.size != b.size) return c
-        for (i in a.indices) {
-            if (a[i] == b[i]) continue
-            val t = compareSelectedTrees(a[i], b[i], 0)
-            if (0 != t) return t
+    private fun chooseInGroup(listKind: Int, alts: List<ChooseAlt>, idxs: List<Int>, path: List<SpptDataNode>): List<Int> {
+        var rem = idxs
+        if (rem.size > 1) {
+            var best = rem[0]
+            for (i in rem) if (compareGrowingAlternatives(alts[i].children, alts[best].children, listKind) > 0) best = i
+            rem = rem.filter { compareGrowingAlternatives(alts[it].children, alts[best].children, listKind) == 0 }
         }
-        return 0
+        if (rem.size > 1) {
+            val n = alts[rem[0]].children.size
+            if (rem.all { alts[it].children.size == n }) for (l in 0 until n) {
+                if (rem.size == 1) break
+                val at = rem.mapTo(LinkedHashSet()) { alts[it].children[l] }
+                if (1 == at.size) continue
+                val owner = alts[rem[0]].owner
+                val c0 = at.first()
+                val childPath = if (cycleSameSpan(c0, owner) && (c0.rule as? RuntimeRule)?.isOnSameSpanCycle == true) path else emptyList()
+                val win = chooseAmongNodes(at, childPath)
+                rem = rem.filter { win.contains(alts[it].children[l]) }
+            }
+        }
+        return rem
+    }
+
+    // the nodes whose trees Choose takes among the trees of a set of nodes of one symbol and span
+    private val _chooseNodes = hashMapOf<Pair<Set<SpptDataNode>, List<SpptDataNode>>, Set<SpptDataNode>>()
+
+    /**
+     * Choose over the trees of the nodes [nodes] (one symbol and span; they differ in the version or the context): the nodes that have the
+     * tree it takes (more than one when they have equal trees). The trees of a node are its alternatives with their children's trees.
+     */
+    private fun chooseAmongNodes(nodes: Set<SpptDataNode>, path: List<SpptDataNode>): Set<SpptDataNode> = _chooseNodes.getOrPut(Pair(nodes, path)) {
+        val alts = ArrayList<ChooseAlt>()
+        for (d in nodes) {
+            val r = d.rule as RuntimeRule
+            if (r.isTerminal || r.isEmbedded) return@getOrPut nodes
+            // only the alternatives whose children have a tree that does not lead back to d over the same span (Def deriv, F4); the
+            // stored tree of a child is not used for this, it can itself be such a loop
+            val p = if (r.isOnSameSpanCycle) path + d else emptyList()
+            for ((opt, ch) in treesOf(d)) if (ch.all { c -> cycleChildHasTree(c, d, p) }) alts.add(ChooseAlt(d, opt, ch))
+        }
+        if (alts.isEmpty()) return@getOrPut nodes
+        val keys = keywordKeys(alts.map { it.children })
+        var maxKey = keys[0]
+        for (k in keys) if (compareKeywordKeys(k, maxKey) > 0) maxKey = k
+        val top = alts.indices.filter { compareKeywordKeys(keys[it], maxKey) == 0 }.map { alts[it] }
+        val first = nodes.first()
+        val kept = chooseOnSet(first.rule as RuntimeRule, top, if ((first.rule as RuntimeRule).isOnSameSpanCycle) path + first else emptyList())
+        kept.flatten().mapTo(HashSet()) { top[it].owner }.ifEmpty { nodes }
+    }
+
+    /** the alternatives of [d]: those kept for the read-out, otherwise those stored */
+    private fun treesOf(d: SpptDataNode): List<Pair<OptionNum, List<SpptDataNode>>> {
+        val cs = _kwCandidates[d] ?: return this.treeData.complete.childrenFor(d)
+        return cs.map { Pair(it.option, if (null == it.chain) it.list!! else kwBestChain(it.chain)) }
+    }
+
+    private val canonicalNodeOrder = compareBy<SpptDataNode>(
+        { it.startPosition }, { it.nextInputPosition }, { it.rule.number }, { it.option.value },
+        { (it as? CompleteTreeDataNode)?.versionIs ?: false }, { (it as? CompleteTreeDataNode)?.versionOf?.number ?: -1 }
+    )
+
+    /**
+     * Of the alternatives [rem] that Choose left in one group (they give one tree, up to versions and contexts), a fixed one, so that the
+     * node stored does not depend on the order in which the alternatives arrived
+     */
+    private fun canonicalOf(alts: List<ChooseAlt>, rem: List<Int>): Int = rem.reduce { b, x ->
+        val cx = alts[x].children
+        val cb = alts[b].children
+        var c = cx.size.compareTo(cb.size)
+        var i = 0
+        while (0 == c && i < cx.size) {
+            c = canonicalNodeOrder.compare(cx[i], cb[i])
+            i++
+        }
+        if (c < 0) x else b
+    }
+
+    /** the selected tree of [n]: its option and children once its choice is made */
+    private fun selectedOf(n: SpptDataNode): Pair<OptionNum, List<SpptDataNode>>? {
+        kwResolve(n)
+        return this.treeData.complete.childrenFor(n).firstOrNull()
     }
 
     /**
-     * Two nodes of the same original symbol and span (different versions or contexts): the lexicographic order of their selected trees,
-     * the alternative at the root first (the higher option of a choice, then [compareGrowingAlternatives]), then the children from left
-     * to right. The children's choices are made first ([kwResolve]); [depth] stops at a repetition.
+     * Criterion 2 (i) for the group of [alt] of the choice [rule]: the rank of the line that ranks the node of that tree in the block of
+     * [rule] (for an option whose body is a single rule, the node of that rule), -1 for no block, no line or an unranked node. The line of a
+     * node is its one line, or of several lines the lowest whose operators the node read (Def prefrule); a line with a spine ranks a node
+     * only where its chain stops at the parent of the spine, which is not known at this node, so such a node counts as unranked here.
      */
-    private fun compareSelectedTrees(x: SpptDataNode, y: SpptDataNode, depth: Int): Int {
-        if (x == y || depth > MAX_SELECTED_TREE_DEPTH) return 0
-        val rx = x.rule as? RuntimeRule ?: return 0
-        if (rx.isTerminal || rx.isEmbedded) return 0
-        kwResolve(x)
-        kwResolve(y)
-        val ax = this.treeData.complete.childrenFor(x).firstOrNull() ?: return 0
-        val ay = this.treeData.complete.childrenFor(y).firstOrNull() ?: return 0
-        if (rx.isChoice && ax.first != ay.first) {
-            val pf4 = compareByLine(rx, ax.first, ay.first)
-            return if (0 != pf4) pf4 else ax.first.compareTo(ay.first)
+    private fun groupRank(rule: RuntimeRule, alt: ChooseAlt): Int {
+        val a = preference ?: return -1
+        val blk = a.blockOf(rule) ?: return -1
+        val item = a.body(rule, alt.option)?.singleOrNull()
+        val nr: RuntimeRule
+        val no: OptionNum
+        val read: Set<RuntimeRule>
+        if (null != item && item.isNonTerminal && item.isEmbedded.not() && 1 == alt.children.size) {
+            val c = alt.children[0]
+            nr = c.rule as RuntimeRule
+            // an empty list has no line (it reads nothing, and Def prefrule does not rank it)
+            if (nr.isList && c.startPosition == c.nextInputNoSkip) return -1
+            val sel = selectedOf(c) ?: return -1
+            no = sel.first
+            read = opsReadBy(nr, sel.second)
+        } else {
+            nr = rule
+            no = alt.option
+            read = opsReadBy(rule, alt.children)
         }
-        val c = compareGrowingAlternatives(ax.second, ay.second, listKindOf(rx))
-        if (0 != c || ax.second.size != ay.second.size) return c
-        for (i in ax.second.indices) {
-            if (ax.second[i] == ay.second[i]) continue
-            val t = compareSelectedTrees(ax.second[i], ay.second[i], depth + 1)
-            if (0 != t) return t
+        val ls = blk.lines.filter { it.line.rule == nr && it.line.names(no) }
+        val l = when {
+            ls.isEmpty() -> return -1
+            1 == ls.size -> ls[0]
+            else -> ls.filter { bl -> bl.line.operators.any { read.contains(it) } }.minByOrNull { it.rank } ?: return -1
         }
-        return 0
+        return if (null != l.spineParent) -1 else l.rank
+    }
+
+    /** the operators read by a node of [rule] with the children [children] (Def prefrule, C2-3): its operator leaves and what its children contribute */
+    private fun opsReadBy(rule: RuntimeRule, children: List<SpptDataNode>): Set<RuntimeRule> {
+        val a = preference ?: return emptySet()
+        val res = HashSet<RuntimeRule>()
+        for (ch in children) {
+            val r = ch.rule as RuntimeRule
+            when {
+                r.isTerminal -> if (a.operatorTerminals.contains(r)) res.add(r)
+                r.isEmbedded -> Unit
+                else -> {
+                    val (o, f) = passInfo(ch)
+                    res.addAll(a.contributes(rule, o, f))
+                }
+            }
+        }
+        return res
+    }
+
+    // what the selected tree of a node of a symbol that cannot reach a named rule hands to its parent
+    private val _passInfo = hashMapOf<SpptDataNode, Pair<Set<RuntimeRule>, Boolean>>()
+    private val noPass = Pair(emptySet<RuntimeRule>(), false)
+
+    /**
+     * For a node whose symbol cannot reach a named rule: the operators of lines read in its selected tree, and whether it read a terminal that
+     * is neither a literal nor an operator of a line (Def marks, the set O; C2-3); nothing for any other node
+     */
+    private fun passInfo(n: SpptDataNode): Pair<Set<RuntimeRule>, Boolean> {
+        val a = preference ?: return noPass
+        val rule = n.rule as RuntimeRule
+        if (a.passesOperators(rule).not()) return noPass
+        _passInfo[n]?.let { return it }
+        val sel = selectedOf(n) ?: return noPass
+        val ops = HashSet<RuntimeRule>()
+        var foreign = false
+        for (ch in sel.second) {
+            val r = ch.rule as RuntimeRule
+            when {
+                r.isTerminal -> when {
+                    ch.startPosition == ch.nextInputNoSkip || r.isEmptyTerminal || r.isEmptyListTerminal -> Unit
+                    a.operatorTerminals.contains(r) -> ops.add(r)
+                    a.isLiteral(r).not() -> foreign = true
+                }
+                r.isEmbedded -> Unit
+                else -> {
+                    val (o, f) = passInfo(ch)
+                    ops.addAll(o)
+                    foreign = foreign || f
+                }
+            }
+        }
+        val res = Pair(ops, foreign)
+        _passInfo[n] = res
+        return res
     }
 
     /**
@@ -847,10 +1010,10 @@ internal class ParseGraph(
         var maxKey = keys[0]
         for (k in keys) if (compareKeywordKeys(k, maxKey) > 0) maxKey = k
         val top = cand.indices.filter { compareKeywordKeys(keys[it], maxKey) == 0 }.map { cand[it] }
-        // the merge order among the chains with the greatest key (not the chain this one was extended from:
-        // it may have been extended before a better chain reached the node)
-        val best = top.reduce { b, x -> if (readOutCompare(lists[x], lists[b], c.groupOfList) > 0) x else b }
-        val res = lists[best]
+        // Choose among the chains with the greatest key (not the chain this one was extended from: it may have been extended before a
+        // better chain reached the node): they are children sequences of one incomplete node, so one option, steps (iii) and (iv)
+        val alts = top.map { ChooseAlt(c.head, RulePosition.OPTION_NONE, lists[it]) }
+        val res = alts[canonicalOf(alts, chooseInGroup(c.groupOfList, alts, alts.indices.toList(), emptyList()))].children
         _kwChainBest[c] = res
         return res
     }
@@ -1070,7 +1233,9 @@ internal class ParseGraph(
         // the children lists of each tree (a chain with the choices at its end expanded, as for the read-out along the path)
         val raw = HashMap<VersionCand, List<List<SpptDataNode>>>()
         for (cands in _versionCands.values) for (vc in cands) {
-            raw[vc] = if (null == vc.chain) listOf(vc.list!!) else cycleExpandChain(vc.chain, vc.vnode.nextInputPosition, mutableListOf())
+            // every choice at a growing node of the chain is expanded (end Int.MIN_VALUE): the choices among its members would need the
+            // children's choices, which are made only by the read-out after this, so the read-out chooses on the whole set (Def treeorder)
+            raw[vc] = if (null == vc.chain) listOf(vc.list!!) else cycleExpandChain(vc.chain, Int.MIN_VALUE, mutableListOf())
         }
         val exists = HashSet<CompleteTreeDataNode>(_versionCands.keys)
         var changed = true

@@ -152,11 +152,11 @@ class test_treeChoice_faults {
         "S(R1(E#2(R2(E#0('v') E#0('v') E#1(R1())))) ';')"
     )
 
-    // ---- C2-15 (decided: only rules named in a line are left out of the drops)
+    // ---- C2-15 (decided: only rules named in a line are left out of the drops): E is not named, so the drops still make `E E` nest on the left
     @Test
     fun drops_for_rules_not_named() = check(
         "S = E ; E = E E | 'v' | r2 | E '+' E ; r2 = '*' ; PREF E { r2 on '*' left }", "v+vv",
-        "S(E#3(E#1('v') '+' E#0(E#1('v') E#1('v'))))"
+        "S(E#0(E#3(E#1('v') '+' E#1('v')) E#1('v')))"
     )
 
     // ---- C2-4: later line wins, with the line that ranks the node of each option's best alternative
@@ -191,17 +191,18 @@ class test_treeChoice_faults {
         "S(E#1(pre('~' E#2(bin(E#0(\"[a-z]+\") OP#0('*') U#1('-' \"[a-z]+\"))))))"
     )
 
-    // ---- C2-13: the pairs of a list are between its items, never at a separator
+    // ---- C2-13: the pairs of a list are between its items, never at a separator: the tree with the list at the top is not refused,
+    // and of the two trees the option ranked by the later line wins (criterion 2)
     @Test
     fun separator_is_not_an_operand_1() = check(
         "S = E ; E = 'v' | add | H ; add = E '+' E ; H = [X/E]{2,-1} ; X = 'x' | <e> ; PREF E { add on '+' left , H on 'x' left }", "v+vx",
-        "S(E#1(add(E#0('v') '+' E#2(H(X#1() E#0('v') X#0('x'))))))"
+        "S(E#2(H(X#1() E#1(add(E#0('v') '+' E#0('v'))) X#0('x'))))"
     )
 
     @Test
     fun separator_is_not_an_operand_2() = check(
         "S = E ; E = 'v' | neg | r ; neg = '-' E ; r = [N/E]{2,2} ; N = 'n' | <e> ; PREF E { neg on '-' left , r on 'n' right }", "-vn",
-        "S(E#1(neg('-' E#2(r(N#1() E#0('v') N#0('n'))))))"
+        "S(E#2(r(N#1() E#1(neg('-' E#0('v'))) N#0('n'))))"
     )
 
     // ---- must stay as they are (a too wide early drop of nested lists changes them)

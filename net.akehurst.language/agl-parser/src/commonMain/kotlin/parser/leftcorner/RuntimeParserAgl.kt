@@ -117,7 +117,8 @@ internal class RuntimeParserAgl(
     val graph = ParseGraph(
         sentence, scanner, this.stateSet.number, this.stateSet.runtimeRuleSet.family?.let { Pair(this.stateSet.runtimeRuleSet.number, it.canonical.number) },
         this.stateSet.core.checksRepetitionFree,
-        if (this.stateSet.core.preference.active) { r, o -> this.stateSet.core.preference.choiceOptionRank(r, o) } else null
+        if (this.stateSet.core.preference.active) { r, o -> this.stateSet.core.preference.choiceOptionRank(r, o) } else null,
+        if (this.stateSet.core.preference.active) this.stateSet.core.preference else null
     ).also { it.checkInterrupt = { this.checkForTerminationRequest() } }
 
     // the preference rules on finished subtrees (formal definition, Def marks, Prop markcheck)
