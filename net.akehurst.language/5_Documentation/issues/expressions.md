@@ -968,3 +968,12 @@ step, an object that lost a part in this way and is part of the result is report
 moves the part from `a` to `b`, and `a` is kept. The report undoes nothing; the part stays at its new place. There is no report when the
 place was given a value again later in the step, or when the collection holds the same object again.
 See [Moving out of a temporary](../dsl/types.md#moving-out-of-a-temporary).
+
+### EXP-162
+
+**In an m2m run, an object that is being replaced, or an object in it, would be put in another owned place (error).**
+Hint: The object is being replaced; it is given back if the replacement is undone: build a new object for this place, or hold it by a 'ref' property (see 'Updating existing targets' in the m2m documentation).
+
+With the deletion switch on, an existing object whose type does not fit the template is replaced by a new object. Until the end of the run it may
+still be given back, so it keeps its place: putting it, or anything it holds, in another `cmp` property or `cmp` end is this error, also when it
+is at the top level. Nothing is set. See [Updating existing targets](../dsl/m2m-transform.md#updating-existing-targets).

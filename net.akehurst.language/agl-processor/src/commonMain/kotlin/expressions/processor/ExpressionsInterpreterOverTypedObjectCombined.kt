@@ -2266,20 +2266,52 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             else -> {
                 val runtimeType = runtimeTypeOf(self)
                 propertyAssignments.forEach {
-                    // Q4: setting a nullable property is a catch point
-                    val value = catchFailureIf({ propertyIsNullable(self.type, it.variable.name) }) {
-                        withExpectedTupleType(it.rhs, { self.type.allResolvedProperty.firstOrNull { p -> p.name.value == it.variable.name }?.typeInstance }) { eval(evc, it.rhs) }
-                    }
-                    val issue = storeIssueOrNull(runtimeType, it, value, modifiesExisting)
-                    if (null == issue) {
-                        valueForCreatedObject(it.rhs, value, self, it.variable.name)
-                        setProperty(self, it.variable.name, value)
-                    } else {
-                        issueError(it, issue.first, issue.second)
-                    }
+                    val value = assignedValueInternal(evc, self, it, eval)
+                    storeAssignedValueInternal(runtimeType, self, it, value, modifiesExisting, setProperty)
                 }
             }
         }
+    }
+
+    /** the value of the assignment [ass] to a property of [self], evaluated by [eval] (Q4: setting a nullable property is a catch point) */
+    private inline fun assignedValueInternal(evc: EvaluationContext, self: TypedObject, ass: VariableAssignmentStatement, eval: (evc: EvaluationContext, expression: Expression) -> TypedObject): TypedObject =
+        catchFailureIf({ propertyIsNullable(self.type, ass.variable.name) }) {
+            withExpectedTupleType(ass.rhs, { self.type.allResolvedProperty.firstOrNull { p -> p.name.value == ass.variable.name }?.typeInstance }) { eval(evc, ass.rhs) }
+        }
+
+    /** stores [value], the value of the assignment [ass], in [self] by [setProperty] if the store check allows it, else an ERROR (see [storeIssueOrNull]) */
+    private inline fun storeAssignedValueInternal(
+        runtimeType: TypeInstance, self: TypedObject, ass: VariableAssignmentStatement, value: TypedObject, modifiesExisting: Boolean,
+        setProperty: (obj: TypedObject, name: String, value: TypedObject) -> Unit
+    ) {
+        val issue = storeIssueOrNull(runtimeType, ass, value, modifiesExisting)
+        if (null == issue) {
+            valueForCreatedObject(ass.rhs, value, self, ass.variable.name)
+            setProperty(self, ass.variable.name, value)
+        } else {
+            issueError(ass, issue.first, issue.second)
+        }
+    }
+
+    /**
+     * One assignment of a property assignment block, in two parts, for an m2m run that sets a value later (value lookups, DP110a):
+     * the value of [ass] for [self], evaluated as [propertyAssignmentBlock] does
+     */
+    fun assignedValue(evc: EvaluationContext, self: TypedObject, ass: VariableAssignmentStatement): TypedObject =
+        assignedValueInternal(evc, self, ass) { c, x -> evaluateExpression(c, x) }
+
+    /** see [assignedValue]: stores [value], the value of [ass], in [self] as [propertyAssignmentBlock] does (store check, then set) */
+    fun storeAssignedValue(self: TypedObject, ass: VariableAssignmentStatement, value: TypedObject) {
+        if (objectGraph.isNothing(self)) return
+        storeAssignedValueInternal(runtimeTypeOf(self), self, ass, value, false) { o, n, v -> o.setProperty(n, v) }
+    }
+
+    suspend fun assignedValueSuspend(evc: EvaluationContext, self: TypedObject, ass: VariableAssignmentStatement): TypedObject =
+        assignedValueInternal(evc, self, ass) { c, x -> evaluateExpressionSuspend(c, x) }
+
+    suspend fun storeAssignedValueSuspend(self: TypedObject, ass: VariableAssignmentStatement, value: TypedObject) {
+        if (objectGraph.isNothing(self)) return
+        storeAssignedValueInternal(runtimeTypeOf(self), self, ass, value, false) { o, n, v -> o.setPropertySuspend(n, v) }
     }
 
     /**

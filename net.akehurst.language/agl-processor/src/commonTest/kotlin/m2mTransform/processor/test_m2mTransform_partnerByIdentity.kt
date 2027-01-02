@@ -18,13 +18,16 @@
 package net.akehurst.language.m2mTransform.processor
 
 import net.akehurst.language.agl.Agl
+import net.akehurst.language.agl.m2mTransform.processor.interpreter.PartnerAnswer
 import net.akehurst.language.agl.simple.SentenceContextAny
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
 import net.akehurst.language.api.processor.M2mTransformString
 import net.akehurst.language.api.processor.TypesString
 import net.akehurst.language.asm.api.AsmStructure
 import net.akehurst.language.asm.api.PropertyValueName
+import net.akehurst.language.asm.simple.AsmPrimitiveSimple
 import net.akehurst.language.asm.simple.AsmStructureSimple
+import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.documentation.test_Doc_GettingStarted.Companion.shapesProcessor
 import net.akehurst.language.expressions.processor.objectGraphSimpleAsm
@@ -40,6 +43,7 @@ import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.asm.TypesDomainSimple
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotSame
 import kotlin.test.assertSame
@@ -79,6 +83,15 @@ class test_m2mTransform_partnerByIdentity {
                 constructor(val name: String)
                 cmp var disc: Disc
               }
+              data Box {
+                constructor(val name: String)
+              }
+              data Shelf {
+                constructor(val name: String, cmp val box: Box)
+              }
+              data Crate {
+                constructor(val name: String, cmp val box: Box)
+              }
         """.trimIndent()
 
         val shapes by lazy { shapesProcessor.typesDomain }
@@ -95,6 +108,11 @@ class test_m2mTransform_partnerByIdentity {
                     identify("Disc", "label")
                     identify("Schema", "name")
                     identify("Holder", "name")
+                    identify("Shelf", "name")
+                    identify("Crate", "name")
+                    scope("Shelf") {
+                        identify("Box", "name")
+                    }
                     scope("Schema") {
                         identify("Table", "name")
                     }
@@ -189,6 +207,54 @@ class test_m2mTransform_partnerByIdentity {
         val res = run(targetGraph(), rules, "circle c r 5")
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         assertEquals(1, res.targets.size, res.targets.toString())
+    }
+
+    // an object template in a constructor argument is built before its owner; once the owner is built the object stands in it, and its identity is the
+    // one at that place (rule 6: the Shelf is its uniqueness parent): a later search for the identity it had before (no parent) does not find it
+    @Test
+    fun object_built_for_a_constructor_argument_has_the_identity_of_its_place_once_its_owner_is_built() {
+        val rules = """
+            top relation CircleToShelf {
+              domain s c: Circle { name == n }
+              domain d h: Shelf { name == n  box == Box { name == n } }
+            }
+            top relation CircleToCrate {
+              domain s c: Circle { name == n }
+              domain d k: Crate { name == n  box == Box { name == n } }
+            }
+        """
+        val res = run(targetGraph(), rules, "circle c r 5")
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        val shelf = res.targets.map { it.untyped }.single { (it as AsmStructure).typeName.value == "Shelf" }
+        val crate = res.targets.map { it.untyped }.single { (it as AsmStructure).typeName.value == "Crate" }
+        assertNotSame(prop(shelf, "box"), prop(crate, "box"))
+    }
+
+    // the search by identity (rule 11) judges each object at its place now: an object built without a container has the identity without a parent there;
+    // once its owner is built it stands in it, and its identity (the Shelf is its uniqueness parent) is moved in the index
+    @Test
+    fun identity_of_an_object_is_moved_in_the_index_when_the_object_is_placed() {
+        val og = targetGraph()
+        val partners = M2mTargetPartners(og, emptyList())
+        fun str(v: String) = og.toTypedObject(AsmPrimitiveSimple.stdString(v), StdLibDefault.AnyType)
+        val box = AsmStructureSimple(QualifiedName("drawing.Box")).also { it.setProperty(PropertyValueName("name"), og.untyped(str("c"))) }
+        val boxType = og.typeFor(box, StdLibDefault.AnyType)
+        val args = mapOf("name" to str("c"))
+        partners.built(og.toTypedObject(box, StdLibDefault.AnyType), null)
+        val beforePlaced = partners.find(boxType, args, null, null, emptyMap(), null)
+        assertIs<PartnerAnswer.Found>(beforePlaced)
+        assertSame(box, og.untyped(beforePlaced.partner))
+        val shelf = AsmStructureSimple(QualifiedName("drawing.Shelf")).also {
+            it.setProperty(PropertyValueName("name"), og.untyped(str("c")))
+            it.setProperty(PropertyValueName("box"), box)
+        }
+        val shelfT = og.toTypedObject(shelf, StdLibDefault.AnyType)
+        partners.built(shelfT, null)
+        val atShelf = partners.find(boxType, args, shelfT, "box", emptyMap(), null)
+        assertIs<PartnerAnswer.Found>(atShelf)
+        assertSame(box, og.untyped(atShelf.partner))
+        assertEquals(PartnerAnswer.None(true), partners.find(boxType, args, null, null, emptyMap(), null))
+        assertEquals(listOf(shelf), partners.builtTop().map { og.untyped(it) })
     }
 
     // rule 6: a Table's uniqueness parent is its Schema, so tables with one name in two schemas are not the same and not duplicates
