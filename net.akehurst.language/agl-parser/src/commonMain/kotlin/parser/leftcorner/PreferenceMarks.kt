@@ -88,7 +88,55 @@ internal class PreferenceMarks(stateSet: ParserStateSet) {
 
     /** the elements with no place yet get the place [place] and the parent rule [parent]: the chain of their node stops here */
     private fun placed(s: Set<PrefElem>, place: RuntimeRule, parent: RuntimeRule): Set<PrefElem> =
-        if (s.none { null == it.place }) s else s.mapTo(HashSet(s.size)) { if (null == it.place) it.copy(place = place, parent = parent) else it }
+        if (s.none { null == it.place }) s else reduce(s.mapTo(HashSet(s.size)) { if (null == it.place) it.copy(place = place, parent = parent) else it })
+
+    // a fixed order of elements, so that the element kept for a key is always the same one and the reduced mark is a function of the subtree
+    private val elemOrder = compareBy<PrefElem>({ it.rule.number }, { it.option.value }, { it.open }, { it.place?.number ?: -1 }, { it.parent?.number ?: -1 }, { it.lines.sorted().joinToString(",") })
+
+    /**
+     * The reduced set of elements (Def marks, (R2) and (R3), second parser review C2-6): for each block b, of the elements ranked in b with
+     * the same key (the open item symbol, the place, the parent rule if some line of b has a spine, and the parent of the element's spine
+     * line in b), only one with the lowest rank in b; and for the elements that can be the L of a shared-beginning pair, one with the lowest
+     * rank for each rule, option, open index and place (and the same spine data). Every element kept is in the full set, and for every
+     * element of the full set that a check could use, one that it uses as well is kept (Prop markcheck (e)), so the same steps are refused.
+     */
+    private fun reduce(s: Set<PrefElem>): Set<PrefElem> {
+        if (s.size <= 1) return s
+        val keep = HashSet<PrefElem>()
+        for (b in a.blockList) {
+            val spine = a.blockHasSpine(b)
+            val best = HashMap<List<Any?>, Pair<Int, PrefElem>>()
+            for (e in s) {
+                val bl = b.lineFor(e.lines) ?: continue
+                val u = if (spine) e.parent else null
+                val key = listOf(a.openItem(e.rule, e.option, e.open), e.place, u, bl.spineParent)
+                keepLowest(best, key, bl.rank, e)
+                if (a.canBeSharedBeginningL(e.rule, e.option)) keepLowest(best, listOf(e.rule, e.option, e.open, e.place, u, bl.spineParent, true), bl.rank, e)
+            }
+            for (v in best.values) keep.add(v.second)
+        }
+        return if (keep.size == s.size) s else keep
+    }
+
+    private fun keepLowest(best: HashMap<List<Any?>, Pair<Int, PrefElem>>, key: List<Any?>, rank: Int, e: PrefElem) {
+        val o = best[key]
+        if (null == o || rank < o.first || (rank == o.first && elemOrder.compare(e, o.second) < 0)) best[key] = Pair(rank, e)
+    }
+
+    /**
+     * What a node of [rule] in the state [target] keeps of what it has read, with [ops] and [foreign] read now (C2-3, C2-6): a node whose symbol
+     * cannot reach a named rule keeps the operators and the foreign flag for its parent; a node of a named rule keeps the lines read, reduced
+     * to the lowest one per block for each option of the state ((R1)); a node of any other rule keeps nothing, since nothing uses it.
+     */
+    private fun accumulate(rule: RuntimeRule, target: ParserState, ops0: Set<RuntimeRule>, read0: Set<Int>, foreign0: Boolean, ops: Set<RuntimeRule>, foreign: Boolean): Triple<Set<RuntimeRule>, Set<Int>, Boolean> = when {
+        a.passesOperators(rule) -> Triple(if (ops.isEmpty()) ops0 else ops0 + ops, emptySet(), foreign0 || foreign)
+        a.isNamed(rule) -> {
+            val nl = a.linesReadByOperators(rule, ops)
+            val all = if (nl.isEmpty()) read0 else read0 + nl
+            Triple(emptySet(), a.reducedRead(rule, target.rulePosition.mapTo(HashSet()) { it.option }, all), false)
+        }
+        else -> Triple(emptySet(), emptySet(), false)
+    }
 
     /** some entry of [entries] refuses when the chain stops with the place [place] and the parent [parent] */
     private fun decides(entries: Set<PrefEntry>, place: RuntimeRule, parent: RuntimeRule): Boolean =
@@ -111,19 +159,22 @@ internal class PreferenceMarks(stateSet: ParserStateSet) {
                 // the chain of a child stops at a list
                 if (decides(child.entries, place, rule)) return refuse()
                 val lc = if (child.nonEmpty) PrefListChild(false, placed(child.left, place, rule), placed(child.right, place, rule)) else null
-                val m = PrefMarkList(ops, lc, null, emptySet(), emptySet(), foreign)
+                val (o, r, f) = accumulate(rule, target, emptySet(), emptySet(), false, ops, foreign)
+                val m = PrefMarkList(o, lc, null, emptySet(), emptySet(), f, r)
                 if (target.isAtEnd) completeList(rule, rp.option, m) else m
             }
 
             rule.isOptional -> {
                 if (decides(child.entries, place, rule)) return refuse()
-                completeNonList(rule, rp.option, PrefMarkIncomplete(ops, listOf(child), foreign))
+                val (o, r, f) = accumulate(rule, target, emptySet(), emptySet(), false, ops, foreign)
+                completeNonList(rule, rp.option, PrefMarkIncomplete(o, listOf(child), f, r))
             }
 
             else -> {
                 if (child.nonEmpty && fitsAtOnce(child.entries, place)) return refuse()
                 if (child.nonEmpty && target.isAtEnd.not() && firstOperandRefusedAtHeight(target, child)) return refuse()
-                val m = PrefMarkIncomplete(ops, listOf(child), foreign)
+                val (o, r, f) = accumulate(rule, target, emptySet(), emptySet(), false, ops, foreign)
+                val m = PrefMarkIncomplete(o, listOf(child), f, r)
                 if (target.isAtEnd) completeNonList(rule, rp.option, m) else m
             }
         }
@@ -222,7 +273,8 @@ internal class PreferenceMarks(stateSet: ParserStateSet) {
                 val pm = previous.prefMark as? PrefMarkList ?: PrefMarkList.EMPTY
                 if (decides(child.entries, place, rule)) return refuse()
                 val sep = rule.isListSeparated && 1 == previous.numNonSkipChildren % 2
-                val m0 = if (ops.isEmpty() && foreign.not()) pm else pm.copy(ops = pm.ops + ops, foreign = pm.foreign || foreign)
+                val (o, r, f) = accumulate(rule, target, pm.ops, pm.read, pm.foreign, ops, foreign)
+                val m0 = pm.copy(ops = o, read = r, foreign = f)
                 val m = if (child.nonEmpty) {
                     val lc = PrefListChild(sep, placed(child.left, place, rule), placed(child.right, place, rule))
                     when {
@@ -230,7 +282,7 @@ internal class PreferenceMarks(stateSet: ParserStateSet) {
                         null == m0.last -> m0.copy(last = lc)
                         m0.last.separator -> m0.copy(last = lc)
                         // the earlier last item is now a middle item: a non-empty child before it (the first) and after it (this one)
-                        else -> m0.copy(middleLeft = m0.middleLeft + m0.last.left, middleRight = m0.middleRight + m0.last.right, last = lc)
+                        else -> m0.copy(middleLeft = reduce(m0.middleLeft + m0.last.left), middleRight = reduce(m0.middleRight + m0.last.right), last = lc)
                     }
                 } else m0
                 if (target.isAtEnd) completeList(rule, rp.option, m) else m
@@ -247,7 +299,8 @@ internal class PreferenceMarks(stateSet: ParserStateSet) {
                         c = child.copy(entries = child.entries.filterTo(HashSet()) { null != it.parent })
                     } else if (fitsAtOnce(child.entries, place)) return refuse()
                 }
-                val m = PrefMarkIncomplete(if (ops.isEmpty()) pm.ops else pm.ops + ops, pm.children + c, pm.foreign || foreign)
+                val (o, r, f) = accumulate(rule, target, pm.ops, pm.read, pm.foreign, ops, foreign)
+                val m = PrefMarkIncomplete(o, pm.children + c, f, r)
                 if (target.isAtEnd) completeNonList(rule, rp.option, m) else m
             }
         }
@@ -297,18 +350,21 @@ internal class PreferenceMarks(stateSet: ParserStateSet) {
         }
     }
 
-    /** the lines read by a node of [rule] with [option] that read the operators [ops] (Def prefrule, C1); empty: unranked */
-    private fun linesRead(rule: RuntimeRule, option: OptionNum, ops: Set<RuntimeRule>): Set<Int> {
+    /**
+     * the lines read by a node of [rule] with [option] whose incomplete node kept the lines [read] (Def prefrule, C1), reduced to the lowest
+     * line of each block ((R1)); empty: unranked
+     */
+    private fun linesRead(rule: RuntimeRule, option: OptionNum, read: Set<Int>): Set<Int> {
         val lines = a.linesOf(rule, option)
         return when {
             lines.isEmpty() -> emptySet()
             1 == lines.size -> setOf(lines[0].id)
-            else -> lines.filter { l -> l.operators.any { ops.contains(it) } }.mapTo(HashSet()) { it.id }
+            else -> a.reducedLines(lines.mapNotNullTo(HashSet()) { l -> if (read.contains(l.id)) l.id else null })
         }
     }
 
     private fun result(left: Set<PrefElem>, right: Set<PrefElem>, entries: Set<PrefEntry>, ops: Set<RuntimeRule>, foreign: Boolean): PrefMarkComplete? =
-        if (left.isEmpty() && right.isEmpty() && entries.isEmpty() && ops.isEmpty() && foreign.not()) null else PrefMarkComplete(left, right, entries, ops, foreign)
+        if (left.isEmpty() && right.isEmpty() && entries.isEmpty() && ops.isEmpty() && foreign.not()) null else PrefMarkComplete(reduce(left), reduce(right), entries, ops, foreign)
 
     /** the node of [rule], [option] with the children of [inc] completes: its mark, or [REFUSED] */
     private fun completeNonList(rule: RuntimeRule, option: OptionNum, inc: PrefMarkIncomplete): Any? {
@@ -332,7 +388,7 @@ internal class PreferenceMarks(stateSet: ParserStateSet) {
         }
         val ops = inc.ops
         if (ne.size >= 2) {
-            val lam = linesRead(rule, option, ops)
+            val lam = linesRead(rule, option, inc.read)
             if (lam.isNotEmpty()) {
                 val f = ne.first()
                 val l = ne.last()
@@ -391,7 +447,7 @@ internal class PreferenceMarks(stateSet: ParserStateSet) {
         var right = last?.right ?: emptySet()
         val entries = HashSet<PrefEntry>()
         if (null != first && null != m.last) {
-            val lam = linesRead(rule, option, m.ops)
+            val lam = linesRead(rule, option, m.read)
             if (lam.isNotEmpty()) {
                 val lastC = m.last
                 val yF = a.listItem(rule, first.separator)!!

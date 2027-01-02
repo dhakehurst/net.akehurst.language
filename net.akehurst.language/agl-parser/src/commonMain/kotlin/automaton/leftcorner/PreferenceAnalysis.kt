@@ -127,6 +127,51 @@ internal class PreferenceAnalysis(val runtimeRuleSet: RuntimeRuleSet) {
 
     fun blockOf(rule: RuntimeRule): Block? = blocks[rule]
 
+    // ---------------- reduced marks (Def marks, (R1)-(R3), second parser review C2-6) ----------------
+
+    /** the blocks that rank nodes, in a fixed order */
+    val blockList: List<Block> by lazy { blocks.values.toList() }
+
+    private val _blockHasSpine = HashMap<Block, Boolean>()
+
+    /** some line of [block] has a two-element spine: the key of (R2) then holds the parent rule of an element */
+    fun blockHasSpine(block: Block): Boolean = _blockHasSpine.getOrPut(block) { block.lines.any { null != it.spineParent } }
+
+    private val _reducedLines = HashMap<Set<Int>, Set<Int>>()
+
+    /** (R1): of the lines [lineIds] read by a node, for each block only the lowest of that block's lines (its rank there) */
+    fun reducedLines(lineIds: Set<Int>): Set<Int> = if (lineIds.size <= 1) lineIds else _reducedLines.getOrPut(lineIds) {
+        blockList.mapNotNullTo(HashSet()) { it.lineFor(lineIds)?.line?.id }
+    }
+
+    private val _reducedRead = HashMap<Triple<RuntimeRule, Set<OptionNum>, Set<Int>>, Set<Int>>()
+
+    /**
+     * (R1) for an incomplete node of [rule] whose state holds the options [options]: of the lines [lineIds] of the rule whose operators it read
+     * so far, for each of those options and each block only the lowest line that names the option (the node's rank when it completes with
+     * that option is the lowest of those)
+     */
+    fun reducedRead(rule: RuntimeRule, options: Set<OptionNum>, lineIds: Set<Int>): Set<Int> = if (lineIds.size <= 1) lineIds else _reducedRead.getOrPut(Triple(rule, options, lineIds)) {
+        val res = HashSet<Int>()
+        for (o in options) {
+            val ids = linesOf(rule, o).mapNotNullTo(HashSet()) { l -> if (lineIds.contains(l.id)) l.id else null }
+            for (b in blockList) b.lineFor(ids)?.let { res.add(it.line.id) }
+        }
+        res
+    }
+
+    /** the lines of [rule] (any option) that a node which read the operators [ops] has read */
+    fun linesReadByOperators(rule: RuntimeRule, ops: Set<RuntimeRule>): Set<Int> =
+        if (ops.isEmpty()) emptySet() else (linesByRule[rule] ?: emptyList()).filter { l -> l.operators.any { ops.contains(it) } }.mapTo(HashSet()) { it.id }
+
+    private val _sharedBeginningL = HashMap<Pair<RuntimeRule, OptionNum>, Boolean>()
+
+    /** (R3): a node of [rule] with [option] can be the L of a shared-beginning pair: its body is a proper prefix of the body of a named rule */
+    fun canBeSharedBeginningL(rule: RuntimeRule, option: OptionNum): Boolean = _sharedBeginningL.getOrPut(Pair(rule, option)) {
+        val lb = body(rule, option)
+        null != lb && lines.any { h -> bodiesOf(h).any { hb -> lb.size < hb.size && lb == hb.subList(0, lb.size) } }
+    }
+
     // ---------------- the grammar ----------------
 
     /** every rule reached from the rules of the set */

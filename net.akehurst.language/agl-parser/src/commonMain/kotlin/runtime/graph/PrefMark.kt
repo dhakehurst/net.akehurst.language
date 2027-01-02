@@ -27,7 +27,8 @@ import net.akehurst.language.parser.api.OptionNum
 
 /**
  * An element (Def marks): a node of a rule (with option) that some line names, open on the left or right (by the set it is in),
- * with the lines whose operators it read ([lines], the one line if its rule and option have one line), the index of its open item
+ * with the lines whose operators it read ([lines], the one line if its rule and option have one line; reduced to the lowest line of each
+ * block, (R1) of Def marks), the index of its open item
  * ([open]: an index into the body, for a list 0 = item, 1 = separator), its place ([place], the item symbol at the top of its chain)
  * and the rule of the parent at which its chain stops ([parent]); both null while not yet known.
  */
@@ -84,20 +85,25 @@ internal data class PrefChild(
     override fun toString(): String = if (nonEmpty) (if (left.isEmpty() && right.isEmpty() && entries.isEmpty()) "+" else "+(L=$left,R=$right,E=$entries)") else "0"
 }
 
-/** the mark of an incomplete node that is not a list: the operators read so far and its children */
+/**
+ * The mark of an incomplete node that is not a list: its children, and what it read so far: for a node of a named rule the lines read
+ * ([read], reduced as in (R1) of Def marks: their only use is its rank), for a node whose symbol cannot reach a named rule the operators
+ * ([ops]) and the foreign flag, which it hands to its parent; a node of any other rule keeps neither, since nothing uses them (C2-6).
+ */
 internal data class PrefMarkIncomplete(
     val ops: Set<RuntimeRule>,
     val children: List<PrefChild>,
-    val foreign: Boolean = false
+    val foreign: Boolean = false,
+    val read: Set<Int> = emptySet()
 ) {
-    override fun toString(): String = "PI(${children.joinToString(" ")}${if (ops.isEmpty()) "" else ",O=${ops.map { it.tag }}"})"
+    override fun toString(): String = "PI(${children.joinToString(" ")}${if (ops.isEmpty()) "" else ",O=${ops.map { it.tag }}"}${if (read.isEmpty()) "" else ",R=$read"})"
 }
 
 /** what an incomplete list node keeps of one of its non-empty children: item or separator, and its sets with places set */
 internal data class PrefListChild(val separator: Boolean, val left: Set<PrefElem>, val right: Set<PrefElem>)
 
 /**
- * The mark of an incomplete list node (Def marks): the operators read, its first non-empty child, its last one when it has two or more
+ * The mark of an incomplete list node (Def marks): what it read (as for [PrefMarkIncomplete]), its first non-empty child, its last one when it has two or more
  * (null: fewer), and the unions of the left and right sets of the non-empty items in between. The pending entries of its children are
  * decided when they are attached, since the chain of a child always stops at a list.
  */
@@ -107,11 +113,12 @@ internal data class PrefMarkList(
     val last: PrefListChild?,
     val middleLeft: Set<PrefElem>,
     val middleRight: Set<PrefElem>,
-    val foreign: Boolean = false
+    val foreign: Boolean = false,
+    val read: Set<Int> = emptySet()
 ) {
     companion object {
         val EMPTY = PrefMarkList(emptySet(), null, null, emptySet(), emptySet())
     }
 
-    override fun toString(): String = "PL(first=$first,last=$last,midL=$middleLeft,midR=$middleRight${if (ops.isEmpty()) "" else ",O=${ops.map { it.tag }}"})"
+    override fun toString(): String = "PL(first=$first,last=$last,midL=$middleLeft,midR=$middleRight${if (ops.isEmpty()) "" else ",O=${ops.map { it.tag }}"}${if (read.isEmpty()) "" else ",R=$read"})"
 }
