@@ -232,4 +232,38 @@ class test_AssociationEnds_reparse {
         assertEquals(listOf<Any?>("p"), id.identity)
         assertEquals(listOf<Any>(c), context.identityIndex.entriesOf("A").map { it.first })
     }
+
+    @Test
+    fun identity_of_another_file_reading_a_released_object__computed_again() {
+        // DP82a with rule 10 (ii): car c's identity (file A) reads its owner's name; file B, which holds the owner, is parsed again without p,
+        // so c's owner is released and c has no identity any more, in the same step
+        val refs = CrossReferenceString(
+            """
+            namespace test.model
+              identify Car by owner.name
+              refer-to Person by name
+              refer-to Car by name
+              references {
+                in Person { property car refers-to Car }
+                in Car { property owner refers-to Person }
+              }
+            """.trimIndent()
+        )
+        val processor = processor(true, refs, ownerKind = "val")
+        val context = contextAsmSimple()
+        fun process(id: String, sentence: String) = processor.process(sentence, Agl.options { parse { sentenceIdentity { id } }; semanticAnalysis { sentenceContext(context) } })
+        val b1 = process("B", "person p")
+        assertEquals(emptyList(), b1.allIssues.errors.toList(), b1.allIssues.toString())
+        val a = process("A", "car c owner p")
+        assertEquals(emptyList(), a.allIssues.errors.toList(), a.allIssues.toString())
+        val c = named(model(a.asm), "car", "c") as net.akehurst.language.asm.simple.AsmStructureSimple
+        val id1 = c.objectIdentity
+        assertTrue(id1 is net.akehurst.language.reference.asm.ObjectIdentity.Known, "$id1")
+        assertEquals(listOf<Any?>("p"), id1.identity)
+        // file B parsed again: p is gone
+        process("B", "person q")
+        val id2 = c.objectIdentity
+        assertTrue(id2 !is net.akehurst.language.reference.asm.ObjectIdentity.Known, "$id2")
+        assertEquals(emptyList(), context.identityIndex.entriesOf("A").map { it.first })
+    }
 }
